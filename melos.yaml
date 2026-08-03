@@ -1,0 +1,46 @@
+name: qcopy_client_workspace
+
+# Local packages in the monorepo. `melos bootstrap` runs pub get in each and
+# links the path dependencies that members declare between themselves
+# (e.g. apps/qcopy_desktop -> packages/qcopy_sync).
+packages:
+  - packages/**
+  - apps/**
+
+command:
+  bootstrap:
+    # Resolve serially to keep CI logs readable and avoid SDK contention
+    # between the pure-Dart package (dart pub get) and the Flutter app
+    # (flutter pub get).
+    runPubGetInParallel: false
+    # melos auto-selects dart vs flutter based on each package's pubspec.
+    deps: false
+
+scripts:
+  analyze:
+    run: melos exec --fail-fast -- dart analyze
+    description: Static-analyze every package.
+
+  test:dart:
+    name: test (qcopy_sync — pure Dart)
+    description: Run `dart test` in the pure-Dart sync core.
+    run: melos exec --fail-fast -- dart test
+    packageFilters:
+      scope: qcopy_sync
+
+  test:flutter:
+    name: test (qcopy_desktop — Flutter)
+    description: Run `flutter test` in the desktop app.
+    run: melos exec --fail-fast -- flutter test
+    packageFilters:
+      scope: qcopy_desktop
+
+  test:
+    name: test (all)
+    description: Run the appropriate test command in every package.
+    run: melos exec --fail-fast -- dart test
+    # Flutter packages fall back to `flutter test` via the test:flutter script;
+    # `melos run test` here covers the Dart-core package. Run `melos run
+    # test:flutter` separately for the app.
+    packageFilters:
+      scope: qcopy_sync

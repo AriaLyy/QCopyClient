@@ -1,0 +1,21 @@
+name: qcopy_sync
+description: QCopy cross-platform sync core. A pure Dart package with zero host-framework dependency; platform capabilities are injected by each app via abstract interfaces (DIP).
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  # NOTE: this package intentionally stays SDK-only — a pure Dart core
+  # (no host-framework dependency). See README for rationale.
+  riverpod: ^2.5.1
+  web_socket_channel: ^3.0.1
+  dio: ^5.7.0
+  cryptography: ^2.7.0
+  meta: ^1.15.0
+  json_annotation: ^4.9.0
+
+dev_dependencies:
+  build_runner: ^2.4.13
+  json_serializable: ^6.8.0
+  test: ^1.25.0

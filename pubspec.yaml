@@ -1,0 +1,13 @@
+name: qcopy_client_workspace
+description: >-
+  QCopy terminal monorepo workspace root. This is a non-publishable workspace
+  root managed by melos; it contains no implementation itself. Member packages
+  live under packages/ (pure Dart core) and apps/ (Flutter apps).
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+# melos 3.0+ requires a local install in the pubspec next to melos.yaml.
+dev_dependencies:
+  melos: ^6.3.2
