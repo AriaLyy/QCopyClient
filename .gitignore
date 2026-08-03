@@ -1,0 +1,18 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+build/
+# IDE
+*.iml
+.idea/
+.vscode/
+*.swp
+# OS
+.DS_Store
+# 生成代码
+**/generated/
+*.g.dart
+*.freezed.dart

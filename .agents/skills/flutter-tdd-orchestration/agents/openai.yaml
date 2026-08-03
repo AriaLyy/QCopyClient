@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flutter TDD Orchestration"
+  short_description: "Guide QCopy Flutter features through gated delivery"
+  default_prompt: "Use $flutter-tdd-orchestration to guide this QCopy Flutter feature through the project delivery workflow."
