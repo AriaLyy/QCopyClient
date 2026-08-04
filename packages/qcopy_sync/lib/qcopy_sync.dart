@@ -23,3 +23,6 @@ export 'domain/entities/discovered_server.dart';
 export 'domain/repositories/discovery_repository.dart';
 export 'data/datasources/local_store.dart';
 export 'data/datasources/fingerprint_store.dart';
+export 'data/transport/transport.dart';
+export 'data/transport/frame_guard.dart';
+export 'data/transport/web_socket_transport.dart';
