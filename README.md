@@ -68,3 +68,27 @@ melos run analyze
 
 - **只搭骨架（T-01）**：本任务不实现编解码 / transport / auth 等逻辑（YAGNI），仅建立 monorepo 结构、barrel、path 依赖、空测试可跑通。功能由后续 task 增量交付。
 - **内核零宿主依赖**：`grep -i flutter packages/qcopy_sync/pubspec.yaml` 应无命中。
+
+## ed25519 密钥管理（T-04 / M-P06）
+
+终端的唯一长期凭证是本地 ed25519 私钥（终端PRD BR-T05 / 鉴权PRD BR-P05）。密钥管理分两层：
+
+- **接口层（qcopy_sync）**：`KeyStoreInterface`（`platform/keystore_interface.dart`）定义纯 Dart 契约——`generateKeyPair()` / `sign(challenge)` / `getPublicKey()`；私钥永不导出、不入库、不进日志。领域层 `KeyStoreRepository`（`domain/repositories/`）复用同一契约供 UseCase 依赖（DIP）。
+- **macOS 实现（qcopy_desktop）**：`MacosKeystore` 实现上述契约，ed25519 算法用 `cryptography` 包；私钥种子经 `flutter_secure_storage` 存入 macOS Keychain（accountName=`qcopy.qcopy_desktop`，accessibility=`first_unlock`）。私钥损坏/缺失 → 抛 `KeyUnavailableException`（US-T08：跳配对引导）。
+
+### Keychain 存取方式选型
+
+当前选用 `flutter_secure_storage`（macOS Keychain 后端），理由：无需编写原生 Swift、跨平台一致 API。`MacosKeystore` 通过抽象 `KeychainBackend` 解耦存储后端，单测注入内存 double 即可全逻辑验证。
+
+**Secure Enclave 路线图**（未来增强）：当前私钥种子经 Keychain 加密落盘，硬件隔离级别为 Keychain 数据保护类。真正的 Secure Enclave 私钥生成（私钥永不离 SEP）需要原生 method channel（Swift 调 `SecKeyCreateRandomKey` + `kSecAttrTokenIDSecureEnclave`），届时替换 `SecureStorageKeychainBackend` 即可，`MacosKeystore` 逻辑零改动（DIP）。
+
+### 跑密钥管理测试
+
+```bash
+# qcopy_sync 接口契约（纯 Dart）
+cd packages/qcopy_sync && dart test test/platform/keystore_interface_test.dart
+
+# macOS Keychain 实现（Flutter，注入内存 KeychainBackend）
+cd apps/qcopy_desktop && flutter test test/platform/macos_keystore_test.dart
+```
+

@@ -39,6 +39,12 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
+  # ed25519 key generation / signing (shared with qcopy_sync).
+  cryptography: ^2.7.0
+
+  # macOS Keychain secure storage for the ed25519 private key (M-P06).
+  flutter_secure_storage: ^9.2.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
