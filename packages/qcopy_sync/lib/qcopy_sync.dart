@@ -15,8 +15,6 @@ export 'data/models/messages/message_type.dart';
 export 'data/models/messages/push_clip_payload.dart';
 export 'data/models/messages/sync_payloads.dart';
 export 'data/sync/sha256_hasher.dart' show Sha256Hasher;
-export 'data/sync/lww_merger.dart' show LwwMerger;
-export 'data/sync/cursor_replay.dart' show CursorReplay, CursorReplayResult;
 export 'platform/keystore_interface.dart';
 export 'domain/repositories/keystore_repository.dart';
 export 'platform/mdns_interface.dart';
@@ -34,3 +32,6 @@ export 'data/transport/web_socket_transport.dart';
 export 'data/connection/reconnect_backoff.dart';
 export 'data/connection/heartbeat.dart';
 export 'data/connection/connection_state_machine.dart';
+
+// T-10 (T-F06): dedup guard.
+export 'data/sync/dedup_guard.dart';
