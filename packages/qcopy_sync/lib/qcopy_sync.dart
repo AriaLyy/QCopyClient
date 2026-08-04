@@ -15,6 +15,8 @@ export 'data/models/messages/message_type.dart';
 export 'data/models/messages/push_clip_payload.dart';
 export 'data/models/messages/sync_payloads.dart';
 export 'data/sync/sha256_hasher.dart' show Sha256Hasher;
+export 'data/sync/lww_merger.dart' show LwwMerger;
+export 'data/sync/cursor_replay.dart' show CursorReplay, CursorReplayResult;
 export 'platform/keystore_interface.dart';
 export 'domain/repositories/keystore_repository.dart';
 export 'platform/mdns_interface.dart';
