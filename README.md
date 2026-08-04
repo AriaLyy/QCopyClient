@@ -69,6 +69,13 @@ melos run analyze
 - **只搭骨架（T-01）**：本任务不实现编解码 / transport / auth 等逻辑（YAGNI），仅建立 monorepo 结构、barrel、path 依赖、空测试可跑通。功能由后续 task 增量交付。
 - **内核零宿主依赖**：`grep -i flutter packages/qcopy_sync/pubspec.yaml` 应无命中。
 
+## 平台依赖选型
+
+|能力（qcopy_sync interface）|macOS 实现（apps/qcopy_desktop）|选型理由|
+| ------------------------------| -----------------------------------------| ----------------------------------------------|
+|mDNS 发现（`MdnsInterface`）|`MacosMdns` —— Bonjour 查询 `_qcopy._tcp.local`|采用 [`bonsoir`](https://pub.dev/packages/bonsoir) ^5.1：单一跨平台 Flutter 插件（macOS/iOS/Android）、活跃维护，免去本 app 手写原生 Bonjour 代码。Windows / 移动端后续复用同一 `MdnsInterface` 注入各自后端。|
+
+> `MacosMdns` 通过可注入的 `BonjourBrowser` seam 隔离 `bonsoir` 平台通道：生产由 `BonsoirBonjourBrowser` 包装插件，单测注入 fake browser，无需真实平台通道。
 ## ed25519 密钥管理（T-04 / M-P06）
 
 终端的唯一长期凭证是本地 ed25519 私钥（终端PRD BR-T05 / 鉴权PRD BR-P05）。密钥管理分两层：
