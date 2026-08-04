@@ -19,3 +19,6 @@ export 'data/models/messages/message_payload.dart';
 export 'data/models/messages/message_type.dart';
 export 'data/models/messages/push_clip_payload.dart';
 export 'data/models/messages/sync_payloads.dart';
+
+// T-03 (T-F05): SHA-256 streaming hash + content addressing.
+export 'data/sync/sha256_hasher.dart' show Sha256Hasher;
