@@ -22,6 +22,7 @@ export 'data/models/qr_payload.dart';
 export 'domain/entities/discovered_server.dart';
 export 'domain/repositories/discovery_repository.dart';
 export 'data/datasources/local_store.dart';
+export 'data/auth/rest_signer.dart';
 export 'data/datasources/fingerprint_store.dart';
 export 'data/transport/transport.dart';
 export 'data/transport/frame_guard.dart';
