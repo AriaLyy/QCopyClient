@@ -29,3 +29,6 @@ export 'data/datasources/fingerprint_store.dart';
 export 'data/transport/transport.dart';
 export 'data/transport/frame_guard.dart';
 export 'data/transport/web_socket_transport.dart';
+export 'data/connection/reconnect_backoff.dart';
+export 'data/connection/heartbeat.dart';
+export 'data/connection/connection_state_machine.dart';
