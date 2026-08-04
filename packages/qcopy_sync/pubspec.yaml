@@ -14,6 +14,12 @@ dependencies:
   cryptography: ^2.7.0
   meta: ^1.15.0
   json_annotation: ^4.9.0
+  # T-15: local persistence (cursor / recent items / fingerprint / offline queue).
+  # sqflite_common_ffi provides a pure-Dart SQLite driver that works on desktop
+  # without a Flutter host, keeping this package framework-free.
+  sqflite: ^2.4.1
+  sqflite_common_ffi: ^2.3.4
+  path: ^1.9.0
 
 dev_dependencies:
   build_runner: ^2.4.13
