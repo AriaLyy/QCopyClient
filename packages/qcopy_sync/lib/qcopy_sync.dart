@@ -35,3 +35,7 @@ export 'data/connection/connection_state_machine.dart';
 
 // T-10 (T-F06): dedup guard.
 export 'data/sync/dedup_guard.dart';
+
+// T-09 (T-F04): LWW merge + cursor replay.
+export 'data/sync/lww_merger.dart';
+export 'data/sync/cursor_replay.dart';
