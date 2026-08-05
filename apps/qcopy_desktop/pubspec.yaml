@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # Shared sync core (path dependency in the monorepo).
   qcopy_sync:
@@ -45,6 +47,14 @@ dependencies:
 
   # macOS Keychain secure storage for the ed25519 private key (M-P06).
   flutter_secure_storage: ^9.2.2
+
+  # --- T-16 desktop scaffolding dependencies ---
+  # State management + DI (ProviderScope overrides for platform injection).
+  flutter_riverpod: ^2.6.1
+  # Native window control for the desktop shell (hidden tray-only lifecycle).
+  window_manager: ^0.4.3
+  # ARB-based i18n code generation (app_zh / app_en).
+  intl: any
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +77,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Enable generation of AppLocalizations from ARB files (T-16 l10n).
+  generate: true
 
   # To add assets to your application, add an assets section, like this:
   # assets:

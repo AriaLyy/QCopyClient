@@ -1,0 +1,10 @@
+{
+  "@@locale": "zh",
+  "appTitle": "QCopy",
+  "statusOnline": "已连接",
+  "statusReconnecting": "正在重连…",
+  "statusOffline": "未连接",
+  "statusPairing": "配对中",
+  "statusPaused": "同步已暂停",
+  "bootPlaceholder": "QCopy 桌面端 — 启动中"
+}

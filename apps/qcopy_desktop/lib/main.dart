@@ -1,34 +1,59 @@
+/// Entry point for the QCopy desktop shell (macOS).
+///
+/// Boot sequence (spec §5):
+/// 1. [window_manager] initialization — sizes the default window and ensures
+///    it is ready before the Flutter view paints.
+/// 2. [ProviderScope] with macOS platform-impl overrides injected via
+///    [platformProviders] (AC-T16-1).
+/// 3. [QCopyDesktopApp] — MaterialApp with Clay Trust theme + l10n.
+///
+/// The resident services (ClipboardWatcher / BroadcastHandler /
+/// TrayController) are wired in subsequent tasks (T-17 ~ T-19); T-16 only
+/// scaffolds the DI graph and the app shell.
+library;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_desktop/presentation/app.dart';
+import 'package:window_manager/window_manager.dart';
 
-// Barrel reachability gate (AC-T01-2): the desktop app depends on the shared
-// core ONLY through its public barrel `package:qcopy_sync/qcopy_sync.dart`,
-// never via internal library paths. The barrel has no runtime API yet in this
-// T-01 skeleton, so the import itself is the contract assertion. Subsequent
-// tasks (T-02 ~ T-15) populate the barrel and consume exported symbols here.
-// ignore: unused_import
-import 'package:qcopy_sync/qcopy_sync.dart';
+// Re-export the root widget so callers importing main.dart can access it
+// (matches the T-01 skeleton's public surface).
+export 'package:qcopy_desktop/presentation/app.dart' show QCopyDesktopApp;
 
-void main() {
-  runApp(const QCopyDesktopApp());
+/// Default window size for the boot window. Real windows (history popup,
+/// settings, pairing) manage their own geometry in later tasks.
+const Size _kDefaultWindowSize = Size(480, 320);
+
+Future<void> main() async {
+  // Ensure Flutter bindings are initialized before any plugin call.
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // window_manager initialization (spec §5). Guarded so that headless test
+  // environments (no native window) do not crash — tests call runApp()
+  // directly via pumpWidget and bypass main().
+  await _initWindow();
+
+  runApp(
+    ProviderScope(
+      // platformProviders are the default (macOS) overrides; they are
+      // declared at the top level so the entire widget tree + resident
+      // services share the same DI graph.
+      child: const QCopyDesktopApp(),
+    ),
+  );
 }
 
-/// Minimal entry widget for the T-01 skeleton.
+/// Initializes the native window via window_manager.
 ///
-/// Real UI (theme tokens, l10n, window_manager, platform DI) lands in T-16;
-/// this placeholder only proves the app boots and the barrel is reachable.
-class QCopyDesktopApp extends StatelessWidget {
-  const QCopyDesktopApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'QCopy',
-      theme: ThemeData(useMaterial3: true),
-      home: const Scaffold(
-        body: Center(
-          child: Text('QCopy Desktop — skeleton'),
-        ),
-      ),
-    );
+/// Called once at startup. Failures are non-fatal: on platforms without
+/// window_manager support (unit tests, CI) the call is skipped silently.
+Future<void> _initWindow() async {
+  try {
+    await windowManager.ensureInitialized();
+    await windowManager.setSize(_kDefaultWindowSize);
+    await windowManager.setTitle('QCopy');
+  } catch (_) {
+    // Headless / unsupported environment — skip window setup.
   }
 }

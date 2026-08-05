@@ -1,0 +1,31 @@
+{
+  "@@locale": "en",
+  "appTitle": "QCopy",
+  "@appTitle": {
+    "description": "Application name shown in the window title and tray."
+  },
+  "statusOnline": "Connected",
+  "@statusOnline": {
+    "description": "Connection status: online / connected."
+  },
+  "statusReconnecting": "Reconnecting…",
+  "@statusReconnecting": {
+    "description": "Connection status: reconnecting with backoff."
+  },
+  "statusOffline": "Disconnected",
+  "@statusOffline": {
+    "description": "Connection status: offline / disconnected."
+  },
+  "statusPairing": "Pairing",
+  "@statusPairing": {
+    "description": "Connection status: pairing in progress."
+  },
+  "statusPaused": "Sync paused",
+  "@statusPaused": {
+    "description": "Connection status: sync manually paused."
+  },
+  "bootPlaceholder": "QCopy Desktop — starting up",
+  "@bootPlaceholder": {
+    "description": "Placeholder text shown while the desktop shell initializes."
+  }
+}
