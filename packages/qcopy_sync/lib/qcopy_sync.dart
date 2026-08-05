@@ -42,3 +42,7 @@ export 'data/sync/cursor_replay.dart';
 
 export 'domain/usecases/push_clip.dart';
 export 'data/sync/offline_queue.dart';
+
+export 'data/filetransfer/file_router.dart';
+export 'data/filetransfer/file_uploader.dart';
+export 'data/filetransfer/file_downloader.dart';
