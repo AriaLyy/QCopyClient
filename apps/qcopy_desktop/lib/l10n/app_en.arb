@@ -27,5 +27,90 @@
   "bootPlaceholder": "QCopy Desktop — starting up",
   "@bootPlaceholder": {
     "description": "Placeholder text shown while the desktop shell initializes."
+  },
+  "trayTooltipOnline": "QCopy — Connected",
+  "@trayTooltipOnline": {
+    "description": "Tray tooltip shown when the connection is online."
+  },
+  "trayTooltipReconnecting": "QCopy — Reconnecting… (attempt {attempt}, retry in {seconds}s)",
+  "@trayTooltipReconnecting": {
+    "description": "Tray tooltip shown while reconnecting with a countdown.",
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "trayTooltipReconnectingNoCountdown": "QCopy — Reconnecting… (attempt {attempt})",
+  "@trayTooltipReconnectingNoCountdown": {
+    "description": "Tray tooltip shown while reconnecting without a known countdown.",
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      }
+    }
+  },
+  "trayTooltipOffline": "QCopy — Disconnected · offline changes will sync after reconnect",
+  "@trayTooltipOffline": {
+    "description": "Tray tooltip shown when offline."
+  },
+  "trayTooltipPairing": "QCopy — Pairing",
+  "@trayTooltipPairing": {
+    "description": "Tray tooltip shown while pairing."
+  },
+  "trayTooltipPaused": "QCopy — Sync paused",
+  "@trayTooltipPaused": {
+    "description": "Tray tooltip shown while sync is manually paused."
+  },
+  "trayMenuOpenPopup": "Open history popup",
+  "@trayMenuOpenPopup": {
+    "description": "Context-menu item: open the history popup (⌘K)."
+  },
+  "trayMenuStatusConnected": "● Connected",
+  "@trayMenuStatusConnected": {
+    "description": "Context-menu status row when online (read-only)."
+  },
+  "trayMenuStatusReconnecting": "● Reconnecting",
+  "@trayMenuStatusReconnecting": {
+    "description": "Context-menu status row while reconnecting (read-only)."
+  },
+  "trayMenuStatusDisconnected": "● Disconnected",
+  "@trayMenuStatusDisconnected": {
+    "description": "Context-menu status row when offline (read-only)."
+  },
+  "trayMenuStatusPairing": "● Pairing",
+  "@trayMenuStatusPairing": {
+    "description": "Context-menu status row while pairing (read-only)."
+  },
+  "trayMenuStatusPaused": "● Paused",
+  "@trayMenuStatusPaused": {
+    "description": "Context-menu status row while sync is paused (read-only)."
+  },
+  "trayMenuPause": "Pause sync",
+  "@trayMenuPause": {
+    "description": "Context-menu item: pause clipboard sync."
+  },
+  "trayMenuResume": "Resume sync",
+  "@trayMenuResume": {
+    "description": "Context-menu item: resume clipboard sync."
+  },
+  "trayMenuSettings": "Settings…",
+  "@trayMenuSettings": {
+    "description": "Context-menu item: open the settings window (⌘,)."
+  },
+  "trayMenuRepairPairing": "Repair pairing…",
+  "@trayMenuRepairPairing": {
+    "description": "Context-menu item: re-enter the pairing flow."
+  },
+  "trayMenuQuit": "Quit QCopy",
+  "@trayMenuQuit": {
+    "description": "Context-menu item: quit the application."
+  },
+  "trayKickedToast": "This device has been revoked",
+  "@trayKickedToast": {
+    "description": "System toast shown when the server kicks (revokes) this device."
   }
 }

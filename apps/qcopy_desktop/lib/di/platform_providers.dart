@@ -19,7 +19,10 @@
 /// AC-T16-1: ProviderScope overrides inject macOS platform impl.
 library;
 
+import 'dart:ui';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_desktop/l10n/generated/app_localizations.dart';
 import 'package:qcopy_desktop/platform/macos_clipboard.dart';
 import 'package:qcopy_desktop/platform/macos_hotkey.dart';
 import 'package:qcopy_desktop/platform/macos_keystore.dart';
@@ -27,6 +30,8 @@ import 'package:qcopy_desktop/platform/macos_mdns.dart';
 import 'package:qcopy_desktop/platform/macos_notification.dart';
 import 'package:qcopy_desktop/platform/macos_tray.dart';
 import 'package:qcopy_desktop/platform/keychain_backend.dart';
+import 'package:qcopy_desktop/services/tray_controller.dart';
+import 'package:qcopy_desktop/services/tray_l10n.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -83,10 +88,58 @@ final notificationProvider = Provider<MacosNotification>((ref) {
 
 /// Injection point for the macOS system-tray adapter.
 ///
-/// TODO(T-19): wire [MacosTray] to the connection state machine and
-/// `tray_manager` plugin.
-final trayProvider = Provider<MacosTray>((ref) {
-  return const MacosTray();
+/// Resolves to [MacosTray] (T-19) implementing [TrayInterface]. Typed against
+/// the interface (DIP) so tests override with a fake tray.
+final trayProvider = Provider<TrayInterface>((ref) {
+  return MacosTray();
+});
+
+// ---------------------------------------------------------------------------
+// T-19: tray controller wiring (connection status → tray surface)
+// ---------------------------------------------------------------------------
+
+/// Resolves localized tray strings for the active platform locale.
+///
+/// The tray service has no [BuildContext]; this provider loads
+/// [AppLocalizations] via the delegate (locale-only, no widget tree) and maps
+/// it to a [TrayL10n] bundle.
+final trayL10nProvider = FutureProvider<TrayL10n>((ref) async {
+  final locale = PlatformDispatcher.instance.locale;
+  final l10n = await AppLocalizations.delegate.load(locale);
+  return TrayL10n.fromAppLocalizations(l10n);
+});
+
+/// Builds the [TrayController] once the l10n bundle is resolved.
+///
+/// The controller subscribes to [connectionStatusStreamProvider] and drives
+/// [trayProvider]. Menu-action callbacks are TODO placeholders — the target
+/// windows (history popup / settings / pairing) land in T-20+ and will replace
+/// them. The controller is started/stopped by the app lifecycle task.
+final trayControllerProvider = FutureProvider<TrayController>((ref) async {
+  final l10n = await ref.watch(trayL10nProvider.future);
+  return TrayController(
+    tray: ref.watch(trayProvider),
+    statusStream: ref.watch(connectionStatusStreamProvider),
+    l10n: l10n,
+    onOpenPopup: () async {
+      // TODO(T-20): open the history popup window (⌘K equivalent).
+    },
+    onOpenSettings: () async {
+      // TODO(T-22): open the settings window (⌘, equivalent).
+    },
+    onRepairPairing: () async {
+      // TODO(T-20): open the pairing guide window.
+    },
+    onQuit: () async {
+      // TODO(T-21): confirm + release hotkey/tray/connection, then quit.
+    },
+    onShowToast: (message) async {
+      // TODO(T-18): route to the notification adapter.
+    },
+    onNavigateToPairing: () async {
+      // TODO(T-20): focus the pairing guide window (KICKED flow).
+    },
+  );
 });
 
 /// Injection point for the macOS global-hotkey adapter.

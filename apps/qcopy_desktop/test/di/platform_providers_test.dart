@@ -9,7 +9,6 @@ import 'package:qcopy_desktop/platform/keychain_backend.dart';
 import 'package:qcopy_desktop/platform/macos_clipboard.dart';
 import 'package:qcopy_desktop/platform/macos_hotkey.dart';
 import 'package:qcopy_desktop/platform/macos_notification.dart';
-import 'package:qcopy_desktop/platform/macos_tray.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
@@ -59,9 +58,11 @@ void main() {
       expect(notification, isA<MacosNotification>());
     });
 
-    test('trayProvider resolves to MacosTray stub (T-19 TODO)', () {
+    test('trayProvider resolves to MacosTray (T-19, implements TrayInterface)',
+        () {
       final tray = container.read(trayProvider);
-      expect(tray, isA<MacosTray>());
+      expect(tray.runtimeType.toString(), contains('MacosTray'));
+      expect(tray, isA<TrayInterface>());
     });
 
     test('hotkeyProvider resolves to MacosHotkey stub (T-21 TODO)', () {
