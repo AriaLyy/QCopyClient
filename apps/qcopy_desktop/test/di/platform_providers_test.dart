@@ -45,9 +45,11 @@ void main() {
       expect(mdns, isA<MdnsInterface>());
     });
 
-    test('clipboardProvider resolves to MacosClipboard stub (T-17 TODO)', () {
+    test('clipboardProvider resolves to MacosClipboard (real impl, T-17)',
+        () {
       final clipboard = container.read(clipboardProvider);
-      expect(clipboard, isA<MacosClipboard>());
+      expect(clipboard.runtimeType.toString(), contains('MacosClipboard'));
+      expect(clipboard, isA<ClipboardInterface>());
     });
 
     test(

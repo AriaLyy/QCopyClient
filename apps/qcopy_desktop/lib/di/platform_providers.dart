@@ -61,16 +61,16 @@ final mdnsProvider = Provider<MdnsInterface>((ref) {
 });
 
 // ---------------------------------------------------------------------------
-// Stub platform-interface providers (TODO B6: T-17 / T-18 / T-19 / T-21)
+// Real platform-interface providers (delivered)
 // ---------------------------------------------------------------------------
 
-/// Injection point for the macOS clipboard adapter.
+/// Injects the macOS [ClipboardInterface] implementation (T-17).
 ///
-/// TODO(T-17): once `ClipboardInterface` is added to qcopy_sync, retype this
-/// provider to `Provider<ClipboardInterface>` and ensure [MacosClipboard]
-/// implements it.
-final clipboardProvider = Provider<MacosClipboard>((ref) {
-  return const MacosClipboard();
+/// Resolves to [MacosClipboard] which polls NSPasteboard.changeCount via a
+/// [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
+/// provider through the abstract [ClipboardInterface] contract (DIP).
+final clipboardProvider = Provider<ClipboardInterface>((ref) {
+  return MacosClipboard();
 });
 
 /// Injection point for the macOS system-notification adapter.
