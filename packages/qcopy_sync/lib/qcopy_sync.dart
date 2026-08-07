@@ -50,3 +50,4 @@ export 'data/filetransfer/file_downloader.dart';
 export 'data/pairing/spake2_pairing.dart';
 export 'data/pairing/totp_generator.dart';
 export 'domain/usecases/pair_device.dart';
+export 'data/filetransfer/file_transfer_exceptions.dart';
