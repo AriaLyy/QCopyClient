@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_desktop/di/platform_providers.dart';
 import 'package:qcopy_desktop/platform/keychain_backend.dart';
+import 'package:qcopy_desktop/platform/macos_autostart.dart';
 import 'package:qcopy_desktop/platform/macos_clipboard.dart';
-import 'package:qcopy_desktop/platform/macos_hotkey.dart';
 import 'package:qcopy_desktop/platform/macos_notification.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -65,9 +65,17 @@ void main() {
       expect(tray, isA<TrayInterface>());
     });
 
-    test('hotkeyProvider resolves to MacosHotkey stub (T-21 TODO)', () {
+    test('hotkeyProvider resolves to MacosHotkey (real impl, T-21)', () {
       final hotkey = container.read(hotkeyProvider);
-      expect(hotkey, isA<MacosHotkey>());
+      expect(hotkey.runtimeType.toString(), contains('MacosHotkey'));
+      expect(hotkey, isA<HotkeyInterface>());
+    });
+
+    test('autostartProvider resolves to AutostartService (real impl, T-21)',
+        () {
+      final autostart = container.read(autostartProvider);
+      expect(autostart.runtimeType.toString(), contains('AutostartService'));
+      expect(autostart, isA<AutostartService>());
     });
   });
 }

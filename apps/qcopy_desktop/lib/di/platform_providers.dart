@@ -22,7 +22,11 @@ library;
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+<<<<<<< HEAD
+import 'package:qcopy_desktop/platform/macos_autostart.dart';
+=======
 import 'package:qcopy_desktop/l10n/generated/app_localizations.dart';
+>>>>>>> origin/releases/20260803/1.0
 import 'package:qcopy_desktop/platform/macos_clipboard.dart';
 import 'package:qcopy_desktop/platform/macos_hotkey.dart';
 import 'package:qcopy_desktop/platform/macos_keystore.dart';
@@ -142,9 +146,19 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
   );
 });
 
-/// Injection point for the macOS global-hotkey adapter.
+/// Injects the macOS [HotkeyInterface] implementation (T-21, D-F02).
 ///
-/// TODO(T-21): wire [MacosHotkey] to `hotkey_manager` for ⌘K / ⌘, shortcuts.
-final hotkeyProvider = Provider<MacosHotkey>((ref) {
-  return const MacosHotkey();
+/// Resolves to [MacosHotkey] backed by the `hotkey_manager` plugin; ⌘K is
+/// registered system-wide to summon the history popup from any foreground
+/// application.
+final hotkeyProvider = Provider<HotkeyInterface>((ref) {
+  return MacosHotkey();
+});
+
+/// Injects the macOS auto-start service (T-21, D-F05).
+///
+/// Resolves to [AutostartService], which writes/removes the
+/// `com.qcopy.desktop` LaunchAgent to toggle login auto-start.
+final autostartProvider = Provider<AutostartService>((ref) {
+  return AutostartService();
 });

@@ -57,6 +57,13 @@ dependencies:
   intl: any
   tray_manager: ^0.5.3
 
+  # --- T-21 platform dependencies ---
+  # Global hotkey registration (⌘K history popup, D-F02). PRD §7.1 mandates
+  # this package; it wraps Carbon EventHotKey (macOS) / Win32 (Windows).
+  hotkey_manager: ^0.2.3
+  # Resolves platform directories (~/Library for LaunchAgents, D-F05).
+  path_provider: ^2.1.5
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
