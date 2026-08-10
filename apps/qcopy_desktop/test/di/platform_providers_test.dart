@@ -52,10 +52,11 @@ void main() {
     });
 
     test(
-        'notificationProvider resolves to MacosNotification stub (T-18 TODO)',
+        'notificationProvider resolves to MacosNotification (real impl, T-18)',
         () {
       final notification = container.read(notificationProvider);
-      expect(notification, isA<MacosNotification>());
+      expect(notification.runtimeType.toString(), contains('MacosNotification'));
+      expect(notification, isA<NotificationInterface>());
     });
 
     test('trayProvider resolves to MacosTray (T-19, implements TrayInterface)',

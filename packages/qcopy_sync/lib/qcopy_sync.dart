@@ -53,6 +53,7 @@ export 'data/pairing/totp_generator.dart';
 export 'domain/usecases/pair_device.dart';
 export 'data/filetransfer/file_transfer_exceptions.dart';
 export 'platform/tray_interface.dart';
+export 'platform/notification_interface.dart';
 export 'presentation/states/connection_status.dart';
 export 'presentation/providers/connection_provider.dart';
 export 'platform/hotkey_interface.dart';

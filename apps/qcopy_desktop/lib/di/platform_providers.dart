@@ -79,12 +79,13 @@ final clipboardProvider = Provider<ClipboardInterface>((ref) {
   return MacosClipboard();
 });
 
-/// Injection point for the macOS system-notification adapter.
+/// Injection point for the macOS system-notification adapter (T-18 / US-T06).
 ///
-/// TODO(T-18): once `NotificationInterface` is added to qcopy_sync, retype
-/// this provider accordingly.
-final notificationProvider = Provider<MacosNotification>((ref) {
-  return const MacosNotification();
+/// Resolves to [MacosNotification] which wraps UNUserNotificationCenter via
+/// a [NotificationBackend]. Typed against the [NotificationInterface] contract
+/// (DIP) so the [BroadcastHandler] and tests depend only on the abstraction.
+final notificationProvider = Provider<NotificationInterface>((ref) {
+  return MacosNotification();
 });
 
 /// Injection point for the macOS system-tray adapter.
