@@ -244,6 +244,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device has been revoked'**
   String get trayKickedToast;
+
+  /// Placeholder text for the history popup search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search clipboard…'**
+  String get historySearchHint;
+
+  /// Section header for pinned clip items.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get historyPinnedSection;
+
+  /// Section header for recent clip items.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get historyRecentSection;
+
+  /// Title shown when there is no clipboard history.
+  ///
+  /// In en, this message translates to:
+  /// **'No clipboard history yet'**
+  String get historyEmptyTitle;
+
+  /// Description shown when there is no clipboard history.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied content will appear here'**
+  String get historyEmptyDesc;
+
+  /// Shown when the search query returns no results.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for \"{query}\"'**
+  String historyNoResults(String query);
+
+  /// Button label to clear the active search query.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get historyClearSearch;
+
+  /// Toast shown after selecting an item (written to clipboard).
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get historyCopiedToast;
+
+  /// SnackBar message shown after deleting an item.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get historyDeletedToast;
+
+  /// SnackBar action to undo a deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get historyUndo;
+
+  /// Bottom bar shown when the connection is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · showing local cache only'**
+  String get historyOfflineBar;
+
+  /// Button to retry loading after an error.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get historyRetryButton;
+
+  /// Error message shown when local cache cannot be read.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load local data'**
+  String get historyLoadError;
+
+  /// Tooltip for the pin button on a clip item.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get historyPinTooltip;
+
+  /// Tooltip for the unpin button on a pinned clip item.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get historyUnpinTooltip;
+
+  /// Tooltip for the delete button on a clip item.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get historyDeleteTooltip;
+
+  /// Tooltip for the download button on an undownloaded file item.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get historyDownloadTooltip;
+
+  /// Label for an image clip item showing dimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Image {width}x{height}'**
+  String historyImageLabel(int width, int height);
+
+  /// Generic label for an image clip item without known dimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get historyImageGeneric;
+
+  /// Label for a file_large item that has not been downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not downloaded'**
+  String get historyFileNotDownloaded;
+
+  /// Caption shown in the sync progress bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get historySyncing;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

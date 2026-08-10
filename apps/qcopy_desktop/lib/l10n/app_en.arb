@@ -112,5 +112,102 @@
   "trayKickedToast": "This device has been revoked",
   "@trayKickedToast": {
     "description": "System toast shown when the server kicks (revokes) this device."
+  },
+  "historySearchHint": "Search clipboard…",
+  "@historySearchHint": {
+    "description": "Placeholder text for the history popup search field."
+  },
+  "historyPinnedSection": "Pinned",
+  "@historyPinnedSection": {
+    "description": "Section header for pinned clip items."
+  },
+  "historyRecentSection": "Recent",
+  "@historyRecentSection": {
+    "description": "Section header for recent clip items."
+  },
+  "historyEmptyTitle": "No clipboard history yet",
+  "@historyEmptyTitle": {
+    "description": "Title shown when there is no clipboard history."
+  },
+  "historyEmptyDesc": "Copied content will appear here",
+  "@historyEmptyDesc": {
+    "description": "Description shown when there is no clipboard history."
+  },
+  "historyNoResults": "No results for \"{query}\"",
+  "@historyNoResults": {
+    "description": "Shown when the search query returns no results.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "historyClearSearch": "Clear search",
+  "@historyClearSearch": {
+    "description": "Button label to clear the active search query."
+  },
+  "historyCopiedToast": "Copied",
+  "@historyCopiedToast": {
+    "description": "Toast shown after selecting an item (written to clipboard)."
+  },
+  "historyDeletedToast": "Deleted",
+  "@historyDeletedToast": {
+    "description": "SnackBar message shown after deleting an item."
+  },
+  "historyUndo": "Undo",
+  "@historyUndo": {
+    "description": "SnackBar action to undo a deletion."
+  },
+  "historyOfflineBar": "Offline · showing local cache only",
+  "@historyOfflineBar": {
+    "description": "Bottom bar shown when the connection is offline."
+  },
+  "historyRetryButton": "Retry",
+  "@historyRetryButton": {
+    "description": "Button to retry loading after an error."
+  },
+  "historyLoadError": "Failed to load local data",
+  "@historyLoadError": {
+    "description": "Error message shown when local cache cannot be read."
+  },
+  "historyPinTooltip": "Pin",
+  "@historyPinTooltip": {
+    "description": "Tooltip for the pin button on a clip item."
+  },
+  "historyUnpinTooltip": "Unpin",
+  "@historyUnpinTooltip": {
+    "description": "Tooltip for the unpin button on a pinned clip item."
+  },
+  "historyDeleteTooltip": "Delete",
+  "@historyDeleteTooltip": {
+    "description": "Tooltip for the delete button on a clip item."
+  },
+  "historyDownloadTooltip": "Download",
+  "@historyDownloadTooltip": {
+    "description": "Tooltip for the download button on an undownloaded file item."
+  },
+  "historyImageLabel": "Image {width}x{height}",
+  "@historyImageLabel": {
+    "description": "Label for an image clip item showing dimensions.",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "historyImageGeneric": "Image",
+  "@historyImageGeneric": {
+    "description": "Generic label for an image clip item without known dimensions."
+  },
+  "historyFileNotDownloaded": "Not downloaded",
+  "@historyFileNotDownloaded": {
+    "description": "Label for a file_large item that has not been downloaded."
+  },
+  "historySyncing": "Syncing…",
+  "@historySyncing": {
+    "description": "Caption shown in the sync progress bar."
   }
 }

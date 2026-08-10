@@ -84,4 +84,71 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get trayKickedToast => '此设备已被吊销';
+
+  @override
+  String get historySearchHint => '搜索剪贴板…';
+
+  @override
+  String get historyPinnedSection => '已置顶';
+
+  @override
+  String get historyRecentSection => '近期';
+
+  @override
+  String get historyEmptyTitle => '还没有剪贴板历史';
+
+  @override
+  String get historyEmptyDesc => '复制内容后会出现在这里';
+
+  @override
+  String historyNoResults(String query) {
+    return '未找到 \"$query\"';
+  }
+
+  @override
+  String get historyClearSearch => '清除搜索';
+
+  @override
+  String get historyCopiedToast => '已复制';
+
+  @override
+  String get historyDeletedToast => '已删除';
+
+  @override
+  String get historyUndo => '撤销';
+
+  @override
+  String get historyOfflineBar => '离线模式 · 仅显示本地缓存';
+
+  @override
+  String get historyRetryButton => '重试加载';
+
+  @override
+  String get historyLoadError => '本地数据读取失败';
+
+  @override
+  String get historyPinTooltip => '置顶';
+
+  @override
+  String get historyUnpinTooltip => '取消置顶';
+
+  @override
+  String get historyDeleteTooltip => '删除';
+
+  @override
+  String get historyDownloadTooltip => '下载';
+
+  @override
+  String historyImageLabel(int width, int height) {
+    return '图片 ${width}x$height';
+  }
+
+  @override
+  String get historyImageGeneric => '图片';
+
+  @override
+  String get historyFileNotDownloaded => '未下载';
+
+  @override
+  String get historySyncing => '正在同步…';
 }

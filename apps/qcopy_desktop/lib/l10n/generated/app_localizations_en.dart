@@ -84,4 +84,71 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trayKickedToast => 'This device has been revoked';
+
+  @override
+  String get historySearchHint => 'Search clipboard…';
+
+  @override
+  String get historyPinnedSection => 'Pinned';
+
+  @override
+  String get historyRecentSection => 'Recent';
+
+  @override
+  String get historyEmptyTitle => 'No clipboard history yet';
+
+  @override
+  String get historyEmptyDesc => 'Copied content will appear here';
+
+  @override
+  String historyNoResults(String query) {
+    return 'No results for \"$query\"';
+  }
+
+  @override
+  String get historyClearSearch => 'Clear search';
+
+  @override
+  String get historyCopiedToast => 'Copied';
+
+  @override
+  String get historyDeletedToast => 'Deleted';
+
+  @override
+  String get historyUndo => 'Undo';
+
+  @override
+  String get historyOfflineBar => 'Offline · showing local cache only';
+
+  @override
+  String get historyRetryButton => 'Retry';
+
+  @override
+  String get historyLoadError => 'Failed to load local data';
+
+  @override
+  String get historyPinTooltip => 'Pin';
+
+  @override
+  String get historyUnpinTooltip => 'Unpin';
+
+  @override
+  String get historyDeleteTooltip => 'Delete';
+
+  @override
+  String get historyDownloadTooltip => 'Download';
+
+  @override
+  String historyImageLabel(int width, int height) {
+    return 'Image ${width}x$height';
+  }
+
+  @override
+  String get historyImageGeneric => 'Image';
+
+  @override
+  String get historyFileNotDownloaded => 'Not downloaded';
+
+  @override
+  String get historySyncing => 'Syncing…';
 }
