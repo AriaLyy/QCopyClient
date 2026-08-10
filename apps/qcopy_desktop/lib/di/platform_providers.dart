@@ -22,11 +22,8 @@ library;
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-<<<<<<< HEAD
 import 'package:qcopy_desktop/platform/macos_autostart.dart';
-=======
 import 'package:qcopy_desktop/l10n/generated/app_localizations.dart';
->>>>>>> origin/releases/20260803/1.0
 import 'package:qcopy_desktop/platform/macos_clipboard.dart';
 import 'package:qcopy_desktop/platform/macos_hotkey.dart';
 import 'package:qcopy_desktop/platform/macos_keystore.dart';
