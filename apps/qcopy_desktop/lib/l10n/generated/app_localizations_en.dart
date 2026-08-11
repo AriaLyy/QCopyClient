@@ -151,4 +151,94 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historySyncing => 'Syncing…';
+
+  @override
+  String get settingsTitle => 'QCopy Settings';
+
+  @override
+  String get settingsHubSection => 'Hub';
+
+  @override
+  String get settingsHostLabel => 'Host';
+
+  @override
+  String get settingsHostHint => '192.168.1.10:8443';
+
+  @override
+  String get settingsHostError => 'Please enter a valid host:port, e.g. 192.168.1.10:8443';
+
+  @override
+  String get settingsTestConnection => 'Test connection';
+
+  @override
+  String get settingsTesting => 'Testing…';
+
+  @override
+  String settingsTestSuccess(int ms) {
+    return 'Connection successful · ${ms}ms latency';
+  }
+
+  @override
+  String settingsTestFail(String reason) {
+    return 'Cannot connect: $reason';
+  }
+
+  @override
+  String get settingsFingerprintSection => 'Fingerprint & Trust';
+
+  @override
+  String get settingsFingerprintLabel => 'Current trusted fingerprint (first 8 bytes):';
+
+  @override
+  String get settingsFingerprintNone => 'Not paired yet — no fingerprint to display';
+
+  @override
+  String get settingsStartPairing => 'Start pairing';
+
+  @override
+  String get settingsRePair => 'Re-pair…';
+
+  @override
+  String get settingsRePairConfirmTitle => 'Re-pair with hub?';
+
+  @override
+  String get settingsRePairConfirmBody => 'This will clear the current trust and start a new pairing flow. Use this when the fingerprint changed, the private key is corrupted, or the hub was replaced. Continue?';
+
+  @override
+  String get settingsRePairConfirmButton => 'Re-pair';
+
+  @override
+  String get settingsCancel => 'Cancel';
+
+  @override
+  String get settingsGeneralSection => 'General';
+
+  @override
+  String get settingsAutostart => 'Launch QCopy at login';
+
+  @override
+  String get settingsThemeLabel => 'Theme';
+
+  @override
+  String get settingsThemeSystem => 'System';
+
+  @override
+  String get settingsThemeLight => 'Light';
+
+  @override
+  String get settingsThemeDark => 'Dark';
+
+  @override
+  String get settingsFingerprintWarning => 'Hub fingerprint changed — possible migration or hijack. Connection refused for your safety.';
+
+  @override
+  String get settingsCopyFingerprint => 'Copy';
+
+  @override
+  String get settingsFingerprintCopied => 'Fingerprint copied';
+
+  @override
+  String settingsStatusOnlineDevice(String device) {
+    return 'Connected · $device';
+  }
 }

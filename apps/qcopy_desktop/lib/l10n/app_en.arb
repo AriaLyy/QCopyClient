@@ -209,5 +209,126 @@
   "historySyncing": "Syncing…",
   "@historySyncing": {
     "description": "Caption shown in the sync progress bar."
+  },
+  "settingsTitle": "QCopy Settings",
+  "@settingsTitle": {
+    "description": "Window title for the settings window."
+  },
+  "settingsHubSection": "Hub",
+  "@settingsHubSection": {
+    "description": "Section header for hub connection settings."
+  },
+  "settingsHostLabel": "Host",
+  "@settingsHostLabel": {
+    "description": "Label for the hub host:port input field."
+  },
+  "settingsHostHint": "192.168.1.10:8443",
+  "@settingsHostHint": {
+    "description": "Placeholder for the hub host:port input."
+  },
+  "settingsHostError": "Please enter a valid host:port, e.g. 192.168.1.10:8443",
+  "@settingsHostError": {
+    "description": "Validation error for an invalid host:port."
+  },
+  "settingsTestConnection": "Test connection",
+  "@settingsTestConnection": {
+    "description": "Button to test the hub connection."
+  },
+  "settingsTesting": "Testing…",
+  "@settingsTesting": {
+    "description": "Button label shown while testing the connection."
+  },
+  "settingsTestSuccess": "Connection successful · {ms}ms latency",
+  "@settingsTestSuccess": {
+    "description": "Toast shown on a successful connection test.",
+    "placeholders": {
+      "ms": { "type": "int" }
+    }
+  },
+  "settingsTestFail": "Cannot connect: {reason}",
+  "@settingsTestFail": {
+    "description": "Toast shown on a failed connection test.",
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "settingsFingerprintSection": "Fingerprint & Trust",
+  "@settingsFingerprintSection": {
+    "description": "Section header for fingerprint management."
+  },
+  "settingsFingerprintLabel": "Current trusted fingerprint (first 8 bytes):",
+  "@settingsFingerprintLabel": {
+    "description": "Label above the displayed server fingerprint."
+  },
+  "settingsFingerprintNone": "Not paired yet — no fingerprint to display",
+  "@settingsFingerprintNone": {
+    "description": "Shown when no fingerprint has been established."
+  },
+  "settingsStartPairing": "Start pairing",
+  "@settingsStartPairing": {
+    "description": "Button to begin pairing when no fingerprint exists."
+  },
+  "settingsRePair": "Re-pair…",
+  "@settingsRePair": {
+    "description": "Danger button to trigger re-pairing."
+  },
+  "settingsRePairConfirmTitle": "Re-pair with hub?",
+  "@settingsRePairConfirmTitle": {
+    "description": "Title of the re-pair confirmation dialog."
+  },
+  "settingsRePairConfirmBody": "This will clear the current trust and start a new pairing flow. Use this when the fingerprint changed, the private key is corrupted, or the hub was replaced. Continue?",
+  "@settingsRePairConfirmBody": {
+    "description": "Body text of the re-pair confirmation dialog."
+  },
+  "settingsRePairConfirmButton": "Re-pair",
+  "@settingsRePairConfirmButton": {
+    "description": "Confirm button in the re-pair dialog."
+  },
+  "settingsCancel": "Cancel",
+  "@settingsCancel": {
+    "description": "Cancel button label."
+  },
+  "settingsGeneralSection": "General",
+  "@settingsGeneralSection": {
+    "description": "Section header for general settings."
+  },
+  "settingsAutostart": "Launch QCopy at login",
+  "@settingsAutostart": {
+    "description": "Label for the auto-start toggle switch."
+  },
+  "settingsThemeLabel": "Theme",
+  "@settingsThemeLabel": {
+    "description": "Label for the theme selection."
+  },
+  "settingsThemeSystem": "System",
+  "@settingsThemeSystem": {
+    "description": "Theme option: follow system."
+  },
+  "settingsThemeLight": "Light",
+  "@settingsThemeLight": {
+    "description": "Theme option: light mode."
+  },
+  "settingsThemeDark": "Dark",
+  "@settingsThemeDark": {
+    "description": "Theme option: dark mode."
+  },
+  "settingsFingerprintWarning": "Hub fingerprint changed — possible migration or hijack. Connection refused for your safety.",
+  "@settingsFingerprintWarning": {
+    "description": "Warning bar shown when the fingerprint mismatch is detected."
+  },
+  "settingsCopyFingerprint": "Copy",
+  "@settingsCopyFingerprint": {
+    "description": "Tooltip/button to copy the fingerprint."
+  },
+  "settingsFingerprintCopied": "Fingerprint copied",
+  "@settingsFingerprintCopied": {
+    "description": "Toast shown after copying the fingerprint."
+  },
+  "settingsStatusOnlineDevice": "Connected · {device}",
+  "@settingsStatusOnlineDevice": {
+    "description": "Status bar text when online with a device name.",
+    "placeholders": {
+      "device": { "type": "String" }
+    }
   }
 }

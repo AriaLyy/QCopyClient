@@ -370,6 +370,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Syncing…'**
   String get historySyncing;
+
+  /// Window title for the settings window.
+  ///
+  /// In en, this message translates to:
+  /// **'QCopy Settings'**
+  String get settingsTitle;
+
+  /// Section header for hub connection settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub'**
+  String get settingsHubSection;
+
+  /// Label for the hub host:port input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Host'**
+  String get settingsHostLabel;
+
+  /// Placeholder for the hub host:port input.
+  ///
+  /// In en, this message translates to:
+  /// **'192.168.1.10:8443'**
+  String get settingsHostHint;
+
+  /// Validation error for an invalid host:port.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a valid host:port, e.g. 192.168.1.10:8443'**
+  String get settingsHostError;
+
+  /// Button to test the hub connection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get settingsTestConnection;
+
+  /// Button label shown while testing the connection.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get settingsTesting;
+
+  /// Toast shown on a successful connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection successful · {ms}ms latency'**
+  String settingsTestSuccess(int ms);
+
+  /// Toast shown on a failed connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect: {reason}'**
+  String settingsTestFail(String reason);
+
+  /// Section header for fingerprint management.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint & Trust'**
+  String get settingsFingerprintSection;
+
+  /// Label above the displayed server fingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Current trusted fingerprint (first 8 bytes):'**
+  String get settingsFingerprintLabel;
+
+  /// Shown when no fingerprint has been established.
+  ///
+  /// In en, this message translates to:
+  /// **'Not paired yet — no fingerprint to display'**
+  String get settingsFingerprintNone;
+
+  /// Button to begin pairing when no fingerprint exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Start pairing'**
+  String get settingsStartPairing;
+
+  /// Danger button to trigger re-pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair…'**
+  String get settingsRePair;
+
+  /// Title of the re-pair confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair with hub?'**
+  String get settingsRePairConfirmTitle;
+
+  /// Body text of the re-pair confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'This will clear the current trust and start a new pairing flow. Use this when the fingerprint changed, the private key is corrupted, or the hub was replaced. Continue?'**
+  String get settingsRePairConfirmBody;
+
+  /// Confirm button in the re-pair dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair'**
+  String get settingsRePairConfirmButton;
+
+  /// Cancel button label.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get settingsCancel;
+
+  /// Section header for general settings.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsGeneralSection;
+
+  /// Label for the auto-start toggle switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch QCopy at login'**
+  String get settingsAutostart;
+
+  /// Label for the theme selection.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsThemeLabel;
+
+  /// Theme option: follow system.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get settingsThemeSystem;
+
+  /// Theme option: light mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get settingsThemeLight;
+
+  /// Theme option: dark mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get settingsThemeDark;
+
+  /// Warning bar shown when the fingerprint mismatch is detected.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub fingerprint changed — possible migration or hijack. Connection refused for your safety.'**
+  String get settingsFingerprintWarning;
+
+  /// Tooltip/button to copy the fingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get settingsCopyFingerprint;
+
+  /// Toast shown after copying the fingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint copied'**
+  String get settingsFingerprintCopied;
+
+  /// Status bar text when online with a device name.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · {device}'**
+  String settingsStatusOnlineDevice(String device);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
