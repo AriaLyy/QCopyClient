@@ -412,4 +412,133 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pairingGuideClose => '关闭';
+
+  @override
+  String get fileListTitle => '文件';
+
+  @override
+  String fileListDownloadingTitle(int count) {
+    return '文件 · 正在下载 $count 个';
+  }
+
+  @override
+  String get fileListSearchHint => '搜索文件…';
+
+  @override
+  String get fileListFilterAll => '全部';
+
+  @override
+  String get fileListFilterDocument => '文档';
+
+  @override
+  String get fileListFilterImage => '图片';
+
+  @override
+  String get fileListFilterArchive => '压缩包';
+
+  @override
+  String get fileListFilterOther => '其他';
+
+  @override
+  String fileListPinnedSection(int count) {
+    return '已置顶 ($count)';
+  }
+
+  @override
+  String get fileListRecentSection => '近期';
+
+  @override
+  String get fileListEmptyTitle => '还没有收到文件';
+
+  @override
+  String get fileListEmptyBody => '其他设备发送的文件会出现在这里';
+
+  @override
+  String get fileListNoResults => '没有匹配的文件';
+
+  @override
+  String get fileListClearFilters => '清除筛选';
+
+  @override
+  String get fileListStatusNotDownloaded => '未下载';
+
+  @override
+  String fileListStatusDownloading(int percent) {
+    return '下载中 $percent%';
+  }
+
+  @override
+  String get fileListStatusQueued => '排队中';
+
+  @override
+  String get fileListStatusDownloaded => '已下载';
+
+  @override
+  String get fileListStatusFailed => '下载失败';
+
+  @override
+  String get fileListButtonDownload => '下载';
+
+  @override
+  String get fileListButtonCancel => '取消';
+
+  @override
+  String get fileListButtonOpen => '打开';
+
+  @override
+  String get fileListButtonRetry => '重试';
+
+  @override
+  String get fileListButtonPin => '置顶';
+
+  @override
+  String get fileListButtonUnpin => '取消置顶';
+
+  @override
+  String get fileListButtonDelete => '删除';
+
+  @override
+  String get fileListErrorNotFound => '文件在中枢已不存在';
+
+  @override
+  String get fileListErrorQuota => '存储配额已满';
+
+  @override
+  String get fileListErrorIntegrity => '文件损坏，已自动清理';
+
+  @override
+  String get fileListErrorNetwork => '网络中断，可重试';
+
+  @override
+  String get fileListErrorTimeout => '下载超时，可重试';
+
+  @override
+  String get fileListLoadError => '本地数据读取失败';
+
+  @override
+  String get fileListRetryLoad => '重试加载';
+
+  @override
+  String get fileListDeletedToast => '已删除';
+
+  @override
+  String get fileListUndo => '撤销';
+
+  @override
+  String get fileListOfflineBar => '离线模式 · 已下载文件可打开，新下载待恢复连接';
+
+  @override
+  String fileListFromDevice(String device) {
+    return '来自 $device';
+  }
+
+  @override
+  String fileListDownloadingCount(int count) {
+    return '下载中 $count';
+  }
+
+  @override
+  String fileListQueuedCount(int count) {
+    return '排队 $count';
+  }
 }

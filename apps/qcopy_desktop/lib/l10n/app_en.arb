@@ -242,14 +242,18 @@
   "@settingsTestSuccess": {
     "description": "Toast shown on a successful connection test.",
     "placeholders": {
-      "ms": { "type": "int" }
+      "ms": {
+        "type": "int"
+      }
     }
   },
   "settingsTestFail": "Cannot connect: {reason}",
   "@settingsTestFail": {
     "description": "Toast shown on a failed connection test.",
     "placeholders": {
-      "reason": { "type": "String" }
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "settingsFingerprintSection": "Fingerprint & Trust",
@@ -328,7 +332,9 @@
   "@settingsStatusOnlineDevice": {
     "description": "Status bar text when online with a device name.",
     "placeholders": {
-      "device": { "type": "String" }
+      "device": {
+        "type": "String"
+      }
     }
   },
   "pairingGuideTitle": "Pairing Guide",
@@ -415,7 +421,9 @@
   "@pairingGuideHelloError": {
     "description": "Error toast when the hello request fails.",
     "placeholders": {
-      "reason": { "type": "String" }
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "pairingGuideVerifyFingerprint": "Verify the fingerprint",
@@ -462,7 +470,9 @@
   "@pairingGuideTotpRefreshIn": {
     "description": "Countdown text showing when the TOTP code will refresh.",
     "placeholders": {
-      "seconds": { "type": "int" }
+      "seconds": {
+        "type": "int"
+      }
     }
   },
   "pairingGuideTotpExpiringSoon": "Expiring soon…",
@@ -497,14 +507,18 @@
   "@pairingGuideDeviceLabel": {
     "description": "Label showing the paired device name.",
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
   "pairingGuideDeviceIdLabel": "Device ID: {id}",
   "@pairingGuideDeviceIdLabel": {
     "description": "Label showing the assigned device ID.",
     "placeholders": {
-      "id": { "type": "String" }
+      "id": {
+        "type": "String"
+      }
     }
   },
   "pairingGuideFingerprintSaved": "Fingerprint saved. Future connections will verify automatically.",
@@ -535,7 +549,9 @@
   "@pairingGuideFailBlocked": {
     "description": "Failure reason when blocked by IP rate limiting.",
     "placeholders": {
-      "minutes": { "type": "int" }
+      "minutes": {
+        "type": "int"
+      }
     }
   },
   "pairingGuideFailNetwork": "Network error. Please check your connection and retry.",
@@ -546,7 +562,9 @@
   "@pairingGuideFailUnknown": {
     "description": "Failure reason for unmapped errors.",
     "placeholders": {
-      "reason": { "type": "String" }
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "pairingGuideRetryTotp": "Back to pairing code",
@@ -560,5 +578,191 @@
   "pairingGuideClose": "Close",
   "@pairingGuideClose": {
     "description": "Button to close the mismatch dialog."
+  },
+  "fileListTitle": "Files",
+  "@fileListTitle": {
+    "description": "Window title for the file list window."
+  },
+  "fileListDownloadingTitle": "Files · Downloading {count}",
+  "@fileListDownloadingTitle": {
+    "description": "Window title when downloads are in progress.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListSearchHint": "Search files…",
+  "@fileListSearchHint": {
+    "description": "Placeholder for the file search input."
+  },
+  "fileListFilterAll": "All",
+  "@fileListFilterAll": {
+    "description": "Filter chip: show all file types."
+  },
+  "fileListFilterDocument": "Documents",
+  "@fileListFilterDocument": {
+    "description": "Filter chip: show document files only."
+  },
+  "fileListFilterImage": "Images",
+  "@fileListFilterImage": {
+    "description": "Filter chip: show image files only."
+  },
+  "fileListFilterArchive": "Archives",
+  "@fileListFilterArchive": {
+    "description": "Filter chip: show archive files only."
+  },
+  "fileListFilterOther": "Other",
+  "@fileListFilterOther": {
+    "description": "Filter chip: show other file types."
+  },
+  "fileListPinnedSection": "Pinned ({count})",
+  "@fileListPinnedSection": {
+    "description": "Section header for pinned files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListRecentSection": "Recent",
+  "@fileListRecentSection": {
+    "description": "Section header for recent files."
+  },
+  "fileListEmptyTitle": "No files yet",
+  "@fileListEmptyTitle": {
+    "description": "Empty state heading when no files exist."
+  },
+  "fileListEmptyBody": "Files sent from other devices will appear here",
+  "@fileListEmptyBody": {
+    "description": "Empty state subtext."
+  },
+  "fileListNoResults": "No matching files",
+  "@fileListNoResults": {
+    "description": "Shown when search/filter matches nothing."
+  },
+  "fileListClearFilters": "Clear filters",
+  "@fileListClearFilters": {
+    "description": "Button to clear search and filters."
+  },
+  "fileListStatusNotDownloaded": "Not downloaded",
+  "@fileListStatusNotDownloaded": {
+    "description": "Badge: file not yet downloaded."
+  },
+  "fileListStatusDownloading": "Downloading {percent}%",
+  "@fileListStatusDownloading": {
+    "description": "Badge: download in progress with percentage.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListStatusQueued": "Queued",
+  "@fileListStatusQueued": {
+    "description": "Badge: download waiting in queue."
+  },
+  "fileListStatusDownloaded": "Downloaded",
+  "@fileListStatusDownloaded": {
+    "description": "Badge: download complete."
+  },
+  "fileListStatusFailed": "Download failed",
+  "@fileListStatusFailed": {
+    "description": "Badge: download failed."
+  },
+  "fileListButtonDownload": "Download",
+  "@fileListButtonDownload": {
+    "description": "Button: start download."
+  },
+  "fileListButtonCancel": "Cancel",
+  "@fileListButtonCancel": {
+    "description": "Button: cancel active download."
+  },
+  "fileListButtonOpen": "Open",
+  "@fileListButtonOpen": {
+    "description": "Button: open downloaded file."
+  },
+  "fileListButtonRetry": "Retry",
+  "@fileListButtonRetry": {
+    "description": "Button: retry failed download."
+  },
+  "fileListButtonPin": "Pin",
+  "@fileListButtonPin": {
+    "description": "Tooltip: pin file."
+  },
+  "fileListButtonUnpin": "Unpin",
+  "@fileListButtonUnpin": {
+    "description": "Tooltip: unpin file."
+  },
+  "fileListButtonDelete": "Delete",
+  "@fileListButtonDelete": {
+    "description": "Tooltip: delete file."
+  },
+  "fileListErrorNotFound": "File no longer exists on hub",
+  "@fileListErrorNotFound": {
+    "description": "Error reason: NOT_FOUND (non-retryable)."
+  },
+  "fileListErrorQuota": "Storage quota exceeded",
+  "@fileListErrorQuota": {
+    "description": "Error reason: QUOTA_EXCEEDED (non-retryable)."
+  },
+  "fileListErrorIntegrity": "File corrupted, automatically cleaned",
+  "@fileListErrorIntegrity": {
+    "description": "Error reason: sha256 mismatch (non-retryable)."
+  },
+  "fileListErrorNetwork": "Network interrupted, tap retry",
+  "@fileListErrorNetwork": {
+    "description": "Error reason: network error (retryable)."
+  },
+  "fileListErrorTimeout": "Download timed out, tap retry",
+  "@fileListErrorTimeout": {
+    "description": "Error reason: timeout (retryable)."
+  },
+  "fileListLoadError": "Failed to load file data",
+  "@fileListLoadError": {
+    "description": "Error message when local cache read fails."
+  },
+  "fileListRetryLoad": "Retry loading",
+  "@fileListRetryLoad": {
+    "description": "Button to retry loading after error."
+  },
+  "fileListDeletedToast": "Deleted",
+  "@fileListDeletedToast": {
+    "description": "SnackBar message after deleting a file."
+  },
+  "fileListUndo": "Undo",
+  "@fileListUndo": {
+    "description": "SnackBar action to undo deletion."
+  },
+  "fileListOfflineBar": "Offline · downloaded files can be opened; new downloads resume when reconnected",
+  "@fileListOfflineBar": {
+    "description": "Bottom bar shown when offline."
+  },
+  "fileListFromDevice": "from {device}",
+  "@fileListFromDevice": {
+    "description": "Caption: source device name.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "fileListDownloadingCount": "Downloading {count}",
+  "@fileListDownloadingCount": {
+    "description": "Status bar: number of active downloads.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListQueuedCount": "Queued {count}",
+  "@fileListQueuedCount": {
+    "description": "Status bar: number of queued downloads.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }
