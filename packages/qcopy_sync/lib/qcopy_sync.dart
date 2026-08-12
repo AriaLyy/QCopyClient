@@ -44,6 +44,11 @@ export 'data/sync/cursor_replay.dart';
 export 'domain/usecases/push_clip.dart';
 export 'data/sync/offline_queue.dart';
 
+// T-12 (T-F07): file-transfer HTTP abstraction + DTOs. Exposed so that the
+// FileUploader/FileDownloader unit tests can implement fakes against the
+// FileHttpTransfer seam (DIP). The Dio concretion (dio_file_http_transfer.dart)
+// is intentionally NOT re-exported — it is an infra detail.
+export 'data/filetransfer/file_http_transfer.dart';
 export 'data/filetransfer/file_router.dart';
 export 'data/filetransfer/file_uploader.dart';
 export 'data/filetransfer/file_downloader.dart';
