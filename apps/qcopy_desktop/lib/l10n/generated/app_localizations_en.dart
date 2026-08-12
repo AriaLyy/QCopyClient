@@ -412,4 +412,133 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairingGuideClose => 'Close';
+
+  @override
+  String get fileListTitle => 'Files';
+
+  @override
+  String fileListDownloadingTitle(int count) {
+    return 'Files · Downloading $count';
+  }
+
+  @override
+  String get fileListSearchHint => 'Search files…';
+
+  @override
+  String get fileListFilterAll => 'All';
+
+  @override
+  String get fileListFilterDocument => 'Documents';
+
+  @override
+  String get fileListFilterImage => 'Images';
+
+  @override
+  String get fileListFilterArchive => 'Archives';
+
+  @override
+  String get fileListFilterOther => 'Other';
+
+  @override
+  String fileListPinnedSection(int count) {
+    return 'Pinned ($count)';
+  }
+
+  @override
+  String get fileListRecentSection => 'Recent';
+
+  @override
+  String get fileListEmptyTitle => 'No files yet';
+
+  @override
+  String get fileListEmptyBody => 'Files sent from other devices will appear here';
+
+  @override
+  String get fileListNoResults => 'No matching files';
+
+  @override
+  String get fileListClearFilters => 'Clear filters';
+
+  @override
+  String get fileListStatusNotDownloaded => 'Not downloaded';
+
+  @override
+  String fileListStatusDownloading(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get fileListStatusQueued => 'Queued';
+
+  @override
+  String get fileListStatusDownloaded => 'Downloaded';
+
+  @override
+  String get fileListStatusFailed => 'Download failed';
+
+  @override
+  String get fileListButtonDownload => 'Download';
+
+  @override
+  String get fileListButtonCancel => 'Cancel';
+
+  @override
+  String get fileListButtonOpen => 'Open';
+
+  @override
+  String get fileListButtonRetry => 'Retry';
+
+  @override
+  String get fileListButtonPin => 'Pin';
+
+  @override
+  String get fileListButtonUnpin => 'Unpin';
+
+  @override
+  String get fileListButtonDelete => 'Delete';
+
+  @override
+  String get fileListErrorNotFound => 'File no longer exists on hub';
+
+  @override
+  String get fileListErrorQuota => 'Storage quota exceeded';
+
+  @override
+  String get fileListErrorIntegrity => 'File corrupted, automatically cleaned';
+
+  @override
+  String get fileListErrorNetwork => 'Network interrupted, tap retry';
+
+  @override
+  String get fileListErrorTimeout => 'Download timed out, tap retry';
+
+  @override
+  String get fileListLoadError => 'Failed to load file data';
+
+  @override
+  String get fileListRetryLoad => 'Retry loading';
+
+  @override
+  String get fileListDeletedToast => 'Deleted';
+
+  @override
+  String get fileListUndo => 'Undo';
+
+  @override
+  String get fileListOfflineBar => 'Offline · downloaded files can be opened; new downloads resume when reconnected';
+
+  @override
+  String fileListFromDevice(String device) {
+    return 'from $device';
+  }
+
+  @override
+  String fileListDownloadingCount(int count) {
+    return 'Downloading $count';
+  }
+
+  @override
+  String fileListQueuedCount(int count) {
+    return 'Queued $count';
+  }
 }

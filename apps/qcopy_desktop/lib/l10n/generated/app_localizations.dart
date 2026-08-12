@@ -856,6 +856,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Close'**
   String get pairingGuideClose;
+
+  /// Window title for the file list window.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get fileListTitle;
+
+  /// Window title when downloads are in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Files · Downloading {count}'**
+  String fileListDownloadingTitle(int count);
+
+  /// Placeholder for the file search input.
+  ///
+  /// In en, this message translates to:
+  /// **'Search files…'**
+  String get fileListSearchHint;
+
+  /// Filter chip: show all file types.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get fileListFilterAll;
+
+  /// Filter chip: show document files only.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get fileListFilterDocument;
+
+  /// Filter chip: show image files only.
+  ///
+  /// In en, this message translates to:
+  /// **'Images'**
+  String get fileListFilterImage;
+
+  /// Filter chip: show archive files only.
+  ///
+  /// In en, this message translates to:
+  /// **'Archives'**
+  String get fileListFilterArchive;
+
+  /// Filter chip: show other file types.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get fileListFilterOther;
+
+  /// Section header for pinned files.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned ({count})'**
+  String fileListPinnedSection(int count);
+
+  /// Section header for recent files.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get fileListRecentSection;
+
+  /// Empty state heading when no files exist.
+  ///
+  /// In en, this message translates to:
+  /// **'No files yet'**
+  String get fileListEmptyTitle;
+
+  /// Empty state subtext.
+  ///
+  /// In en, this message translates to:
+  /// **'Files sent from other devices will appear here'**
+  String get fileListEmptyBody;
+
+  /// Shown when search/filter matches nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching files'**
+  String get fileListNoResults;
+
+  /// Button to clear search and filters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get fileListClearFilters;
+
+  /// Badge: file not yet downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not downloaded'**
+  String get fileListStatusNotDownloaded;
+
+  /// Badge: download in progress with percentage.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String fileListStatusDownloading(int percent);
+
+  /// Badge: download waiting in queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get fileListStatusQueued;
+
+  /// Badge: download complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get fileListStatusDownloaded;
+
+  /// Badge: download failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed'**
+  String get fileListStatusFailed;
+
+  /// Button: start download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get fileListButtonDownload;
+
+  /// Button: cancel active download.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get fileListButtonCancel;
+
+  /// Button: open downloaded file.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get fileListButtonOpen;
+
+  /// Button: retry failed download.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get fileListButtonRetry;
+
+  /// Tooltip: pin file.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get fileListButtonPin;
+
+  /// Tooltip: unpin file.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get fileListButtonUnpin;
+
+  /// Tooltip: delete file.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get fileListButtonDelete;
+
+  /// Error reason: NOT_FOUND (non-retryable).
+  ///
+  /// In en, this message translates to:
+  /// **'File no longer exists on hub'**
+  String get fileListErrorNotFound;
+
+  /// Error reason: QUOTA_EXCEEDED (non-retryable).
+  ///
+  /// In en, this message translates to:
+  /// **'Storage quota exceeded'**
+  String get fileListErrorQuota;
+
+  /// Error reason: sha256 mismatch (non-retryable).
+  ///
+  /// In en, this message translates to:
+  /// **'File corrupted, automatically cleaned'**
+  String get fileListErrorIntegrity;
+
+  /// Error reason: network error (retryable).
+  ///
+  /// In en, this message translates to:
+  /// **'Network interrupted, tap retry'**
+  String get fileListErrorNetwork;
+
+  /// Error reason: timeout (retryable).
+  ///
+  /// In en, this message translates to:
+  /// **'Download timed out, tap retry'**
+  String get fileListErrorTimeout;
+
+  /// Error message when local cache read fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load file data'**
+  String get fileListLoadError;
+
+  /// Button to retry loading after error.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading'**
+  String get fileListRetryLoad;
+
+  /// SnackBar message after deleting a file.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get fileListDeletedToast;
+
+  /// SnackBar action to undo deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get fileListUndo;
+
+  /// Bottom bar shown when offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · downloaded files can be opened; new downloads resume when reconnected'**
+  String get fileListOfflineBar;
+
+  /// Caption: source device name.
+  ///
+  /// In en, this message translates to:
+  /// **'from {device}'**
+  String fileListFromDevice(String device);
+
+  /// Status bar: number of active downloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {count}'**
+  String fileListDownloadingCount(int count);
+
+  /// Status bar: number of queued downloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued {count}'**
+  String fileListQueuedCount(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
