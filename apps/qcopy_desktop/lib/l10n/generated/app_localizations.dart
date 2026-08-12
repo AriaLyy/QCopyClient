@@ -538,6 +538,324 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connected · {device}'**
   String settingsStatusOnlineDevice(String device);
+
+  /// Window title for the pairing guide.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing Guide'**
+  String get pairingGuideTitle;
+
+  /// Step indicator label: discovery step.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover'**
+  String get pairingGuideStepDiscovery;
+
+  /// Step indicator label: address input step.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get pairingGuideStepAddress;
+
+  /// Step indicator label: fingerprint verification step.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint'**
+  String get pairingGuideStepFingerprint;
+
+  /// Step indicator label: TOTP code step.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get pairingGuideStepCode;
+
+  /// Step indicator label: handshake step.
+  ///
+  /// In en, this message translates to:
+  /// **'Handshake'**
+  String get pairingGuideStepHandshake;
+
+  /// Loading text while mDNS discovery is in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching local network…'**
+  String get pairingGuideSearching;
+
+  /// Empty state when no hub is discovered within the timeout.
+  ///
+  /// In en, this message translates to:
+  /// **'No QCopy hub found on this network'**
+  String get pairingGuideNoHubFound;
+
+  /// Button to switch to manual host:port entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter address manually'**
+  String get pairingGuideManualInput;
+
+  /// Hint text under the manual input button.
+  ///
+  /// In en, this message translates to:
+  /// **'For cross-network or isolated environments, enter the address manually.'**
+  String get pairingGuideManualInputHint;
+
+  /// Section header above the discovered hub list.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a QCopy hub'**
+  String get pairingGuideSelectHub;
+
+  /// Section header for the host:port input step.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter hub address'**
+  String get pairingGuideEnterAddress;
+
+  /// Placeholder for the hub address input.
+  ///
+  /// In en, this message translates to:
+  /// **'192.168.1.10:8443'**
+  String get pairingGuideHostHint;
+
+  /// Label for the pairing ID input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing ID'**
+  String get pairingGuidePairingIdLabel;
+
+  /// Placeholder for the pairing ID input.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from the dashboard'**
+  String get pairingGuidePairingIdHint;
+
+  /// Helper text reminding the user to generate an invite first.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure the dashboard has generated a pairing invite.'**
+  String get pairingGuideEnsureInvite;
+
+  /// Validation error for an invalid hub address.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a valid address, e.g. 192.168.1.10:8443'**
+  String get pairingGuideHostError;
+
+  /// Validation error for a missing pairing ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter the pairing ID from the dashboard.'**
+  String get pairingGuidePairingIdError;
+
+  /// Button to advance to the next step.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get pairingGuideNext;
+
+  /// Button to return to the previous step.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get pairingGuideBack;
+
+  /// Error toast when the hello request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect to hub: {reason}'**
+  String pairingGuideHelloError(String reason);
+
+  /// Section header for the fingerprint verification step.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify the fingerprint'**
+  String get pairingGuideVerifyFingerprint;
+
+  /// Label above the displayed server fingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub fingerprint (first 8 bytes):'**
+  String get pairingGuideServerFingerprint;
+
+  /// Instruction telling the user to compare fingerprints.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the dashboard Device Management and check if the first 8 bytes match.'**
+  String get pairingGuideFingerprintInstruction;
+
+  /// Radio option: fingerprint confirmed matching.
+  ///
+  /// In en, this message translates to:
+  /// **'They match'**
+  String get pairingGuideFingerprintMatch;
+
+  /// Radio option: fingerprint does not match.
+  ///
+  /// In en, this message translates to:
+  /// **'They don\'t match (will abort)'**
+  String get pairingGuideFingerprintMismatch;
+
+  /// Button to proceed after confirming the fingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed, continue'**
+  String get pairingGuideConfirmContinue;
+
+  /// Title of the mismatch abort dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint mismatch'**
+  String get pairingGuideFingerprintMismatchTitle;
+
+  /// Body text of the mismatch abort dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible man-in-the-middle attack. Pairing has been aborted for your safety.'**
+  String get pairingGuideFingerprintMismatchBody;
+
+  /// Section header for the TOTP input step.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter pairing code'**
+  String get pairingGuideEnterTotp;
+
+  /// Label above the TOTP input fields.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit pairing code from dashboard (updates every 30s):'**
+  String get pairingGuideTotpLabel;
+
+  /// Countdown text showing when the TOTP code will refresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Code refreshes in {seconds}s'**
+  String pairingGuideTotpRefreshIn(int seconds);
+
+  /// Warning text when less than 5 seconds remain.
+  ///
+  /// In en, this message translates to:
+  /// **'Expiring soon…'**
+  String get pairingGuideTotpExpiringSoon;
+
+  /// Toast shown when the TOTP window rotates and input is cleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing code refreshed, please re-enter'**
+  String get pairingGuideTotpRefreshed;
+
+  /// Button to begin the SPAKE2 handshake.
+  ///
+  /// In en, this message translates to:
+  /// **'Start pairing'**
+  String get pairingGuideStartPairing;
+
+  /// Title shown during the handshake step.
+  ///
+  /// In en, this message translates to:
+  /// **'Handshaking with hub…'**
+  String get pairingGuideHandshaking;
+
+  /// Status text during the SPAKE2 handshake.
+  ///
+  /// In en, this message translates to:
+  /// **'SPAKE2 handshake · verifying code and signature'**
+  String get pairingGuideSpake2Status;
+
+  /// Reassurance text during the handshake.
+  ///
+  /// In en, this message translates to:
+  /// **'This usually takes 2-3 seconds. Please don\'t close the window.'**
+  String get pairingGuideDoNotClose;
+
+  /// Heading shown on the success step.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing successful!'**
+  String get pairingGuideSuccess;
+
+  /// Label showing the paired device name.
+  ///
+  /// In en, this message translates to:
+  /// **'Device: {name}'**
+  String pairingGuideDeviceLabel(String name);
+
+  /// Label showing the assigned device ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Device ID: {id}'**
+  String pairingGuideDeviceIdLabel(String id);
+
+  /// Confirmation text on the success step.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint saved. Future connections will verify automatically.'**
+  String get pairingGuideFingerprintSaved;
+
+  /// Button to close the pairing guide on success.
+  ///
+  /// In en, this message translates to:
+  /// **'Done, start using'**
+  String get pairingGuideDone;
+
+  /// Heading shown on the failure step.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing failed'**
+  String get pairingGuideFailed;
+
+  /// Failure reason for SPAKE2 verification failure.
+  ///
+  /// In en, this message translates to:
+  /// **'TOTP mismatch or payload tampered. Check the code and try again.'**
+  String get pairingGuideFailSpake2;
+
+  /// Failure reason for ed25519 signature failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature verification error.'**
+  String get pairingGuideFailSig;
+
+  /// Failure reason for used/expired pairing ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing invite already used or expired. Please regenerate on the dashboard.'**
+  String get pairingGuideFailUsed;
+
+  /// Failure reason when blocked by IP rate limiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate limited. Unblocks in {minutes} min.'**
+  String pairingGuideFailBlocked(int minutes);
+
+  /// Failure reason for network/timeout errors.
+  ///
+  /// In en, this message translates to:
+  /// **'Network error. Please check your connection and retry.'**
+  String get pairingGuideFailNetwork;
+
+  /// Failure reason for unmapped errors.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown error: {reason}'**
+  String pairingGuideFailUnknown(String reason);
+
+  /// Button to go back to the TOTP step from failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to pairing code'**
+  String get pairingGuideRetryTotp;
+
+  /// Button to restart discovery from the failure step.
+  ///
+  /// In en, this message translates to:
+  /// **'Rediscover'**
+  String get pairingGuideRediscover;
+
+  /// Button to close the mismatch dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get pairingGuideClose;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
