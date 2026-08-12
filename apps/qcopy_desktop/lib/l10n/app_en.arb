@@ -330,5 +330,235 @@
     "placeholders": {
       "device": { "type": "String" }
     }
+  },
+  "pairingGuideTitle": "Pairing Guide",
+  "@pairingGuideTitle": {
+    "description": "Window title for the pairing guide."
+  },
+  "pairingGuideStepDiscovery": "Discover",
+  "@pairingGuideStepDiscovery": {
+    "description": "Step indicator label: discovery step."
+  },
+  "pairingGuideStepAddress": "Address",
+  "@pairingGuideStepAddress": {
+    "description": "Step indicator label: address input step."
+  },
+  "pairingGuideStepFingerprint": "Fingerprint",
+  "@pairingGuideStepFingerprint": {
+    "description": "Step indicator label: fingerprint verification step."
+  },
+  "pairingGuideStepCode": "Code",
+  "@pairingGuideStepCode": {
+    "description": "Step indicator label: TOTP code step."
+  },
+  "pairingGuideStepHandshake": "Handshake",
+  "@pairingGuideStepHandshake": {
+    "description": "Step indicator label: handshake step."
+  },
+  "pairingGuideSearching": "Searching local network…",
+  "@pairingGuideSearching": {
+    "description": "Loading text while mDNS discovery is in progress."
+  },
+  "pairingGuideNoHubFound": "No QCopy hub found on this network",
+  "@pairingGuideNoHubFound": {
+    "description": "Empty state when no hub is discovered within the timeout."
+  },
+  "pairingGuideManualInput": "Enter address manually",
+  "@pairingGuideManualInput": {
+    "description": "Button to switch to manual host:port entry."
+  },
+  "pairingGuideManualInputHint": "For cross-network or isolated environments, enter the address manually.",
+  "@pairingGuideManualInputHint": {
+    "description": "Hint text under the manual input button."
+  },
+  "pairingGuideSelectHub": "Select a QCopy hub",
+  "@pairingGuideSelectHub": {
+    "description": "Section header above the discovered hub list."
+  },
+  "pairingGuideEnterAddress": "Enter hub address",
+  "@pairingGuideEnterAddress": {
+    "description": "Section header for the host:port input step."
+  },
+  "pairingGuideHostHint": "192.168.1.10:8443",
+  "@pairingGuideHostHint": {
+    "description": "Placeholder for the hub address input."
+  },
+  "pairingGuidePairingIdLabel": "Pairing ID",
+  "@pairingGuidePairingIdLabel": {
+    "description": "Label for the pairing ID input field."
+  },
+  "pairingGuidePairingIdHint": "Copy from the dashboard",
+  "@pairingGuidePairingIdHint": {
+    "description": "Placeholder for the pairing ID input."
+  },
+  "pairingGuideEnsureInvite": "Make sure the dashboard has generated a pairing invite.",
+  "@pairingGuideEnsureInvite": {
+    "description": "Helper text reminding the user to generate an invite first."
+  },
+  "pairingGuideHostError": "Please enter a valid address, e.g. 192.168.1.10:8443",
+  "@pairingGuideHostError": {
+    "description": "Validation error for an invalid hub address."
+  },
+  "pairingGuidePairingIdError": "Please enter the pairing ID from the dashboard.",
+  "@pairingGuidePairingIdError": {
+    "description": "Validation error for a missing pairing ID."
+  },
+  "pairingGuideNext": "Next",
+  "@pairingGuideNext": {
+    "description": "Button to advance to the next step."
+  },
+  "pairingGuideBack": "Back",
+  "@pairingGuideBack": {
+    "description": "Button to return to the previous step."
+  },
+  "pairingGuideHelloError": "Cannot connect to hub: {reason}",
+  "@pairingGuideHelloError": {
+    "description": "Error toast when the hello request fails.",
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "pairingGuideVerifyFingerprint": "Verify the fingerprint",
+  "@pairingGuideVerifyFingerprint": {
+    "description": "Section header for the fingerprint verification step."
+  },
+  "pairingGuideServerFingerprint": "Hub fingerprint (first 8 bytes):",
+  "@pairingGuideServerFingerprint": {
+    "description": "Label above the displayed server fingerprint."
+  },
+  "pairingGuideFingerprintInstruction": "Go to the dashboard Device Management and check if the first 8 bytes match.",
+  "@pairingGuideFingerprintInstruction": {
+    "description": "Instruction telling the user to compare fingerprints."
+  },
+  "pairingGuideFingerprintMatch": "They match",
+  "@pairingGuideFingerprintMatch": {
+    "description": "Radio option: fingerprint confirmed matching."
+  },
+  "pairingGuideFingerprintMismatch": "They don't match (will abort)",
+  "@pairingGuideFingerprintMismatch": {
+    "description": "Radio option: fingerprint does not match."
+  },
+  "pairingGuideConfirmContinue": "Confirmed, continue",
+  "@pairingGuideConfirmContinue": {
+    "description": "Button to proceed after confirming the fingerprint."
+  },
+  "pairingGuideFingerprintMismatchTitle": "Fingerprint mismatch",
+  "@pairingGuideFingerprintMismatchTitle": {
+    "description": "Title of the mismatch abort dialog."
+  },
+  "pairingGuideFingerprintMismatchBody": "Possible man-in-the-middle attack. Pairing has been aborted for your safety.",
+  "@pairingGuideFingerprintMismatchBody": {
+    "description": "Body text of the mismatch abort dialog."
+  },
+  "pairingGuideEnterTotp": "Enter pairing code",
+  "@pairingGuideEnterTotp": {
+    "description": "Section header for the TOTP input step."
+  },
+  "pairingGuideTotpLabel": "6-digit pairing code from dashboard (updates every 30s):",
+  "@pairingGuideTotpLabel": {
+    "description": "Label above the TOTP input fields."
+  },
+  "pairingGuideTotpRefreshIn": "Code refreshes in {seconds}s",
+  "@pairingGuideTotpRefreshIn": {
+    "description": "Countdown text showing when the TOTP code will refresh.",
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "pairingGuideTotpExpiringSoon": "Expiring soon…",
+  "@pairingGuideTotpExpiringSoon": {
+    "description": "Warning text when less than 5 seconds remain."
+  },
+  "pairingGuideTotpRefreshed": "Pairing code refreshed, please re-enter",
+  "@pairingGuideTotpRefreshed": {
+    "description": "Toast shown when the TOTP window rotates and input is cleared."
+  },
+  "pairingGuideStartPairing": "Start pairing",
+  "@pairingGuideStartPairing": {
+    "description": "Button to begin the SPAKE2 handshake."
+  },
+  "pairingGuideHandshaking": "Handshaking with hub…",
+  "@pairingGuideHandshaking": {
+    "description": "Title shown during the handshake step."
+  },
+  "pairingGuideSpake2Status": "SPAKE2 handshake · verifying code and signature",
+  "@pairingGuideSpake2Status": {
+    "description": "Status text during the SPAKE2 handshake."
+  },
+  "pairingGuideDoNotClose": "This usually takes 2-3 seconds. Please don't close the window.",
+  "@pairingGuideDoNotClose": {
+    "description": "Reassurance text during the handshake."
+  },
+  "pairingGuideSuccess": "Pairing successful!",
+  "@pairingGuideSuccess": {
+    "description": "Heading shown on the success step."
+  },
+  "pairingGuideDeviceLabel": "Device: {name}",
+  "@pairingGuideDeviceLabel": {
+    "description": "Label showing the paired device name.",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pairingGuideDeviceIdLabel": "Device ID: {id}",
+  "@pairingGuideDeviceIdLabel": {
+    "description": "Label showing the assigned device ID.",
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "pairingGuideFingerprintSaved": "Fingerprint saved. Future connections will verify automatically.",
+  "@pairingGuideFingerprintSaved": {
+    "description": "Confirmation text on the success step."
+  },
+  "pairingGuideDone": "Done, start using",
+  "@pairingGuideDone": {
+    "description": "Button to close the pairing guide on success."
+  },
+  "pairingGuideFailed": "Pairing failed",
+  "@pairingGuideFailed": {
+    "description": "Heading shown on the failure step."
+  },
+  "pairingGuideFailSpake2": "TOTP mismatch or payload tampered. Check the code and try again.",
+  "@pairingGuideFailSpake2": {
+    "description": "Failure reason for SPAKE2 verification failure."
+  },
+  "pairingGuideFailSig": "Signature verification error.",
+  "@pairingGuideFailSig": {
+    "description": "Failure reason for ed25519 signature failure."
+  },
+  "pairingGuideFailUsed": "Pairing invite already used or expired. Please regenerate on the dashboard.",
+  "@pairingGuideFailUsed": {
+    "description": "Failure reason for used/expired pairing ID."
+  },
+  "pairingGuideFailBlocked": "Rate limited. Unblocks in {minutes} min.",
+  "@pairingGuideFailBlocked": {
+    "description": "Failure reason when blocked by IP rate limiting.",
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "pairingGuideFailNetwork": "Network error. Please check your connection and retry.",
+  "@pairingGuideFailNetwork": {
+    "description": "Failure reason for network/timeout errors."
+  },
+  "pairingGuideFailUnknown": "Unknown error: {reason}",
+  "@pairingGuideFailUnknown": {
+    "description": "Failure reason for unmapped errors.",
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "pairingGuideRetryTotp": "Back to pairing code",
+  "@pairingGuideRetryTotp": {
+    "description": "Button to go back to the TOTP step from failure."
+  },
+  "pairingGuideRediscover": "Rediscover",
+  "@pairingGuideRediscover": {
+    "description": "Button to restart discovery from the failure step."
+  },
+  "pairingGuideClose": "Close",
+  "@pairingGuideClose": {
+    "description": "Button to close the mismatch dialog."
   }
 }

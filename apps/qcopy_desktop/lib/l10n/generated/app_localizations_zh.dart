@@ -241,4 +241,175 @@ class AppLocalizationsZh extends AppLocalizations {
   String settingsStatusOnlineDevice(String device) {
     return '已连接 · $device';
   }
+
+  @override
+  String get pairingGuideTitle => '配对引导';
+
+  @override
+  String get pairingGuideStepDiscovery => '发现';
+
+  @override
+  String get pairingGuideStepAddress => '地址';
+
+  @override
+  String get pairingGuideStepFingerprint => '指纹';
+
+  @override
+  String get pairingGuideStepCode => '配对码';
+
+  @override
+  String get pairingGuideStepHandshake => '握手';
+
+  @override
+  String get pairingGuideSearching => '正在搜索局域网…';
+
+  @override
+  String get pairingGuideNoHubFound => '未在同一局域网发现中枢';
+
+  @override
+  String get pairingGuideManualInput => '手动输入地址';
+
+  @override
+  String get pairingGuideManualInputHint => '跨网或隔离环境请手动输入地址';
+
+  @override
+  String get pairingGuideSelectHub => '选择 QCopy 中枢';
+
+  @override
+  String get pairingGuideEnterAddress => '输入中枢地址';
+
+  @override
+  String get pairingGuideHostHint => '192.168.1.10:8443';
+
+  @override
+  String get pairingGuidePairingIdLabel => '配对 ID';
+
+  @override
+  String get pairingGuidePairingIdHint => '从仪表板复制';
+
+  @override
+  String get pairingGuideEnsureInvite => '请确保仪表板已生成配对邀请';
+
+  @override
+  String get pairingGuideHostError => '请输入合法的地址，如 192.168.1.10:8443';
+
+  @override
+  String get pairingGuidePairingIdError => '请输入仪表板上的配对 ID';
+
+  @override
+  String get pairingGuideNext => '下一步';
+
+  @override
+  String get pairingGuideBack => '上一步';
+
+  @override
+  String pairingGuideHelloError(String reason) {
+    return '无法连接中枢：$reason';
+  }
+
+  @override
+  String get pairingGuideVerifyFingerprint => '核对你看到的指纹';
+
+  @override
+  String get pairingGuideServerFingerprint => '中枢指纹(前 8 字节):';
+
+  @override
+  String get pairingGuideFingerprintInstruction => '请前往仪表板「设备管理」核对显示的指纹前 8 字节是否一致';
+
+  @override
+  String get pairingGuideFingerprintMatch => '完全一致';
+
+  @override
+  String get pairingGuideFingerprintMismatch => '不一致(将中止)';
+
+  @override
+  String get pairingGuideConfirmContinue => '确认一致, 继续';
+
+  @override
+  String get pairingGuideFingerprintMismatchTitle => '指纹不符';
+
+  @override
+  String get pairingGuideFingerprintMismatchBody => '可能存在中间人攻击，已中止配对';
+
+  @override
+  String get pairingGuideEnterTotp => '输入配对码';
+
+  @override
+  String get pairingGuideTotpLabel => '仪表板显示的 6 位配对码(每 30s 更新):';
+
+  @override
+  String pairingGuideTotpRefreshIn(int seconds) {
+    return '配对码 ${seconds}s 后刷新';
+  }
+
+  @override
+  String get pairingGuideTotpExpiringSoon => '即将刷新…';
+
+  @override
+  String get pairingGuideTotpRefreshed => '配对码已刷新，请重新输入';
+
+  @override
+  String get pairingGuideStartPairing => '开始配对';
+
+  @override
+  String get pairingGuideHandshaking => '正在与中枢握手…';
+
+  @override
+  String get pairingGuideSpake2Status => 'SPAKE2 握手 · 验证配对码与签名';
+
+  @override
+  String get pairingGuideDoNotClose => '此过程通常 2-3 秒, 请勿关闭窗口';
+
+  @override
+  String get pairingGuideSuccess => '配对成功!';
+
+  @override
+  String pairingGuideDeviceLabel(String name) {
+    return '设备: $name';
+  }
+
+  @override
+  String pairingGuideDeviceIdLabel(String id) {
+    return '设备 ID: $id';
+  }
+
+  @override
+  String get pairingGuideFingerprintSaved => '指纹已保存, 后续连接将自动校验';
+
+  @override
+  String get pairingGuideDone => '完成, 开始使用';
+
+  @override
+  String get pairingGuideFailed => '配对失败';
+
+  @override
+  String get pairingGuideFailSpake2 => '配对码不符或载荷被篡改, 请检查后重试';
+
+  @override
+  String get pairingGuideFailSig => '签名验证错误';
+
+  @override
+  String get pairingGuideFailUsed => '邀请已用或过期, 请在仪表板重新生成';
+
+  @override
+  String pairingGuideFailBlocked(int minutes) {
+    return '已被限流, $minutes 分钟后解封';
+  }
+
+  @override
+  String get pairingGuideFailNetwork => '网络错误, 请检查网络后重试';
+
+  @override
+  String pairingGuideFailUnknown(String reason) {
+    return '未知错误: $reason';
+  }
+
+  @override
+  String get pairingGuideRetryTotp => '返回配对码';
+
+  @override
+  String get pairingGuideRediscover => '重新发现';
+
+  @override
+  String get pairingGuideClose => '关闭';
 }

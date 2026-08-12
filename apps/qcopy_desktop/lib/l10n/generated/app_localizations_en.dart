@@ -241,4 +241,175 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsStatusOnlineDevice(String device) {
     return 'Connected · $device';
   }
+
+  @override
+  String get pairingGuideTitle => 'Pairing Guide';
+
+  @override
+  String get pairingGuideStepDiscovery => 'Discover';
+
+  @override
+  String get pairingGuideStepAddress => 'Address';
+
+  @override
+  String get pairingGuideStepFingerprint => 'Fingerprint';
+
+  @override
+  String get pairingGuideStepCode => 'Code';
+
+  @override
+  String get pairingGuideStepHandshake => 'Handshake';
+
+  @override
+  String get pairingGuideSearching => 'Searching local network…';
+
+  @override
+  String get pairingGuideNoHubFound => 'No QCopy hub found on this network';
+
+  @override
+  String get pairingGuideManualInput => 'Enter address manually';
+
+  @override
+  String get pairingGuideManualInputHint => 'For cross-network or isolated environments, enter the address manually.';
+
+  @override
+  String get pairingGuideSelectHub => 'Select a QCopy hub';
+
+  @override
+  String get pairingGuideEnterAddress => 'Enter hub address';
+
+  @override
+  String get pairingGuideHostHint => '192.168.1.10:8443';
+
+  @override
+  String get pairingGuidePairingIdLabel => 'Pairing ID';
+
+  @override
+  String get pairingGuidePairingIdHint => 'Copy from the dashboard';
+
+  @override
+  String get pairingGuideEnsureInvite => 'Make sure the dashboard has generated a pairing invite.';
+
+  @override
+  String get pairingGuideHostError => 'Please enter a valid address, e.g. 192.168.1.10:8443';
+
+  @override
+  String get pairingGuidePairingIdError => 'Please enter the pairing ID from the dashboard.';
+
+  @override
+  String get pairingGuideNext => 'Next';
+
+  @override
+  String get pairingGuideBack => 'Back';
+
+  @override
+  String pairingGuideHelloError(String reason) {
+    return 'Cannot connect to hub: $reason';
+  }
+
+  @override
+  String get pairingGuideVerifyFingerprint => 'Verify the fingerprint';
+
+  @override
+  String get pairingGuideServerFingerprint => 'Hub fingerprint (first 8 bytes):';
+
+  @override
+  String get pairingGuideFingerprintInstruction => 'Go to the dashboard Device Management and check if the first 8 bytes match.';
+
+  @override
+  String get pairingGuideFingerprintMatch => 'They match';
+
+  @override
+  String get pairingGuideFingerprintMismatch => 'They don\'t match (will abort)';
+
+  @override
+  String get pairingGuideConfirmContinue => 'Confirmed, continue';
+
+  @override
+  String get pairingGuideFingerprintMismatchTitle => 'Fingerprint mismatch';
+
+  @override
+  String get pairingGuideFingerprintMismatchBody => 'Possible man-in-the-middle attack. Pairing has been aborted for your safety.';
+
+  @override
+  String get pairingGuideEnterTotp => 'Enter pairing code';
+
+  @override
+  String get pairingGuideTotpLabel => '6-digit pairing code from dashboard (updates every 30s):';
+
+  @override
+  String pairingGuideTotpRefreshIn(int seconds) {
+    return 'Code refreshes in ${seconds}s';
+  }
+
+  @override
+  String get pairingGuideTotpExpiringSoon => 'Expiring soon…';
+
+  @override
+  String get pairingGuideTotpRefreshed => 'Pairing code refreshed, please re-enter';
+
+  @override
+  String get pairingGuideStartPairing => 'Start pairing';
+
+  @override
+  String get pairingGuideHandshaking => 'Handshaking with hub…';
+
+  @override
+  String get pairingGuideSpake2Status => 'SPAKE2 handshake · verifying code and signature';
+
+  @override
+  String get pairingGuideDoNotClose => 'This usually takes 2-3 seconds. Please don\'t close the window.';
+
+  @override
+  String get pairingGuideSuccess => 'Pairing successful!';
+
+  @override
+  String pairingGuideDeviceLabel(String name) {
+    return 'Device: $name';
+  }
+
+  @override
+  String pairingGuideDeviceIdLabel(String id) {
+    return 'Device ID: $id';
+  }
+
+  @override
+  String get pairingGuideFingerprintSaved => 'Fingerprint saved. Future connections will verify automatically.';
+
+  @override
+  String get pairingGuideDone => 'Done, start using';
+
+  @override
+  String get pairingGuideFailed => 'Pairing failed';
+
+  @override
+  String get pairingGuideFailSpake2 => 'TOTP mismatch or payload tampered. Check the code and try again.';
+
+  @override
+  String get pairingGuideFailSig => 'Signature verification error.';
+
+  @override
+  String get pairingGuideFailUsed => 'Pairing invite already used or expired. Please regenerate on the dashboard.';
+
+  @override
+  String pairingGuideFailBlocked(int minutes) {
+    return 'Rate limited. Unblocks in $minutes min.';
+  }
+
+  @override
+  String get pairingGuideFailNetwork => 'Network error. Please check your connection and retry.';
+
+  @override
+  String pairingGuideFailUnknown(String reason) {
+    return 'Unknown error: $reason';
+  }
+
+  @override
+  String get pairingGuideRetryTotp => 'Back to pairing code';
+
+  @override
+  String get pairingGuideRediscover => 'Rediscover';
+
+  @override
+  String get pairingGuideClose => 'Close';
 }
