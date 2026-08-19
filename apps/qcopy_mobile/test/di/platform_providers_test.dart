@@ -1,4 +1,4 @@
-// T-25 (AC-T25-5): DI skeleton exposes every platform seam as a Riverpod
+// T-25 (AC-T25-5) + T-26: DI exposes every platform seam as a Riverpod
 // provider typed against the abstract contract, so tests can inject fakes via
 // ProviderScope/ProviderContainer overrides (DIP + LSP).
 //
@@ -7,12 +7,17 @@
 //   / shareReceiverProvider / qrScannerProvider / filePickerProvider
 //
 // Platform dispatch: iOS branch throws UnimplementedError('iOS: 下迭代');
-// the Android branch is a scaffold placeholder until T-26/T-27/T-33 land.
+// the Android branch resolves the REAL AndroidKeystore / AndroidClipboard
+// adapters since T-26 (keystore via the overridable secureStorageBackendProvider
+// sub-seam), while notification / mDNS / share receiver / QR scanner / file
+// picker remain scaffold placeholders until T-27/T-29/T-32/T-33.
 library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
+import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
@@ -222,29 +227,108 @@ void main() {
     });
   });
 
-  group('Android branch (scaffold placeholder)', () {
-    test('seams throw UnimplementedError placeholders until T-26/T-27/T-33',
+  group('Android branch (T-26: keystore + clipboard are real)', () {
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test(
+        'keystoreProvider resolves AndroidKeystore backed by the '
+        'secureStorageBackendProvider seam (overridable with an in-memory '
+        'double)',
         () {
-      // In the host test VM defaultTargetPlatform is android. The skeleton
-      // intentionally ships no native implementation yet; the concrete
-      // AndroidKeystore/AndroidClipboard/... replace these placeholders and
-      // this regression marker in their own tasks.
+      // In the host test VM defaultTargetPlatform is android.
+      final backend = InMemorySecureStorageBackend();
+      final container = ProviderContainer(
+        overrides: [
+          secureStorageBackendProvider.overrideWithValue(backend),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final keystore = container.read(keystoreProvider);
+      expect(keystore, isA<AndroidKeystore>());
+      expect(keystore, isA<KeyStoreInterface>());
+    });
+
+    test(
+        'the wired keystore is usable end-to-end through the kernel seam '
+        '(generate → getPublicKey roundtrip, LSP with the fake tests)',
+        () async {
+      final backend = InMemorySecureStorageBackend();
+      final container = ProviderContainer(
+        overrides: [
+          secureStorageBackendProvider.overrideWithValue(backend),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final keystore = container.read(keystoreProvider);
+      final pubB64 = await keystore.generateKeyPair();
+      expect(await keystore.getPublicKey(), pubB64);
+      // The seed landed in the injected backend, not in any channel.
+      expect(await backend.read(AndroidKeystore.privateKeyKey), isNotNull);
+    });
+
+    test(
+        'secureStorageBackendProvider defaults to the flutter_secure_storage '
+        'backend in production (a SecureStorageBackend, no channels touched '
+        'at construction)',
+        () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      expect(() => container.read(keystoreProvider),
-          throwsUnimplementedError);
-      expect(() => container.read(clipboardProvider),
-          throwsUnimplementedError);
-      expect(() => container.read(notificationProvider),
-          throwsUnimplementedError);
+      expect(container.read(secureStorageBackendProvider),
+          isA<SecureStorageBackend>());
+    });
+
+    test(
+        'clipboardProvider resolves AndroidClipboard on Android (typed '
+        'against the kernel ClipboardInterface)',
+        () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final clipboard = container.read(clipboardProvider);
+      expect(clipboard, isA<AndroidClipboard>());
+      expect(clipboard, isA<ClipboardInterface>());
+    });
+
+    test(
+        'remaining seams still throw UnimplementedError placeholders until '
+        'T-27/T-29/T-32/T-33',
+        () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(
+          () => container.read(notificationProvider), throwsUnimplementedError);
       expect(() => container.read(mdnsProvider), throwsUnimplementedError);
       expect(() => container.read(shareReceiverProvider),
           throwsUnimplementedError);
-      expect(() => container.read(qrScannerProvider),
-          throwsUnimplementedError);
-      expect(() => container.read(filePickerProvider),
-          throwsUnimplementedError);
+      expect(
+          () => container.read(qrScannerProvider), throwsUnimplementedError);
+      expect(
+          () => container.read(filePickerProvider), throwsUnimplementedError);
     });
   });
+}
+
+/// In-memory [SecureStorageBackend] double (same contract the keystore unit
+/// tests use) so the DI wiring is exercised without platform channels.
+class InMemorySecureStorageBackend implements SecureStorageBackend {
+  final Map<String, String> _store = {};
+
+  @override
+  Future<String?> read(String key) async => _store[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    _store[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    _store.remove(key);
+  }
 }

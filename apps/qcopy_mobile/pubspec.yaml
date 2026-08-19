@@ -30,9 +30,19 @@ dependencies:
   # ARB-based i18n code generation (app_zh / app_en).
   intl: any
 
+  # --- T-26 platform adapter dependencies ---
+  # ed25519 key generation/signing (same crypto stack as the sync core).
+  cryptography: ^2.7.0
+  # Android secure storage for the ed25519 private key seed
+  # (EncryptedSharedPreferences — AES keys held in the Android Keystore).
+  flutter_secure_storage: ^9.2.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+  # FakeAsync for deterministic Timer-absence testing (T-26 clipboard).
+  fake_async: ^1.3.1
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

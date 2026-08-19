@@ -7,12 +7,13 @@
 /// this file wires them through Riverpod providers dispatched by
 /// `defaultTargetPlatform`.
 ///
-/// Status in the T-25 scaffold (AC-T25-5):
-/// * Android branch — every seam is an explicit placeholder that throws
-///   [UnimplementedError]; the concrete adapters land in T-26 (keystore,
-///   clipboard), T-27 (notifications) and T-29/T-32/T-33 (share receiver,
-///   scanner, picker, mDNS). Each task replaces exactly one branch — the
-///   surrounding seam stays untouched (OCP).
+/// Status after T-25 (AC-T25-5) + T-26:
+/// * Android branch — keystore and clipboard resolve the real adapters
+///   ([AndroidKeystore] via the [secureStorageBackendProvider] sub-seam,
+///   [AndroidClipboard]); notification / mDNS / share receiver / QR scanner
+///   / file picker remain explicit placeholders that throw
+///   [UnimplementedError] until T-27/T-29/T-32/T-33. Each task replaces
+///   exactly one branch — the surrounding seam stays untouched (OCP).
 /// * iOS branch — reserved for the next iteration and throws
 ///   `UnimplementedError('iOS: 下迭代')` by consensus §1.
 /// * Tests — every provider is an override point; fakes inject via
@@ -21,6 +22,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
+import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
 import 'package:qcopy_mobile/domain/seams/share_receiver.dart';
@@ -33,21 +36,37 @@ Never _throwIosReserved() => throw UnimplementedError('iOS: 下迭代');
 // Kernel platform-interface seams
 // ---------------------------------------------------------------------------
 
-/// Injects the Android [KeyStoreInterface] implementation (real adapter: T-26).
+/// Secure-storage backend used by [keystoreProvider] (T-26 sub-seam,
+/// mirroring the desktop `keychainBackendProvider` pattern).
+///
+/// In production this resolves [FlutterSecureStorageBackend] —
+/// flutter_secure_storage with EncryptedSharedPreferences, whose AES keys
+/// live in the Android Keystore (AC-T26-1). Tests override this provider
+/// with an in-memory double to run the keystore on the host VM without
+/// platform channels.
+final secureStorageBackendProvider = Provider<SecureStorageBackend>((ref) {
+  return FlutterSecureStorageBackend();
+});
+
+/// Injects the Android [KeyStoreInterface] implementation (T-26).
+///
+/// Resolves [AndroidKeystore] backed by the [secureStorageBackendProvider]
+/// sub-seam; the ed25519 seed never leaves the secure-storage boundary.
 final keystoreProvider = Provider<KeyStoreInterface>((ref) {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-26): AndroidKeystore via flutter_secure_storage.
-    throw UnimplementedError('Android: keystore lands in T-26');
+    return AndroidKeystore(backend: ref.watch(secureStorageBackendProvider));
   }
   return _throwIosReserved();
 });
 
-/// Injects the Android [ClipboardInterface] implementation (real adapter:
-/// T-26).
+/// Injects the Android [ClipboardInterface] implementation (T-26).
+///
+/// Resolves [AndroidClipboard]: writeText → system clipboard, async
+/// readLatest() extension for the instant-read flow, and a never-emitting
+/// changeCount (BR-T04: no background clipboard polling on Android).
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-26): AndroidClipboard (writeText + async readLatest extension).
-    throw UnimplementedError('Android: clipboard lands in T-26');
+    return AndroidClipboard();
   }
   return _throwIosReserved();
 });
