@@ -8,9 +8,10 @@
 //
 // Platform dispatch: iOS branch throws UnimplementedError('iOS: 下迭代');
 // the Android branch resolves the REAL AndroidKeystore / AndroidClipboard
-// adapters since T-26 (keystore via the overridable secureStorageBackendProvider
-// sub-seam), while notification / mDNS / share receiver / QR scanner / file
-// picker remain scaffold placeholders until T-27/T-29/T-32/T-33.
+// (T-26, keystore via the overridable secureStorageBackendProvider sub-seam)
+// and AndroidNotifications (T-27, plus mobileNotificationsProvider for the
+// mobile-only extension surface) adapters, while mDNS / share receiver / QR
+// scanner / file picker remain scaffold placeholders until T-29/T-32/T-33.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
+import 'package:qcopy_mobile/data/platform/android_notifications.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
@@ -227,7 +229,8 @@ void main() {
     });
   });
 
-  group('Android branch (T-26: keystore + clipboard are real)', () {
+  group('Android branch (T-26 + T-27: keystore/clipboard/notifications real)',
+      () {
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
     });
@@ -296,13 +299,11 @@ void main() {
 
     test(
         'remaining seams still throw UnimplementedError placeholders until '
-        'T-27/T-29/T-32/T-33',
+        'T-29/T-32/T-33',
         () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      expect(
-          () => container.read(notificationProvider), throwsUnimplementedError);
       expect(() => container.read(mdnsProvider), throwsUnimplementedError);
       expect(() => container.read(shareReceiverProvider),
           throwsUnimplementedError);
@@ -310,6 +311,31 @@ void main() {
           () => container.read(qrScannerProvider), throwsUnimplementedError);
       expect(
           () => container.read(filePickerProvider), throwsUnimplementedError);
+    });
+  });
+
+  group('notification seam (T-27 real adapter wiring)', () {
+    test('notificationProvider resolves AndroidNotifications without touching '
+        'platform channels at construction', () {
+      // No mock handler is installed: constructing the adapter must be pure.
+      // Lazy initialization defers all channel work to the first call.
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final notifications = container.read(notificationProvider);
+      expect(notifications, isA<AndroidNotifications>());
+      expect(container.read(mobileNotificationsProvider), same(notifications));
+    });
+
+    test('mobileNotificationsProvider stays reserved on iOS', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(() => container.read(mobileNotificationsProvider),
+          throwsA(isA<UnimplementedError>().having(
+              (e) => e.message, 'reserved iOS message', contains('iOS'))));
+      debugDefaultTargetPlatformOverride = null;
     });
   });
 }

@@ -7,13 +7,15 @@
 /// this file wires them through Riverpod providers dispatched by
 /// `defaultTargetPlatform`.
 ///
-/// Status after T-25 (AC-T25-5) + T-26:
-/// * Android branch — keystore and clipboard resolve the real adapters
-///   ([AndroidKeystore] via the [secureStorageBackendProvider] sub-seam,
-///   [AndroidClipboard]); notification / mDNS / share receiver / QR scanner
-///   / file picker remain explicit placeholders that throw
-///   [UnimplementedError] until T-27/T-29/T-32/T-33. Each task replaces
-///   exactly one branch — the surrounding seam stays untouched (OCP).
+/// Status after T-26 + T-27:
+/// * Android branch — keystore, clipboard and notifications resolve the real
+///   adapters ([AndroidKeystore] via the [secureStorageBackendProvider]
+///   sub-seam, [AndroidClipboard], [AndroidNotifications] plus
+///   [mobileNotificationsProvider] for the mobile-only extension surface);
+///   mDNS / share receiver / QR scanner / file picker remain explicit
+///   placeholders that throw [UnimplementedError] until T-29/T-32/T-33. Each
+///   task replaces exactly one branch — the surrounding seam stays untouched
+///   (OCP).
 /// * iOS branch — reserved for the next iteration and throws
 ///   `UnimplementedError('iOS: 下迭代')` by consensus §1.
 /// * Tests — every provider is an override point; fakes inject via
@@ -24,6 +26,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
+import 'package:qcopy_mobile/data/platform/android_notifications.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
 import 'package:qcopy_mobile/domain/seams/share_receiver.dart';
@@ -73,10 +76,29 @@ final clipboardProvider = Provider<ClipboardInterface>((ref) {
 
 /// Injects the Android [NotificationInterface] implementation (real adapter:
 /// T-27).
+///
+/// [AndroidNotifications] construction is pure — platform channels are only
+/// touched by the first notification/permission call (lazy initialization) —
+/// so resolving this provider needs no channel mocks in tests.
 final notificationProvider = Provider<NotificationInterface>((ref) {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-27): AndroidNotifications via flutter_local_notifications.
-    throw UnimplementedError('Android: notifications land in T-27');
+    final notifications = AndroidNotifications();
+    ref.onDispose(notifications.dispose);
+    return notifications;
+  }
+  return _throwIosReserved();
+});
+
+/// Mobile-only notification extension surface (progress notifications, tap
+/// events, POST_NOTIFICATIONS permission) — ISP: this surface stays off the
+/// kernel [NotificationInterface].
+///
+/// Resolves the same [AndroidNotifications] instance as [notificationProvider]
+/// so kernel-driven file receipts and mobile progress notifications share one
+/// notification center.
+final mobileNotificationsProvider = Provider<AndroidNotifications>((ref) {
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    return ref.watch(notificationProvider) as AndroidNotifications;
   }
   return _throwIosReserved();
 });

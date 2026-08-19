@@ -37,6 +37,11 @@ dependencies:
   # (EncryptedSharedPreferences — AES keys held in the Android Keystore).
   flutter_secure_storage: ^9.2.2
 
+  # --- T-27 notifications ---
+  # System notifications: file receipts, share progress, POST_NOTIFICATIONS.
+  # Pinned to 19.x — 20+ requires Dart ^3.8 / Flutter >=3.32 (toolchain is 3.27).
+  flutter_local_notifications: ^19.2.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
