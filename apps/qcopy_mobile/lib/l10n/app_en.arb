@@ -1,0 +1,63 @@
+{
+  "@@locale": "en",
+  "appTitle": "QCopy",
+  "@appTitle": {
+    "description": "Application name shown in the app title and system surfaces."
+  },
+  "bootChecking": "Preparing QCopy…",
+  "@bootChecking": {
+    "description": "Startup gate placeholder shown while the pairing check resolves."
+  },
+  "assistantTitle": "QCopy",
+  "@assistantTitle": {
+    "description": "File assistant page (home) AppBar title."
+  },
+  "assistantEmptyBody": "Nothing synced yet — pair with your hub to get started",
+  "@assistantEmptyBody": {
+    "description": "File assistant scaffold placeholder body before the real list lands (T-33)."
+  },
+  "assistantSettingsTooltip": "Settings",
+  "@assistantSettingsTooltip": {
+    "description": "Semantic label for the AppBar settings gear icon."
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Settings page AppBar title."
+  },
+  "settingsScaffoldBody": "Settings sections arrive in an upcoming release",
+  "@settingsScaffoldBody": {
+    "description": "Settings scaffold placeholder body (real sections land in T-35)."
+  },
+  "pairingTitle": "Scan to pair",
+  "@pairingTitle": {
+    "description": "Pairing guide page AppBar title (mobile scan path)."
+  },
+  "pairingBody": "Pair with the QCopy hub to sync your clipboard and files",
+  "@pairingBody": {
+    "description": "Pairing guide scaffold placeholder body (full 5-step flow lands in T-32)."
+  },
+  "pairingManualEntry": "Manual setup",
+  "@pairingManualEntry": {
+    "description": "Button on the pairing page that opens the manual host:port fallback."
+  },
+  "pairingManualTitle": "Manual setup",
+  "@pairingManualTitle": {
+    "description": "Manual pairing fallback page AppBar title."
+  },
+  "pairingManualBody": "Enter the hub address and a one-time code to pair",
+  "@pairingManualBody": {
+    "description": "Manual pairing fallback scaffold placeholder body (form lands in T-32)."
+  },
+  "revokedTitle": "Device removed",
+  "@revokedTitle": {
+    "description": "Revoked-device page AppBar title."
+  },
+  "revokedBody": "This device was removed from the hub. Pair again to continue.",
+  "@revokedBody": {
+    "description": "Revoked-device explanation shown before routing back to pairing."
+  },
+  "revokedRepairAction": "Pair again",
+  "@revokedRepairAction": {
+    "description": "Button on the revoked page that restarts the pairing flow."
+  }
+}

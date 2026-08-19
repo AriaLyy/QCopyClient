@@ -1,0 +1,55 @@
+name: qcopy_mobile
+description: "QCopy mobile client (Android 10+ single target, Material 3)."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you should wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots followed by an optional
+# build number separated by a +. Both are version numbers are mandated by the
+# Android / iOS release stores.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.6.2
+
+# Dependencies specify other packages that your package will need.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # Shared sync core (path dependency in the monorepo; reuse, never copy).
+  qcopy_sync:
+    path: ../../packages/qcopy_sync
+
+  # --- T-25 mobile scaffolding dependencies ---
+  # State management + DI (ProviderScope overrides for platform injection).
+  flutter_riverpod: ^2.6.1
+  # ARB-based i18n code generation (app_zh / app_en).
+  intl: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. It matches the desktop app's configuration.
+  flutter_lints: ^5.0.0
+
+# For information on the generic Dart part of this file, see:
+# https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  # Enable generation of AppLocalizations from ARB files (T-25 l10n).
+  generate: true

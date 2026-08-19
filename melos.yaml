@@ -29,11 +29,12 @@ scripts:
       scope: qcopy_sync
 
   test:flutter:
-    name: test (qcopy_desktop — Flutter)
-    description: Run `flutter test` in the desktop app.
-    run: melos exec --fail-fast -- flutter test
-    packageFilters:
-      scope: qcopy_desktop
+    name: test (qcopy_desktop, qcopy_mobile — Flutter)
+    description: Run `flutter test` in the Flutter apps.
+    # Scopes are passed to `melos exec` (repeatable --scope) rather than via
+    # packageFilters: melos 6 prompts interactively to select a package when a
+    # script's packageFilters match more than one package, which breaks CI.
+    run: melos exec --fail-fast --scope=qcopy_desktop --scope=qcopy_mobile -- flutter test
 
   test:
     name: test (all)

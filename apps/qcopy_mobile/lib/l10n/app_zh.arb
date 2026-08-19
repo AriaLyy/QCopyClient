@@ -1,0 +1,63 @@
+{
+  "@@locale": "zh",
+  "appTitle": "QCopy",
+  "@appTitle": {
+    "description": "Application name shown in the app title and system surfaces."
+  },
+  "bootChecking": "正在准备 QCopy…",
+  "@bootChecking": {
+    "description": "Startup gate placeholder shown while the pairing check resolves."
+  },
+  "assistantTitle": "QCopy",
+  "@assistantTitle": {
+    "description": "File assistant page (home) AppBar title."
+  },
+  "assistantEmptyBody": "暂无同步内容，配对完成后即可开始",
+  "@assistantEmptyBody": {
+    "description": "File assistant scaffold placeholder body before the real list lands (T-33)."
+  },
+  "assistantSettingsTooltip": "设置",
+  "@assistantSettingsTooltip": {
+    "description": "Semantic label for the AppBar settings gear icon."
+  },
+  "settingsTitle": "设置",
+  "@settingsTitle": {
+    "description": "Settings page AppBar title."
+  },
+  "settingsScaffoldBody": "设置项将在后续版本开放",
+  "@settingsScaffoldBody": {
+    "description": "Settings scaffold placeholder body (real sections land in T-35)."
+  },
+  "pairingTitle": "扫码配对",
+  "@pairingTitle": {
+    "description": "Pairing guide page AppBar title (mobile scan path)."
+  },
+  "pairingBody": "与 QCopy 中枢完成配对，即可同步剪贴板与文件",
+  "@pairingBody": {
+    "description": "Pairing guide scaffold placeholder body (full 5-step flow lands in T-32)."
+  },
+  "pairingManualEntry": "手动输入",
+  "@pairingManualEntry": {
+    "description": "Button on the pairing page that opens the manual host:port fallback."
+  },
+  "pairingManualTitle": "手动输入",
+  "@pairingManualTitle": {
+    "description": "Manual pairing fallback page AppBar title."
+  },
+  "pairingManualBody": "输入中枢地址与一次性验证码完成配对",
+  "@pairingManualBody": {
+    "description": "Manual pairing fallback scaffold placeholder body (form lands in T-32)."
+  },
+  "revokedTitle": "设备已移除",
+  "@revokedTitle": {
+    "description": "Revoked-device page AppBar title."
+  },
+  "revokedBody": "此设备已被中枢移除，需要重新配对后继续使用",
+  "@revokedBody": {
+    "description": "Revoked-device explanation shown before routing back to pairing."
+  },
+  "revokedRepairAction": "重新配对",
+  "@revokedRepairAction": {
+    "description": "Button on the revoked page that restarts the pairing flow."
+  }
+}
