@@ -16,7 +16,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantTitle => 'QCopy';
 
   @override
-  String get assistantEmptyBody => 'Nothing synced yet — pair with your hub to get started';
+  String get assistantEmptyBody => 'Nothing synced yet — pair a hub to get started';
 
   @override
   String get assistantSettingsTooltip => 'Settings';
@@ -25,28 +25,215 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
-  String get settingsScaffoldBody => 'Settings sections arrive in an upcoming release';
+  String get settingsScaffoldBody => 'Settings arrive in a later release';
 
   @override
   String get pairingTitle => 'Scan to pair';
 
   @override
-  String get pairingBody => 'Pair with the QCopy hub to sync your clipboard and files';
+  String get pairingStepScan => 'Scan';
 
   @override
-  String get pairingManualEntry => 'Manual setup';
+  String get pairingStepFingerprint => 'Fingerprint';
 
   @override
-  String get pairingManualTitle => 'Manual setup';
+  String get pairingStepHandshake => 'Handshake';
 
   @override
-  String get pairingManualBody => 'Enter the hub address and a one-time code to pair';
+  String get pairingStepAddress => 'Address';
+
+  @override
+  String get pairingStepCode => 'Code';
+
+  @override
+  String get pairingScanHint => 'Align the hub dashboard QR code inside the frame';
+
+  @override
+  String get pairingTorchTooltip => 'Torch';
+
+  @override
+  String get pairingCloseTooltip => 'Close';
+
+  @override
+  String get pairingManualEntry => 'Enter address manually';
+
+  @override
+  String get pairingInvalidQr => 'Not a QCopy pairing QR code';
+
+  @override
+  String get pairingCameraDeniedTitle => 'Camera permission needed to scan';
+
+  @override
+  String get pairingCameraDeniedBody => 'Enable the camera in system settings, or connect by entering the address manually';
+
+  @override
+  String get pairingCameraDeniedAction => 'Enter address manually';
+
+  @override
+  String get pairingFingerprintTitle => 'Confirm hub fingerprint';
+
+  @override
+  String get pairingFingerprintOob => 'Secure channel from the QR code (OOB):';
+
+  @override
+  String get pairingFingerprintAddressLabel => 'Hub address';
+
+  @override
+  String get pairingFingerprintLabel => 'Fingerprint (first 8 bytes):';
+
+  @override
+  String get pairingFingerprintHint => 'Compare with the first 8 fingerprint bytes shown in the hub dashboard device list';
+
+  @override
+  String get pairingFingerprintConfirm => 'Confirm and start pairing';
+
+  @override
+  String get pairingFingerprintMismatchLink => 'Fingerprint mismatch?';
+
+  @override
+  String get pairingFingerprintCopied => 'Copied';
+
+  @override
+  String get pairingMismatchDialogTitle => 'Fingerprint mismatch?';
+
+  @override
+  String get pairingMismatchDialogBody => 'The connection may be tampered with. Pairing will stop and a security event will be recorded.';
+
+  @override
+  String get pairingMismatchDialogStop => 'Stop pairing';
+
+  @override
+  String get actionCancel => 'Cancel';
+
+  @override
+  String get pairingHandshakeTitle => 'Handshaking with the hub…';
+
+  @override
+  String get pairingHandshakeBody => 'SPAKE2 verification · the pairing code was provided automatically by the QR code';
+
+  @override
+  String get pairingHandshakeHint => 'Usually 2–3 seconds; please stay on this page';
+
+  @override
+  String get pairingSuccessTitle => 'Paired successfully';
+
+  @override
+  String get pairingSuccessDeviceIdLabel => 'Device ID';
+
+  @override
+  String get pairingSuccessBody => 'Fingerprint saved; later connections verify it automatically';
+
+  @override
+  String get pairingSuccessDone => 'Done, start using';
+
+  @override
+  String get pairingFailureTitle => 'Pairing failed';
+
+  @override
+  String get pairingFailureReasonLabel => 'Reason';
+
+  @override
+  String get pairingFailureAdviceLabel => 'Suggestion';
+
+  @override
+  String get pairingFailSpake2Reason => 'Pairing code verification failed';
+
+  @override
+  String get pairingFailSpake2Advice => 'The QR code may have been refreshed — regenerate it on the dashboard';
+
+  @override
+  String get pairingFailSigReason => 'Signature verification failed';
+
+  @override
+  String get pairingFailSigAdvice => 'The connection may be tampered with — check the network environment';
+
+  @override
+  String get pairingFailUsedReason => 'Invitation already used';
+
+  @override
+  String get pairingFailUsedAdvice => 'Each invitation pairs exactly one device — regenerate it on the dashboard';
+
+  @override
+  String get pairingFailExpiredReason => 'Invitation expired';
+
+  @override
+  String get pairingFailExpiredAdvice => 'The QR code validity has passed — regenerate it on the dashboard';
+
+  @override
+  String get pairingFailBlockedReason => 'Too many attempts — rate limited';
+
+  @override
+  String pairingBlockedCountdown(int minutes) {
+    return 'Unblocked in $minutes min';
+  }
+
+  @override
+  String get pairingFailNetworkReason => 'Network error or timeout';
+
+  @override
+  String get pairingFailNetworkAdvice => 'Check Wi-Fi and the hub address';
+
+  @override
+  String get pairingFailMismatchReason => 'Fingerprint mismatch';
+
+  @override
+  String get pairingFailMismatchAdvice => 'Please verify the fingerprint on the dashboard and scan again';
+
+  @override
+  String get pairingRetryScan => 'Scan again';
+
+  @override
+  String get pairingUseManual => 'Use manual entry';
+
+  @override
+  String get pairingRetry => 'Retry';
+
+  @override
+  String get pairingBackBlockedToast => 'Pairing must be completed before use';
+
+  @override
+  String get pairingExitDialogTitle => 'Interrupting the handshake restarts pairing';
+
+  @override
+  String get pairingExitDialogBody => 'Leaving now interrupts the handshake and nothing typed will be submitted. Exit anyway?';
+
+  @override
+  String get pairingExitDialogExit => 'Exit';
+
+  @override
+  String get pairingManualTitle => 'Manual entry';
+
+  @override
+  String get pairingManualHostLabel => 'Hub address';
+
+  @override
+  String get pairingManualHostInvalid => 'Enter a valid host:port, e.g. 192.168.1.10:8443';
+
+  @override
+  String get pairingManualTotpLabel => '6-digit pairing code from the dashboard (rotates every 30s):';
+
+  @override
+  String pairingManualCountdown(int seconds) {
+    return 'Code refreshes in ${seconds}s';
+  }
+
+  @override
+  String get pairingManualExpiredToast => 'The pairing code has refreshed — please re-enter it';
+
+  @override
+  String get pairingManualSubmit => 'Start pairing';
+
+  @override
+  String get pairingManualPasteTooltip => 'Paste pairing code';
 
   @override
   String get revokedTitle => 'Device removed';
 
   @override
-  String get revokedBody => 'This device was removed from the hub. Pair again to continue.';
+  String get revokedBody => 'The administrator revoked this device on the hub. To continue using QCopy, pair again.';
+
+  @override
+  String get revokedHint => 'If this comes from switching devices or reinstalling, revoke the old device on the dashboard before pairing again.';
 
   @override
   String get revokedRepairAction => 'Pair again';

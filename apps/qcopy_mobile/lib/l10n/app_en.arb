@@ -12,7 +12,7 @@
   "@assistantTitle": {
     "description": "File assistant page (home) AppBar title."
   },
-  "assistantEmptyBody": "Nothing synced yet — pair with your hub to get started",
+  "assistantEmptyBody": "Nothing synced yet — pair a hub to get started",
   "@assistantEmptyBody": {
     "description": "File assistant scaffold placeholder body before the real list lands (T-33)."
   },
@@ -24,7 +24,7 @@
   "@settingsTitle": {
     "description": "Settings page AppBar title."
   },
-  "settingsScaffoldBody": "Settings sections arrive in an upcoming release",
+  "settingsScaffoldBody": "Settings arrive in a later release",
   "@settingsScaffoldBody": {
     "description": "Settings scaffold placeholder body (real sections land in T-35)."
   },
@@ -32,33 +32,289 @@
   "@pairingTitle": {
     "description": "Pairing guide page AppBar title (mobile scan path)."
   },
-  "pairingBody": "Pair with the QCopy hub to sync your clipboard and files",
-  "@pairingBody": {
-    "description": "Pairing guide scaffold placeholder body (full 5-step flow lands in T-32)."
+  "pairingStepScan": "Scan",
+  "@pairingStepScan": {
+    "description": "Step indicator label 1 of the QR main path (UI §5.1)."
   },
-  "pairingManualEntry": "Manual setup",
+  "pairingStepFingerprint": "Fingerprint",
+  "@pairingStepFingerprint": {
+    "description": "Step indicator label 2 of the QR main path (UI §5.1)."
+  },
+  "pairingStepHandshake": "Handshake",
+  "@pairingStepHandshake": {
+    "description": "Step indicator label 3 of both pairing paths (UI §5.1)."
+  },
+  "pairingStepAddress": "Address",
+  "@pairingStepAddress": {
+    "description": "Step indicator label 1 of the manual fallback path (UI §5.1)."
+  },
+  "pairingStepCode": "Code",
+  "@pairingStepCode": {
+    "description": "Step indicator label 2 of the manual fallback path (UI §5.1)."
+  },
+  "pairingScanHint": "Align the hub dashboard QR code inside the frame",
+  "@pairingScanHint": {
+    "description": "Hint under the scan frame on the scan page (UI §5.2 step-m1)."
+  },
+  "pairingTorchTooltip": "Torch",
+  "@pairingTorchTooltip": {
+    "description": "Tooltip of the 48dp torch button on the scan page."
+  },
+  "pairingCloseTooltip": "Close",
+  "@pairingCloseTooltip": {
+    "description": "Tooltip of the close (X) button on the pairing page."
+  },
+  "pairingManualEntry": "Enter address manually",
   "@pairingManualEntry": {
-    "description": "Button on the pairing page that opens the manual host:port fallback."
+    "description": "Secondary text button on the scan page opening the manual fallback (always visible, PM decision 3)."
   },
-  "pairingManualTitle": "Manual setup",
+  "pairingInvalidQr": "Not a QCopy pairing QR code",
+  "@pairingInvalidQr": {
+    "description": "Inline message when a scanned code is not a qcopy://pair payload (stays on scan page, UI §5.5)."
+  },
+  "pairingCameraDeniedTitle": "Camera permission needed to scan",
+  "@pairingCameraDeniedTitle": {
+    "description": "Guidance-state title after camera permission denial (PM decision 3)."
+  },
+  "pairingCameraDeniedBody": "Enable the camera in system settings, or connect by entering the address manually",
+  "@pairingCameraDeniedBody": {
+    "description": "Guidance-state body after camera permission denial (PM decision 3)."
+  },
+  "pairingCameraDeniedAction": "Enter address manually",
+  "@pairingCameraDeniedAction": {
+    "description": "Primary action of the camera-denied guidance state (jumps to the fallback)."
+  },
+  "pairingFingerprintTitle": "Confirm hub fingerprint",
+  "@pairingFingerprintTitle": {
+    "description": "Fingerprint echo confirmation title (UI §5.2 step-m2, PM decision 4)."
+  },
+  "pairingFingerprintOob": "Secure channel from the QR code (OOB):",
+  "@pairingFingerprintOob": {
+    "description": "Label above the address/fingerprint card explaining the QR is the OOB channel."
+  },
+  "pairingFingerprintAddressLabel": "Hub address",
+  "@pairingFingerprintAddressLabel": {
+    "description": "Row label for the hub address on the fingerprint page."
+  },
+  "pairingFingerprintLabel": "Fingerprint (first 8 bytes):",
+  "@pairingFingerprintLabel": {
+    "description": "Row label for the fingerprint groups on the fingerprint page."
+  },
+  "pairingFingerprintHint": "Compare with the first 8 fingerprint bytes shown in the hub dashboard device list",
+  "@pairingFingerprintHint": {
+    "description": "Helper telling the user what to compare the fingerprint against."
+  },
+  "pairingFingerprintConfirm": "Confirm and start pairing",
+  "@pairingFingerprintConfirm": {
+    "description": "Primary one-tap confirm button (48dp, UI §5.2 step-m2)."
+  },
+  "pairingFingerprintMismatchLink": "Fingerprint mismatch?",
+  "@pairingFingerprintMismatchLink": {
+    "description": "Tertiary text link opening the mismatch danger dialog (UI A6)."
+  },
+  "pairingFingerprintCopied": "Copied",
+  "@pairingFingerprintCopied": {
+    "description": "SnackBar after tapping a fingerprint group to copy it."
+  },
+  "pairingMismatchDialogTitle": "Fingerprint mismatch?",
+  "@pairingMismatchDialogTitle": {
+    "description": "Danger dialog title when the user reports a fingerprint mismatch."
+  },
+  "pairingMismatchDialogBody": "The connection may be tampered with. Pairing will stop and a security event will be recorded.",
+  "@pairingMismatchDialogBody": {
+    "description": "Danger dialog body: pairing aborts and a security event is recorded."
+  },
+  "pairingMismatchDialogStop": "Stop pairing",
+  "@pairingMismatchDialogStop": {
+    "description": "Confirming action of the mismatch danger dialog."
+  },
+  "actionCancel": "Cancel",
+  "@actionCancel": {
+    "description": "Generic cancel action shared by pairing dialogs."
+  },
+  "pairingHandshakeTitle": "Handshaking with the hub…",
+  "@pairingHandshakeTitle": {
+    "description": "Handshake view title (UI §5.2 step-m3)."
+  },
+  "pairingHandshakeBody": "SPAKE2 verification · the pairing code was provided automatically by the QR code",
+  "@pairingHandshakeBody": {
+    "description": "Handshake view body line explaining the automated TOTP."
+  },
+  "pairingHandshakeHint": "Usually 2–3 seconds; please stay on this page",
+  "@pairingHandshakeHint": {
+    "description": "Handshake view hint (do not leave the page)."
+  },
+  "pairingSuccessTitle": "Paired successfully",
+  "@pairingSuccessTitle": {
+    "description": "Success view title (UI §5.2 step-m4)."
+  },
+  "pairingSuccessDeviceIdLabel": "Device ID",
+  "@pairingSuccessDeviceIdLabel": {
+    "description": "Label of the device id row on the success view."
+  },
+  "pairingSuccessBody": "Fingerprint saved; later connections verify it automatically",
+  "@pairingSuccessBody": {
+    "description": "Success view body: fingerprint persisted and auto-verified later."
+  },
+  "pairingSuccessDone": "Done, start using",
+  "@pairingSuccessDone": {
+    "description": "Primary button on the success view; replaces the route with the assistant."
+  },
+  "pairingFailureTitle": "Pairing failed",
+  "@pairingFailureTitle": {
+    "description": "Failure view title (UI §5.2 failure card)."
+  },
+  "pairingFailureReasonLabel": "Reason",
+  "@pairingFailureReasonLabel": {
+    "description": "Row label for the failure reason."
+  },
+  "pairingFailureAdviceLabel": "Suggestion",
+  "@pairingFailureAdviceLabel": {
+    "description": "Row label for the failure advice."
+  },
+  "pairingFailSpake2Reason": "Pairing code verification failed",
+  "@pairingFailSpake2Reason": {
+    "description": "PAIRING_SPAKE2_FAIL reason copy (UI §5.6)."
+  },
+  "pairingFailSpake2Advice": "The QR code may have been refreshed — regenerate it on the dashboard",
+  "@pairingFailSpake2Advice": {
+    "description": "PAIRING_SPAKE2_FAIL advice copy (UI §5.6)."
+  },
+  "pairingFailSigReason": "Signature verification failed",
+  "@pairingFailSigReason": {
+    "description": "PAIRING_SIG_FAIL reason copy (UI §5.6, danger emphasis)."
+  },
+  "pairingFailSigAdvice": "The connection may be tampered with — check the network environment",
+  "@pairingFailSigAdvice": {
+    "description": "PAIRING_SIG_FAIL advice copy (UI §5.6, danger emphasis)."
+  },
+  "pairingFailUsedReason": "Invitation already used",
+  "@pairingFailUsedReason": {
+    "description": "PAIRING_USED reason copy (UI §5.6)."
+  },
+  "pairingFailUsedAdvice": "Each invitation pairs exactly one device — regenerate it on the dashboard",
+  "@pairingFailUsedAdvice": {
+    "description": "PAIRING_USED advice copy (UI §5.6)."
+  },
+  "pairingFailExpiredReason": "Invitation expired",
+  "@pairingFailExpiredReason": {
+    "description": "PAIRING_EXPIRED reason copy (UI §5.6)."
+  },
+  "pairingFailExpiredAdvice": "The QR code validity has passed — regenerate it on the dashboard",
+  "@pairingFailExpiredAdvice": {
+    "description": "PAIRING_EXPIRED advice copy (UI §5.6)."
+  },
+  "pairingFailBlockedReason": "Too many attempts — rate limited",
+  "@pairingFailBlockedReason": {
+    "description": "BLOCKED reason copy (UI §5.6)."
+  },
+  "pairingBlockedCountdown": "Unblocked in {minutes} min",
+  "@pairingBlockedCountdown": {
+    "description": "BLOCKED unban countdown text disabling the retry button (UI §5.6).",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "pairingFailNetworkReason": "Network error or timeout",
+  "@pairingFailNetworkReason": {
+    "description": "Network error / timeout reason copy (UI §5.6)."
+  },
+  "pairingFailNetworkAdvice": "Check Wi-Fi and the hub address",
+  "@pairingFailNetworkAdvice": {
+    "description": "Network error / timeout advice copy (UI §5.6)."
+  },
+  "pairingFailMismatchReason": "Fingerprint mismatch",
+  "@pairingFailMismatchReason": {
+    "description": "Fingerprint mismatch failure reason (hello fp differs from the QR anchor)."
+  },
+  "pairingFailMismatchAdvice": "Please verify the fingerprint on the dashboard and scan again",
+  "@pairingFailMismatchAdvice": {
+    "description": "Fingerprint mismatch failure advice."
+  },
+  "pairingRetryScan": "Scan again",
+  "@pairingRetryScan": {
+    "description": "Primary failure-view action returning to the scan page."
+  },
+  "pairingUseManual": "Use manual entry",
+  "@pairingUseManual": {
+    "description": "Secondary failure-view action opening the manual fallback."
+  },
+  "pairingRetry": "Retry",
+  "@pairingRetry": {
+    "description": "Primary failure-view action for network errors (retry the handshake)."
+  },
+  "pairingBackBlockedToast": "Pairing must be completed before use",
+  "@pairingBackBlockedToast": {
+    "description": "Toast shown when the system back is intercepted on the first-route pairing page (UI §5.3)."
+  },
+  "pairingExitDialogTitle": "Interrupting the handshake restarts pairing",
+  "@pairingExitDialogTitle": {
+    "description": "Exit-confirmation dialog title while the handshake runs (UI §5.3)."
+  },
+  "pairingExitDialogBody": "Leaving now interrupts the handshake and nothing typed will be submitted. Exit anyway?",
+  "@pairingExitDialogBody": {
+    "description": "Exit-confirmation dialog body while the handshake runs."
+  },
+  "pairingExitDialogExit": "Exit",
+  "@pairingExitDialogExit": {
+    "description": "Confirming action of the handshake exit dialog."
+  },
+  "pairingManualTitle": "Manual entry",
   "@pairingManualTitle": {
     "description": "Manual pairing fallback page AppBar title."
   },
-  "pairingManualBody": "Enter the hub address and a one-time code to pair",
-  "@pairingManualBody": {
-    "description": "Manual pairing fallback scaffold placeholder body (form lands in T-32)."
+  "pairingManualHostLabel": "Hub address",
+  "@pairingManualHostLabel": {
+    "description": "Field label of the manual host:port input (UI §5.2 step-f1)."
+  },
+  "pairingManualHostInvalid": "Enter a valid host:port, e.g. 192.168.1.10:8443",
+  "@pairingManualHostInvalid": {
+    "description": "Focus-loss validation error of the manual host:port field."
+  },
+  "pairingManualTotpLabel": "6-digit pairing code from the dashboard (rotates every 30s):",
+  "@pairingManualTotpLabel": {
+    "description": "Label above the six TOTP cells (read from the dashboard)."
+  },
+  "pairingManualCountdown": "Code refreshes in {seconds}s",
+  "@pairingManualCountdown": {
+    "description": "TOTP window countdown text above the progress bar (UI §5.2 step-f1).",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "27"
+      }
+    }
+  },
+  "pairingManualExpiredToast": "The pairing code has refreshed — please re-enter it",
+  "@pairingManualExpiredToast": {
+    "description": "SnackBar when the 30s window rolled over and the digits were cleared (UI §5.3)."
+  },
+  "pairingManualSubmit": "Start pairing",
+  "@pairingManualSubmit": {
+    "description": "Manual fallback submit button (enabled when the address is valid and all six digits are in)."
+  },
+  "pairingManualPasteTooltip": "Paste pairing code",
+  "@pairingManualPasteTooltip": {
+    "description": "Tooltip of the paste action filling all six TOTP cells."
   },
   "revokedTitle": "Device removed",
   "@revokedTitle": {
-    "description": "Revoked-device page AppBar title."
+    "description": "Revoked-device full-screen page title (UI §5.8)."
   },
-  "revokedBody": "This device was removed from the hub. Pair again to continue.",
+  "revokedBody": "The administrator revoked this device on the hub. To continue using QCopy, pair again.",
   "@revokedBody": {
     "description": "Revoked-device explanation shown before routing back to pairing."
   },
+  "revokedHint": "If this comes from switching devices or reinstalling, revoke the old device on the dashboard before pairing again.",
+  "@revokedHint": {
+    "description": "Secondary hint on the revoked page about switching devices / reinstalls."
+  },
   "revokedRepairAction": "Pair again",
   "@revokedRepairAction": {
-    "description": "Button on the revoked page that restarts the pairing flow."
+    "description": "Button on the revoked page that clears trust and restarts the pairing flow."
   },
   "shareSending": "Sending…",
   "@shareSending": {

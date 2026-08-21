@@ -36,6 +36,7 @@ dependencies:
   # Android secure storage for the ed25519 private key seed
   # (EncryptedSharedPreferences — AES keys held in the Android Keystore).
   flutter_secure_storage: ^9.2.2
+  mobile_scanner: ^6.0.11
 
   # --- T-27 notifications ---
   # System notifications: file receipts, share progress, POST_NOTIFICATIONS.

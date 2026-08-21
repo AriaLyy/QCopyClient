@@ -1,28 +1,39 @@
-/// Startup pairing gate for the QCopy mobile shell (AC-T25-2).
+/// Startup pairing gate for the QCopy mobile shell (AC-T25-2 / AC-T32-6).
 ///
 /// On first launch the app must branch by pairing state: unpaired →
 /// /pairing, already paired → /assistant (UI design §2.3.3 entry states).
 ///
-/// [needsPairingProvider] is the single decision seam. In the T-25 scaffold
-/// it defaults to `true` (first launch, safe direction); once the keystore
-/// (T-26) and fingerprint persistence (T-32) land it is rewired to the
-/// kernel `PairDeviceUseCase.needsPairing()` without touching this widget.
-/// Tests override the provider to exercise both branches.
+/// [needsPairingProvider] is the single decision seam. Since T-32 it runs
+/// the real kernel `PairDeviceUseCase.needsPairing()` (keystore key +
+/// persisted fingerprint) extended with the stored device_id (US-T08 AC5);
+/// tests override the provider or its backing seams to exercise branches.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
 import 'package:qcopy_mobile/presentation/routes.dart';
 import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Decides whether the startup gate routes into the pairing guide.
 ///
-/// TODO(T-26/T-32): rewire to `PairDeviceUseCase(keystore:
-/// ref.watch(keystoreProvider), fingerprintStore: …).needsPairing()` once
-/// the Android adapters exist. Until then every launch is treated as
-/// unpaired — the conservative branch, identical to a genuine first run.
-final needsPairingProvider = FutureProvider<bool>((ref) async => true);
+/// True when ANY of the trust material is missing: no ed25519 key, no
+/// persisted fingerprint, or no stored device_id (an interrupted pairing).
+/// A failed check also routes to pairing — the conservative branch.
+final needsPairingProvider = FutureProvider<bool>((ref) async {
+  try {
+    final deviceId = await ref.watch(deviceIdStoreProvider).read();
+    final kernelNeeds = await PairDeviceUseCase(
+      keystore: ref.watch(keystoreProvider),
+      fingerprintStore: ref.watch(fingerprintStoreProvider),
+    ).needsPairing();
+    return kernelNeeds || deviceId == null;
+  } catch (_) {
+    return true;
+  }
+});
 
 /// First widget below MaterialApp: resolves [needsPairingProvider] and
 /// replaces itself with the matching destination route.

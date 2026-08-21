@@ -32,33 +32,289 @@
   "@pairingTitle": {
     "description": "Pairing guide page AppBar title (mobile scan path)."
   },
-  "pairingBody": "与 QCopy 中枢完成配对，即可同步剪贴板与文件",
-  "@pairingBody": {
-    "description": "Pairing guide scaffold placeholder body (full 5-step flow lands in T-32)."
+  "pairingStepScan": "扫码",
+  "@pairingStepScan": {
+    "description": "Step indicator label 1 of the QR main path (UI §5.1)."
   },
-  "pairingManualEntry": "手动输入",
+  "pairingStepFingerprint": "指纹",
+  "@pairingStepFingerprint": {
+    "description": "Step indicator label 2 of the QR main path (UI §5.1)."
+  },
+  "pairingStepHandshake": "握手",
+  "@pairingStepHandshake": {
+    "description": "Step indicator label 3 of both pairing paths (UI §5.1)."
+  },
+  "pairingStepAddress": "地址",
+  "@pairingStepAddress": {
+    "description": "Step indicator label 1 of the manual fallback path (UI §5.1)."
+  },
+  "pairingStepCode": "配对码",
+  "@pairingStepCode": {
+    "description": "Step indicator label 2 of the manual fallback path (UI §5.1)."
+  },
+  "pairingScanHint": "将中枢仪表板二维码对准框内",
+  "@pairingScanHint": {
+    "description": "Hint under the scan frame on the scan page (UI §5.2 step-m1)."
+  },
+  "pairingTorchTooltip": "手电筒",
+  "@pairingTorchTooltip": {
+    "description": "Tooltip of the 48dp torch button on the scan page."
+  },
+  "pairingCloseTooltip": "关闭",
+  "@pairingCloseTooltip": {
+    "description": "Tooltip of the close (X) button on the pairing page."
+  },
+  "pairingManualEntry": "手动输入地址",
   "@pairingManualEntry": {
-    "description": "Button on the pairing page that opens the manual host:port fallback."
+    "description": "Secondary text button on the scan page opening the manual fallback (always visible, PM decision 3)."
+  },
+  "pairingInvalidQr": "不是 QCopy 配对二维码",
+  "@pairingInvalidQr": {
+    "description": "Inline message when a scanned code is not a qcopy://pair payload (stays on scan page, UI §5.5)."
+  },
+  "pairingCameraDeniedTitle": "需要相机权限才能扫码",
+  "@pairingCameraDeniedTitle": {
+    "description": "Guidance-state title after camera permission denial (PM decision 3)."
+  },
+  "pairingCameraDeniedBody": "你可以在系统设置中开启相机权限，或改用手动输入地址连接",
+  "@pairingCameraDeniedBody": {
+    "description": "Guidance-state body after camera permission denial (PM decision 3)."
+  },
+  "pairingCameraDeniedAction": "手动输入地址连接",
+  "@pairingCameraDeniedAction": {
+    "description": "Primary action of the camera-denied guidance state (jumps to the fallback)."
+  },
+  "pairingFingerprintTitle": "确认中枢指纹",
+  "@pairingFingerprintTitle": {
+    "description": "Fingerprint echo confirmation title (UI §5.2 step-m2, PM decision 4)."
+  },
+  "pairingFingerprintOob": "来自二维码的安全信道 (OOB)：",
+  "@pairingFingerprintOob": {
+    "description": "Label above the address/fingerprint card explaining the QR is the OOB channel."
+  },
+  "pairingFingerprintAddressLabel": "中枢地址",
+  "@pairingFingerprintAddressLabel": {
+    "description": "Row label for the hub address on the fingerprint page."
+  },
+  "pairingFingerprintLabel": "指纹(前 8 字节)：",
+  "@pairingFingerprintLabel": {
+    "description": "Row label for the fingerprint groups on the fingerprint page."
+  },
+  "pairingFingerprintHint": "请与中枢仪表板「设备管理」显示的指纹前 8 字节核对",
+  "@pairingFingerprintHint": {
+    "description": "Helper telling the user what to compare the fingerprint against."
+  },
+  "pairingFingerprintConfirm": "确认，开始配对",
+  "@pairingFingerprintConfirm": {
+    "description": "Primary one-tap confirm button (48dp, UI §5.2 step-m2)."
+  },
+  "pairingFingerprintMismatchLink": "指纹不一致？",
+  "@pairingFingerprintMismatchLink": {
+    "description": "Tertiary text link opening the mismatch danger dialog (UI A6)."
+  },
+  "pairingFingerprintCopied": "已复制",
+  "@pairingFingerprintCopied": {
+    "description": "SnackBar after tapping a fingerprint group to copy it."
+  },
+  "pairingMismatchDialogTitle": "指纹不一致？",
+  "@pairingMismatchDialogTitle": {
+    "description": "Danger dialog title when the user reports a fingerprint mismatch."
+  },
+  "pairingMismatchDialogBody": "连接可能被篡改。即将停止配对并记录安全事件。",
+  "@pairingMismatchDialogBody": {
+    "description": "Danger dialog body: pairing aborts and a security event is recorded."
+  },
+  "pairingMismatchDialogStop": "停止配对",
+  "@pairingMismatchDialogStop": {
+    "description": "Confirming action of the mismatch danger dialog."
+  },
+  "actionCancel": "取消",
+  "@actionCancel": {
+    "description": "Generic cancel action shared by pairing dialogs."
+  },
+  "pairingHandshakeTitle": "正在与中枢握手…",
+  "@pairingHandshakeTitle": {
+    "description": "Handshake view title (UI §5.2 step-m3)."
+  },
+  "pairingHandshakeBody": "SPAKE2 验证 · 配对码已由二维码自动提供",
+  "@pairingHandshakeBody": {
+    "description": "Handshake view body line explaining the automated TOTP."
+  },
+  "pairingHandshakeHint": "通常 2–3 秒，请勿离开此页",
+  "@pairingHandshakeHint": {
+    "description": "Handshake view hint (do not leave the page)."
+  },
+  "pairingSuccessTitle": "配对成功",
+  "@pairingSuccessTitle": {
+    "description": "Success view title (UI §5.2 step-m4)."
+  },
+  "pairingSuccessDeviceIdLabel": "设备 ID",
+  "@pairingSuccessDeviceIdLabel": {
+    "description": "Label of the device id row on the success view."
+  },
+  "pairingSuccessBody": "指纹已保存，后续连接将自动校验",
+  "@pairingSuccessBody": {
+    "description": "Success view body: fingerprint persisted and auto-verified later."
+  },
+  "pairingSuccessDone": "完成，开始使用",
+  "@pairingSuccessDone": {
+    "description": "Primary button on the success view; replaces the route with the assistant."
+  },
+  "pairingFailureTitle": "配对失败",
+  "@pairingFailureTitle": {
+    "description": "Failure view title (UI §5.2 failure card)."
+  },
+  "pairingFailureReasonLabel": "原因",
+  "@pairingFailureReasonLabel": {
+    "description": "Row label for the failure reason."
+  },
+  "pairingFailureAdviceLabel": "建议",
+  "@pairingFailureAdviceLabel": {
+    "description": "Row label for the failure advice."
+  },
+  "pairingFailSpake2Reason": "配对码校验失败",
+  "@pairingFailSpake2Reason": {
+    "description": "PAIRING_SPAKE2_FAIL reason copy (UI §5.6)."
+  },
+  "pairingFailSpake2Advice": "二维码可能已被刷新，请在仪表板重新生成",
+  "@pairingFailSpake2Advice": {
+    "description": "PAIRING_SPAKE2_FAIL advice copy (UI §5.6)."
+  },
+  "pairingFailSigReason": "签名校验失败",
+  "@pairingFailSigReason": {
+    "description": "PAIRING_SIG_FAIL reason copy (UI §5.6, danger emphasis)."
+  },
+  "pairingFailSigAdvice": "连接可能被篡改，请确认网络环境",
+  "@pairingFailSigAdvice": {
+    "description": "PAIRING_SIG_FAIL advice copy (UI §5.6, danger emphasis)."
+  },
+  "pairingFailUsedReason": "邀请已被使用",
+  "@pairingFailUsedReason": {
+    "description": "PAIRING_USED reason copy (UI §5.6)."
+  },
+  "pairingFailUsedAdvice": "每个邀请只能配对一台设备 · 仪表板重新生成",
+  "@pairingFailUsedAdvice": {
+    "description": "PAIRING_USED advice copy (UI §5.6)."
+  },
+  "pairingFailExpiredReason": "邀请已过期",
+  "@pairingFailExpiredReason": {
+    "description": "PAIRING_EXPIRED reason copy (UI §5.6)."
+  },
+  "pairingFailExpiredAdvice": "二维码有效期已过 · 仪表板重新生成",
+  "@pairingFailExpiredAdvice": {
+    "description": "PAIRING_EXPIRED advice copy (UI §5.6)."
+  },
+  "pairingFailBlockedReason": "尝试过于频繁，已被限流",
+  "@pairingFailBlockedReason": {
+    "description": "BLOCKED reason copy (UI §5.6)."
+  },
+  "pairingBlockedCountdown": "{minutes} 分钟后解封",
+  "@pairingBlockedCountdown": {
+    "description": "BLOCKED unban countdown text disabling the retry button (UI §5.6).",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "pairingFailNetworkReason": "网络错误或超时",
+  "@pairingFailNetworkReason": {
+    "description": "Network error / timeout reason copy (UI §5.6)."
+  },
+  "pairingFailNetworkAdvice": "检查 Wi-Fi 与中枢地址",
+  "@pairingFailNetworkAdvice": {
+    "description": "Network error / timeout advice copy (UI §5.6)."
+  },
+  "pairingFailMismatchReason": "指纹不一致",
+  "@pairingFailMismatchReason": {
+    "description": "Fingerprint mismatch failure reason (hello fp differs from the QR anchor)."
+  },
+  "pairingFailMismatchAdvice": "建议在仪表板核对指纹后重新扫码",
+  "@pairingFailMismatchAdvice": {
+    "description": "Fingerprint mismatch failure advice."
+  },
+  "pairingRetryScan": "重新扫码",
+  "@pairingRetryScan": {
+    "description": "Primary failure-view action returning to the scan page."
+  },
+  "pairingUseManual": "改用手动输入",
+  "@pairingUseManual": {
+    "description": "Secondary failure-view action opening the manual fallback."
+  },
+  "pairingRetry": "重试",
+  "@pairingRetry": {
+    "description": "Primary failure-view action for network errors (retry the handshake)."
+  },
+  "pairingBackBlockedToast": "完成配对后才能使用",
+  "@pairingBackBlockedToast": {
+    "description": "Toast shown when the system back is intercepted on the first-route pairing page (UI §5.3)."
+  },
+  "pairingExitDialogTitle": "握手中断需重新开始",
+  "@pairingExitDialogTitle": {
+    "description": "Exit-confirmation dialog title while the handshake runs (UI §5.3)."
+  },
+  "pairingExitDialogBody": "现在退出将中断握手，已输入的信息不会提交。确定退出吗？",
+  "@pairingExitDialogBody": {
+    "description": "Exit-confirmation dialog body while the handshake runs."
+  },
+  "pairingExitDialogExit": "退出",
+  "@pairingExitDialogExit": {
+    "description": "Confirming action of the handshake exit dialog."
   },
   "pairingManualTitle": "手动输入",
   "@pairingManualTitle": {
     "description": "Manual pairing fallback page AppBar title."
   },
-  "pairingManualBody": "输入中枢地址与一次性验证码完成配对",
-  "@pairingManualBody": {
-    "description": "Manual pairing fallback scaffold placeholder body (form lands in T-32)."
+  "pairingManualHostLabel": "中枢地址",
+  "@pairingManualHostLabel": {
+    "description": "Field label of the manual host:port input (UI §5.2 step-f1)."
+  },
+  "pairingManualHostInvalid": "请输入合法的 host:port，如 192.168.1.10:8443",
+  "@pairingManualHostInvalid": {
+    "description": "Focus-loss validation error of the manual host:port field."
+  },
+  "pairingManualTotpLabel": "仪表板显示的 6 位配对码（每 30s 更新）：",
+  "@pairingManualTotpLabel": {
+    "description": "Label above the six TOTP cells (read from the dashboard)."
+  },
+  "pairingManualCountdown": "配对码 {seconds}s 后刷新",
+  "@pairingManualCountdown": {
+    "description": "TOTP window countdown text above the progress bar (UI §5.2 step-f1).",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "27"
+      }
+    }
+  },
+  "pairingManualExpiredToast": "配对码已刷新，请重新输入",
+  "@pairingManualExpiredToast": {
+    "description": "SnackBar when the 30s window rolled over and the digits were cleared (UI §5.3)."
+  },
+  "pairingManualSubmit": "开始配对",
+  "@pairingManualSubmit": {
+    "description": "Manual fallback submit button (enabled when the address is valid and all six digits are in)."
+  },
+  "pairingManualPasteTooltip": "粘贴配对码",
+  "@pairingManualPasteTooltip": {
+    "description": "Tooltip of the paste action filling all six TOTP cells."
   },
   "revokedTitle": "设备已移除",
   "@revokedTitle": {
-    "description": "Revoked-device page AppBar title."
+    "description": "Revoked-device full-screen page title (UI §5.8)."
   },
-  "revokedBody": "此设备已被中枢移除，需要重新配对后继续使用",
+  "revokedBody": "管理员已在中枢吊销此设备。如需继续使用，请重新配对。",
   "@revokedBody": {
     "description": "Revoked-device explanation shown before routing back to pairing."
   },
+  "revokedHint": "若为换机/重装导致，请在仪表板吊销旧设备后再配对。",
+  "@revokedHint": {
+    "description": "Secondary hint on the revoked page about switching devices / reinstalls."
+  },
   "revokedRepairAction": "重新配对",
   "@revokedRepairAction": {
-    "description": "Button on the revoked page that restarts the pairing flow."
+    "description": "Button on the revoked page that clears trust and restarts the pairing flow."
   },
   "shareSending": "正在发送…",
   "@shareSending": {

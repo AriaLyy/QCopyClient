@@ -2,6 +2,8 @@
     <!-- Baseline network permission for the sync session (full channel list
          lands with T-27/T-29/T-32; INTERNET is part of the shell scaffold). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- T-32: QR scan path of the pairing guide (mobile_scanner). -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <!-- T-27: runtime notification permission on Android 13+ (API 33);
          granted by default below API 33 (A-ARCH-7). Queried/requested via
          AndroidNotifications (flutter_local_notifications). Notification

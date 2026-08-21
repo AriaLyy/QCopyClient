@@ -116,7 +116,7 @@ abstract class AppLocalizations {
   /// File assistant scaffold placeholder body before the real list lands (T-33).
   ///
   /// In en, this message translates to:
-  /// **'Nothing synced yet — pair with your hub to get started'**
+  /// **'Nothing synced yet — pair a hub to get started'**
   String get assistantEmptyBody;
 
   /// Semantic label for the AppBar settings gear icon.
@@ -134,7 +134,7 @@ abstract class AppLocalizations {
   /// Settings scaffold placeholder body (real sections land in T-35).
   ///
   /// In en, this message translates to:
-  /// **'Settings sections arrive in an upcoming release'**
+  /// **'Settings arrive in a later release'**
   String get settingsScaffoldBody;
 
   /// Pairing guide page AppBar title (mobile scan path).
@@ -143,31 +143,391 @@ abstract class AppLocalizations {
   /// **'Scan to pair'**
   String get pairingTitle;
 
-  /// Pairing guide scaffold placeholder body (full 5-step flow lands in T-32).
+  /// Step indicator label 1 of the QR main path (UI §5.1).
   ///
   /// In en, this message translates to:
-  /// **'Pair with the QCopy hub to sync your clipboard and files'**
-  String get pairingBody;
+  /// **'Scan'**
+  String get pairingStepScan;
 
-  /// Button on the pairing page that opens the manual host:port fallback.
+  /// Step indicator label 2 of the QR main path (UI §5.1).
   ///
   /// In en, this message translates to:
-  /// **'Manual setup'**
+  /// **'Fingerprint'**
+  String get pairingStepFingerprint;
+
+  /// Step indicator label 3 of both pairing paths (UI §5.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Handshake'**
+  String get pairingStepHandshake;
+
+  /// Step indicator label 1 of the manual fallback path (UI §5.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get pairingStepAddress;
+
+  /// Step indicator label 2 of the manual fallback path (UI §5.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get pairingStepCode;
+
+  /// Hint under the scan frame on the scan page (UI §5.2 step-m1).
+  ///
+  /// In en, this message translates to:
+  /// **'Align the hub dashboard QR code inside the frame'**
+  String get pairingScanHint;
+
+  /// Tooltip of the 48dp torch button on the scan page.
+  ///
+  /// In en, this message translates to:
+  /// **'Torch'**
+  String get pairingTorchTooltip;
+
+  /// Tooltip of the close (X) button on the pairing page.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get pairingCloseTooltip;
+
+  /// Secondary text button on the scan page opening the manual fallback (always visible, PM decision 3).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter address manually'**
   String get pairingManualEntry;
+
+  /// Inline message when a scanned code is not a qcopy://pair payload (stays on scan page, UI §5.5).
+  ///
+  /// In en, this message translates to:
+  /// **'Not a QCopy pairing QR code'**
+  String get pairingInvalidQr;
+
+  /// Guidance-state title after camera permission denial (PM decision 3).
+  ///
+  /// In en, this message translates to:
+  /// **'Camera permission needed to scan'**
+  String get pairingCameraDeniedTitle;
+
+  /// Guidance-state body after camera permission denial (PM decision 3).
+  ///
+  /// In en, this message translates to:
+  /// **'Enable the camera in system settings, or connect by entering the address manually'**
+  String get pairingCameraDeniedBody;
+
+  /// Primary action of the camera-denied guidance state (jumps to the fallback).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter address manually'**
+  String get pairingCameraDeniedAction;
+
+  /// Fingerprint echo confirmation title (UI §5.2 step-m2, PM decision 4).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm hub fingerprint'**
+  String get pairingFingerprintTitle;
+
+  /// Label above the address/fingerprint card explaining the QR is the OOB channel.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure channel from the QR code (OOB):'**
+  String get pairingFingerprintOob;
+
+  /// Row label for the hub address on the fingerprint page.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub address'**
+  String get pairingFingerprintAddressLabel;
+
+  /// Row label for the fingerprint groups on the fingerprint page.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint (first 8 bytes):'**
+  String get pairingFingerprintLabel;
+
+  /// Helper telling the user what to compare the fingerprint against.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with the first 8 fingerprint bytes shown in the hub dashboard device list'**
+  String get pairingFingerprintHint;
+
+  /// Primary one-tap confirm button (48dp, UI §5.2 step-m2).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm and start pairing'**
+  String get pairingFingerprintConfirm;
+
+  /// Tertiary text link opening the mismatch danger dialog (UI A6).
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint mismatch?'**
+  String get pairingFingerprintMismatchLink;
+
+  /// SnackBar after tapping a fingerprint group to copy it.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get pairingFingerprintCopied;
+
+  /// Danger dialog title when the user reports a fingerprint mismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint mismatch?'**
+  String get pairingMismatchDialogTitle;
+
+  /// Danger dialog body: pairing aborts and a security event is recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection may be tampered with. Pairing will stop and a security event will be recorded.'**
+  String get pairingMismatchDialogBody;
+
+  /// Confirming action of the mismatch danger dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop pairing'**
+  String get pairingMismatchDialogStop;
+
+  /// Generic cancel action shared by pairing dialogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get actionCancel;
+
+  /// Handshake view title (UI §5.2 step-m3).
+  ///
+  /// In en, this message translates to:
+  /// **'Handshaking with the hub…'**
+  String get pairingHandshakeTitle;
+
+  /// Handshake view body line explaining the automated TOTP.
+  ///
+  /// In en, this message translates to:
+  /// **'SPAKE2 verification · the pairing code was provided automatically by the QR code'**
+  String get pairingHandshakeBody;
+
+  /// Handshake view hint (do not leave the page).
+  ///
+  /// In en, this message translates to:
+  /// **'Usually 2–3 seconds; please stay on this page'**
+  String get pairingHandshakeHint;
+
+  /// Success view title (UI §5.2 step-m4).
+  ///
+  /// In en, this message translates to:
+  /// **'Paired successfully'**
+  String get pairingSuccessTitle;
+
+  /// Label of the device id row on the success view.
+  ///
+  /// In en, this message translates to:
+  /// **'Device ID'**
+  String get pairingSuccessDeviceIdLabel;
+
+  /// Success view body: fingerprint persisted and auto-verified later.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint saved; later connections verify it automatically'**
+  String get pairingSuccessBody;
+
+  /// Primary button on the success view; replaces the route with the assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Done, start using'**
+  String get pairingSuccessDone;
+
+  /// Failure view title (UI §5.2 failure card).
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing failed'**
+  String get pairingFailureTitle;
+
+  /// Row label for the failure reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get pairingFailureReasonLabel;
+
+  /// Row label for the failure advice.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestion'**
+  String get pairingFailureAdviceLabel;
+
+  /// PAIRING_SPAKE2_FAIL reason copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing code verification failed'**
+  String get pairingFailSpake2Reason;
+
+  /// PAIRING_SPAKE2_FAIL advice copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'The QR code may have been refreshed — regenerate it on the dashboard'**
+  String get pairingFailSpake2Advice;
+
+  /// PAIRING_SIG_FAIL reason copy (UI §5.6, danger emphasis).
+  ///
+  /// In en, this message translates to:
+  /// **'Signature verification failed'**
+  String get pairingFailSigReason;
+
+  /// PAIRING_SIG_FAIL advice copy (UI §5.6, danger emphasis).
+  ///
+  /// In en, this message translates to:
+  /// **'The connection may be tampered with — check the network environment'**
+  String get pairingFailSigAdvice;
+
+  /// PAIRING_USED reason copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation already used'**
+  String get pairingFailUsedReason;
+
+  /// PAIRING_USED advice copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Each invitation pairs exactly one device — regenerate it on the dashboard'**
+  String get pairingFailUsedAdvice;
+
+  /// PAIRING_EXPIRED reason copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation expired'**
+  String get pairingFailExpiredReason;
+
+  /// PAIRING_EXPIRED advice copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'The QR code validity has passed — regenerate it on the dashboard'**
+  String get pairingFailExpiredAdvice;
+
+  /// BLOCKED reason copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts — rate limited'**
+  String get pairingFailBlockedReason;
+
+  /// BLOCKED unban countdown text disabling the retry button (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Unblocked in {minutes} min'**
+  String pairingBlockedCountdown(int minutes);
+
+  /// Network error / timeout reason copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Network error or timeout'**
+  String get pairingFailNetworkReason;
+
+  /// Network error / timeout advice copy (UI §5.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Check Wi-Fi and the hub address'**
+  String get pairingFailNetworkAdvice;
+
+  /// Fingerprint mismatch failure reason (hello fp differs from the QR anchor).
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint mismatch'**
+  String get pairingFailMismatchReason;
+
+  /// Fingerprint mismatch failure advice.
+  ///
+  /// In en, this message translates to:
+  /// **'Please verify the fingerprint on the dashboard and scan again'**
+  String get pairingFailMismatchAdvice;
+
+  /// Primary failure-view action returning to the scan page.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan again'**
+  String get pairingRetryScan;
+
+  /// Secondary failure-view action opening the manual fallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Use manual entry'**
+  String get pairingUseManual;
+
+  /// Primary failure-view action for network errors (retry the handshake).
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get pairingRetry;
+
+  /// Toast shown when the system back is intercepted on the first-route pairing page (UI §5.3).
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing must be completed before use'**
+  String get pairingBackBlockedToast;
+
+  /// Exit-confirmation dialog title while the handshake runs (UI §5.3).
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupting the handshake restarts pairing'**
+  String get pairingExitDialogTitle;
+
+  /// Exit-confirmation dialog body while the handshake runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving now interrupts the handshake and nothing typed will be submitted. Exit anyway?'**
+  String get pairingExitDialogBody;
+
+  /// Confirming action of the handshake exit dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get pairingExitDialogExit;
 
   /// Manual pairing fallback page AppBar title.
   ///
   /// In en, this message translates to:
-  /// **'Manual setup'**
+  /// **'Manual entry'**
   String get pairingManualTitle;
 
-  /// Manual pairing fallback scaffold placeholder body (form lands in T-32).
+  /// Field label of the manual host:port input (UI §5.2 step-f1).
   ///
   /// In en, this message translates to:
-  /// **'Enter the hub address and a one-time code to pair'**
-  String get pairingManualBody;
+  /// **'Hub address'**
+  String get pairingManualHostLabel;
 
-  /// Revoked-device page AppBar title.
+  /// Focus-loss validation error of the manual host:port field.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid host:port, e.g. 192.168.1.10:8443'**
+  String get pairingManualHostInvalid;
+
+  /// Label above the six TOTP cells (read from the dashboard).
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit pairing code from the dashboard (rotates every 30s):'**
+  String get pairingManualTotpLabel;
+
+  /// TOTP window countdown text above the progress bar (UI §5.2 step-f1).
+  ///
+  /// In en, this message translates to:
+  /// **'Code refreshes in {seconds}s'**
+  String pairingManualCountdown(int seconds);
+
+  /// SnackBar when the 30s window rolled over and the digits were cleared (UI §5.3).
+  ///
+  /// In en, this message translates to:
+  /// **'The pairing code has refreshed — please re-enter it'**
+  String get pairingManualExpiredToast;
+
+  /// Manual fallback submit button (enabled when the address is valid and all six digits are in).
+  ///
+  /// In en, this message translates to:
+  /// **'Start pairing'**
+  String get pairingManualSubmit;
+
+  /// Tooltip of the paste action filling all six TOTP cells.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste pairing code'**
+  String get pairingManualPasteTooltip;
+
+  /// Revoked-device full-screen page title (UI §5.8).
   ///
   /// In en, this message translates to:
   /// **'Device removed'**
@@ -176,10 +536,16 @@ abstract class AppLocalizations {
   /// Revoked-device explanation shown before routing back to pairing.
   ///
   /// In en, this message translates to:
-  /// **'This device was removed from the hub. Pair again to continue.'**
+  /// **'The administrator revoked this device on the hub. To continue using QCopy, pair again.'**
   String get revokedBody;
 
-  /// Button on the revoked page that restarts the pairing flow.
+  /// Secondary hint on the revoked page about switching devices / reinstalls.
+  ///
+  /// In en, this message translates to:
+  /// **'If this comes from switching devices or reinstalling, revoke the old device on the dashboard before pairing again.'**
+  String get revokedHint;
+
+  /// Button on the revoked page that clears trust and restarts the pairing flow.
   ///
   /// In en, this message translates to:
   /// **'Pair again'**

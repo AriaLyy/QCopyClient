@@ -46,12 +46,16 @@ void main() {
       expect(l10n.settingsTitle, isNotEmpty);
       expect(l10n.settingsScaffoldBody, isNotEmpty);
       expect(l10n.pairingTitle, isNotEmpty);
-      expect(l10n.pairingBody, isNotEmpty);
+      expect(l10n.pairingScanHint, isNotEmpty);
       expect(l10n.pairingManualEntry, isNotEmpty);
       expect(l10n.pairingManualTitle, isNotEmpty);
-      expect(l10n.pairingManualBody, isNotEmpty);
+      expect(l10n.pairingManualSubmit, isNotEmpty);
+      expect(l10n.pairingFailSpake2Reason, isNotEmpty);
+      expect(l10n.pairingBlockedCountdown(5), isNotEmpty);
+      expect(l10n.pairingManualCountdown(27), isNotEmpty);
       expect(l10n.revokedTitle, isNotEmpty);
       expect(l10n.revokedBody, isNotEmpty);
+      expect(l10n.revokedHint, isNotEmpty);
       expect(l10n.revokedRepairAction, isNotEmpty);
       expect(l10n.shareSending, isNotEmpty);
       expect(l10n.shareSent, isNotEmpty);

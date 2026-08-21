@@ -7,16 +7,18 @@
 /// this file wires them through Riverpod providers dispatched by
 /// `defaultTargetPlatform`.
 ///
-/// Status after T-26 + T-27:
-/// * Android branch — keystore, clipboard and notifications resolve the real
-///   adapters ([AndroidKeystore] via the [secureStorageBackendProvider]
-///   sub-seam, [AndroidClipboard], [AndroidNotifications] plus
-///   [mobileNotificationsProvider] for the mobile-only extension surface);
-///   the share receiver resolves the real adapter (T-29: [ShareReceiverImpl]
-///   via receive_sharing_intent); mDNS / QR scanner / file picker remain
-///   explicit placeholders that throw [UnimplementedError] until T-32/T-33.
-///   Each task replaces exactly one branch — the surrounding seam stays
-///   untouched (OCP).
+/// Status after T-25 (AC-T25-5) + T-26 + T-27 + T-29 + T-32:
+/// * Android branch — keystore, clipboard, notifications, share receiver
+///   and QR scanner resolve the real adapters ([AndroidKeystore] via the
+///   [secureStorageBackendProvider] sub-seam, [AndroidClipboard],
+///   [AndroidNotifications] plus [mobileNotificationsProvider] for the
+///   mobile-only extension surface, [ShareReceiverImpl] via
+///   receive_sharing_intent (T-29), [MobileQrScanner] via mobile_scanner),
+///   plus the pairing trust stores ([SecureTrustStore] →
+///   [fingerprintStoreProvider] / [deviceIdStoreProvider]); mDNS / file
+///   picker remain explicit placeholders that throw [UnimplementedError]
+///   until T-33. Each task replaces exactly one branch — the surrounding
+///   seam stays untouched (OCP).
 /// * iOS branch — reserved for the next iteration and throws
 ///   `UnimplementedError('iOS: 下迭代')` by consensus §1.
 /// * Tests — every provider is an override point; fakes inject via
@@ -28,10 +30,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/qr_scanner_impl.dart';
+import 'package:qcopy_mobile/data/platform/secure_trust_store.dart';
 import 'package:qcopy_mobile/data/platform/share_receiver_impl.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
 import 'package:qcopy_mobile/domain/seams/share_receiver.dart';
+import 'package:qcopy_mobile/domain/usecases/pair_via_qr.dart' show DeviceIdStore;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Throws the reserved-iOS error shared by every non-Android branch.
@@ -126,14 +131,30 @@ final shareReceiverProvider = Provider<ShareReceiver>((ref) {
   return _throwIosReserved();
 });
 
-/// Injects the Android [QrScannerController] implementation (real adapter:
-/// T-32).
+/// Injects the Android [QrScannerController] implementation (T-32:
+/// MobileQrScanner via mobile_scanner; protocol parsing stays in the kernel).
 final qrScannerProvider = Provider<QrScannerController>((ref) {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-32): MobileQrScanner via mobile_scanner.
-    throw UnimplementedError('Android: QR scanner lands in T-32');
+    return MobileQrScanner();
   }
   return _throwIosReserved();
+});
+
+/// Shared trust-material holder for the pairing module (T-32): the server
+/// fingerprint + hub-assigned device_id, stored via the same secure-storage
+/// sub-seam as the ed25519 key (BR-T05: no private key here).
+final secureTrustStoreProvider = Provider<SecureTrustStore>((ref) {
+  return SecureTrustStore(backend: ref.watch(secureStorageBackendProvider));
+});
+
+/// Kernel [FingerprintStore] seam for the mobile app (T-32).
+final fingerprintStoreProvider = Provider<FingerprintStore>((ref) {
+  return ref.watch(secureTrustStoreProvider).fingerprintStore;
+});
+
+/// Mobile [DeviceIdStore] seam (T-32, AC-T32-7).
+final deviceIdStoreProvider = Provider<DeviceIdStore>((ref) {
+  return ref.watch(secureTrustStoreProvider).deviceIdStore;
 });
 
 /// Injects the Android [FilePickerService] implementation (real adapter:

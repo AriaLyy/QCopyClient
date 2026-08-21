@@ -59,19 +59,14 @@ final syncTransportFactoryProvider = Provider<TransportFactory>((ref) {
   return () => WebSocketTransport(codec: const JsonMessageCodec());
 });
 
-/// Mobile [FingerprintStore] (server-fingerprint trust anchor, contract A8).
-///
-/// Placeholder: the sqflite-backed mobile store lands with app-startup
-/// wiring; tests override with an in-memory fake.
-final fingerprintStoreProvider = Provider<FingerprintStore>((ref) {
-  throw UnimplementedError(
-    'Android: mobile FingerprintStore lands with app-startup wiring',
-  );
-});
+/// Mobile [FingerprintStore] (server-fingerprint trust anchor, contract A8)
+/// is provided by [fingerprintStoreProvider] in `platform_providers.dart`
+/// since T-32 (SecureTrustStore over the secure-storage sub-seam); the
+/// sync session composes it from there.
 
 /// Mobile [LocalStore] (sync cursor + recent items, non-secret state).
 ///
-/// Placeholder: same landing spot as [fingerprintStoreProvider].
+/// Placeholder: same landing spot as the former fingerprint-store seam.
 final syncLocalStoreProvider = Provider<LocalStore>((ref) {
   throw UnimplementedError(
     'Android: mobile LocalStore lands with app-startup wiring',

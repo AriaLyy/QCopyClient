@@ -8,11 +8,11 @@
 //
 // Platform dispatch: iOS branch throws UnimplementedError('iOS: 下迭代');
 // the Android branch resolves the REAL AndroidKeystore / AndroidClipboard
-// (T-26, keystore via the overridable secureStorageBackendProvider sub-seam)
-// and AndroidNotifications (T-27, plus mobileNotificationsProvider for the
-// mobile-only extension surface) adapters, and the share receiver resolves
-// the real ShareReceiverImpl (T-29, receive_sharing_intent), while mDNS / QR
-// scanner / file picker remain scaffold placeholders until T-32/T-33.
+// adapters since T-26 (keystore via the overridable secureStorageBackendProvider
+// sub-seam), AndroidNotifications since T-27 (plus mobileNotificationsProvider
+// for the mobile-only extension surface), MobileQrScanner since T-32 and
+// ShareReceiverImpl since T-29 (receive_sharing_intent), while mDNS / file
+// picker remain scaffold placeholders until T-33.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/qr_scanner_impl.dart';
 import 'package:qcopy_mobile/data/platform/share_receiver_impl.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
@@ -300,8 +301,20 @@ void main() {
     });
 
     test(
+        'qrScannerProvider resolves MobileQrScanner on Android (typed '
+        'against the mobile QrScannerController seam, T-32)',
+        () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final scanner = container.read(qrScannerProvider);
+      expect(scanner, isA<MobileQrScanner>());
+      expect(scanner, isA<QrScannerController>());
+    });
+
+    test(
         'shareReceiverProvider resolves the real ShareReceiverImpl (T-29) '
-        'while mDNS / QR / file picker stay placeholders until T-32/T-33',
+        'while mDNS / file picker stay placeholders until T-33',
         () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -309,8 +322,6 @@ void main() {
       expect(container.read(shareReceiverProvider),
           isA<ShareReceiverImpl>());
       expect(() => container.read(mdnsProvider), throwsUnimplementedError);
-      expect(
-          () => container.read(qrScannerProvider), throwsUnimplementedError);
       expect(
           () => container.read(filePickerProvider), throwsUnimplementedError);
     });

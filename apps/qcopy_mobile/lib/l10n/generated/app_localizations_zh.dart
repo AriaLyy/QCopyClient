@@ -31,22 +31,209 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pairingTitle => '扫码配对';
 
   @override
-  String get pairingBody => '与 QCopy 中枢完成配对，即可同步剪贴板与文件';
+  String get pairingStepScan => '扫码';
 
   @override
-  String get pairingManualEntry => '手动输入';
+  String get pairingStepFingerprint => '指纹';
+
+  @override
+  String get pairingStepHandshake => '握手';
+
+  @override
+  String get pairingStepAddress => '地址';
+
+  @override
+  String get pairingStepCode => '配对码';
+
+  @override
+  String get pairingScanHint => '将中枢仪表板二维码对准框内';
+
+  @override
+  String get pairingTorchTooltip => '手电筒';
+
+  @override
+  String get pairingCloseTooltip => '关闭';
+
+  @override
+  String get pairingManualEntry => '手动输入地址';
+
+  @override
+  String get pairingInvalidQr => '不是 QCopy 配对二维码';
+
+  @override
+  String get pairingCameraDeniedTitle => '需要相机权限才能扫码';
+
+  @override
+  String get pairingCameraDeniedBody => '你可以在系统设置中开启相机权限，或改用手动输入地址连接';
+
+  @override
+  String get pairingCameraDeniedAction => '手动输入地址连接';
+
+  @override
+  String get pairingFingerprintTitle => '确认中枢指纹';
+
+  @override
+  String get pairingFingerprintOob => '来自二维码的安全信道 (OOB)：';
+
+  @override
+  String get pairingFingerprintAddressLabel => '中枢地址';
+
+  @override
+  String get pairingFingerprintLabel => '指纹(前 8 字节)：';
+
+  @override
+  String get pairingFingerprintHint => '请与中枢仪表板「设备管理」显示的指纹前 8 字节核对';
+
+  @override
+  String get pairingFingerprintConfirm => '确认，开始配对';
+
+  @override
+  String get pairingFingerprintMismatchLink => '指纹不一致？';
+
+  @override
+  String get pairingFingerprintCopied => '已复制';
+
+  @override
+  String get pairingMismatchDialogTitle => '指纹不一致？';
+
+  @override
+  String get pairingMismatchDialogBody => '连接可能被篡改。即将停止配对并记录安全事件。';
+
+  @override
+  String get pairingMismatchDialogStop => '停止配对';
+
+  @override
+  String get actionCancel => '取消';
+
+  @override
+  String get pairingHandshakeTitle => '正在与中枢握手…';
+
+  @override
+  String get pairingHandshakeBody => 'SPAKE2 验证 · 配对码已由二维码自动提供';
+
+  @override
+  String get pairingHandshakeHint => '通常 2–3 秒，请勿离开此页';
+
+  @override
+  String get pairingSuccessTitle => '配对成功';
+
+  @override
+  String get pairingSuccessDeviceIdLabel => '设备 ID';
+
+  @override
+  String get pairingSuccessBody => '指纹已保存，后续连接将自动校验';
+
+  @override
+  String get pairingSuccessDone => '完成，开始使用';
+
+  @override
+  String get pairingFailureTitle => '配对失败';
+
+  @override
+  String get pairingFailureReasonLabel => '原因';
+
+  @override
+  String get pairingFailureAdviceLabel => '建议';
+
+  @override
+  String get pairingFailSpake2Reason => '配对码校验失败';
+
+  @override
+  String get pairingFailSpake2Advice => '二维码可能已被刷新，请在仪表板重新生成';
+
+  @override
+  String get pairingFailSigReason => '签名校验失败';
+
+  @override
+  String get pairingFailSigAdvice => '连接可能被篡改，请确认网络环境';
+
+  @override
+  String get pairingFailUsedReason => '邀请已被使用';
+
+  @override
+  String get pairingFailUsedAdvice => '每个邀请只能配对一台设备 · 仪表板重新生成';
+
+  @override
+  String get pairingFailExpiredReason => '邀请已过期';
+
+  @override
+  String get pairingFailExpiredAdvice => '二维码有效期已过 · 仪表板重新生成';
+
+  @override
+  String get pairingFailBlockedReason => '尝试过于频繁，已被限流';
+
+  @override
+  String pairingBlockedCountdown(int minutes) {
+    return '$minutes 分钟后解封';
+  }
+
+  @override
+  String get pairingFailNetworkReason => '网络错误或超时';
+
+  @override
+  String get pairingFailNetworkAdvice => '检查 Wi-Fi 与中枢地址';
+
+  @override
+  String get pairingFailMismatchReason => '指纹不一致';
+
+  @override
+  String get pairingFailMismatchAdvice => '建议在仪表板核对指纹后重新扫码';
+
+  @override
+  String get pairingRetryScan => '重新扫码';
+
+  @override
+  String get pairingUseManual => '改用手动输入';
+
+  @override
+  String get pairingRetry => '重试';
+
+  @override
+  String get pairingBackBlockedToast => '完成配对后才能使用';
+
+  @override
+  String get pairingExitDialogTitle => '握手中断需重新开始';
+
+  @override
+  String get pairingExitDialogBody => '现在退出将中断握手，已输入的信息不会提交。确定退出吗？';
+
+  @override
+  String get pairingExitDialogExit => '退出';
 
   @override
   String get pairingManualTitle => '手动输入';
 
   @override
-  String get pairingManualBody => '输入中枢地址与一次性验证码完成配对';
+  String get pairingManualHostLabel => '中枢地址';
+
+  @override
+  String get pairingManualHostInvalid => '请输入合法的 host:port，如 192.168.1.10:8443';
+
+  @override
+  String get pairingManualTotpLabel => '仪表板显示的 6 位配对码（每 30s 更新）：';
+
+  @override
+  String pairingManualCountdown(int seconds) {
+    return '配对码 ${seconds}s 后刷新';
+  }
+
+  @override
+  String get pairingManualExpiredToast => '配对码已刷新，请重新输入';
+
+  @override
+  String get pairingManualSubmit => '开始配对';
+
+  @override
+  String get pairingManualPasteTooltip => '粘贴配对码';
 
   @override
   String get revokedTitle => '设备已移除';
 
   @override
-  String get revokedBody => '此设备已被中枢移除，需要重新配对后继续使用';
+  String get revokedBody => '管理员已在中枢吊销此设备。如需继续使用，请重新配对。';
+
+  @override
+  String get revokedHint => '若为换机/重装导致，请在仪表板吊销旧设备后再配对。';
 
   @override
   String get revokedRepairAction => '重新配对';
