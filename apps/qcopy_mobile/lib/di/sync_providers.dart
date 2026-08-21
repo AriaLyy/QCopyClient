@@ -78,6 +78,15 @@ final syncLocalStoreProvider = Provider<LocalStore>((ref) {
   );
 });
 
+/// Shared local 10s anti-loop guard (BR-T02 / T-34).
+///
+/// ONE instance serves both directions of the loop breaker: the session's
+/// push path marks locally-pushed content hashes seen (PushClipUseCase),
+/// and the receive pipeline (MobileBroadcastService, via
+/// di/broadcast_providers.dart) suppresses inbound broadcasts of those same
+/// hashes. Two instances would re-open the push→broadcast→push loop.
+final dedupGuardProvider = Provider<DedupGuard>((ref) => DedupGuard());
+
 /// The M3 session orchestrator, composed purely from kernel parts and the
 /// seams above (DIP: no concrete transport or platform class in between).
 final syncSessionProvider = Provider<MobileSyncSession>((ref) {
@@ -87,6 +96,7 @@ final syncSessionProvider = Provider<MobileSyncSession>((ref) {
     keystore: ref.watch(keystoreProvider),
     fingerprintStore: ref.watch(fingerprintStoreProvider),
     localStore: ref.watch(syncLocalStoreProvider),
+    dedupGuard: ref.watch(dedupGuardProvider),
     deviceId: config.deviceId,
     host: config.host,
     port: config.port,

@@ -184,6 +184,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pair again'**
   String get revokedRepairAction;
+
+  /// Light toast label when a text broadcast arrives in the foreground (T-34).
+  ///
+  /// In en, this message translates to:
+  /// **'Text received'**
+  String get toastReceivedText;
+
+  /// Light toast label when an image broadcast arrives in the foreground (T-34).
+  ///
+  /// In en, this message translates to:
+  /// **'Image received'**
+  String get toastReceivedImage;
+
+  /// Semantic label for the foreground toast close button.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get toastDismissTooltip;
+
+  /// A12 degraded-mode banner title listing how many file receipts were kept in-app.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new files are kept here while notifications are off'**
+  String bannerMissedFilesTitle(int count);
+
+  /// A12 banner action acknowledging and dismissing the missed-files notice.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get bannerMissedFilesView;
+
+  /// A12 banner action re-requesting the notification permission.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on notifications'**
+  String get bannerMissedFilesEnable;
+
+  /// System-notification heading for an individual received file (US-T06 AC2).
+  ///
+  /// In en, this message translates to:
+  /// **'QCopy received a file'**
+  String get notificationFileTitle;
+
+  /// System-notification body for an individual received file: filename, humanized size, origin device.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {size} · from {device}'**
+  String notificationFileBody(String name, String size, String device);
+
+  /// Merged summary notification heading for offline-missed files (A11).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new files received'**
+  String notificationSummaryTitle(int count);
+
+  /// Merged summary notification body: the covered filenames joined.
+  ///
+  /// In en, this message translates to:
+  /// **'{files}'**
+  String notificationSummaryBody(String files);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

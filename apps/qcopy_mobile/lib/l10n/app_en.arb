@@ -59,5 +59,25 @@
   "revokedRepairAction": "Pair again",
   "@revokedRepairAction": {
     "description": "Button on the revoked page that restarts the pairing flow."
-  }
+  }  , "toastReceivedText": "Text received"
+  , "@toastReceivedText": { "description": "Light toast label when a text broadcast arrives in the foreground (T-34)." }
+  , "toastReceivedImage": "Image received"
+  , "@toastReceivedImage": { "description": "Light toast label when an image broadcast arrives in the foreground (T-34)." }
+  , "toastDismissTooltip": "Dismiss"
+  , "@toastDismissTooltip": { "description": "Semantic label for the foreground toast close button." }
+  , "bannerMissedFilesTitle": "{count} new files are kept here while notifications are off"
+  , "@bannerMissedFilesTitle": { "description": "A12 degraded-mode banner title listing how many file receipts were kept in-app." , "placeholders": { "count": { "type": "int" } } }
+  , "bannerMissedFilesView": "View"
+  , "@bannerMissedFilesView": { "description": "A12 banner action acknowledging and dismissing the missed-files notice." }
+  , "bannerMissedFilesEnable": "Turn on notifications"
+  , "@bannerMissedFilesEnable": { "description": "A12 banner action re-requesting the notification permission." }
+  , "notificationFileTitle": "QCopy received a file"
+  , "@notificationFileTitle": { "description": "System-notification heading for an individual received file (US-T06 AC2)." }
+  , "notificationFileBody": "{name} · {size} · from {device}"
+  , "@notificationFileBody": { "description": "System-notification body for an individual received file: filename, humanized size, origin device." , "placeholders": { "name": { "type": "String" }, "size": { "type": "String" }, "device": { "type": "String" } } }
+  , "notificationSummaryTitle": "{count} new files received"
+  , "@notificationSummaryTitle": { "description": "Merged summary notification heading for offline-missed files (A11)." , "placeholders": { "count": { "type": "int" } } }
+  , "notificationSummaryBody": "{files}"
+  , "@notificationSummaryBody": { "description": "Merged summary notification body: the covered filenames joined." , "placeholders": { "files": { "type": "String" } } }
+
 }

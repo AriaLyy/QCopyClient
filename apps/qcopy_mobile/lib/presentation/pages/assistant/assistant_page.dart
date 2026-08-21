@@ -3,11 +3,16 @@
 /// The full assistant surface (status strip, search + filter chips, list,
 /// input bar — UI design §3) lands in T-33. This shell keeps the real
 /// AppBar with the settings entry point so navigation is exercisable now.
+///
+/// T-34: mounts the A12 missed-files banner (notification-permission
+/// degradation) above the body — it shows only when receipts were kept
+/// in-app while notifications were denied.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
 import 'package:qcopy_mobile/presentation/routes.dart';
+import 'package:qcopy_mobile/presentation/widgets/missed_files_banner.dart';
 import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
 
 /// Home page of the app: the file assistant (route `/assistant`).
@@ -36,17 +41,24 @@ class AssistantPage extends StatelessWidget {
           ),
         ],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(QCopySpacing.space4),
-          child: Text(
-            l10n.assistantEmptyBody,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.textTheme.bodySmall?.color,
+      body: Column(
+        children: [
+          const MissedFilesBanner(),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(QCopySpacing.space4),
+                child: Text(
+                  l10n.assistantEmptyBody,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.textTheme.bodySmall?.color,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
-            textAlign: TextAlign.center,
           ),
-        ),
+        ],
       ),
     );
   }

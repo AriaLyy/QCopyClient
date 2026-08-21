@@ -50,4 +50,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get revokedRepairAction => 'Pair again';
+
+  @override
+  String get toastReceivedText => 'Text received';
+
+  @override
+  String get toastReceivedImage => 'Image received';
+
+  @override
+  String get toastDismissTooltip => 'Dismiss';
+
+  @override
+  String bannerMissedFilesTitle(int count) {
+    return '$count new files are kept here while notifications are off';
+  }
+
+  @override
+  String get bannerMissedFilesView => 'View';
+
+  @override
+  String get bannerMissedFilesEnable => 'Turn on notifications';
+
+  @override
+  String get notificationFileTitle => 'QCopy received a file';
+
+  @override
+  String notificationFileBody(String name, String size, String device) {
+    return '$name · $size · from $device';
+  }
+
+  @override
+  String notificationSummaryTitle(int count) {
+    return '$count new files received';
+  }
+
+  @override
+  String notificationSummaryBody(String files) {
+    return '$files';
+  }
 }

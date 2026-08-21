@@ -50,4 +50,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get revokedRepairAction => '重新配对';
+
+  @override
+  String get toastReceivedText => '已接收 文本';
+
+  @override
+  String get toastReceivedImage => '已接收 图片';
+
+  @override
+  String get toastDismissTooltip => '关闭';
+
+  @override
+  String bannerMissedFilesTitle(int count) {
+    return '通知未开启，已在此为你保留了 $count 个新文件';
+  }
+
+  @override
+  String get bannerMissedFilesView => '查看';
+
+  @override
+  String get bannerMissedFilesEnable => '去开启';
+
+  @override
+  String get notificationFileTitle => 'QCopy 收到文件';
+
+  @override
+  String notificationFileBody(String name, String size, String device) {
+    return '$name · $size · 来自 $device';
+  }
+
+  @override
+  String notificationSummaryTitle(int count) {
+    return '收到 $count 个新文件';
+  }
+
+  @override
+  String notificationSummaryBody(String files) {
+    return '$files';
+  }
 }

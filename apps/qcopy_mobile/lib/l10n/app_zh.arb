@@ -59,5 +59,25 @@
   "revokedRepairAction": "重新配对",
   "@revokedRepairAction": {
     "description": "Button on the revoked page that restarts the pairing flow."
-  }
+  }  , "toastReceivedText": "已接收 文本"
+  , "@toastReceivedText": { "description": "前台收到文本广播时的轻 Toast 文案（T-34）。" }
+  , "toastReceivedImage": "已接收 图片"
+  , "@toastReceivedImage": { "description": "前台收到图片广播时的轻 Toast 文案（T-34）。" }
+  , "toastDismissTooltip": "关闭"
+  , "@toastDismissTooltip": { "description": "前台轻 Toast 关闭按钮的语义标签。" }
+  , "bannerMissedFilesTitle": "通知未开启，已在此为你保留了 {count} 个新文件"
+  , "@bannerMissedFilesTitle": { "description": "A12 降级横幅标题：通知被拒期间保留的文件数。" , "placeholders": { "count": { "type": "int" } } }
+  , "bannerMissedFilesView": "查看"
+  , "@bannerMissedFilesView": { "description": "A12 横幅操作：确认并关闭错过文件提示。" }
+  , "bannerMissedFilesEnable": "去开启"
+  , "@bannerMissedFilesEnable": { "description": "A12 横幅操作：重新请求通知权限。" }
+  , "notificationFileTitle": "QCopy 收到文件"
+  , "@notificationFileTitle": { "description": "单文件系统通知标题（US-T06 AC2）。" }
+  , "notificationFileBody": "{name} · {size} · 来自 {device}"
+  , "@notificationFileBody": { "description": "单文件系统通知正文：文件名、可读大小、来源设备。" , "placeholders": { "name": { "type": "String" }, "size": { "type": "String" }, "device": { "type": "String" } } }
+  , "notificationSummaryTitle": "收到 {count} 个新文件"
+  , "@notificationSummaryTitle": { "description": "离线错过文件合并汇总通知标题（A11）。" , "placeholders": { "count": { "type": "int" } } }
+  , "notificationSummaryBody": "{files}"
+  , "@notificationSummaryBody": { "description": "合并汇总通知正文：覆盖的文件名列表。" , "placeholders": { "files": { "type": "String" } } }
+
 }

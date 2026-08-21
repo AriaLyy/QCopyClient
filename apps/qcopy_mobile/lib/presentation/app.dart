@@ -5,6 +5,14 @@
 /// [MaterialApp]. The [StartupGate] below `home` branches the first launch
 /// by pairing state (AC-T25-2).
 ///
+/// T-34: the builder mounts the receive-pipeline UI surfaces above the
+/// Navigator — the notification-tap deep-link ([NotificationTapRouter]) and
+/// the foreground light toast ([BroadcastToastHost]) — and installs the
+/// localized notification copy into [broadcastLabelsProvider]. The derived
+/// stream providers degrade to AsyncError while the session-config seams
+/// are still placeholders (pre-integration, same convention as T-28), so
+/// the shell renders normally in tests and before full wiring.
+///
 /// AC-T25-3: theme tokens applied (no hardcoded HEX).
 /// AC-T25-4: all user-visible strings sourced from ARB (no literals).
 library;
@@ -12,6 +20,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_mobile/di/broadcast_providers.dart';
 import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
 import 'package:qcopy_mobile/presentation/pages/assistant/assistant_page.dart';
 import 'package:qcopy_mobile/presentation/pages/pairing/manual/manual_pairing_page.dart';
@@ -20,6 +29,9 @@ import 'package:qcopy_mobile/presentation/pages/revoked/revoked_page.dart';
 import 'package:qcopy_mobile/presentation/pages/settings/settings_page.dart';
 import 'package:qcopy_mobile/presentation/routes.dart';
 import 'package:qcopy_mobile/presentation/startup_gate.dart';
+import 'package:qcopy_mobile/presentation/widgets/broadcast_toast.dart';
+import 'package:qcopy_mobile/presentation/widgets/notification_tap_router.dart';
+import 'package:qcopy_mobile/services/mobile_broadcast_service.dart';
 import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
 
 /// User-selected theme mode (T-25 data model: ThemeMode 状态).
@@ -27,6 +39,12 @@ import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
 /// Defaults to following the system; the settings page (T-35) writes this
 /// provider — the shell never needs to change (OCP).
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
+
+/// The app's navigator key.
+///
+/// Surfaces above the Navigator (notification-tap router) drive navigation
+/// through this key; tests inject their own.
+final appNavigatorKey = GlobalKey<NavigatorState>();
 
 /// The top-level MaterialApp for QCopy mobile.
 class QCopyMobileApp extends ConsumerWidget {
@@ -36,6 +54,7 @@ class QCopyMobileApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       theme: QCopyTheme.lightTheme,
       darkTheme: QCopyTheme.darkTheme,
@@ -55,6 +74,40 @@ class QCopyMobileApp extends ConsumerWidget {
         Routes.revoked: (_) => const RevokedPage(),
       },
       home: const StartupGate(),
+      builder: (context, child) {
+        _scheduleNotificationLabelSync(context, ref);
+        return NotificationTapRouter(
+          navigatorKey: appNavigatorKey,
+          child: BroadcastToastHost(child: child ?? const SizedBox.shrink()),
+        );
+      },
     );
+  }
+
+  /// Installs the current locale's notification copy into the receive
+  /// pipeline (the service is plain Dart with no BuildContext).
+  ///
+  /// Deferred to a post-frame callback: Riverpod forbids modifying a
+  /// provider while the tree is building. Write-if-title-changed keeps the
+  /// no-op cheap; the provider has no listeners, so it never rebuilds
+  /// anything. [l10n] is captured before the callback — resolvers are
+  /// plain objects and stay valid after unmount.
+  void _scheduleNotificationLabelSync(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    if (ref.read(broadcastLabelsProvider).fileTitle ==
+        l10n.notificationFileTitle) {
+      return;
+    }
+    final labels = BroadcastNotificationLabels(
+      fileTitle: l10n.notificationFileTitle,
+      fileBody: (name, size, device) =>
+          l10n.notificationFileBody(name, size, device),
+      summaryTitle: (count) => l10n.notificationSummaryTitle(count),
+      summaryBody: (names) =>
+          l10n.notificationSummaryBody(names.take(3).join('、')),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(broadcastLabelsProvider.notifier).state = labels;
+    });
   }
 }
