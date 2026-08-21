@@ -33,6 +33,29 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- T-29 (AC-T29-1 / US-T03 AC1): system share-menu entry for
+                 single shares. text/plain + image/* + application/* cover the
+                 PRD share types; the extra */* catch-all accepts files whose
+                 MIME Android cannot resolve (generic file shares, tech spec
+                 §2 manifest list). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="image/*"/>
+                <data android:mimeType="application/*"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <!-- T-29 (AC-T29-1): system share-menu entry for multi-select
+                 shares (SEND_MULTIPLE). Same MIME surface as SEND. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="image/*"/>
+                <data android:mimeType="application/*"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

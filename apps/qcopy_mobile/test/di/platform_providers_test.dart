@@ -10,8 +10,9 @@
 // the Android branch resolves the REAL AndroidKeystore / AndroidClipboard
 // (T-26, keystore via the overridable secureStorageBackendProvider sub-seam)
 // and AndroidNotifications (T-27, plus mobileNotificationsProvider for the
-// mobile-only extension surface) adapters, while mDNS / share receiver / QR
-// scanner / file picker remain scaffold placeholders until T-29/T-32/T-33.
+// mobile-only extension surface) adapters, and the share receiver resolves
+// the real ShareReceiverImpl (T-29, receive_sharing_intent), while mDNS / QR
+// scanner / file picker remain scaffold placeholders until T-32/T-33.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -20,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/share_receiver_impl.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
@@ -298,15 +300,15 @@ void main() {
     });
 
     test(
-        'remaining seams still throw UnimplementedError placeholders until '
-        'T-29/T-32/T-33',
+        'shareReceiverProvider resolves the real ShareReceiverImpl (T-29) '
+        'while mDNS / QR / file picker stay placeholders until T-32/T-33',
         () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
+      expect(container.read(shareReceiverProvider),
+          isA<ShareReceiverImpl>());
       expect(() => container.read(mdnsProvider), throwsUnimplementedError);
-      expect(() => container.read(shareReceiverProvider),
-          throwsUnimplementedError);
       expect(
           () => container.read(qrScannerProvider), throwsUnimplementedError);
       expect(

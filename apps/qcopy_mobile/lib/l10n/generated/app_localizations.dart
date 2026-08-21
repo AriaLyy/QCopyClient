@@ -185,6 +185,54 @@ abstract class AppLocalizations {
   /// **'Pair again'**
   String get revokedRepairAction;
 
+  /// Progress title while a shared item is hashed / uploaded / pushed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get shareSending;
+
+  /// Completion summary for an accepted share.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get shareSent;
+
+  /// Completion summary when the hub accepts the share as a benign duplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced (duplicate)'**
+  String get shareDuplicate;
+
+  /// Completion summary for a share parked in the offline queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued — will send when back online'**
+  String get shareQueued;
+
+  /// Completion summary for a share deduplicated locally (unchanged content).
+  ///
+  /// In en, this message translates to:
+  /// **'Unchanged, skipped'**
+  String get shareDeduped;
+
+  /// Failure summary prefix for a rejected share (raw error code appended).
+  ///
+  /// In en, this message translates to:
+  /// **'Send failed'**
+  String get shareFailed;
+
+  /// Completion summary for a multi-file share batch.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {count} items'**
+  String shareSyncedItems(int count);
+
+  /// Label of the retry action on the failed-share SnackBar / notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get shareRetryAction;
+
   /// Light toast label when a text broadcast arrives in the foreground (T-34).
   ///
   /// In en, this message translates to:

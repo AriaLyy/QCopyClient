@@ -42,6 +42,11 @@ dependencies:
   # Pinned to 19.x — 20+ requires Dart ^3.8 / Flutter >=3.32 (toolchain is 3.27).
   flutter_local_notifications: ^19.2.1
 
+  # --- T-29 share menu ---
+  # SEND / SEND_MULTIPLE intent reception (text / image / files).
+  # Pinned to 1.8.x — 1.9.0 requires Flutter >=3.38 (toolchain is 3.27).
+  receive_sharing_intent: ^1.8.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

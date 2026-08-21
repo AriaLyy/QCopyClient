@@ -52,6 +52,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get revokedRepairAction => '重新配对';
 
   @override
+  String get shareSending => '正在发送…';
+
+  @override
+  String get shareSent => '已发送';
+
+  @override
+  String get shareDuplicate => '已同步（重复内容）';
+
+  @override
+  String get shareQueued => '已进入离线队列，联网后自动发送';
+
+  @override
+  String get shareDeduped => '内容未变化，已跳过';
+
+  @override
+  String get shareFailed => '发送失败';
+
+  @override
+  String shareSyncedItems(int count) {
+    return '已同步 $count 项';
+  }
+
+  @override
+  String get shareRetryAction => '重试';
+
+  @override
   String get toastReceivedText => '已接收 文本';
 
   @override

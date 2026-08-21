@@ -52,6 +52,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get revokedRepairAction => 'Pair again';
 
   @override
+  String get shareSending => 'Sending…';
+
+  @override
+  String get shareSent => 'Sent';
+
+  @override
+  String get shareDuplicate => 'Synced (duplicate)';
+
+  @override
+  String get shareQueued => 'Queued — will send when back online';
+
+  @override
+  String get shareDeduped => 'Unchanged, skipped';
+
+  @override
+  String get shareFailed => 'Send failed';
+
+  @override
+  String shareSyncedItems(int count) {
+    return 'Synced $count items';
+  }
+
+  @override
+  String get shareRetryAction => 'Retry';
+
+  @override
   String get toastReceivedText => 'Text received';
 
   @override

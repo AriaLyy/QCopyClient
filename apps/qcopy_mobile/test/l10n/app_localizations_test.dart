@@ -53,6 +53,14 @@ void main() {
       expect(l10n.revokedTitle, isNotEmpty);
       expect(l10n.revokedBody, isNotEmpty);
       expect(l10n.revokedRepairAction, isNotEmpty);
+      expect(l10n.shareSending, isNotEmpty);
+      expect(l10n.shareSent, isNotEmpty);
+      expect(l10n.shareDuplicate, isNotEmpty);
+      expect(l10n.shareQueued, isNotEmpty);
+      expect(l10n.shareDeduped, isNotEmpty);
+      expect(l10n.shareFailed, isNotEmpty);
+      expect(l10n.shareSyncedItems(3), isNotEmpty);
+      expect(l10n.shareRetryAction, isNotEmpty);
     }
   });
 

@@ -12,10 +12,11 @@
 ///   adapters ([AndroidKeystore] via the [secureStorageBackendProvider]
 ///   sub-seam, [AndroidClipboard], [AndroidNotifications] plus
 ///   [mobileNotificationsProvider] for the mobile-only extension surface);
-///   mDNS / share receiver / QR scanner / file picker remain explicit
-///   placeholders that throw [UnimplementedError] until T-29/T-32/T-33. Each
-///   task replaces exactly one branch — the surrounding seam stays untouched
-///   (OCP).
+///   the share receiver resolves the real adapter (T-29: [ShareReceiverImpl]
+///   via receive_sharing_intent); mDNS / QR scanner / file picker remain
+///   explicit placeholders that throw [UnimplementedError] until T-32/T-33.
+///   Each task replaces exactly one branch — the surrounding seam stays
+///   untouched (OCP).
 /// * iOS branch — reserved for the next iteration and throws
 ///   `UnimplementedError('iOS: 下迭代')` by consensus §1.
 /// * Tests — every provider is an override point; fakes inject via
@@ -27,6 +28,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/share_receiver_impl.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
 import 'package:qcopy_mobile/domain/seams/share_receiver.dart';
@@ -119,8 +121,7 @@ final mdnsProvider = Provider<MdnsInterface>((ref) {
 /// Injects the Android [ShareReceiver] implementation (real adapter: T-29).
 final shareReceiverProvider = Provider<ShareReceiver>((ref) {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-29): ShareReceiverImpl via receive_sharing_intent.
-    throw UnimplementedError('Android: share receiver lands in T-29');
+    return ShareReceiverImpl();
   }
   return _throwIosReserved();
 });
