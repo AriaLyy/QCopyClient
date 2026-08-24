@@ -300,6 +300,14 @@
   "@pairingManualPasteTooltip": {
     "description": "Tooltip of the paste action filling all six TOTP cells."
   },
+  "pairingManualDiscoveredTitle": "本网络发现的中枢",
+  "@pairingManualDiscoveredTitle": {
+    "description": "Header of the mDNS-discovered hub list at the top of the manual pairing fallback page (T-33)."
+  },
+  "pairingManualDiscoveredSearching": "正在搜索本网络的中枢…",
+  "@pairingManualDiscoveredSearching": {
+    "description": "Compact progress hint shown while mDNS discovery is scanning the local network."
+  },
   "revokedTitle": "设备已移除",
   "@revokedTitle": {
     "description": "Revoked-device full-screen page title (UI §5.8)."

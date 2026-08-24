@@ -28,6 +28,7 @@ import 'package:qcopy_mobile/presentation/pages/pairing/pairing_page.dart';
 import 'package:qcopy_mobile/presentation/pages/revoked/revoked_page.dart';
 import 'package:qcopy_mobile/presentation/pages/settings/settings_page.dart';
 import 'package:qcopy_mobile/presentation/routes.dart';
+import 'package:qcopy_sync/qcopy_sync.dart' show DiscoveredServer, MdnsInterface;
 import 'package:qcopy_mobile/presentation/startup_gate.dart';
 
 /// Host-VM scanner double: camera granted, nothing ever scanned.
@@ -60,6 +61,18 @@ class _InMemoryBackend implements SecureStorageBackend {
   }
 }
 
+/// T-33: mDNS seam double — empty list so the /pairing/manual discovered-hubs
+/// section collapses during the route smoke pass (no channels, no pending
+/// timers).
+class _FakeMdns implements MdnsInterface {
+  @override
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    return const [];
+  }
+}
+
 Widget _bootApp() {
   return ProviderScope(
     overrides: [
@@ -67,6 +80,7 @@ Widget _bootApp() {
       needsPairingProvider.overrideWith((ref) async => false),
       qrScannerProvider.overrideWithValue(_FakeScanner()),
       secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
+      mdnsProvider.overrideWithValue(_FakeMdns()),
     ],
     child: const QCopyMobileApp(),
   );

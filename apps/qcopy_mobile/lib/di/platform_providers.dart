@@ -7,18 +7,20 @@
 /// this file wires them through Riverpod providers dispatched by
 /// `defaultTargetPlatform`.
 ///
-/// Status after T-25 (AC-T25-5) + T-26 + T-27 + T-29 + T-32:
-/// * Android branch — keystore, clipboard, notifications, share receiver
-///   and QR scanner resolve the real adapters ([AndroidKeystore] via the
+/// Status after T-25 (AC-T25-5) + T-26 + T-27 + T-29 + T-32 + T-33:
+/// * Android branch — keystore, clipboard, notifications, share receiver,
+///   QR scanner and mDNS resolve the real adapters ([AndroidKeystore] via the
 ///   [secureStorageBackendProvider] sub-seam, [AndroidClipboard],
 ///   [AndroidNotifications] plus [mobileNotificationsProvider] for the
 ///   mobile-only extension surface, [ShareReceiverImpl] via
-///   receive_sharing_intent (T-29), [MobileQrScanner] via mobile_scanner),
+///   receive_sharing_intent (T-29), [MobileQrScanner] via mobile_scanner,
+///   [BonsoirMdns] via bonsoir NSD (T-33) exposed both directly through
+///   [mdnsProvider] and through the kernel [discoveryRepositoryProvider]),
 ///   plus the pairing trust stores ([SecureTrustStore] →
-///   [fingerprintStoreProvider] / [deviceIdStoreProvider]); mDNS / file
-///   picker remain explicit placeholders that throw [UnimplementedError]
-///   until T-33. Each task replaces exactly one branch — the surrounding
-///   seam stays untouched (OCP).
+///   [fingerprintStoreProvider] / [deviceIdStoreProvider]); the file picker
+///   remains an explicit placeholder that throws [UnimplementedError]. Each
+///   task replaces exactly one branch — the surrounding seam stays untouched
+///   (OCP).
 /// * iOS branch — reserved for the next iteration and throws
 ///   `UnimplementedError('iOS: 下迭代')` by consensus §1.
 /// * Tests — every provider is an override point; fakes inject via
@@ -30,6 +32,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/bonsoir_mdns.dart';
 import 'package:qcopy_mobile/data/platform/qr_scanner_impl.dart';
 import 'package:qcopy_mobile/data/platform/secure_trust_store.dart';
 import 'package:qcopy_mobile/data/platform/share_receiver_impl.dart';
@@ -110,13 +113,26 @@ final mobileNotificationsProvider = Provider<AndroidNotifications>((ref) {
   return _throwIosReserved();
 });
 
-/// Injects the Android [MdnsInterface] implementation (real adapter: T-32).
+/// Injects the Android [MdnsInterface] implementation (real adapter: T-33).
+///
+/// Resolves [BonsoirMdns]: NSD `_qcopy._tcp.local` browsing via the `bonsoir`
+/// plugin. Construction is pure — platform channels are only touched inside
+/// `discover()` (lazy) — so resolving this provider needs no channel mocks in
+/// tests; tests override it with a fake [MdnsInterface] anyway (LSP).
 final mdnsProvider = Provider<MdnsInterface>((ref) {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-32): BonsoirMdns (NSD `_qcopy._tcp.local`) via bonsoir.
-    throw UnimplementedError('Android: mDNS lands in T-32');
+    return BonsoirMdns();
   }
   return _throwIosReserved();
+});
+
+/// Kernel [DiscoveryRepository] seam for the mobile app (T-33, AC-T33-3).
+///
+/// The pairing UI consumes the kernel domain abstraction; this provider wires
+/// it to the mobile-side bridge ([MdnsDiscoveryRepository]) which delegates to
+/// the injected [MdnsInterface] adapter above.
+final discoveryRepositoryProvider = Provider<DiscoveryRepository>((ref) {
+  return MdnsDiscoveryRepository(mdns: ref.watch(mdnsProvider));
 });
 
 // ---------------------------------------------------------------------------

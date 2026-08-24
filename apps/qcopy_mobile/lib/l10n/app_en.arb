@@ -300,6 +300,14 @@
   "@pairingManualPasteTooltip": {
     "description": "Tooltip of the paste action filling all six TOTP cells."
   },
+  "pairingManualDiscoveredTitle": "Hubs found on this network",
+  "@pairingManualDiscoveredTitle": {
+    "description": "Header of the mDNS-discovered hub list at the top of the manual pairing fallback page (T-33)."
+  },
+  "pairingManualDiscoveredSearching": "Searching this network for hubs…",
+  "@pairingManualDiscoveredSearching": {
+    "description": "Compact progress hint shown while mDNS discovery is scanning the local network."
+  },
   "revokedTitle": "Device removed",
   "@revokedTitle": {
     "description": "Revoked-device full-screen page title (UI §5.8)."

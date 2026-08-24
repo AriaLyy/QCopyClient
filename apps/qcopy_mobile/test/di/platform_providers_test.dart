@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_mobile/data/platform/android_clipboard.dart';
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/bonsoir_mdns.dart';
 import 'package:qcopy_mobile/data/platform/qr_scanner_impl.dart';
 import 'package:qcopy_mobile/data/platform/share_receiver_impl.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
@@ -314,14 +315,18 @@ void main() {
 
     test(
         'shareReceiverProvider resolves the real ShareReceiverImpl (T-29) '
-        'while mDNS / file picker stay placeholders until T-33',
+        'while the file picker stays a placeholder until its task lands',
         () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
       expect(container.read(shareReceiverProvider),
           isA<ShareReceiverImpl>());
-      expect(() => container.read(mdnsProvider), throwsUnimplementedError);
+      // T-33: mDNS resolves the real BonsoirMdns adapter, and the kernel
+      // DiscoveryRepository seam wraps it (AC-T33-3 injection wiring).
+      expect(container.read(mdnsProvider), isA<BonsoirMdns>());
+      expect(container.read(discoveryRepositoryProvider),
+          isA<MdnsDiscoveryRepository>());
       expect(
           () => container.read(filePickerProvider), throwsUnimplementedError);
     });

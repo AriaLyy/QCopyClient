@@ -133,6 +133,17 @@ class _FakeDeviceIdStore implements DeviceIdStore {
   }
 }
 
+/// T-33: mDNS seam double — empty list so the manual page's discovered-hubs
+/// section collapses (no platform channels, no pending timers).
+class _FakeMdns implements MdnsInterface {
+  @override
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    return const [];
+  }
+}
+
 /// Fixed clock so the ttl window and TOTP countdown are deterministic.
 class _FixedClock {
   _FixedClock(this.value);
@@ -174,6 +185,9 @@ Future<ProviderContainer> _pumpPairing(
       random: _AlwaysZeroRandom(),
     )),
     pairingClockProvider.overrideWithValue(_FixedClock(_kFixedNow).now),
+    // T-33: the manual page's discovered-hubs section runs off the mDNS seam;
+    // an empty-list fake keeps this scan-focused test free of channels.
+    mdnsProvider.overrideWithValue(_FakeMdns()),
   ]);
   addTearDown(container.dispose);
 

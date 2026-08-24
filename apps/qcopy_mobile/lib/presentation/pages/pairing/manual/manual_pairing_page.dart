@@ -13,10 +13,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
+import 'package:qcopy_mobile/presentation/pages/pairing/manual/discovered_hubs_section.dart';
 import 'package:qcopy_mobile/presentation/pages/pairing/pairing_providers.dart';
 import 'package:qcopy_mobile/presentation/pages/pairing/pairing_state.dart';
 import 'package:qcopy_mobile/presentation/pages/pairing/widgets/pairing_step_indicator.dart';
 import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_sync/qcopy_sync.dart' show DiscoveredServer;
 
 /// The manual pairing fallback page.
 class ManualPairingPage extends ConsumerStatefulWidget {
@@ -90,6 +92,17 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
     _cellNodes[_kCellCount - 1].requestFocus();
   }
 
+  /// Pre-fills the address input from a discovered hub (T-33, AC-T33-2).
+  ///
+  /// Reuses the existing [ManualPairingNotifier.setHostPort] path so the
+  /// prefill lands in the shared form state (validation sentinel cleared);
+  /// no validation / navigation logic is duplicated here.
+  void _selectDiscovered(DiscoveredServer server) {
+    final hostPort = '${server.ip}:${server.port}';
+    _hostController.text = hostPort;
+    ref.read(manualPairingProvider.notifier).setHostPort(hostPort);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -139,6 +152,11 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
                 currentIndex: 1,
               ),
               SizedBox(height: QCopySpacing.space6),
+              // T-33: mDNS-discovered hubs at the top; collapses to nothing
+              // when the scan finds no hub (manual entry stays the route).
+              // The section carries its own bottom spacing so the collapsed
+              // layout matches T-32 exactly.
+              DiscoveredHubsSection(onSelected: _selectDiscovered),
               Text(l10n.pairingManualHostLabel,
                   style: theme.textTheme.bodySmall),
               SizedBox(height: QCopySpacing.space2),

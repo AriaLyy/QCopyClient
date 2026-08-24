@@ -227,6 +227,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairingManualPasteTooltip => 'Paste pairing code';
 
   @override
+  String get pairingManualDiscoveredTitle => 'Hubs found on this network';
+
+  @override
+  String get pairingManualDiscoveredSearching => 'Searching this network for hubs…';
+
+  @override
   String get revokedTitle => 'Device removed';
 
   @override

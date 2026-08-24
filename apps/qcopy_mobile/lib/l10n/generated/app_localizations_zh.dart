@@ -227,6 +227,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pairingManualPasteTooltip => '粘贴配对码';
 
   @override
+  String get pairingManualDiscoveredTitle => '本网络发现的中枢';
+
+  @override
+  String get pairingManualDiscoveredSearching => '正在搜索本网络的中枢…';
+
+  @override
   String get revokedTitle => '设备已移除';
 
   @override

@@ -527,6 +527,18 @@ abstract class AppLocalizations {
   /// **'Paste pairing code'**
   String get pairingManualPasteTooltip;
 
+  /// Header of the mDNS-discovered hub list at the top of the manual pairing fallback page (T-33).
+  ///
+  /// In en, this message translates to:
+  /// **'Hubs found on this network'**
+  String get pairingManualDiscoveredTitle;
+
+  /// Compact progress hint shown while mDNS discovery is scanning the local network.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching this network for hubs…'**
+  String get pairingManualDiscoveredSearching;
+
   /// Revoked-device full-screen page title (UI §5.8).
   ///
   /// In en, this message translates to:

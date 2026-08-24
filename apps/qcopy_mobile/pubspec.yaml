@@ -48,6 +48,12 @@ dependencies:
   # Pinned to 1.8.x — 1.9.0 requires Flutter >=3.38 (toolchain is 3.27).
   receive_sharing_intent: ^1.8.1
 
+  # --- T-33 mDNS hub discovery ---
+  # Android NSD discovery of `_qcopy._tcp.local` via the `bonsoir` plugin.
+  # Pinned to 5.1.x — same version as apps/qcopy_desktop; 5.1.11 is the
+  # last line compatible with the Dart ^3.6 / Flutter 3.27 toolchain.
+  bonsoir: ^5.1.11
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

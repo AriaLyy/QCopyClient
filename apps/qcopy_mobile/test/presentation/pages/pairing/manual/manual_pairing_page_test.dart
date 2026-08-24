@@ -93,6 +93,18 @@ class _FakeDeviceIdStore implements DeviceIdStore {
   Future<void> write(String deviceId) async {}
 }
 
+/// T-33: mDNS seam double for the discovered-hubs section — returns an empty
+/// list so the section collapses and these T-32 form tests stay focused on
+/// the manual-entry behaviour (no platform channels, no pending timers).
+class _FakeMdns implements MdnsInterface {
+  @override
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    return const [];
+  }
+}
+
 class _FixedClock {
   _FixedClock(this.value);
   final DateTime value;
@@ -133,6 +145,7 @@ Future<ProviderContainer> _pumpManual(
       random: _AlwaysZeroRandom(),
     )),
     pairingClockProvider.overrideWithValue(_kClock.now),
+    mdnsProvider.overrideWithValue(_FakeMdns()),
   ]);
   addTearDown(container.dispose);
 
