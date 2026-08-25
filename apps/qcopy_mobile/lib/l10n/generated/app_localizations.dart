@@ -131,11 +131,221 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsTitle;
 
-  /// Settings scaffold placeholder body (real sections land in T-35).
+  /// Settings section header: hub connection (T-36).
   ///
   /// In en, this message translates to:
-  /// **'Settings arrive in a later release'**
-  String get settingsScaffoldBody;
+  /// **'Hub'**
+  String get settingsHubSection;
+
+  /// Label above the hub host:port input (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Hub address'**
+  String get settingsHostLabel;
+
+  /// Placeholder hint of the hub host:port input (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'192.168.1.10:8443'**
+  String get settingsHostHint;
+
+  /// Validation error under the hub input on invalid host:port (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid host:port such as 192.168.1.10:8443'**
+  String get settingsHostError;
+
+  /// Button probing the hub address (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get settingsTestConnection;
+
+  /// Button label while a connection probe is in flight (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get settingsTesting;
+
+  /// SnackBar after a successful connection probe (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · {ms}ms latency'**
+  String settingsTestSuccess(int ms);
+
+  /// SnackBar after a failed connection probe (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect: {reason}'**
+  String settingsTestFail(String reason);
+
+  /// Settings section header: fingerprint & trust (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint & trust'**
+  String get settingsFingerprintSection;
+
+  /// Label above the trusted fingerprint echo (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted fingerprint (first 8 bytes)'**
+  String get settingsFingerprintLabel;
+
+  /// Fingerprint row copy while the device has no pairing (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Not paired yet'**
+  String get settingsFingerprintNone;
+
+  /// Action starting the pairing guide from settings (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Start pairing'**
+  String get settingsStartPairing;
+
+  /// Danger action re-running pairing from settings (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair'**
+  String get settingsRePair;
+
+  /// Danger confirmation dialog title (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair with the hub?'**
+  String get settingsRePairConfirmTitle;
+
+  /// Danger confirmation dialog body (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'This clears the current trust and starts a new pairing flow. Use it after a fingerprint change, a damaged key, or when switching hubs.'**
+  String get settingsRePairConfirmBody;
+
+  /// Confirm button of the re-pair danger dialog (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair'**
+  String get settingsRePairConfirmButton;
+
+  /// Generic cancel action (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get settingsCancel;
+
+  /// Copy action next to the fingerprint echo (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get settingsCopyFingerprint;
+
+  /// SnackBar after copying the fingerprint (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint copied'**
+  String get settingsFingerprintCopied;
+
+  /// Settings section header: notifications (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get settingsNotificationsSection;
+
+  /// Label of the notification permission status row (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission'**
+  String get settingsNotificationsLabel;
+
+  /// Notification permission status: granted (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get settingsNotificationsEnabled;
+
+  /// Notification permission status: not granted (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get settingsNotificationsDisabled;
+
+  /// Action re-requesting the notification permission (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get settingsNotificationsEnableAction;
+
+  /// Settings section header: appearance (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsAppearanceSection;
+
+  /// Label above the theme choice chips (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsThemeLabel;
+
+  /// Theme choice: follow the system (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Follow system'**
+  String get settingsThemeSystem;
+
+  /// Theme choice: light (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get settingsThemeLight;
+
+  /// Theme choice: dark (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get settingsThemeDark;
+
+  /// Settings section header: language (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsLanguageSection;
+
+  /// Language choice: follow the system (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Follow system'**
+  String get settingsLanguageSystem;
+
+  /// Language choice: Simplified Chinese (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'简体中文'**
+  String get settingsLanguageChinese;
+
+  /// Language choice: English (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get settingsLanguageEnglish;
+
+  /// Settings section header: about (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get settingsAboutSection;
+
+  /// App version row of the about section (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String settingsAboutVersion(String version);
+
+  /// Top warning banner when the hub fingerprint mismatches (T-36).
+  ///
+  /// In en, this message translates to:
+  /// **'The hub fingerprint changed — possibly a migration or an interception. The connection was refused.'**
+  String get settingsFingerprintWarning;
 
   /// Pairing guide page AppBar title (mobile scan path).
   ///

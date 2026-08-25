@@ -44,7 +44,14 @@ void main() {
       expect(l10n.assistantEmptyBody, isNotEmpty);
       expect(l10n.assistantSettingsTooltip, isNotEmpty);
       expect(l10n.settingsTitle, isNotEmpty);
-      expect(l10n.settingsScaffoldBody, isNotEmpty);
+      // T-36: the settings placeholder body was replaced by the real page;
+      // representative keys of all six groups cover the localization.
+      expect(l10n.settingsHubSection, isNotEmpty);
+      expect(l10n.settingsFingerprintSection, isNotEmpty);
+      expect(l10n.settingsNotificationsSection, isNotEmpty);
+      expect(l10n.settingsAppearanceSection, isNotEmpty);
+      expect(l10n.settingsLanguageSection, isNotEmpty);
+      expect(l10n.settingsAboutSection, isNotEmpty);
       expect(l10n.pairingTitle, isNotEmpty);
       expect(l10n.pairingScanHint, isNotEmpty);
       expect(l10n.pairingManualEntry, isNotEmpty);

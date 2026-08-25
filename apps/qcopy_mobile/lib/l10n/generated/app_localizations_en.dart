@@ -25,7 +25,118 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
-  String get settingsScaffoldBody => 'Settings arrive in a later release';
+  String get settingsHubSection => 'Hub';
+
+  @override
+  String get settingsHostLabel => 'Hub address';
+
+  @override
+  String get settingsHostHint => '192.168.1.10:8443';
+
+  @override
+  String get settingsHostError => 'Enter a valid host:port such as 192.168.1.10:8443';
+
+  @override
+  String get settingsTestConnection => 'Test connection';
+
+  @override
+  String get settingsTesting => 'Testing…';
+
+  @override
+  String settingsTestSuccess(int ms) {
+    return 'Connected · ${ms}ms latency';
+  }
+
+  @override
+  String settingsTestFail(String reason) {
+    return 'Cannot connect: $reason';
+  }
+
+  @override
+  String get settingsFingerprintSection => 'Fingerprint & trust';
+
+  @override
+  String get settingsFingerprintLabel => 'Trusted fingerprint (first 8 bytes)';
+
+  @override
+  String get settingsFingerprintNone => 'Not paired yet';
+
+  @override
+  String get settingsStartPairing => 'Start pairing';
+
+  @override
+  String get settingsRePair => 'Re-pair';
+
+  @override
+  String get settingsRePairConfirmTitle => 'Re-pair with the hub?';
+
+  @override
+  String get settingsRePairConfirmBody => 'This clears the current trust and starts a new pairing flow. Use it after a fingerprint change, a damaged key, or when switching hubs.';
+
+  @override
+  String get settingsRePairConfirmButton => 'Re-pair';
+
+  @override
+  String get settingsCancel => 'Cancel';
+
+  @override
+  String get settingsCopyFingerprint => 'Copy';
+
+  @override
+  String get settingsFingerprintCopied => 'Fingerprint copied';
+
+  @override
+  String get settingsNotificationsSection => 'Notifications';
+
+  @override
+  String get settingsNotificationsLabel => 'Notification permission';
+
+  @override
+  String get settingsNotificationsEnabled => 'Enabled';
+
+  @override
+  String get settingsNotificationsDisabled => 'Off';
+
+  @override
+  String get settingsNotificationsEnableAction => 'Turn on';
+
+  @override
+  String get settingsAppearanceSection => 'Appearance';
+
+  @override
+  String get settingsThemeLabel => 'Theme';
+
+  @override
+  String get settingsThemeSystem => 'Follow system';
+
+  @override
+  String get settingsThemeLight => 'Light';
+
+  @override
+  String get settingsThemeDark => 'Dark';
+
+  @override
+  String get settingsLanguageSection => 'Language';
+
+  @override
+  String get settingsLanguageSystem => 'Follow system';
+
+  @override
+  String get settingsLanguageChinese => '简体中文';
+
+  @override
+  String get settingsLanguageEnglish => 'English';
+
+  @override
+  String get settingsAboutSection => 'About';
+
+  @override
+  String settingsAboutVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get settingsFingerprintWarning => 'The hub fingerprint changed — possibly a migration or an interception. The connection was refused.';
 
   @override
   String get pairingTitle => 'Scan to pair';

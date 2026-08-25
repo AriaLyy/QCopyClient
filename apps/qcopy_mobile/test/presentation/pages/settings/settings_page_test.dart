@@ -1,0 +1,614 @@
+// T-36 (UI design §6): widget tests for the mobile settings page — six
+// groups with instant-apply semantics, driven through fake overrides of the
+// connection probe, trust store, notification permission surface and session
+// event stream.
+//
+// AC-T36-1 — hub group: host:port live validation (red border) + test
+//            connection success/failure SnackBars via a fake ConnectionTester.
+// AC-T36-5 — a fingerprintMismatch session event raises the top warning
+//            banner whose re-pair entry reuses the danger-dialog policy.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_mobile/data/platform/android_keystore.dart';
+import 'package:qcopy_mobile/data/platform/android_notifications.dart';
+import 'package:qcopy_mobile/data/platform/secure_trust_store.dart';
+import 'package:qcopy_mobile/di/platform_providers.dart';
+import 'package:qcopy_mobile/di/sync_providers.dart';
+import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
+import 'package:qcopy_mobile/presentation/pages/settings/settings_page.dart';
+import 'package:qcopy_mobile/presentation/pages/settings/widgets/appearance_section.dart';
+import 'package:qcopy_mobile/presentation/pages/settings/widgets/language_section.dart';
+import 'package:qcopy_mobile/presentation/pages/settings/settings_providers.dart';
+import 'package:qcopy_mobile/presentation/routes.dart';
+import 'package:qcopy_mobile/services/sync_session.dart';
+import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
+
+// ---------------------------------------------------------------------------
+// Fakes
+// ---------------------------------------------------------------------------
+
+/// Channel-free connection probe double (AC-T36-1).
+class _ScriptedTester implements ConnectionTester {
+  _ScriptedTester(this.result);
+
+  final ConnectionTestResult result;
+  int calls = 0;
+
+  @override
+  Future<ConnectionTestResult> test(String hostPort) async {
+    calls++;
+    return result;
+  }
+}
+
+/// Channel-free notification double: construction of [AndroidNotifications]
+/// is pure, so overriding the two permission methods gives the settings row
+/// a host-VM-safe status surface (AC-T36-3).
+class _FakeNotifications extends AndroidNotifications {
+  _FakeNotifications({required this.status, this.afterRequest});
+
+  NotificationPermissionStatus status;
+  final NotificationPermissionStatus? afterRequest;
+  int requests = 0;
+
+  @override
+  Future<NotificationPermissionStatus> permissionStatus() async => status;
+
+  @override
+  Future<NotificationPermissionStatus> requestPermission() async {
+    requests++;
+    if (afterRequest != null) status = afterRequest!;
+    return status;
+  }
+}
+
+/// In-memory secure-storage double shared by the trust-store seeding and the
+/// container's secureStorageBackendProvider override.
+class _InMemoryBackend implements SecureStorageBackend {
+  final Map<String, String> data = {};
+
+  @override
+  Future<String?> read(String key) async => data[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    data[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    data.remove(key);
+  }
+}
+
+/// In-memory clipboard double (same pattern as the pairing page tests).
+void installFakeClipboard() {
+  String? content;
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    switch (call.method) {
+      case 'Clipboard.setData':
+        content = (call.arguments as Map?)?['text'] as String?;
+        return null;
+      case 'Clipboard.getData':
+        return content == null
+            ? null
+            : <String, Object?>{'text': content};
+      default:
+        return null;
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Harness
+// ---------------------------------------------------------------------------
+
+class _Harness extends ConsumerWidget {
+  const _Harness({this.disableAnimations = false});
+
+  final bool disableAnimations;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: QCopyTheme.lightTheme,
+      darkTheme: QCopyTheme.darkTheme,
+      themeMode: ref.watch(themeModeProvider),
+      locale: ref.watch(settingsLocaleProvider),
+      routes: {
+        Routes.pairing: (_) => const Scaffold(key: Key('pairing-route-target')),
+      },
+      home: disableAnimations
+          ? MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: const SettingsPage(),
+            )
+          : const SettingsPage(),
+    );
+  }
+}
+
+/// Pumps the settings page inside a shell mirroring the app.dart wiring
+/// (themeMode + locale watched from the providers the page mutates).
+Future<ProviderContainer> _pumpSettings(
+  WidgetTester tester, {
+  ConnectionTester? connectionTester,
+  _FakeNotifications? notifications,
+  StreamController<SessionEvent>? events,
+  String? fingerprint,
+  bool disableAnimations = false,
+}) async {
+  final backend = _InMemoryBackend();
+  if (fingerprint != null) {
+    // Seed through the public API so the test stays key-agnostic.
+    await SecureTrustStore(backend: backend)
+        .fingerprintStore
+        .setFingerprint(fingerprint);
+  }
+
+  final container = ProviderContainer(overrides: [
+    secureStorageBackendProvider.overrideWithValue(backend),
+    if (connectionTester != null)
+      connectionTesterProvider.overrideWithValue(connectionTester),
+    if (notifications != null)
+      mobileNotificationsProvider.overrideWithValue(notifications),
+    if (events != null)
+      sessionEventsProvider.overrideWith((ref) => events.stream),
+  ]);
+  addTearDown(container.dispose);
+
+  await tester.pumpWidget(UncontrolledProviderScope(
+    container: container,
+    child: _Harness(disableAnimations: disableAnimations),
+  ));
+  await tester.pump();
+  return container;
+}
+
+
+/// Scrolls a lazily-built ListView child into view before interacting.
+/// (Sections below the fold are not built until scrolled to.)
+Future<void> _show(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
+AppLocalizations _l10n(WidgetTester tester) =>
+    AppLocalizations.of(tester.element(find.byType(SettingsPage)))!;
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+// ---------------------------------------------------------------------------
+// AC-T36-1: hub group
+// ---------------------------------------------------------------------------
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  installFakeClipboard();
+
+  testWidgets('AC-T36-1 an invalid host:port raises the red-border error',
+      (tester) async {
+    await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    await tester.enterText(find.byType(TextField), 'not-a-host');
+    await tester.pump();
+
+    expect(find.text(l10n.settingsHostError), findsOneWidget);
+  });
+
+  testWidgets('AC-T36-1 the error clears once the input becomes valid',
+      (tester) async {
+    await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    await tester.enterText(find.byType(TextField), 'not-a-host');
+    await tester.pump();
+    expect(find.text(l10n.settingsHostError), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '192.168.1.10:8443');
+    await tester.pump();
+
+    expect(find.text(l10n.settingsHostError), findsNothing);
+  });
+
+  testWidgets('AC-T36-1 a successful probe shows the latency SnackBar',
+      (tester) async {
+    await _pumpSettings(
+      tester,
+      connectionTester: _ScriptedTester(
+        const ConnectionTestResult.success(latencyMs: 42),
+      ),
+    );
+    final l10n = _l10n(tester);
+
+    await tester.enterText(find.byType(TextField), '192.168.1.10:8443');
+    await tester.pump();
+    await tester.tap(find.text(l10n.settingsTestConnection));
+    await _settle(tester);
+
+    expect(find.text(l10n.settingsTestSuccess(42)), findsOneWidget);
+    // Let the SnackBar's auto-dismiss timer finish cleanly.
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('AC-T36-1 a failed probe shows the failure reason SnackBar',
+      (tester) async {
+    await _pumpSettings(
+      tester,
+      connectionTester: _ScriptedTester(
+        const ConnectionTestResult.failure(reason: 'timeout'),
+      ),
+    );
+    final l10n = _l10n(tester);
+
+    await tester.enterText(find.byType(TextField), '192.168.1.10:8443');
+    await tester.pump();
+    await tester.tap(find.text(l10n.settingsTestConnection));
+    await _settle(tester);
+
+    expect(find.text(l10n.settingsTestFail('timeout')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  // -------------------------------------------------------------------------
+  // AC-T36-2: fingerprint & trust group
+  // -------------------------------------------------------------------------
+
+  testWidgets(
+      'AC-T36-2 paired state echoes the first 8 bytes with a copy action and '
+      'the re-pair entry', (tester) async {
+    await _pumpSettings(tester, fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
+    final l10n = _l10n(tester);
+
+    expect(find.text(l10n.settingsFingerprintLabel), findsOneWidget);
+    expect(find.text('a1b2c3d4 e5f6a7b8'), findsOneWidget);
+    expect(find.text(l10n.settingsRePair), findsOneWidget);
+    expect(find.text(l10n.settingsFingerprintNone), findsNothing);
+  });
+
+  testWidgets('AC-T36-2 copy action puts the display string on the clipboard',
+      (tester) async {
+    await _pumpSettings(tester, fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
+    final l10n = _l10n(tester);
+
+    await tester.tap(find.text(l10n.settingsCopyFingerprint));
+    await _settle(tester);
+
+    final data = await Clipboard.getData('text/plain');
+    expect(data?.text, 'a1b2c3d4 e5f6a7b8');
+    expect(find.text(l10n.settingsFingerprintCopied), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets(
+      'AC-T36-2 unpaired state shows the not-paired copy and start pairing',
+      (tester) async {
+    await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    expect(find.text(l10n.settingsFingerprintNone), findsOneWidget);
+    expect(find.text(l10n.settingsStartPairing), findsOneWidget);
+    expect(find.text(l10n.settingsRePair), findsNothing);
+    expect(find.text('a1b2c3d4 e5f6a7b8'), findsNothing);
+  });
+
+  testWidgets(
+      'AC-T36-2 re-pair opens the danger dialog; cancel keeps the page',
+      (tester) async {
+    await _pumpSettings(tester, fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
+    final l10n = _l10n(tester);
+
+    await tester.tap(find.text(l10n.settingsRePair));
+    await _settle(tester);
+
+    expect(find.text(l10n.settingsRePairConfirmTitle), findsOneWidget);
+    expect(find.text(l10n.settingsRePairConfirmBody), findsOneWidget);
+
+    await tester.tap(find.text(l10n.settingsCancel));
+    await _settle(tester);
+
+    expect(find.text(l10n.settingsRePairConfirmTitle), findsNothing);
+    expect(find.byKey(const Key('pairing-route-target')), findsNothing);
+    // Trust untouched.
+    expect(find.text('a1b2c3d4 e5f6a7b8'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AC-T36-2 confirming the dialog clears trust and navigates to /pairing',
+      (tester) async {
+    final container = await _pumpSettings(
+      tester,
+      fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011',
+    );
+    final l10n = _l10n(tester);
+
+    // First tap is unambiguous (no dialog yet); the dialog confirm shares
+    // the label with the section button, so it is scoped by widget type.
+    await tester.tap(find.text(l10n.settingsRePair));
+    await _settle(tester);
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.settingsRePairConfirmButton),
+    );
+    await _settle(tester);
+
+    expect(find.byKey(const Key('pairing-route-target')), findsOneWidget);
+    // Persisted trust is gone (repairPairing ran before the navigation).
+    expect(
+      await container.read(fingerprintStoreProvider).getFingerprint(),
+      isNull,
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // AC-T36-3: notifications group
+  // -------------------------------------------------------------------------
+
+  testWidgets(
+      'AC-T36-3 granted permission renders the enabled status without the '
+      'enable action', (tester) async {
+    await _pumpSettings(
+      tester,
+      notifications: _FakeNotifications(
+        status: NotificationPermissionStatus.granted,
+      ),
+    );
+    final l10n = _l10n(tester);
+
+    expect(find.text(l10n.settingsNotificationsLabel), findsOneWidget);
+    expect(find.text(l10n.settingsNotificationsEnabled), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.text(l10n.settingsNotificationsEnableAction), findsNothing);
+    expect(find.text(l10n.settingsNotificationsDisabled), findsNothing);
+  });
+
+  testWidgets(
+      'AC-T36-3 denied permission renders the warning status plus the enable '
+      'action', (tester) async {
+    await _pumpSettings(
+      tester,
+      notifications: _FakeNotifications(
+        status: NotificationPermissionStatus.denied,
+      ),
+    );
+    final l10n = _l10n(tester);
+
+    expect(find.text(l10n.settingsNotificationsDisabled), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(find.text(l10n.settingsNotificationsEnableAction), findsOneWidget);
+    expect(find.text(l10n.settingsNotificationsEnabled), findsNothing);
+  });
+
+  testWidgets(
+      'AC-T36-3 the enable action re-requests the permission and refreshes '
+      'the row', (tester) async {
+    final notifications = _FakeNotifications(
+      status: NotificationPermissionStatus.denied,
+      afterRequest: NotificationPermissionStatus.granted,
+    );
+    await _pumpSettings(tester, notifications: notifications);
+    final l10n = _l10n(tester);
+
+    await tester.tap(find.text(l10n.settingsNotificationsEnableAction));
+    await _settle(tester);
+
+    expect(notifications.requests, 1);
+    expect(find.text(l10n.settingsNotificationsEnabled), findsOneWidget,
+        reason: 'the status row must reflect the granted permission');
+  });
+
+  // -------------------------------------------------------------------------
+  // AC-T36-4: appearance (theme) + language
+  // -------------------------------------------------------------------------
+
+  testWidgets(
+      'AC-T36-4 theme chips flip themeMode instantly (system → light → dark '
+      '→ system)', (tester) async {
+    final container = await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    expect(container.read(themeModeProvider), ThemeMode.system);
+    await _show(tester, _themeChip(l10n.settingsThemeSystem));
+    expect(_chipSelected(tester, _themeChip(l10n.settingsThemeSystem)), isTrue);
+
+    await _show(tester, _themeChip(l10n.settingsThemeLight));
+    await tester.tap(_themeChip(l10n.settingsThemeLight));
+    await tester.pump();
+    expect(container.read(themeModeProvider), ThemeMode.light,
+        reason: 'selection applies with no save step');
+
+    await _show(tester, _themeChip(l10n.settingsThemeDark));
+    await tester.tap(_themeChip(l10n.settingsThemeDark));
+    await tester.pump();
+    expect(container.read(themeModeProvider), ThemeMode.dark);
+    expect(_chipSelected(tester, _themeChip(l10n.settingsThemeDark)), isTrue);
+    expect(_chipSelected(tester, _themeChip(l10n.settingsThemeLight)), isFalse);
+
+    await _show(tester, _themeChip(l10n.settingsThemeSystem));
+    await tester.tap(_themeChip(l10n.settingsThemeSystem));
+    await tester.pump();
+    expect(container.read(themeModeProvider), ThemeMode.system);
+  });
+
+  testWidgets(
+      'AC-T36-4 the theme transition lasts 200ms and reaches the dark '
+      'palette', (tester) async {
+    await _pumpSettings(tester);
+
+    final animated = tester.widget<AnimatedTheme>(
+      find.descendant(
+        of: find.byType(SettingsPage),
+        matching: find.byType(AnimatedTheme),
+      ),
+    );
+    expect(animated.duration, kThemeTransitionDuration);
+    expect(kThemeTransitionDuration, const Duration(milliseconds: 200));
+
+    final l10n = _l10n(tester);
+    await _show(tester, _themeChip(l10n.settingsThemeDark));
+    await tester.tap(_themeChip(l10n.settingsThemeDark));
+    await tester.pumpAndSettle();
+
+    expect(
+      Theme.of(tester.element(find.byType(SettingsPage)))
+          .scaffoldBackgroundColor,
+      QCopyColors.bgWindowDark,
+      reason: 'after the transition the page renders the dark palette',
+    );
+  });
+
+  testWidgets('AC-T36-4 reduce-motion snaps the theme transition', (tester) async {
+    await _pumpSettings(tester, disableAnimations: true);
+
+    final animated = tester.widget<AnimatedTheme>(
+      find.descendant(
+        of: find.byType(SettingsPage),
+        matching: find.byType(AnimatedTheme),
+      ),
+    );
+    expect(animated.duration, Duration.zero);
+  });
+
+  testWidgets(
+      'AC-T36-4 language switch refreshes all UI copy instantly',
+      (tester) async {
+    final container = await _pumpSettings(tester);
+
+    // Default: no override → the test binding's en locale.
+    expect(container.read(settingsLocaleProvider), isNull);
+    expect(find.text('Hub'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    await _show(tester, _langChip('简体中文'));
+    await tester.tap(_langChip('简体中文'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(settingsLocaleProvider), const Locale('zh'));
+    // While the language section is still on screen it re-localizes too.
+    expect(_chipSelected(tester, _langChip('简体中文')), isTrue);
+    await _scrollTop(tester);
+    expect(find.text('中枢'), findsOneWidget);
+    expect(find.text('设置'), findsOneWidget,
+        reason: 'the whole UI (app bar included) re-localizes');
+
+    await _show(tester, _langChip('English'));
+    await tester.tap(_langChip('English'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(settingsLocaleProvider), const Locale('en'));
+    await _scrollTop(tester);
+    expect(find.text('Hub'), findsOneWidget);
+  });
+
+  // -------------------------------------------------------------------------
+  // AC-T36-5: fingerprint-mismatch warning banner
+  // -------------------------------------------------------------------------
+
+  testWidgets(
+    'AC-T36-5 with no mismatch event the page shows no warning banner',
+    (tester) async {
+      final events = StreamController<SessionEvent>.broadcast();
+      addTearDown(events.close);
+      await _pumpSettings(tester, events: events);
+      final l10n = _l10n(tester);
+
+      expect(find.text(l10n.settingsFingerprintWarning), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AC-T36-5 a fingerprintMismatch event raises the top warning banner with '
+    'the re-pair entry', (tester) async {
+      final events = StreamController<SessionEvent>.broadcast();
+      addTearDown(events.close);
+      await _pumpSettings(tester, events: events);
+      final l10n = _l10n(tester);
+
+      events.add(const SessionFingerprintMismatch());
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.settingsFingerprintWarning), findsOneWidget);
+      // Unpaired fingerprint section renders 开始配对, so the banner's
+      // 重新配对 action is unambiguous.
+      expect(find.text(l10n.settingsRePair), findsOneWidget);
+      // "Top": the banner sits above the first section.
+      expect(
+        tester.getTopLeft(find.text(l10n.settingsFingerprintWarning)).dy,
+        lessThan(tester.getTopLeft(find.text(l10n.settingsHubSection)).dy),
+        reason: 'the warning banner must lead the page',
+      );
+    },
+  );
+
+  testWidgets(
+    'AC-T36-5 the banner re-pair entry reuses the danger-dialog policy',
+    (tester) async {
+      final events = StreamController<SessionEvent>.broadcast();
+      addTearDown(events.close);
+      await _pumpSettings(tester, events: events);
+      final l10n = _l10n(tester);
+
+      events.add(const SessionFingerprintMismatch());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(l10n.settingsRePair));
+      await _settle(tester);
+      expect(find.text(l10n.settingsRePairConfirmTitle), findsOneWidget);
+
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.settingsRePairConfirmButton),
+      );
+      await _settle(tester);
+
+      expect(find.byKey(const Key('pairing-route-target')), findsOneWidget);
+    },
+  );
+}
+
+/// Theme chip label scoped to the appearance section — the theme and
+/// language groups share the "Follow system" copy, so a bare find.text(label)
+/// is ambiguous once both are built.
+Finder _themeChip(String label) => find.descendant(
+      of: find.byType(AppearanceSection),
+      matching: find.text(label),
+    );
+
+/// Language chip label scoped to the language section (see [_themeChip]).
+Finder _langChip(String label) => find.descendant(
+      of: find.byType(LanguageSection),
+      matching: find.text(label),
+    );
+
+/// The [ChoiceChip] that owns the (scoped) label text.
+bool _chipSelected(WidgetTester tester, Finder labelFinder) =>
+    tester
+        .widget<ChoiceChip>(
+          find.ancestor(of: labelFinder, matching: find.byType(ChoiceChip)),
+        )
+        .selected;
+
+/// Jumps the page's scroll view back to the top (top assertions rely on the
+/// first sections being built again).
+Future<void> _scrollTop(WidgetTester tester) async {
+  tester
+      .state<ScrollableState>(find.byType(Scrollable).first)
+      .position
+      .jumpTo(0);
+  await tester.pumpAndSettle();
+}

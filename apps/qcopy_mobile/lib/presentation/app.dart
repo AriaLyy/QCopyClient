@@ -27,6 +27,8 @@ import 'package:qcopy_mobile/presentation/pages/pairing/manual/manual_pairing_pa
 import 'package:qcopy_mobile/presentation/pages/pairing/pairing_page.dart';
 import 'package:qcopy_mobile/presentation/pages/revoked/revoked_page.dart';
 import 'package:qcopy_mobile/presentation/pages/settings/settings_page.dart';
+import 'package:qcopy_mobile/presentation/pages/settings/settings_providers.dart'
+    show settingsLocaleProvider, themeModeProvider;
 import 'package:qcopy_mobile/presentation/routes.dart';
 import 'package:qcopy_mobile/presentation/startup_gate.dart';
 import 'package:qcopy_mobile/presentation/widgets/broadcast_toast.dart';
@@ -34,11 +36,9 @@ import 'package:qcopy_mobile/presentation/widgets/notification_tap_router.dart';
 import 'package:qcopy_mobile/services/mobile_broadcast_service.dart';
 import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
 
-/// User-selected theme mode (T-25 data model: ThemeMode 状态).
-///
-/// Defaults to following the system; the settings page (T-35) writes this
-/// provider — the shell never needs to change (OCP).
-final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
+// User-selected theme mode + language override live in the settings module
+// since T-36 (the settings page is their only writer — desktop §5.2
+// pattern); the shell only watches them below.
 
 /// The app's navigator key.
 ///
@@ -66,6 +66,7 @@ class QCopyMobileApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      locale: ref.watch(settingsLocaleProvider),
       routes: {
         Routes.assistant: (_) => const AssistantPage(),
         Routes.settings: (_) => const SettingsPage(),

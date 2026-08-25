@@ -24,9 +24,167 @@
   "@settingsTitle": {
     "description": "Settings page AppBar title."
   },
-  "settingsScaffoldBody": "Settings arrive in a later release",
-  "@settingsScaffoldBody": {
-    "description": "Settings scaffold placeholder body (real sections land in T-35)."
+  "settingsHubSection": "Hub",
+  "@settingsHubSection": {
+    "description": "Settings section header: hub connection (T-36)."
+  },
+  "settingsHostLabel": "Hub address",
+  "@settingsHostLabel": {
+    "description": "Label above the hub host:port input (T-36)."
+  },
+  "settingsHostHint": "192.168.1.10:8443",
+  "@settingsHostHint": {
+    "description": "Placeholder hint of the hub host:port input (T-36)."
+  },
+  "settingsHostError": "Enter a valid host:port such as 192.168.1.10:8443",
+  "@settingsHostError": {
+    "description": "Validation error under the hub input on invalid host:port (T-36)."
+  },
+  "settingsTestConnection": "Test connection",
+  "@settingsTestConnection": {
+    "description": "Button probing the hub address (T-36)."
+  },
+  "settingsTesting": "Testing…",
+  "@settingsTesting": {
+    "description": "Button label while a connection probe is in flight (T-36)."
+  },
+  "settingsTestSuccess": "Connected · {ms}ms latency",
+  "@settingsTestSuccess": {
+    "description": "SnackBar after a successful connection probe (T-36).",
+    "placeholders": {
+      "ms": {
+        "type": "int",
+        "example": "42"
+      }
+    }
+  },
+  "settingsTestFail": "Cannot connect: {reason}",
+  "@settingsTestFail": {
+    "description": "SnackBar after a failed connection probe (T-36).",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "timeout"
+      }
+    }
+  },
+  "settingsFingerprintSection": "Fingerprint & trust",
+  "@settingsFingerprintSection": {
+    "description": "Settings section header: fingerprint & trust (T-36)."
+  },
+  "settingsFingerprintLabel": "Trusted fingerprint (first 8 bytes)",
+  "@settingsFingerprintLabel": {
+    "description": "Label above the trusted fingerprint echo (T-36)."
+  },
+  "settingsFingerprintNone": "Not paired yet",
+  "@settingsFingerprintNone": {
+    "description": "Fingerprint row copy while the device has no pairing (T-36)."
+  },
+  "settingsStartPairing": "Start pairing",
+  "@settingsStartPairing": {
+    "description": "Action starting the pairing guide from settings (T-36)."
+  },
+  "settingsRePair": "Re-pair",
+  "@settingsRePair": {
+    "description": "Danger action re-running pairing from settings (T-36)."
+  },
+  "settingsRePairConfirmTitle": "Re-pair with the hub?",
+  "@settingsRePairConfirmTitle": {
+    "description": "Danger confirmation dialog title (T-36)."
+  },
+  "settingsRePairConfirmBody": "This clears the current trust and starts a new pairing flow. Use it after a fingerprint change, a damaged key, or when switching hubs.",
+  "@settingsRePairConfirmBody": {
+    "description": "Danger confirmation dialog body (T-36)."
+  },
+  "settingsRePairConfirmButton": "Re-pair",
+  "@settingsRePairConfirmButton": {
+    "description": "Confirm button of the re-pair danger dialog (T-36)."
+  },
+  "settingsCancel": "Cancel",
+  "@settingsCancel": {
+    "description": "Generic cancel action (T-36)."
+  },
+  "settingsCopyFingerprint": "Copy",
+  "@settingsCopyFingerprint": {
+    "description": "Copy action next to the fingerprint echo (T-36)."
+  },
+  "settingsFingerprintCopied": "Fingerprint copied",
+  "@settingsFingerprintCopied": {
+    "description": "SnackBar after copying the fingerprint (T-36)."
+  },
+  "settingsNotificationsSection": "Notifications",
+  "@settingsNotificationsSection": {
+    "description": "Settings section header: notifications (T-36)."
+  },
+  "settingsNotificationsLabel": "Notification permission",
+  "@settingsNotificationsLabel": {
+    "description": "Label of the notification permission status row (T-36)."
+  },
+  "settingsNotificationsEnabled": "Enabled",
+  "@settingsNotificationsEnabled": {
+    "description": "Notification permission status: granted (T-36)."
+  },
+  "settingsNotificationsDisabled": "Off",
+  "@settingsNotificationsDisabled": {
+    "description": "Notification permission status: not granted (T-36)."
+  },
+  "settingsNotificationsEnableAction": "Turn on",
+  "@settingsNotificationsEnableAction": {
+    "description": "Action re-requesting the notification permission (T-36)."
+  },
+  "settingsAppearanceSection": "Appearance",
+  "@settingsAppearanceSection": {
+    "description": "Settings section header: appearance (T-36)."
+  },
+  "settingsThemeLabel": "Theme",
+  "@settingsThemeLabel": {
+    "description": "Label above the theme choice chips (T-36)."
+  },
+  "settingsThemeSystem": "Follow system",
+  "@settingsThemeSystem": {
+    "description": "Theme choice: follow the system (T-36)."
+  },
+  "settingsThemeLight": "Light",
+  "@settingsThemeLight": {
+    "description": "Theme choice: light (T-36)."
+  },
+  "settingsThemeDark": "Dark",
+  "@settingsThemeDark": {
+    "description": "Theme choice: dark (T-36)."
+  },
+  "settingsLanguageSection": "Language",
+  "@settingsLanguageSection": {
+    "description": "Settings section header: language (T-36)."
+  },
+  "settingsLanguageSystem": "Follow system",
+  "@settingsLanguageSystem": {
+    "description": "Language choice: follow the system (T-36)."
+  },
+  "settingsLanguageChinese": "简体中文",
+  "@settingsLanguageChinese": {
+    "description": "Language choice: Simplified Chinese (T-36)."
+  },
+  "settingsLanguageEnglish": "English",
+  "@settingsLanguageEnglish": {
+    "description": "Language choice: English (T-36)."
+  },
+  "settingsAboutSection": "About",
+  "@settingsAboutSection": {
+    "description": "Settings section header: about (T-36)."
+  },
+  "settingsAboutVersion": "Version {version}",
+  "@settingsAboutVersion": {
+    "description": "App version row of the about section (T-36).",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.0"
+      }
+    }
+  },
+  "settingsFingerprintWarning": "The hub fingerprint changed — possibly a migration or an interception. The connection was refused.",
+  "@settingsFingerprintWarning": {
+    "description": "Top warning banner when the hub fingerprint mismatches (T-36)."
   },
   "pairingTitle": "Scan to pair",
   "@pairingTitle": {

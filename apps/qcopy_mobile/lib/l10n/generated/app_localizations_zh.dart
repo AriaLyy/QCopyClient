@@ -25,7 +25,118 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTitle => '设置';
 
   @override
-  String get settingsScaffoldBody => '设置项将在后续版本开放';
+  String get settingsHubSection => '中枢';
+
+  @override
+  String get settingsHostLabel => '中枢地址';
+
+  @override
+  String get settingsHostHint => '192.168.1.10:8443';
+
+  @override
+  String get settingsHostError => '请输入合法的 host:port，如 192.168.1.10:8443';
+
+  @override
+  String get settingsTestConnection => '测试连接';
+
+  @override
+  String get settingsTesting => '测试中…';
+
+  @override
+  String settingsTestSuccess(int ms) {
+    return '连接成功 · 延迟 ${ms}ms';
+  }
+
+  @override
+  String settingsTestFail(String reason) {
+    return '无法连接：$reason';
+  }
+
+  @override
+  String get settingsFingerprintSection => '指纹与信任';
+
+  @override
+  String get settingsFingerprintLabel => '当前信任指纹（前 8 字节）';
+
+  @override
+  String get settingsFingerprintNone => '尚未配对';
+
+  @override
+  String get settingsStartPairing => '开始配对';
+
+  @override
+  String get settingsRePair => '重新配对';
+
+  @override
+  String get settingsRePairConfirmTitle => '与中枢重新配对？';
+
+  @override
+  String get settingsRePairConfirmBody => '此操作将清除当前信任并启动新的配对流程。用于指纹变化、私钥损坏或更换中枢时。';
+
+  @override
+  String get settingsRePairConfirmButton => '重新配对';
+
+  @override
+  String get settingsCancel => '取消';
+
+  @override
+  String get settingsCopyFingerprint => '复制';
+
+  @override
+  String get settingsFingerprintCopied => '指纹已复制';
+
+  @override
+  String get settingsNotificationsSection => '通知';
+
+  @override
+  String get settingsNotificationsLabel => '通知权限';
+
+  @override
+  String get settingsNotificationsEnabled => '已开启';
+
+  @override
+  String get settingsNotificationsDisabled => '未开启';
+
+  @override
+  String get settingsNotificationsEnableAction => '去开启';
+
+  @override
+  String get settingsAppearanceSection => '外观主题';
+
+  @override
+  String get settingsThemeLabel => '主题';
+
+  @override
+  String get settingsThemeSystem => '随系统';
+
+  @override
+  String get settingsThemeLight => '浅色';
+
+  @override
+  String get settingsThemeDark => '深色';
+
+  @override
+  String get settingsLanguageSection => '语言';
+
+  @override
+  String get settingsLanguageSystem => '随系统';
+
+  @override
+  String get settingsLanguageChinese => '简体中文';
+
+  @override
+  String get settingsLanguageEnglish => 'English';
+
+  @override
+  String get settingsAboutSection => '关于';
+
+  @override
+  String settingsAboutVersion(String version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get settingsFingerprintWarning => '检测到中枢指纹变化，可能是迁移或劫持，连接已被拒绝。';
 
   @override
   String get pairingTitle => '扫码配对';

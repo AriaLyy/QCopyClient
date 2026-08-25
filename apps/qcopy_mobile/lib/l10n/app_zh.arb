@@ -24,9 +24,167 @@
   "@settingsTitle": {
     "description": "Settings page AppBar title."
   },
-  "settingsScaffoldBody": "设置项将在后续版本开放",
-  "@settingsScaffoldBody": {
-    "description": "Settings scaffold placeholder body (real sections land in T-35)."
+  "settingsHubSection": "中枢",
+  "@settingsHubSection": {
+    "description": "Settings section header: hub connection (T-36)."
+  },
+  "settingsHostLabel": "中枢地址",
+  "@settingsHostLabel": {
+    "description": "Label above the hub host:port input (T-36)."
+  },
+  "settingsHostHint": "192.168.1.10:8443",
+  "@settingsHostHint": {
+    "description": "Placeholder hint of the hub host:port input (T-36)."
+  },
+  "settingsHostError": "请输入合法的 host:port，如 192.168.1.10:8443",
+  "@settingsHostError": {
+    "description": "Validation error under the hub input on invalid host:port (T-36)."
+  },
+  "settingsTestConnection": "测试连接",
+  "@settingsTestConnection": {
+    "description": "Button probing the hub address (T-36)."
+  },
+  "settingsTesting": "测试中…",
+  "@settingsTesting": {
+    "description": "Button label while a connection probe is in flight (T-36)."
+  },
+  "settingsTestSuccess": "连接成功 · 延迟 {ms}ms",
+  "@settingsTestSuccess": {
+    "description": "SnackBar after a successful connection probe (T-36).",
+    "placeholders": {
+      "ms": {
+        "type": "int",
+        "example": "42"
+      }
+    }
+  },
+  "settingsTestFail": "无法连接：{reason}",
+  "@settingsTestFail": {
+    "description": "SnackBar after a failed connection probe (T-36).",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "timeout"
+      }
+    }
+  },
+  "settingsFingerprintSection": "指纹与信任",
+  "@settingsFingerprintSection": {
+    "description": "Settings section header: fingerprint & trust (T-36)."
+  },
+  "settingsFingerprintLabel": "当前信任指纹（前 8 字节）",
+  "@settingsFingerprintLabel": {
+    "description": "Label above the trusted fingerprint echo (T-36)."
+  },
+  "settingsFingerprintNone": "尚未配对",
+  "@settingsFingerprintNone": {
+    "description": "Fingerprint row copy while the device has no pairing (T-36)."
+  },
+  "settingsStartPairing": "开始配对",
+  "@settingsStartPairing": {
+    "description": "Action starting the pairing guide from settings (T-36)."
+  },
+  "settingsRePair": "重新配对",
+  "@settingsRePair": {
+    "description": "Danger action re-running pairing from settings (T-36)."
+  },
+  "settingsRePairConfirmTitle": "与中枢重新配对？",
+  "@settingsRePairConfirmTitle": {
+    "description": "Danger confirmation dialog title (T-36)."
+  },
+  "settingsRePairConfirmBody": "此操作将清除当前信任并启动新的配对流程。用于指纹变化、私钥损坏或更换中枢时。",
+  "@settingsRePairConfirmBody": {
+    "description": "Danger confirmation dialog body (T-36)."
+  },
+  "settingsRePairConfirmButton": "重新配对",
+  "@settingsRePairConfirmButton": {
+    "description": "Confirm button of the re-pair danger dialog (T-36)."
+  },
+  "settingsCancel": "取消",
+  "@settingsCancel": {
+    "description": "Generic cancel action (T-36)."
+  },
+  "settingsCopyFingerprint": "复制",
+  "@settingsCopyFingerprint": {
+    "description": "Copy action next to the fingerprint echo (T-36)."
+  },
+  "settingsFingerprintCopied": "指纹已复制",
+  "@settingsFingerprintCopied": {
+    "description": "SnackBar after copying the fingerprint (T-36)."
+  },
+  "settingsNotificationsSection": "通知",
+  "@settingsNotificationsSection": {
+    "description": "Settings section header: notifications (T-36)."
+  },
+  "settingsNotificationsLabel": "通知权限",
+  "@settingsNotificationsLabel": {
+    "description": "Label of the notification permission status row (T-36)."
+  },
+  "settingsNotificationsEnabled": "已开启",
+  "@settingsNotificationsEnabled": {
+    "description": "Notification permission status: granted (T-36)."
+  },
+  "settingsNotificationsDisabled": "未开启",
+  "@settingsNotificationsDisabled": {
+    "description": "Notification permission status: not granted (T-36)."
+  },
+  "settingsNotificationsEnableAction": "去开启",
+  "@settingsNotificationsEnableAction": {
+    "description": "Action re-requesting the notification permission (T-36)."
+  },
+  "settingsAppearanceSection": "外观主题",
+  "@settingsAppearanceSection": {
+    "description": "Settings section header: appearance (T-36)."
+  },
+  "settingsThemeLabel": "主题",
+  "@settingsThemeLabel": {
+    "description": "Label above the theme choice chips (T-36)."
+  },
+  "settingsThemeSystem": "随系统",
+  "@settingsThemeSystem": {
+    "description": "Theme choice: follow the system (T-36)."
+  },
+  "settingsThemeLight": "浅色",
+  "@settingsThemeLight": {
+    "description": "Theme choice: light (T-36)."
+  },
+  "settingsThemeDark": "深色",
+  "@settingsThemeDark": {
+    "description": "Theme choice: dark (T-36)."
+  },
+  "settingsLanguageSection": "语言",
+  "@settingsLanguageSection": {
+    "description": "Settings section header: language (T-36)."
+  },
+  "settingsLanguageSystem": "随系统",
+  "@settingsLanguageSystem": {
+    "description": "Language choice: follow the system (T-36)."
+  },
+  "settingsLanguageChinese": "简体中文",
+  "@settingsLanguageChinese": {
+    "description": "Language choice: Simplified Chinese (T-36)."
+  },
+  "settingsLanguageEnglish": "English",
+  "@settingsLanguageEnglish": {
+    "description": "Language choice: English (T-36)."
+  },
+  "settingsAboutSection": "关于",
+  "@settingsAboutSection": {
+    "description": "Settings section header: about (T-36)."
+  },
+  "settingsAboutVersion": "版本 {version}",
+  "@settingsAboutVersion": {
+    "description": "App version row of the about section (T-36).",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.0"
+      }
+    }
+  },
+  "settingsFingerprintWarning": "检测到中枢指纹变化，可能是迁移或劫持，连接已被拒绝。",
+  "@settingsFingerprintWarning": {
+    "description": "Top warning banner when the hub fingerprint mismatches (T-36)."
   },
   "pairingTitle": "扫码配对",
   "@pairingTitle": {
