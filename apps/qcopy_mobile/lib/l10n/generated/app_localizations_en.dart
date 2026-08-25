@@ -418,4 +418,186 @@ class AppLocalizationsEn extends AppLocalizations {
   String notificationSummaryBody(String files) {
     return '$files';
   }
+
+  @override
+  String stripOnline(String peer) {
+    return 'Connected · $peer';
+  }
+
+  @override
+  String stripReconnecting(int attempt, int seconds) {
+    return 'Reconnecting… attempt $attempt · retry in ${seconds}s';
+  }
+
+  @override
+  String get stripOffline => 'Offline · changes will sync when back';
+
+  @override
+  String get stripTooltip => 'Connection details';
+
+  @override
+  String get drawerTitle => 'Connection details';
+
+  @override
+  String get drawerHubAddress => 'Hub address';
+
+  @override
+  String get drawerDeviceId => 'This device ID';
+
+  @override
+  String drawerOfflineQueue(int count) {
+    return '$count items queued';
+  }
+
+  @override
+  String get drawerRetry => 'Retry now';
+
+  @override
+  String get drawerRepair => 'Re-pair';
+
+  @override
+  String get drawerClose => 'Close';
+
+  @override
+  String get searchHint => 'Search clipboard…';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String get filterAll => 'All';
+
+  @override
+  String filterPinned(int count) {
+    return 'Pinned $count';
+  }
+
+  @override
+  String get filterText => 'Text';
+
+  @override
+  String get filterImage => 'Images';
+
+  @override
+  String get filterFile => 'Files';
+
+  @override
+  String sectionPinned(int count) {
+    return 'Pinned ($count)';
+  }
+
+  @override
+  String get sectionRecent => 'Recent';
+
+  @override
+  String get sectionSending => 'Sending';
+
+  @override
+  String get itemImageLabel => 'Image';
+
+  @override
+  String get itemFileDownload => 'Download';
+
+  @override
+  String get itemFileQueued => 'Queued';
+
+  @override
+  String itemFileDownloading(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get itemFileDone => 'Downloaded';
+
+  @override
+  String get itemFileFailed => 'Download failed';
+
+  @override
+  String get itemFileRetry => 'Retry download';
+
+  @override
+  String get itemFileCancel => 'Cancel download';
+
+  @override
+  String get itemPinAction => 'Pin';
+
+  @override
+  String get itemUnpinAction => 'Unpin';
+
+  @override
+  String get itemCopyAction => 'Copy to clipboard';
+
+  @override
+  String get itemDeleteAction => 'Delete';
+
+  @override
+  String get menuCancel => 'Cancel';
+
+  @override
+  String get copiedSnackbar => 'Copied';
+
+  @override
+  String get syncedSnackbar => 'Synced';
+
+  @override
+  String get deletedSnackbar => 'Deleted';
+
+  @override
+  String get undoAction => 'Undo';
+
+  @override
+  String get sendQueuedSnackbar => 'Queued — will send when back online';
+
+  @override
+  String get sendRetryAction => 'Retry';
+
+  @override
+  String get emptyTitle => 'No clipboard history yet';
+
+  @override
+  String get emptyBody => 'Copy on another device, or send your first item below';
+
+  @override
+  String get noResultsTitle => 'No matches found';
+
+  @override
+  String get noResultsClear => 'Clear filters';
+
+  @override
+  String get emptyPinnedTitle => 'Nothing pinned yet';
+
+  @override
+  String get emptyPinnedBody => 'Long-press any item to pin it';
+
+  @override
+  String get emptyFilterText => 'No text items';
+
+  @override
+  String get emptyFilterImage => 'No image items';
+
+  @override
+  String get emptyFilterFile => 'No file items';
+
+  @override
+  String get errorTitle => 'Failed to read local data';
+
+  @override
+  String get errorRetry => 'Retry loading';
+
+  @override
+  String get inputHint => 'Type to send…';
+
+  @override
+  String get inputSend => 'Send';
+
+  @override
+  String get inputSendQueued => 'Add to queue';
+
+  @override
+  String get inputAttachTooltip => 'Attach files';
+
+  @override
+  String offlineQueueBanner(int count) {
+    return 'Offline · sends will queue ($count) and go out when back';
+  }
 }

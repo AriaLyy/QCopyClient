@@ -880,6 +880,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{files}'**
   String notificationSummaryBody(String files);
+
+  /// Connection strip label while online (peer = hub address).
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · {peer}'**
+  String stripOnline(String peer);
+
+  /// Connection strip label while reconnecting, with the attempt counter and seconds to the next retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting… attempt {attempt} · retry in {seconds}s'**
+  String stripReconnecting(int attempt, int seconds);
+
+  /// Connection strip label while offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · changes will sync when back'**
+  String get stripOffline;
+
+  /// Semantic label for tapping the connection strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection details'**
+  String get stripTooltip;
+
+  /// Connection detail bottom-sheet title (M-F06).
+  ///
+  /// In en, this message translates to:
+  /// **'Connection details'**
+  String get drawerTitle;
+
+  /// Connection drawer row label for the hub host:port.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub address'**
+  String get drawerHubAddress;
+
+  /// Connection drawer row label for the local device id.
+  ///
+  /// In en, this message translates to:
+  /// **'This device ID'**
+  String get drawerDeviceId;
+
+  /// Connection drawer row value for the offline queue length.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items queued'**
+  String drawerOfflineQueue(int count);
+
+  /// Connection drawer action forcing an immediate reconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry now'**
+  String get drawerRetry;
+
+  /// Connection drawer action navigating to the pairing guide.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair'**
+  String get drawerRepair;
+
+  /// Connection drawer close action.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get drawerClose;
+
+  /// Assistant search field placeholder (UI §3.2).
+  ///
+  /// In en, this message translates to:
+  /// **'Search clipboard…'**
+  String get searchHint;
+
+  /// Semantic label for the search field clear button.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
+  /// Filter chip: no type/pin restriction (UI §4.1).
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAll;
+
+  /// Filter chip: pinned items only, with the live pin count.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned {count}'**
+  String filterPinned(int count);
+
+  /// Filter chip: text items only.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get filterText;
+
+  /// Filter chip: image items only.
+  ///
+  /// In en, this message translates to:
+  /// **'Images'**
+  String get filterImage;
+
+  /// Filter chip: file items only.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get filterFile;
+
+  /// Pinned section header with item count (M-F09).
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned ({count})'**
+  String sectionPinned(int count);
+
+  /// Recent section header (LWW order).
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get sectionRecent;
+
+  /// Header of the in-flight send section (A4).
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get sectionSending;
+
+  /// Fallback title for an image list item without dimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get itemImageLabel;
+
+  /// File item trailing action when not downloaded (US-T05 AC2).
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get itemFileDownload;
+
+  /// File download badge while waiting in queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get itemFileQueued;
+
+  /// File download badge with live percent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String itemFileDownloading(int percent);
+
+  /// File download badge after success.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get itemFileDone;
+
+  /// File download badge after failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed'**
+  String get itemFileFailed;
+
+  /// File item trailing action after a failed download.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry download'**
+  String get itemFileRetry;
+
+  /// File item trailing action while downloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel download'**
+  String get itemFileCancel;
+
+  /// Context-menu / tooltip action to pin an item.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get itemPinAction;
+
+  /// Context-menu / tooltip action to unpin an item.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get itemUnpinAction;
+
+  /// Context-menu action copying an item to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to clipboard'**
+  String get itemCopyAction;
+
+  /// Context-menu action deleting an item.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get itemDeleteAction;
+
+  /// Context-menu dismissal action.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get menuCancel;
+
+  /// SnackBar confirmation after a copy (US-T05 AC3).
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get copiedSnackbar;
+
+  /// SnackBar confirmation after a successful send.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get syncedSnackbar;
+
+  /// SnackBar shown after a swipe delete, carrying the undo action.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get deletedSnackbar;
+
+  /// SnackBar action restoring a just-deleted item.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undoAction;
+
+  /// SnackBar confirmation when a send was parked in the offline queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued — will send when back online'**
+  String get sendQueuedSnackbar;
+
+  /// Retry action of a failed send entry in the sending section.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get sendRetryAction;
+
+  /// Assistant empty state title (UI §3.5).
+  ///
+  /// In en, this message translates to:
+  /// **'No clipboard history yet'**
+  String get emptyTitle;
+
+  /// Assistant empty state body (UI §3.5).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy on another device, or send your first item below'**
+  String get emptyBody;
+
+  /// Search/filter no-result state title (UI §3.5).
+  ///
+  /// In en, this message translates to:
+  /// **'No matches found'**
+  String get noResultsTitle;
+
+  /// Search/filter no-result state action.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get noResultsClear;
+
+  /// Pinned-filter empty state title (UI §4.3).
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing pinned yet'**
+  String get emptyPinnedTitle;
+
+  /// Pinned-filter empty state body (UI §4.3).
+  ///
+  /// In en, this message translates to:
+  /// **'Long-press any item to pin it'**
+  String get emptyPinnedBody;
+
+  /// Type-filter empty state (UI §4.3).
+  ///
+  /// In en, this message translates to:
+  /// **'No text items'**
+  String get emptyFilterText;
+
+  /// Type-filter empty state (UI §4.3).
+  ///
+  /// In en, this message translates to:
+  /// **'No image items'**
+  String get emptyFilterImage;
+
+  /// Type-filter empty state (UI §4.3).
+  ///
+  /// In en, this message translates to:
+  /// **'No file items'**
+  String get emptyFilterFile;
+
+  /// Local-cache error state title (UI §3.5).
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to read local data'**
+  String get errorTitle;
+
+  /// Local-cache error state action.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading'**
+  String get errorRetry;
+
+  /// Bottom input bar placeholder (UI §3.2).
+  ///
+  /// In en, this message translates to:
+  /// **'Type to send…'**
+  String get inputHint;
+
+  /// Bottom input bar send action (online).
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get inputSend;
+
+  /// Bottom input bar send action while offline (queue mode).
+  ///
+  /// In en, this message translates to:
+  /// **'Add to queue'**
+  String get inputSendQueued;
+
+  /// Semantic label for the attachment (paper-clip) button.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach files'**
+  String get inputAttachTooltip;
+
+  /// Banner above the input bar while offline, with the queue depth (UI §3.2).
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · sends will queue ({count}) and go out when back'**
+  String offlineQueueBanner(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -418,4 +418,186 @@ class AppLocalizationsZh extends AppLocalizations {
   String notificationSummaryBody(String files) {
     return '$files';
   }
+
+  @override
+  String stripOnline(String peer) {
+    return '已连接 · $peer';
+  }
+
+  @override
+  String stripReconnecting(int attempt, int seconds) {
+    return '正在重连… 第 $attempt 次 · ${seconds}s 后重试';
+  }
+
+  @override
+  String get stripOffline => '未连接 · 离线更改将在恢复后同步';
+
+  @override
+  String get stripTooltip => '连接详情';
+
+  @override
+  String get drawerTitle => '连接详情';
+
+  @override
+  String get drawerHubAddress => '中枢地址';
+
+  @override
+  String get drawerDeviceId => '本机设备 ID';
+
+  @override
+  String drawerOfflineQueue(int count) {
+    return '$count 条待发';
+  }
+
+  @override
+  String get drawerRetry => '立即重试';
+
+  @override
+  String get drawerRepair => '重新配对';
+
+  @override
+  String get drawerClose => '关闭';
+
+  @override
+  String get searchHint => '搜索剪贴板…';
+
+  @override
+  String get searchClear => '清空搜索';
+
+  @override
+  String get filterAll => '全部';
+
+  @override
+  String filterPinned(int count) {
+    return '已置顶 $count';
+  }
+
+  @override
+  String get filterText => '文本';
+
+  @override
+  String get filterImage => '图片';
+
+  @override
+  String get filterFile => '文件';
+
+  @override
+  String sectionPinned(int count) {
+    return '已置顶 ($count)';
+  }
+
+  @override
+  String get sectionRecent => '近期';
+
+  @override
+  String get sectionSending => '发送中';
+
+  @override
+  String get itemImageLabel => '图片';
+
+  @override
+  String get itemFileDownload => '下载';
+
+  @override
+  String get itemFileQueued => '排队中';
+
+  @override
+  String itemFileDownloading(int percent) {
+    return '下载中 $percent%';
+  }
+
+  @override
+  String get itemFileDone => '已下载';
+
+  @override
+  String get itemFileFailed => '下载失败';
+
+  @override
+  String get itemFileRetry => '重试下载';
+
+  @override
+  String get itemFileCancel => '取消下载';
+
+  @override
+  String get itemPinAction => '置顶';
+
+  @override
+  String get itemUnpinAction => '取消置顶';
+
+  @override
+  String get itemCopyAction => '复制到剪贴板';
+
+  @override
+  String get itemDeleteAction => '删除';
+
+  @override
+  String get menuCancel => '取消';
+
+  @override
+  String get copiedSnackbar => '已复制';
+
+  @override
+  String get syncedSnackbar => '已同步';
+
+  @override
+  String get deletedSnackbar => '已删除';
+
+  @override
+  String get undoAction => '撤销';
+
+  @override
+  String get sendQueuedSnackbar => '已加入队列 · 恢复连接后自动发出';
+
+  @override
+  String get sendRetryAction => '重试';
+
+  @override
+  String get emptyTitle => '还没有剪贴板历史';
+
+  @override
+  String get emptyBody => '在其他设备复制，或用下方输入栏发送第一条';
+
+  @override
+  String get noResultsTitle => '未找到匹配内容';
+
+  @override
+  String get noResultsClear => '清除筛选';
+
+  @override
+  String get emptyPinnedTitle => '还没有置顶内容';
+
+  @override
+  String get emptyPinnedBody => '长按任意条目可选择置顶';
+
+  @override
+  String get emptyFilterText => '没有文本类内容';
+
+  @override
+  String get emptyFilterImage => '没有图片类内容';
+
+  @override
+  String get emptyFilterFile => '没有文件类内容';
+
+  @override
+  String get errorTitle => '本地数据读取失败';
+
+  @override
+  String get errorRetry => '重试加载';
+
+  @override
+  String get inputHint => '输入要发送的文本…';
+
+  @override
+  String get inputSend => '发送';
+
+  @override
+  String get inputSendQueued => '加入队列';
+
+  @override
+  String get inputAttachTooltip => '选择附件文件';
+
+  @override
+  String offlineQueueBanner(int count) {
+    return '离线 · 发送将进入队列（$count），恢复后自动发出';
+  }
 }

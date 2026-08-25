@@ -510,7 +510,9 @@
   "@shareSyncedItems": {
     "description": "Completion summary for a multi-file share batch.",
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "shareRetryAction": "Retry",
@@ -518,23 +520,331 @@
     "description": "Label of the retry action on the failed-share SnackBar / notification."
   },
   "toastReceivedText": "Text received",
-  "@toastReceivedText": { "description": "Light toast label when a text broadcast arrives in the foreground (T-34)." },
+  "@toastReceivedText": {
+    "description": "Light toast label when a text broadcast arrives in the foreground (T-34)."
+  },
   "toastReceivedImage": "Image received",
-  "@toastReceivedImage": { "description": "Light toast label when an image broadcast arrives in the foreground (T-34)." },
+  "@toastReceivedImage": {
+    "description": "Light toast label when an image broadcast arrives in the foreground (T-34)."
+  },
   "toastDismissTooltip": "Dismiss",
-  "@toastDismissTooltip": { "description": "Semantic label for the foreground toast close button." },
+  "@toastDismissTooltip": {
+    "description": "Semantic label for the foreground toast close button."
+  },
   "bannerMissedFilesTitle": "{count} new files are kept here while notifications are off",
-  "@bannerMissedFilesTitle": { "description": "A12 degraded-mode banner title listing how many file receipts were kept in-app." , "placeholders": { "count": { "type": "int" } } },
+  "@bannerMissedFilesTitle": {
+    "description": "A12 degraded-mode banner title listing how many file receipts were kept in-app.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "bannerMissedFilesView": "View",
-  "@bannerMissedFilesView": { "description": "A12 banner action acknowledging and dismissing the missed-files notice." },
+  "@bannerMissedFilesView": {
+    "description": "A12 banner action acknowledging and dismissing the missed-files notice."
+  },
   "bannerMissedFilesEnable": "Turn on notifications",
-  "@bannerMissedFilesEnable": { "description": "A12 banner action re-requesting the notification permission." },
+  "@bannerMissedFilesEnable": {
+    "description": "A12 banner action re-requesting the notification permission."
+  },
   "notificationFileTitle": "QCopy received a file",
-  "@notificationFileTitle": { "description": "System-notification heading for an individual received file (US-T06 AC2)." },
+  "@notificationFileTitle": {
+    "description": "System-notification heading for an individual received file (US-T06 AC2)."
+  },
   "notificationFileBody": "{name} · {size} · from {device}",
-  "@notificationFileBody": { "description": "System-notification body for an individual received file: filename, humanized size, origin device." , "placeholders": { "name": { "type": "String" }, "size": { "type": "String" }, "device": { "type": "String" } } },
+  "@notificationFileBody": {
+    "description": "System-notification body for an individual received file: filename, humanized size, origin device.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "notificationSummaryTitle": "{count} new files received",
-  "@notificationSummaryTitle": { "description": "Merged summary notification heading for offline-missed files (A11)." , "placeholders": { "count": { "type": "int" } } },
+  "@notificationSummaryTitle": {
+    "description": "Merged summary notification heading for offline-missed files (A11).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "notificationSummaryBody": "{files}",
-  "@notificationSummaryBody": { "description": "Merged summary notification body: the covered filenames joined." , "placeholders": { "files": { "type": "String" } } }
+  "@notificationSummaryBody": {
+    "description": "Merged summary notification body: the covered filenames joined.",
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "stripOnline": "Connected · {peer}",
+  "@stripOnline": {
+    "description": "Connection strip label while online (peer = hub address).",
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "stripReconnecting": "Reconnecting… attempt {attempt} · retry in {seconds}s",
+  "@stripReconnecting": {
+    "description": "Connection strip label while reconnecting, with the attempt counter and seconds to the next retry.",
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "stripOffline": "Offline · changes will sync when back",
+  "@stripOffline": {
+    "description": "Connection strip label while offline."
+  },
+  "stripTooltip": "Connection details",
+  "@stripTooltip": {
+    "description": "Semantic label for tapping the connection strip."
+  },
+  "drawerTitle": "Connection details",
+  "@drawerTitle": {
+    "description": "Connection detail bottom-sheet title (M-F06)."
+  },
+  "drawerHubAddress": "Hub address",
+  "@drawerHubAddress": {
+    "description": "Connection drawer row label for the hub host:port."
+  },
+  "drawerDeviceId": "This device ID",
+  "@drawerDeviceId": {
+    "description": "Connection drawer row label for the local device id."
+  },
+  "drawerOfflineQueue": "{count} items queued",
+  "@drawerOfflineQueue": {
+    "description": "Connection drawer row value for the offline queue length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "drawerRetry": "Retry now",
+  "@drawerRetry": {
+    "description": "Connection drawer action forcing an immediate reconnect."
+  },
+  "drawerRepair": "Re-pair",
+  "@drawerRepair": {
+    "description": "Connection drawer action navigating to the pairing guide."
+  },
+  "drawerClose": "Close",
+  "@drawerClose": {
+    "description": "Connection drawer close action."
+  },
+  "searchHint": "Search clipboard…",
+  "@searchHint": {
+    "description": "Assistant search field placeholder (UI §3.2)."
+  },
+  "searchClear": "Clear search",
+  "@searchClear": {
+    "description": "Semantic label for the search field clear button."
+  },
+  "filterAll": "All",
+  "@filterAll": {
+    "description": "Filter chip: no type/pin restriction (UI §4.1)."
+  },
+  "filterPinned": "Pinned {count}",
+  "@filterPinned": {
+    "description": "Filter chip: pinned items only, with the live pin count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterText": "Text",
+  "@filterText": {
+    "description": "Filter chip: text items only."
+  },
+  "filterImage": "Images",
+  "@filterImage": {
+    "description": "Filter chip: image items only."
+  },
+  "filterFile": "Files",
+  "@filterFile": {
+    "description": "Filter chip: file items only."
+  },
+  "sectionPinned": "Pinned ({count})",
+  "@sectionPinned": {
+    "description": "Pinned section header with item count (M-F09).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sectionRecent": "Recent",
+  "@sectionRecent": {
+    "description": "Recent section header (LWW order)."
+  },
+  "sectionSending": "Sending",
+  "@sectionSending": {
+    "description": "Header of the in-flight send section (A4)."
+  },
+  "itemImageLabel": "Image",
+  "@itemImageLabel": {
+    "description": "Fallback title for an image list item without dimensions."
+  },
+  "itemFileDownload": "Download",
+  "@itemFileDownload": {
+    "description": "File item trailing action when not downloaded (US-T05 AC2)."
+  },
+  "itemFileQueued": "Queued",
+  "@itemFileQueued": {
+    "description": "File download badge while waiting in queue."
+  },
+  "itemFileDownloading": "Downloading {percent}%",
+  "@itemFileDownloading": {
+    "description": "File download badge with live percent.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "itemFileDone": "Downloaded",
+  "@itemFileDone": {
+    "description": "File download badge after success."
+  },
+  "itemFileFailed": "Download failed",
+  "@itemFileFailed": {
+    "description": "File download badge after failure."
+  },
+  "itemFileRetry": "Retry download",
+  "@itemFileRetry": {
+    "description": "File item trailing action after a failed download."
+  },
+  "itemFileCancel": "Cancel download",
+  "@itemFileCancel": {
+    "description": "File item trailing action while downloading."
+  },
+  "itemPinAction": "Pin",
+  "@itemPinAction": {
+    "description": "Context-menu / tooltip action to pin an item."
+  },
+  "itemUnpinAction": "Unpin",
+  "@itemUnpinAction": {
+    "description": "Context-menu / tooltip action to unpin an item."
+  },
+  "itemCopyAction": "Copy to clipboard",
+  "@itemCopyAction": {
+    "description": "Context-menu action copying an item to the clipboard."
+  },
+  "itemDeleteAction": "Delete",
+  "@itemDeleteAction": {
+    "description": "Context-menu action deleting an item."
+  },
+  "menuCancel": "Cancel",
+  "@menuCancel": {
+    "description": "Context-menu dismissal action."
+  },
+  "copiedSnackbar": "Copied",
+  "@copiedSnackbar": {
+    "description": "SnackBar confirmation after a copy (US-T05 AC3)."
+  },
+  "syncedSnackbar": "Synced",
+  "@syncedSnackbar": {
+    "description": "SnackBar confirmation after a successful send."
+  },
+  "deletedSnackbar": "Deleted",
+  "@deletedSnackbar": {
+    "description": "SnackBar shown after a swipe delete, carrying the undo action."
+  },
+  "undoAction": "Undo",
+  "@undoAction": {
+    "description": "SnackBar action restoring a just-deleted item."
+  },
+  "sendQueuedSnackbar": "Queued — will send when back online",
+  "@sendQueuedSnackbar": {
+    "description": "SnackBar confirmation when a send was parked in the offline queue."
+  },
+  "sendRetryAction": "Retry",
+  "@sendRetryAction": {
+    "description": "Retry action of a failed send entry in the sending section."
+  },
+  "emptyTitle": "No clipboard history yet",
+  "@emptyTitle": {
+    "description": "Assistant empty state title (UI §3.5)."
+  },
+  "emptyBody": "Copy on another device, or send your first item below",
+  "@emptyBody": {
+    "description": "Assistant empty state body (UI §3.5)."
+  },
+  "noResultsTitle": "No matches found",
+  "@noResultsTitle": {
+    "description": "Search/filter no-result state title (UI §3.5)."
+  },
+  "noResultsClear": "Clear filters",
+  "@noResultsClear": {
+    "description": "Search/filter no-result state action."
+  },
+  "emptyPinnedTitle": "Nothing pinned yet",
+  "@emptyPinnedTitle": {
+    "description": "Pinned-filter empty state title (UI §4.3)."
+  },
+  "emptyPinnedBody": "Long-press any item to pin it",
+  "@emptyPinnedBody": {
+    "description": "Pinned-filter empty state body (UI §4.3)."
+  },
+  "emptyFilterText": "No text items",
+  "@emptyFilterText": {
+    "description": "Type-filter empty state (UI §4.3)."
+  },
+  "emptyFilterImage": "No image items",
+  "@emptyFilterImage": {
+    "description": "Type-filter empty state (UI §4.3)."
+  },
+  "emptyFilterFile": "No file items",
+  "@emptyFilterFile": {
+    "description": "Type-filter empty state (UI §4.3)."
+  },
+  "errorTitle": "Failed to read local data",
+  "@errorTitle": {
+    "description": "Local-cache error state title (UI §3.5)."
+  },
+  "errorRetry": "Retry loading",
+  "@errorRetry": {
+    "description": "Local-cache error state action."
+  },
+  "inputHint": "Type to send…",
+  "@inputHint": {
+    "description": "Bottom input bar placeholder (UI §3.2)."
+  },
+  "inputSend": "Send",
+  "@inputSend": {
+    "description": "Bottom input bar send action (online)."
+  },
+  "inputSendQueued": "Add to queue",
+  "@inputSendQueued": {
+    "description": "Bottom input bar send action while offline (queue mode)."
+  },
+  "inputAttachTooltip": "Attach files",
+  "@inputAttachTooltip": {
+    "description": "Semantic label for the attachment (paper-clip) button."
+  },
+  "offlineQueueBanner": "Offline · sends will queue ({count}) and go out when back",
+  "@offlineQueueBanner": {
+    "description": "Banner above the input bar while offline, with the queue depth (UI §3.2).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }
