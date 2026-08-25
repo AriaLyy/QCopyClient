@@ -519,6 +519,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get itemFileCancel => 'Cancel download';
 
   @override
+  String get itemFileCorruptedNotice => 'The file was corrupted and has been removed';
+
+  @override
+  String get itemFileFailedNotFound => 'The file no longer exists on the hub';
+
+  @override
+  String get itemFileFailedQuota => 'Hub storage quota exceeded';
+
+  @override
   String get itemPinAction => 'Pin';
 
   @override

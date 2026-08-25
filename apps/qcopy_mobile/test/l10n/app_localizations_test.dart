@@ -72,6 +72,10 @@ void main() {
       expect(l10n.shareFailed, isNotEmpty);
       expect(l10n.shareSyncedItems(3), isNotEmpty);
       expect(l10n.shareRetryAction, isNotEmpty);
+      // T-35: download failure-triage strings (corrupted / non-retryable).
+      expect(l10n.itemFileCorruptedNotice, isNotEmpty);
+      expect(l10n.itemFileFailedNotFound, isNotEmpty);
+      expect(l10n.itemFileFailedQuota, isNotEmpty);
     }
   });
 

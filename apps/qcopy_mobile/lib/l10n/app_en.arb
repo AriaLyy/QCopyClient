@@ -734,6 +734,18 @@
   "@itemFileCancel": {
     "description": "File item trailing action while downloading."
   },
+  "itemFileCorruptedNotice": "The file was corrupted and has been removed",
+  "@itemFileCorruptedNotice": {
+    "description": "Notice shown when a completed download fails sha256 verification and the partial is auto-cleaned (T-35 failure triage)."
+  },
+  "itemFileFailedNotFound": "The file no longer exists on the hub",
+  "@itemFileFailedNotFound": {
+    "description": "Non-retryable download failure: the blob is gone from the hub (404)."
+  },
+  "itemFileFailedQuota": "Hub storage quota exceeded",
+  "@itemFileFailedQuota": {
+    "description": "Non-retryable download failure: hub storage quota exceeded (507)."
+  },
   "itemPinAction": "Pin",
   "@itemPinAction": {
     "description": "Context-menu / tooltip action to pin an item."

@@ -38,7 +38,12 @@ enum DownloadStatus {
 /// One download-state snapshot for a single item.
 class DownloadState {
   /// Creates a snapshot.
-  const DownloadState({required this.key, required this.status, this.fraction});
+  const DownloadState({
+    required this.key,
+    required this.status,
+    this.fraction,
+    this.errorCode,
+  });
 
   /// The item's dedup hash (list-row identity).
   final String key;
@@ -50,20 +55,26 @@ class DownloadState {
   /// (indeterminate).
   final double? fraction;
 
+  /// Machine-readable failure code while [DownloadStatus.failed]
+  /// (T-35 failure 分流, AC-T35-4): `NOT_FOUND`, `QUOTA_EXCEEDED`,
+  /// `INTEGRITY_FAIL` or `NETWORK_ERROR`. Null for non-failed states.
+  final String? errorCode;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DownloadState &&
           key == other.key &&
           status == other.status &&
-          fraction == other.fraction;
+          fraction == other.fraction &&
+          errorCode == other.errorCode;
 
   @override
-  int get hashCode => Object.hash(key, status, fraction);
+  int get hashCode => Object.hash(key, status, fraction, errorCode);
 
   @override
-  String toString() =>
-      'DownloadState(key: $key, status: $status, fraction: $fraction)';
+  String toString() => 'DownloadState(key: $key, status: $status, '
+      'fraction: $fraction, errorCode: $errorCode)';
 }
 
 /// Abstract lazy-download service (task interface, T-31 fake / T-35 real).
@@ -73,6 +84,15 @@ abstract class MobileDownloadService {
 
   /// Cancels the in-flight download of [item].
   Future<void> cancel(RecentItem item);
+
+  /// Re-runs a failed download of [item] (task interface, T-35).
+  ///
+  /// Concrete default: retry IS a restart, so it delegates to [download];
+  /// the real implementation inherits the same guard semantics (a cache hit
+  /// short-circuits, a non-retryable terminal failure is refused —
+  /// AC-T35-4). Kept as a concrete member so existing implementations
+  /// (the T-31 fake) stay source-compatible.
+  Future<void> retry(RecentItem item) => download(item);
 
   /// State snapshots for every touched item, keyed by dedup hash.
   Stream<DownloadState> get states;
@@ -84,7 +104,7 @@ abstract class MobileDownloadService {
 /// the badge lifecycle renders; tests drive finer progress and the terminal
 /// states through the `emit*` helpers. T-35 swaps this for the real
 /// implementation without touching the page.
-class FakeMobileDownloadService implements MobileDownloadService {
+class FakeMobileDownloadService extends MobileDownloadService {
   final StreamController<DownloadState> _states =
       StreamController<DownloadState>.broadcast();
 

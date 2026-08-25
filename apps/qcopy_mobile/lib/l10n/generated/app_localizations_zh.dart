@@ -519,6 +519,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get itemFileCancel => '取消下载';
 
   @override
+  String get itemFileCorruptedNotice => '文件已损坏，已自动清理';
+
+  @override
+  String get itemFileFailedNotFound => '文件不存在，无法下载';
+
+  @override
+  String get itemFileFailedQuota => '中枢存储配额已满，无法下载';
+
+  @override
   String get itemPinAction => '置顶';
 
   @override

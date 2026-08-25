@@ -1055,6 +1055,24 @@ abstract class AppLocalizations {
   /// **'Cancel download'**
   String get itemFileCancel;
 
+  /// Notice shown when a completed download fails sha256 verification and the partial is auto-cleaned (T-35 failure triage).
+  ///
+  /// In en, this message translates to:
+  /// **'The file was corrupted and has been removed'**
+  String get itemFileCorruptedNotice;
+
+  /// Non-retryable download failure: the blob is gone from the hub (404).
+  ///
+  /// In en, this message translates to:
+  /// **'The file no longer exists on the hub'**
+  String get itemFileFailedNotFound;
+
+  /// Non-retryable download failure: hub storage quota exceeded (507).
+  ///
+  /// In en, this message translates to:
+  /// **'Hub storage quota exceeded'**
+  String get itemFileFailedQuota;
+
   /// Context-menu / tooltip action to pin an item.
   ///
   /// In en, this message translates to:

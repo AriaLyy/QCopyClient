@@ -12,8 +12,11 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_mobile/data/platform/download_cache_store.dart';
+import 'package:qcopy_mobile/data/platform/kernel_mobile_download_service.dart';
 import 'package:qcopy_mobile/di/share_providers.dart';
 import 'package:qcopy_mobile/di/sync_providers.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
@@ -60,11 +63,49 @@ final assistantUndoWindowProvider = Provider<Duration>(
 );
 
 /// Lazy-download service behind the file badges (task interface; T-31
-/// ships the fake, T-35 the kernel-backed implementation — the page only
-/// knows this seam).
+/// shipped the fake, T-35 binds the kernel-backed real implementation —
+/// the page only knows this seam).
+///
+/// The heavy collaborators resolve LAZILY per attempt ([MobileDownloadDeps]
+/// / sandbox directory), so this provider constructs without touching the
+/// session wiring and the page renders before app startup (T-37) binds
+/// them; an unwired tap settles as a retryable failed state, never a crash.
 final mobileDownloadServiceProvider = Provider<MobileDownloadService>(
-  (ref) => FakeMobileDownloadService(),
+  (ref) {
+    final service = KernelMobileDownloadService(
+      resolveDeps: () => ref.read(mobileDownloadDepsProvider),
+      cache: DownloadCacheStore(
+        resolveBaseDir: () async =>
+            await ref.read(mobileDownloadCacheBaseDirProvider)(),
+      ),
+    );
+    ref.onDispose(service.dispose);
+    return service;
+  },
 );
+
+/// Live-session collaborators for the real download engine.
+///
+/// Placeholder: bound to the session's live transport + device id + REST
+/// base URI at app startup (T-37); read lazily (first download attempt).
+final mobileDownloadDepsProvider = Provider<MobileDownloadDeps>((ref) {
+  throw UnimplementedError(
+    'T-37 app-startup wiring: bind download deps (live transport + '
+    'device id signer + REST base URI) to the sync session',
+  );
+});
+
+/// Fixed app-sandbox directory holding the download cache (A13).
+///
+/// Placeholder: resolved to the app files directory at app startup (T-37);
+/// read lazily (first download attempt).
+final mobileDownloadCacheBaseDirProvider =
+    Provider<Future<Directory> Function()>((ref) {
+  throw UnimplementedError(
+    'T-37 app-startup wiring: bind the fixed sandbox download-cache '
+    'directory (A13)',
+  );
+});
 
 /// Latest download state per item, keyed by dedup hash (folds the service
 /// stream into a snapshot the rows can read synchronously).

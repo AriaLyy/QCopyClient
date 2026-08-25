@@ -734,6 +734,18 @@
   "@itemFileCancel": {
     "description": "File item trailing action while downloading."
   },
+  "itemFileCorruptedNotice": "文件已损坏，已自动清理",
+  "@itemFileCorruptedNotice": {
+    "description": "Notice shown when a completed download fails sha256 verification and the partial is auto-cleaned (T-35 failure triage)."
+  },
+  "itemFileFailedNotFound": "文件不存在，无法下载",
+  "@itemFileFailedNotFound": {
+    "description": "Non-retryable download failure: the blob is gone from the hub (404)."
+  },
+  "itemFileFailedQuota": "中枢存储配额已满，无法下载",
+  "@itemFileFailedQuota": {
+    "description": "Non-retryable download failure: hub storage quota exceeded (507)."
+  },
   "itemPinAction": "置顶",
   "@itemPinAction": {
     "description": "Context-menu / tooltip action to pin an item."
