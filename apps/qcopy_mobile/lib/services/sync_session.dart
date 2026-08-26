@@ -267,6 +267,27 @@ class MobileSyncSession {
     }
   }
 
+  /// Sends one raw control envelope (PIN, …) over the authenticated channel
+  /// (T-37 wiring for the pin toggle; no offline queue — control messages
+  /// are user-triggered and must surface their failure immediately).
+  ///
+  /// Throws [PushClipException]('OFFLINE') while no channel is established;
+  /// transport-level failures (frame too large, channel closing) propagate
+  /// from [Transport.send] as-is.
+  void sendEnvelope(MessageEnvelope envelope) {
+    final transport = _currentTransport;
+    if (!_sessionActive || transport == null) {
+      throw const PushClipException(code: _offlineCode);
+    }
+    transport.send(envelope);
+  }
+
+  /// The live authenticated transport, or null while offline.
+  ///
+  /// Consumers that need direct transport access (WS file download chunks,
+  /// T-35) resolve this lazily per attempt and must tolerate null.
+  Transport? get liveTransport => _currentTransport;
+
   /// Cursor SYNC incremental replay + queue drain (foreground `resumed`).
   ///
   /// Sends `SYNC{last_cursor}` from the persisted cursor, pages through

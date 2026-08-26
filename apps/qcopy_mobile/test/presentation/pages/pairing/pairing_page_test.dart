@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/domain/seams/qr_scanner.dart';
 import 'package:qcopy_mobile/domain/usecases/pair_via_qr.dart';
@@ -160,6 +161,20 @@ String _qrUri() => 'qcopy://pair?host=192.168.1.10&port=8443'
     '&pairing_id=11111111-2222-3333-4444-555555555555'
     '&totp_secret=$_kTotpSecretBase32&fp=a1b2c3d4e5f6a7b8&ttl=300&proto=v1';
 
+/// Host-VM secure-storage double (T-37 hub-address persistence seam).
+class _InMemorySecureBackend implements SecureStorageBackend {
+  final Map<String, String> data = {};
+
+  @override
+  Future<String?> read(String key) async => data[key];
+
+  @override
+  Future<void> write(String key, String value) async => data[key] = value;
+
+  @override
+  Future<void> delete(String key) async => data.remove(key);
+}
+
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -177,6 +192,9 @@ Future<ProviderContainer> _pumpPairing(
     keystoreProvider.overrideWithValue(keystore),
     fingerprintStoreProvider.overrideWithValue(fpStore),
     deviceIdStoreProvider.overrideWithValue(_FakeDeviceIdStore()),
+    // T-37: the shared flow also persists the hub address through the real
+    // trust store — give it the host-VM storage double (no plugin channel).
+    secureStorageBackendProvider.overrideWithValue(_InMemorySecureBackend()),
     pairingServiceProvider.overrideWithValue(PairingService(
       transport: t,
       spake2: _StaticSpake2(),

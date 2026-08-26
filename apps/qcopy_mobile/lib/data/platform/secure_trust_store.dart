@@ -9,7 +9,8 @@ library;
 
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
-import 'package:qcopy_mobile/domain/usecases/pair_via_qr.dart' show DeviceIdStore;
+import 'package:qcopy_mobile/domain/usecases/pair_via_qr.dart'
+    show DeviceIdStore, HubAddressStore;
 
 /// Secure-storage-backed [FingerprintStore] (kernel contract).
 class SecureFingerprintStore implements FingerprintStore {
@@ -49,23 +50,45 @@ class SecureDeviceIdStore implements DeviceIdStore {
   Future<void> write(String deviceId) => _backend.write(_storageKey, deviceId);
 }
 
-/// Bundles the two trust records a paired device keeps (fingerprint +
-/// device_id) behind one backend, with a [clearTrust] used by the revoked
+/// Secure-storage-backed [HubAddressStore] (mobile domain seam, T-37).
+///
+/// Persists the `host:port` the device paired with so the startup wiring can
+/// rebuild the session config across restarts without re-pairing.
+class SecureHubAddressStore implements HubAddressStore {
+  SecureHubAddressStore({required SecureStorageBackend backend})
+      : _backend = backend;
+
+  static const String _storageKey = 'qcopy.hub_address';
+
+  final SecureStorageBackend _backend;
+
+  @override
+  Future<String?> read() => _backend.read(_storageKey);
+
+  @override
+  Future<void> write(String hostPort) => _backend.write(_storageKey, hostPort);
+}
+
+/// Bundles the trust records a paired device keeps (fingerprint + device_id
+/// + hub address) behind one backend, with a [clearTrust] used by the revoked
 /// page's "re-pair" action (UI design §5.8).
 class SecureTrustStore {
   SecureTrustStore({required this.backend})
       : fingerprintStore = SecureFingerprintStore(backend: backend),
-        deviceIdStore = SecureDeviceIdStore(backend: backend);
+        deviceIdStore = SecureDeviceIdStore(backend: backend),
+        hubAddressStore = SecureHubAddressStore(backend: backend);
 
   /// The injected secure-storage sub-seam (overridable in tests).
   final SecureStorageBackend backend;
   final SecureFingerprintStore fingerprintStore;
   final SecureDeviceIdStore deviceIdStore;
+  final SecureHubAddressStore hubAddressStore;
 
-  /// Removes the fingerprint and device_id (keeps the ed25519 key pair —
-  /// the kernel PairingService reuses it on the next pairing).
+  /// Removes the fingerprint, device_id and hub address (keeps the ed25519
+  /// key pair — the kernel PairingService reuses it on the next pairing).
   Future<void> clearTrust() async {
     await backend.delete(SecureFingerprintStore._storageKey);
     await backend.delete(SecureDeviceIdStore._storageKey);
+    await backend.delete(SecureHubAddressStore._storageKey);
   }
 }

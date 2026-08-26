@@ -41,15 +41,29 @@ class SyncSessionConfig {
 
 /// Connection parameters for [syncSessionProvider].
 ///
-/// Placeholder: device id (pairing, T-32) and host:port (settings, T-36)
-/// become durable once those tasks land their persistence; production reads
-/// will then resolve here instead of throwing.
+/// T-37 wiring: the startup bootstrap ([StartupApplier] in
+/// `di/app_startup.dart`) loads the persisted pairing material (device id +
+/// hub address) and populates [loadedSessionConfigProvider]; until then —
+/// unpaired, or before the bootstrap settles — this provider degrades with a
+/// [StateError] exactly like the pre-wiring placeholder did, so every derived
+/// consumer keeps its AsyncError-degradation behaviour (progressive
+/// degradation: unpaired devices render and navigate normally).
 final syncSessionConfigProvider = Provider<SyncSessionConfig>((ref) {
-  throw UnimplementedError(
-    'Android: session config (device id + host:port) lands with the '
-    'app-startup wiring (T-32/T-36)',
-  );
+  final config = ref.watch(loadedSessionConfigProvider);
+  if (config == null) {
+    throw StateError(
+      'QCopy: device not paired — session config not loaded (T-37 bootstrap)',
+    );
+  }
+  return config;
 });
+
+/// Session-config slot populated once by the startup bootstrap (T-37).
+///
+/// `null` = not paired / not yet loaded. Kept next to the config type it
+/// feeds (the applier in `di/app_startup.dart` is the only writer).
+final loadedSessionConfigProvider =
+    StateProvider<SyncSessionConfig?>((ref) => null);
 
 /// Produces one fresh kernel [WebSocketTransport] per connection attempt.
 ///
@@ -66,12 +80,25 @@ final syncTransportFactoryProvider = Provider<TransportFactory>((ref) {
 
 /// Mobile [LocalStore] (sync cursor + recent items, non-secret state).
 ///
-/// Placeholder: same landing spot as the former fingerprint-store seam.
+/// T-37 wiring: the startup bootstrap opens the kernel [SqfliteLocalStore]
+/// in the app documents directory (see `localStoreOpenerProvider` in
+/// `di/app_startup.dart`) and populates [loadedLocalStoreProvider]; until
+/// then this provider degrades with a [StateError] like the placeholder did.
 final syncLocalStoreProvider = Provider<LocalStore>((ref) {
-  throw UnimplementedError(
-    'Android: mobile LocalStore lands with app-startup wiring',
-  );
+  final store = ref.watch(loadedLocalStoreProvider);
+  if (store == null) {
+    throw StateError(
+      'QCopy: local store not loaded yet (T-37 bootstrap)',
+    );
+  }
+  return store;
 });
+
+/// LocalStore slot populated once by the startup bootstrap (T-37).
+///
+/// `null` = not loaded. The applier in `di/app_startup.dart` is the only
+/// writer; the disposer there closes the store with the container.
+final loadedLocalStoreProvider = StateProvider<LocalStore?>((ref) => null);
 
 /// Shared local 10s anti-loop guard (BR-T02 / T-34).
 ///

@@ -8,7 +8,9 @@ publish_to: 'none' # Remove this line if you should wish to publish to pub.dev
 # A version number is three numbers separated by dots followed by an optional
 # build number separated by a +. Both are version numbers are mandated by the
 # Android / iOS release stores.
-version: 1.0.0+1
+# 1.1.0+20260818 — mobile 1.1 iteration (T-37 wrap-up): startup wiring,
+# resident receive chain, lazy downloads, connection probe.
+version: 1.1.0+20260818
 
 environment:
   sdk: ^3.6.2
@@ -54,12 +56,29 @@ dependencies:
   # last line compatible with the Dart ^3.6 / Flutter 3.27 toolchain.
   bonsoir: ^5.1.11
 
+  # --- T-37 startup wiring dependencies ---
+  # Fixed app-sandbox directories (A13 download cache + local-store db path).
+  # Assumption (documented in the T-37 report): path_provider's Android
+  # documents directory is the A13 fixed sandbox root — no extra platform
+  # channel was warranted for this iteration.
+  path_provider: ^2.1.5
+  # Android SQLite factory for the kernel SqfliteLocalStore (sync cursor +
+  # recent items). The kernel ships the FFI factory for desktop; Android uses
+  # the platform-channel factory from the sqflite plugin.
+  sqflite: ^2.4.1
+  # REST byte transport (file upload/download) via the kernel's
+  # DioFileHttpTransfer — same major line as qcopy_sync.
+  dio: ^5.7.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
   # FakeAsync for deterministic Timer-absence testing (T-26 clipboard).
   fake_async: ^1.3.1
+
+  # Platform-interface double for the path_provider seams in tests (T-37).
+  path_provider_platform_interface: ^2.1.2
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

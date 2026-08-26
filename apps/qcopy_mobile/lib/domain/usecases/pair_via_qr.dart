@@ -159,6 +159,23 @@ abstract class DeviceIdStore {
   Future<void> write(String deviceId);
 }
 
+/// Persistence for the paired hub address `host:port` (T-37): saved on
+/// pairing success so the startup wiring can rebuild the session config
+/// across restarts without re-pairing.
+abstract class HubAddressStore {
+  Future<String?> read();
+  Future<void> write(String hostPort);
+}
+
+/// No-op store used when the DI layer has not wired persistence yet.
+class NoopHubAddressStore implements HubAddressStore {
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String hostPort) async {}
+}
+
 /// No-op store used when the DI layer has not wired persistence yet.
 class NoopDeviceIdStore implements DeviceIdStore {
   @override
@@ -356,10 +373,12 @@ class MobilePairingFlow {
     required this.clock,
     SecurityEventSink? securityEvents,
     DeviceIdStore? deviceIdStore,
+    HubAddressStore? hubAddressStore,
     String Function()? deviceName,
     String Function()? platform,
   })  : _securityEvents = securityEvents ?? InMemorySecurityEventSink(),
         _deviceIdStore = deviceIdStore ?? NoopDeviceIdStore(),
+        _hubAddressStore = hubAddressStore ?? NoopHubAddressStore(),
         _deviceName = deviceName ?? _defaultDeviceName,
         _platform = platform ?? _defaultPlatform;
 
@@ -368,6 +387,7 @@ class MobilePairingFlow {
   final DateTime Function() clock;
   final SecurityEventSink _securityEvents;
   final DeviceIdStore _deviceIdStore;
+  final HubAddressStore _hubAddressStore;
   final String Function() _deviceName;
   final String Function() _platform;
 
@@ -496,6 +516,10 @@ class MobilePairingFlow {
       );
 
       await _deviceIdStore.write(result.deviceId);
+      final hubAddress = _pairedHubAddress(s, qr);
+      if (hubAddress != null) {
+        await _hubAddressStore.write(hubAddress);
+      }
 
       _emit(_state.copyWith(
         step: PairingMobileStep.result,
@@ -587,6 +611,24 @@ class MobilePairingFlow {
         reason: e.toString(),
       ));
     }
+  }
+
+  // -- Hub-address persistence (T-37) ----------------------------------------
+
+  /// The `host:port` the device just paired with, or null when none is
+  /// derivable (never happens on the validated paths).
+  ///
+  /// * QR path — the scanned host/port, IPv6 bracket-encoded so the stored
+  ///   string round-trips through `isValidHostPort`/`parseHostPort`.
+  /// * Manual path — the typed (already validated) draft, stored as-is.
+  String? _pairedHubAddress(PairingMobileState s, QrPayload? qr) {
+    if (qr != null) {
+      return qr.host.contains(':')
+          ? '[${qr.host}]:${qr.port}'
+          : '${qr.host}:${qr.port}';
+    }
+    final manual = s.manualHostPort.trim();
+    return manual.isEmpty ? null : manual;
   }
 
   // -- Recovery --

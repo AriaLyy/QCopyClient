@@ -53,6 +53,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get settingsTestFailTimeout => 'Cannot connect: timed out';
+
+  @override
+  String get settingsTestFailRefused => 'Cannot connect: connection refused (hub not listening)';
+
+  @override
+  String get settingsTestFailUnreachable => 'Cannot connect: network unreachable';
+
+  @override
+  String get settingsTestFailInvalid => 'Cannot connect: invalid address';
+
+  @override
   String get settingsFingerprintSection => 'Fingerprint & trust';
 
   @override

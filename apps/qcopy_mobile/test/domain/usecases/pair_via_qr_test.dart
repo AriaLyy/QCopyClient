@@ -138,6 +138,18 @@ class _FakeDeviceIdStore implements DeviceIdStore {
   }
 }
 
+class _FakeHubAddressStore implements HubAddressStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String hostPort) async {
+    value = hostPort;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Fixture helpers
 // ---------------------------------------------------------------------------
@@ -183,6 +195,7 @@ class _Harness {
   late final _FakeKeystore keystore = _FakeKeystore();
   late final _FakeFingerprintStore fingerprintStore = _FakeFingerprintStore();
   late final _FakeDeviceIdStore deviceIdStore = _FakeDeviceIdStore();
+  late final _FakeHubAddressStore hubAddressStore = _FakeHubAddressStore();
   late final InMemorySecurityEventSink securityEvents =
       InMemorySecurityEventSink();
 
@@ -200,6 +213,7 @@ class _Harness {
       clock: clock.now,
       securityEvents: securityEvents,
       deviceIdStore: deviceIdStore,
+      hubAddressStore: hubAddressStore,
     );
   }
 }
@@ -491,6 +505,54 @@ void main() {
       expect(h.spake2.passwords, ['654321']);
       expect(flow.currentState.step, PairingMobileStep.result);
       expect(flow.currentState.result?.deviceId, 'dev-0001');
+    });
+  });
+
+  group('AC-T37-W6 pairing persists the hub address on success', () {
+    test('QR path stores the scanned host:port (IPv4)', () async {
+      final h = _Harness();
+      final flow = h.build();
+
+      await flow.submitQr(_qrUri());
+      await flow.confirmFingerprint();
+
+      expect(h.hubAddressStore.value, '192.168.1.10:8443');
+      expect(h.deviceIdStore.value, 'dev-0001');
+    });
+
+    test('QR path bracket-encodes an IPv6 host', () async {
+      final h = _Harness();
+      final flow = h.build();
+
+      await flow.submitQr(_qrUri(host: 'fe80::1'));
+      await flow.confirmFingerprint();
+
+      expect(h.hubAddressStore.value, '[fe80::1]:8443');
+    });
+
+    test('manual path stores the typed host:port as-is', () async {
+      final h = _Harness();
+      final flow = h.build();
+
+      await flow.submitManual('[2001:db8::1]:9000', '654321');
+      await flow.confirmFingerprint();
+
+      expect(h.hubAddressStore.value, '[2001:db8::1]:9000');
+    });
+
+    test('a failed pairing writes no hub address', () async {
+      final h = _Harness();
+      h.transport.completeError = const PairingHttpException(
+          statusCode: 401, code: 'PAIRING_SPAKE2_FAIL', reason: 'r');
+      final flow = h.build();
+
+      await flow.submitQr(_qrUri());
+      await flow.confirmFingerprint();
+
+      expect(h.hubAddressStore.value, isNull);
+      // T-32 failure routing: the failure surfaces on the result step.
+      expect(flow.currentState.step, PairingMobileStep.result);
+      expect(flow.currentState.failure?.kind, PairingFailureKind.spake2Fail);
     });
   });
 

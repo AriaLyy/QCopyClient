@@ -23,7 +23,9 @@ import 'package:flutter/material.dart' show Locale, ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/android_notifications.dart'
     show NotificationPermissionStatus;
+import 'package:qcopy_mobile/data/platform/tcp_connection_tester.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
+import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
 import 'package:qcopy_mobile/di/sync_providers.dart';
 import 'package:qcopy_mobile/domain/usecases/pair_via_qr.dart'
     show isValidHostPort;
@@ -91,30 +93,83 @@ class ConnectionTestFailure extends ConnectionTestResult {
   final String reason;
 }
 
+/// Failure-reason tokens emitted by the production probe (T-37 wiring).
+///
+/// Tokens — never user-facing text — so the SnackBar copy stays in the ARB
+/// files (flutter-dev i18n zero-tolerance).
+abstract final class ConnectionFailToken {
+  /// The connect budget expired.
+  static const timeout = 'TIMEOUT';
+
+  /// Reachable host, nothing listening (ECONNREFUSED).
+  static const refused = 'REFUSED';
+
+  /// Host/route unreachable.
+  static const unreachable = 'UNREACHABLE';
+
+  /// The address could not be parsed.
+  static const invalid = 'INVALID';
+}
+
 /// Abstract connection-probe seam (UI §6 test connection).
 ///
-/// Production performs a TLS/socket probe of the hub address; tests inject
-/// a fake to avoid real I/O. The default placeholder fails fast with
-/// "Not configured" (same convention as the desktop T-23 seam) until the
-/// production probe lands with the app-startup wiring.
+/// Production (T-37 wiring) adapts the real [TcpConnectionTester] TCP
+/// probe; tests inject a fake to avoid real I/O.
 abstract class ConnectionTester {
   /// Probes [hostPort] and returns success with latency, or failure with a
   /// reason.
   Future<ConnectionTestResult> test(String hostPort);
 }
 
-/// Provides the [ConnectionTester].
-final connectionTesterProvider = Provider<ConnectionTester>((ref) {
-  return const _PlaceholderTester();
+/// The production TCP prober behind the settings seam (injectable).
+final tcpConnectionTesterProvider = Provider<TcpConnectionTester>((ref) {
+  return const TcpConnectionTester();
 });
 
-class _PlaceholderTester implements ConnectionTester {
-  const _PlaceholderTester();
+/// Provides the [ConnectionTester] (T-37 binding: the real TCP probe).
+final connectionTesterProvider = Provider<ConnectionTester>((ref) {
+  return _TcpProbeAdapter(ref.watch(tcpConnectionTesterProvider));
+});
+
+class _TcpProbeAdapter implements ConnectionTester {
+  const _TcpProbeAdapter(this._tester);
+
+  final TcpConnectionTester _tester;
 
   @override
   Future<ConnectionTestResult> test(String hostPort) async {
-    return const ConnectionTestResult.failure(reason: 'Not configured');
+    final result = await _tester.probe(hostPort);
+    return switch (result.status) {
+      TcpProbeStatus.ok => ConnectionTestResult.success(
+          latencyMs: result.latencyMs ?? 0,
+        ),
+      TcpProbeStatus.timeout => const ConnectionTestResult.failure(
+          reason: ConnectionFailToken.timeout,
+        ),
+      TcpProbeStatus.refused => const ConnectionTestResult.failure(
+          reason: ConnectionFailToken.refused,
+        ),
+      TcpProbeStatus.unreachable => const ConnectionTestResult.failure(
+          reason: ConnectionFailToken.unreachable,
+        ),
+      TcpProbeStatus.invalid => const ConnectionTestResult.failure(
+          reason: ConnectionFailToken.invalid,
+        ),
+    };
   }
+}
+
+/// Maps a probe failure token to its localized SnackBar copy; unknown
+/// reasons fall back to the generic interpolation (keeps pre-wiring fakes
+/// and scripted tests working).
+String localizeTestFailReason(AppLocalizations l10n, String reason) {
+  return switch (reason) {
+    ConnectionFailToken.timeout => l10n.settingsTestFailTimeout,
+    ConnectionFailToken.refused => l10n.settingsTestFailRefused,
+    ConnectionFailToken.unreachable => l10n.settingsTestFailUnreachable,
+    ConnectionFailToken.invalid => l10n.settingsTestFailInvalid,
+    _ => l10n.settingsTestFail(reason),
+  };
 }
 
 // ---------------------------------------------------------------------------

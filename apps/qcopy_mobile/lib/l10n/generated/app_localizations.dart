@@ -173,11 +173,35 @@ abstract class AppLocalizations {
   /// **'Connected · {ms}ms latency'**
   String settingsTestSuccess(int ms);
 
-  /// SnackBar after a failed connection probe (T-36).
+  /// SnackBar after a failed connection probe (T-36); fallback for unknown reasons.
   ///
   /// In en, this message translates to:
   /// **'Cannot connect: {reason}'**
   String settingsTestFail(String reason);
+
+  /// Probe failure: the connect budget expired (T-37 TCP probe).
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect: timed out'**
+  String get settingsTestFailTimeout;
+
+  /// Probe failure: reachable host, nothing listening (T-37 TCP probe).
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect: connection refused (hub not listening)'**
+  String get settingsTestFailRefused;
+
+  /// Probe failure: host/route unreachable (T-37 TCP probe).
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect: network unreachable'**
+  String get settingsTestFailUnreachable;
+
+  /// Probe failure: the address could not be parsed (T-37 TCP probe).
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect: invalid address'**
+  String get settingsTestFailInvalid;
 
   /// Settings section header: fingerprint & trust (T-36).
   ///

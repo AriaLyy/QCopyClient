@@ -4,9 +4,8 @@
 ///   (task interface: search / applyFilter / togglePin / deleteItem /
 ///   sendText + the undo / files / retry / refresh extensions).
 /// * [pinChannelProvider] / [assistantResyncProvider] — the two session
-///   seams the notifier needs; production bindings land with the
-///   app-startup wiring (T-37) and follow the established
-///   throw-placeholder pattern until then.
+///   seams the notifier needs, bound to the live [MobileSyncSession] since
+///   the T-37 wiring (raw envelope send + cursor replay).
 /// * [mobileDownloadServiceProvider] / [downloadStatesProvider] — the lazy
 ///   download seam (T-31 fake stand-in, T-35 swaps the implementation).
 library;
@@ -15,28 +14,40 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:qcopy_mobile/data/platform/download_cache_store.dart';
 import 'package:qcopy_mobile/data/platform/kernel_mobile_download_service.dart';
 import 'package:qcopy_mobile/di/share_providers.dart';
 import 'package:qcopy_mobile/di/sync_providers.dart';
+import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/domain/seams/file_picker.dart';
 import 'package:qcopy_mobile/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_mobile/domain/usecases/pin_item.dart';
 import 'package:qcopy_mobile/domain/usecases/send_clip.dart';
 import 'package:qcopy_mobile/presentation/pages/assistant/assistant_state.dart';
+import 'package:qcopy_mobile/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Outbound PIN-message transport.
 ///
-/// Placeholder: [MobileSyncSession] does not yet expose a raw envelope
-/// send; the app-startup wiring (T-37) binds this to the session's control
-/// channel. Read lazily (on first pin toggle) so the page renders before
-/// the wiring lands; tests override with a recording fake.
+/// T-37 binding: the session's raw envelope send (`sendEnvelope`). The
+/// session throws OFFLINE while no authenticated channel exists, so an
+/// offline pin toggle degrades to `channelFailed` (state unchanged).
 final pinChannelProvider = Provider<PinChannel>((ref) {
-  throw UnimplementedError(
-    'T-37 app-startup wiring: bind PinChannel to the session raw send',
-  );
+  return _SessionPinChannel(ref.watch(syncSessionProvider));
 });
+
+/// [PinChannel] adapter over the live session's raw envelope send.
+class _SessionPinChannel implements PinChannel {
+  const _SessionPinChannel(this._session);
+
+  final MobileSyncSession _session;
+
+  @override
+  Future<void> send(MessageEnvelope envelope) async {
+    _session.sendEnvelope(envelope);
+  }
+}
 
 /// PIN/UNPIN use case (M-F09).
 final pinItemProvider = Provider<PinItem>((ref) => PinItem(
@@ -46,14 +57,12 @@ final pinItemProvider = Provider<PinItem>((ref) => PinItem(
 
 /// SYNC replay seam used by pull-to-refresh.
 ///
-/// Placeholder: bound to `MobileSyncSession.resync` at app startup (T-37);
-/// until then [AssistantNotifier.refresh] degrades to reload-only. Tests
-/// override with a scripted closure.
+/// T-37 binding: the live session's `resync` — offline replays return an
+/// unsuccessful result (never throw), so refresh degrades to reload-only
+/// exactly as before the wiring.
 final assistantResyncProvider =
     Provider<Future<CursorReplayResult> Function()>((ref) {
-  throw UnimplementedError(
-    'T-37 app-startup wiring: bind resync to MobileSyncSession.resync',
-  );
+  return ref.watch(syncSessionProvider).resync;
 });
 
 /// How long a delete stays undoable (UI design §3: 3s snackbar window).
@@ -84,27 +93,42 @@ final mobileDownloadServiceProvider = Provider<MobileDownloadService>(
   },
 );
 
-/// Live-session collaborators for the real download engine.
+/// Live-session collaborators for the real download engine (T-37 binding).
 ///
-/// Placeholder: bound to the session's live transport + device id + REST
-/// base URI at app startup (T-37); read lazily (first download attempt).
+/// Resolves from the live transport + session config; while offline (no
+/// live transport) it throws a [StateError], which the download service
+/// maps to a retryable NETWORK_ERROR — the pre-wiring degradation, kept.
 final mobileDownloadDepsProvider = Provider<MobileDownloadDeps>((ref) {
-  throw UnimplementedError(
-    'T-37 app-startup wiring: bind download deps (live transport + '
-    'device id signer + REST base URI) to the sync session',
+  final session = ref.watch(syncSessionProvider);
+  final config = ref.watch(syncSessionConfigProvider);
+  final transport = session.liveTransport;
+  if (transport == null) {
+    throw StateError(
+      'QCopy: session offline — download deps unavailable (T-37 wiring)',
+    );
+  }
+  return MobileDownloadDeps(
+    transport: transport,
+    http: ref.watch(shareFileHttpProvider),
+    signer: RestSigner(deviceId: config.deviceId),
+    keystore: ref.watch(keystoreProvider),
+    baseRestUri: Uri(
+      scheme: 'https',
+      host: config.host,
+      port: config.port,
+    ),
   );
 });
 
 /// Fixed app-sandbox directory holding the download cache (A13).
 ///
-/// Placeholder: resolved to the app files directory at app startup (T-37);
-/// read lazily (first download attempt).
+/// T-37 binding (assumption, documented in the report): path_provider's
+/// Android app-documents directory IS the A13 fixed sandbox root — no extra
+/// platform channel was warranted for this iteration. The cache store
+/// appends its own `qcopy_downloads` subdirectory under this root.
 final mobileDownloadCacheBaseDirProvider =
     Provider<Future<Directory> Function()>((ref) {
-  throw UnimplementedError(
-    'T-37 app-startup wiring: bind the fixed sandbox download-cache '
-    'directory (A13)',
-  );
+  return getApplicationDocumentsDirectory;
 });
 
 /// Latest download state per item, keyed by dedup hash (folds the service

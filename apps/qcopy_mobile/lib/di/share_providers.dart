@@ -20,6 +20,7 @@
 // provider is the single override point when it lands.
 library;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/notification_share_feedback.dart';
@@ -31,6 +32,7 @@ import 'package:qcopy_mobile/l10n/generated/app_localizations_zh.dart';
 import 'package:qcopy_mobile/presentation/shared/share_snackbar_feedback.dart';
 import 'package:qcopy_mobile/services/share_entry_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:qcopy_sync/data/filetransfer/dio_file_http_transfer.dart';
 
 /// Localized label set driving the share feedback surfaces (zh default).
 final shareFeedbackLabelsProvider = Provider<ShareFeedbackLabels>((ref) {
@@ -52,13 +54,26 @@ final shareDedupGuardProvider = Provider<DedupGuard>((ref) => DedupGuard());
 
 /// REST file transport for uploads above the inline shunt threshold.
 ///
-/// Placeholder: needs the hub host:port (T-32/T-36) and the dio client lands
-/// with the app-startup wiring; tests override with a fake.
+/// T-37 wiring: the kernel's dio-backed [DioFileHttpTransfer] (contract
+/// §4.3.1 upload) over the shared [fileHttpDioProvider] client; tests
+/// override with a fake. TLS assumption (documented in the T-37 report):
+/// the hub presents a certificate the Android trust store accepts —
+/// pinning the paired fingerprint into an HttpClientAdapter is a
+/// cross-stack follow-up (contract A8 note).
 final shareFileHttpProvider = Provider<FileHttpTransfer>((ref) {
-  throw UnimplementedError(
-    'Android: REST file transport lands with the app-startup wiring '
-    '(T-32/T-36)',
-  );
+  return DioFileHttpTransfer(ref.watch(fileHttpDioProvider));
+});
+
+/// The shared dio client for REST byte transfers.
+///
+/// One client per container so connection pooling survives across uploads;
+/// no base URL — the uploader builds absolute endpoint URIs from the live
+/// session config.
+final fileHttpDioProvider = Provider<Dio>((ref) {
+  return Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 30),
+  ));
 });
 
 /// The share send pipeline (sha256 → dedup → 512KB shunt → PUSH_CLIP).

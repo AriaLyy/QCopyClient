@@ -92,7 +92,7 @@ class _HubSectionState extends ConsumerState<HubSection> {
           ? QCopyColors.successLight
           : QCopyColors.successDark;
     } else if (result is ConnectionTestFailure) {
-      message = l10n.settingsTestFail(result.reason);
+      message = localizeTestFailReason(l10n, result.reason);
       background = theme.brightness == Brightness.light
           ? QCopyColors.dangerLight
           : QCopyColors.dangerDark;

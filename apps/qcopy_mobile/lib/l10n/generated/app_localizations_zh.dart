@@ -53,6 +53,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get settingsTestFailTimeout => '无法连接：连接超时';
+
+  @override
+  String get settingsTestFailRefused => '无法连接：连接被拒绝（中枢未监听该端口）';
+
+  @override
+  String get settingsTestFailUnreachable => '无法连接：网络不可达';
+
+  @override
+  String get settingsTestFailInvalid => '无法连接：地址无效';
+
+  @override
   String get settingsFingerprintSection => '指纹与信任';
 
   @override

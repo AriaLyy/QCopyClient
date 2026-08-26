@@ -935,4 +935,61 @@ void main() {
       await session.stop();
     });
   });
+
+  // -------------------------------------------------------------------------
+  // AC-T37-W2: raw control-channel send + live transport surface
+  // -------------------------------------------------------------------------
+
+  group('AC-T37-W2 raw control-channel send (pin / download deps surface)', () {
+    test('sendEnvelope delivers a PIN control envelope over the live channel',
+        () async {
+      final (hub, session) = _session();
+      await session.start();
+      await _until(() => session.isOnline);
+
+      final pin =
+          _env(MessageType.pin, PinPayload(recordId: 'abc', pinned: true));
+      session.sendEnvelope(pin);
+      expect(hub.created.last.sent, contains(pin));
+
+      await session.stop();
+    });
+
+    test('sendEnvelope throws an OFFLINE error before authentication',
+        () async {
+      final (_, session) = _session();
+      expect(
+        () => session.sendEnvelope(
+            _env(MessageType.pin, PinPayload(recordId: 'a', pinned: false))),
+        throwsA(isA<PushClipException>()),
+      );
+    });
+
+    test('sendEnvelope throws again after the channel tears down', () async {
+      final (hub, session) = _session();
+      await session.start();
+      await _until(() => session.isOnline);
+      await session.stop();
+
+      expect(
+        () => session.sendEnvelope(
+            _env(MessageType.pin, PinPayload(recordId: 'a', pinned: false))),
+        throwsA(isA<PushClipException>()),
+      );
+      expect(hub.created, isNotEmpty);
+    });
+
+    test('liveTransport exposes the authenticated transport, null while '
+        'offline', () async {
+      final (hub, session) = _session();
+      expect(session.liveTransport, isNull);
+
+      await session.start();
+      await _until(() => session.isOnline);
+      expect(session.liveTransport, same(hub.created.last));
+
+      await session.stop();
+      expect(session.liveTransport, isNull);
+    });
+  });
 }

@@ -50,12 +50,17 @@ final pairingClockProvider = Provider<DateTime Function()>((ref) {
 
 /// The single [MobilePairingFlow] shared by the scan page, the manual
 /// fallback page and the revoked page (both paths feed one state machine).
+///
+/// T-37 wiring: a successful pairing persists the hub address next to the
+/// device id ([SecureHubAddressStore] over the same secure storage), so the
+/// next launch's bootstrap can rebuild the session without re-pairing.
 final mobilePairingFlowProvider = Provider<MobilePairingFlow>((ref) {
   final flow = MobilePairingFlow(
     pairing: ref.watch(pairingServiceProvider),
     totp: const TotpGenerator(),
     clock: ref.watch(pairingClockProvider),
     deviceIdStore: ref.watch(deviceIdStoreProvider),
+    hubAddressStore: ref.watch(secureTrustStoreProvider).hubAddressStore,
   );
   ref.onDispose(flow.dispose);
   return flow;

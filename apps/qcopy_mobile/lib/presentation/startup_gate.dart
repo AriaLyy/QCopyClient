@@ -7,13 +7,24 @@
 /// the real kernel `PairDeviceUseCase.needsPairing()` (keystore key +
 /// persisted fingerprint) extended with the stored device_id (US-T08 AC5);
 /// tests override the provider or its backing seams to exercise branches.
+///
+/// T-37 wiring: a paired device additionally awaits the startup bootstrap
+/// ([startupBootstrapProvider]) and applies it ([StartupApplier] — slots +
+/// session + broadcast + lifecycle + share entry) in the same post-frame as
+/// the redirect, so the assistant lands with the resident chain live. A
+/// failed bootstrap degrades: routing still reaches /assistant, nothing
+/// activates, and pages keep their placeholder behaviour.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_mobile/di/app_startup.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/l10n/generated/app_localizations.dart';
 import 'package:qcopy_mobile/presentation/routes.dart';
+import 'package:qcopy_mobile/services/app_startup.dart';
 import 'package:qcopy_mobile/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -50,27 +61,61 @@ class StartupGate extends ConsumerWidget {
       // A failed check keeps the boot view; a genuine first run (the default)
       // still reaches /pairing, so no dead end is possible.
       error: (_, __) => const _BootView(),
-      data: (needsPairing) => _RouteRedirect(needsPairing: needsPairing),
+      data: (needsPairing) {
+        if (needsPairing) {
+          // Unpaired: no bootstrap, no resident services — silent.
+          return const _RouteRedirect(
+            needsPairing: true,
+            applyResult: null,
+          );
+        }
+        // Paired: await the bootstrap, then apply + redirect together.
+        final boot = ref.watch(startupBootstrapProvider);
+        return boot.when(
+          loading: () => const _BootView(),
+          // Bootstrap never throws (coordinator is fault-isolated); this
+          // branch only covers seams throwing outside it — degrade, route.
+          error: (_, __) => const _RouteRedirect(
+            needsPairing: false,
+            applyResult: AppStartupResult.unpaired(),
+          ),
+          data: (result) => _RouteRedirect(
+            needsPairing: false,
+            applyResult: result,
+          ),
+        );
+      },
     );
   }
 }
 
-/// Performs the one-shot pushReplacement once the frame is on screen.
-class _RouteRedirect extends StatefulWidget {
-  const _RouteRedirect({required this.needsPairing});
+/// Performs the one-shot apply + pushReplacement once the frame is on screen.
+class _RouteRedirect extends ConsumerStatefulWidget {
+  const _RouteRedirect({required this.needsPairing, required this.applyResult});
 
   final bool needsPairing;
 
+  /// Bootstrap result to apply before routing (null = unpaired, apply
+  /// nothing — the applier itself is a no-op for unpaired results anyway,
+  /// so null simply skips the call).
+  final AppStartupResult? applyResult;
+
   @override
-  State<_RouteRedirect> createState() => _RouteRedirectState();
+  ConsumerState<_RouteRedirect> createState() => _RouteRedirectState();
 }
 
-class _RouteRedirectState extends State<_RouteRedirect> {
+class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final result = widget.applyResult;
+      if (result != null) {
+        // Slots are set synchronously inside apply() before its first
+        // await, so the destination route builds against a live graph.
+        unawaited(ref.read(startupApplierProvider).apply(result));
+      }
       Navigator.of(context).pushReplacementNamed(
         widget.needsPairing ? Routes.pairing : Routes.assistant,
       );

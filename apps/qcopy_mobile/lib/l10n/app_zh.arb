@@ -60,13 +60,29 @@
   },
   "settingsTestFail": "无法连接：{reason}",
   "@settingsTestFail": {
-    "description": "SnackBar after a failed connection probe (T-36).",
+    "description": "SnackBar after a failed connection probe (T-36); fallback for unknown reasons.",
     "placeholders": {
       "reason": {
         "type": "String",
         "example": "timeout"
       }
     }
+  },
+  "settingsTestFailTimeout": "无法连接：连接超时",
+  "@settingsTestFailTimeout": {
+    "description": "Probe failure: the connect budget expired (T-37 TCP probe)."
+  },
+  "settingsTestFailRefused": "无法连接：连接被拒绝（中枢未监听该端口）",
+  "@settingsTestFailRefused": {
+    "description": "Probe failure: reachable host, nothing listening (T-37 TCP probe)."
+  },
+  "settingsTestFailUnreachable": "无法连接：网络不可达",
+  "@settingsTestFailUnreachable": {
+    "description": "Probe failure: host/route unreachable (T-37 TCP probe)."
+  },
+  "settingsTestFailInvalid": "无法连接：地址无效",
+  "@settingsTestFailInvalid": {
+    "description": "Probe failure: the address could not be parsed (T-37 TCP probe)."
   },
   "settingsFingerprintSection": "指纹与信任",
   "@settingsFingerprintSection": {

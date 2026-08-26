@@ -60,13 +60,29 @@
   },
   "settingsTestFail": "Cannot connect: {reason}",
   "@settingsTestFail": {
-    "description": "SnackBar after a failed connection probe (T-36).",
+    "description": "SnackBar after a failed connection probe (T-36); fallback for unknown reasons.",
     "placeholders": {
       "reason": {
         "type": "String",
         "example": "timeout"
       }
     }
+  },
+  "settingsTestFailTimeout": "Cannot connect: timed out",
+  "@settingsTestFailTimeout": {
+    "description": "Probe failure: the connect budget expired (T-37 TCP probe)."
+  },
+  "settingsTestFailRefused": "Cannot connect: connection refused (hub not listening)",
+  "@settingsTestFailRefused": {
+    "description": "Probe failure: reachable host, nothing listening (T-37 TCP probe)."
+  },
+  "settingsTestFailUnreachable": "Cannot connect: network unreachable",
+  "@settingsTestFailUnreachable": {
+    "description": "Probe failure: host/route unreachable (T-37 TCP probe)."
+  },
+  "settingsTestFailInvalid": "Cannot connect: invalid address",
+  "@settingsTestFailInvalid": {
+    "description": "Probe failure: the address could not be parsed (T-37 TCP probe)."
   },
   "settingsFingerprintSection": "Fingerprint & trust",
   "@settingsFingerprintSection": {
