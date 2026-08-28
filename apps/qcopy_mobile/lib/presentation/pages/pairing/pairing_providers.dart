@@ -54,13 +54,17 @@ final pairingClockProvider = Provider<DateTime Function()>((ref) {
 /// T-37 wiring: a successful pairing persists the hub address next to the
 /// device id ([SecureHubAddressStore] over the same secure storage), so the
 /// next launch's bootstrap can rebuild the session without re-pairing.
+/// W7 also persists the hub certificate PEM ([SecureServerCertStore]) for
+/// the WS/REST TLS pinning.
 final mobilePairingFlowProvider = Provider<MobilePairingFlow>((ref) {
+  final trustStore = ref.watch(secureTrustStoreProvider);
   final flow = MobilePairingFlow(
     pairing: ref.watch(pairingServiceProvider),
     totp: const TotpGenerator(),
     clock: ref.watch(pairingClockProvider),
     deviceIdStore: ref.watch(deviceIdStoreProvider),
-    hubAddressStore: ref.watch(secureTrustStoreProvider).hubAddressStore,
+    hubAddressStore: trustStore.hubAddressStore,
+    serverCertStore: trustStore.serverCertStore,
   );
   ref.onDispose(flow.dispose);
   return flow;

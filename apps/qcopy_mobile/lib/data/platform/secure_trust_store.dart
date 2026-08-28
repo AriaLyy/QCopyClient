@@ -10,7 +10,7 @@ library;
 import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_mobile/domain/usecases/pair_via_qr.dart'
-    show DeviceIdStore, HubAddressStore;
+    show DeviceIdStore, HubAddressStore, ServerCertStore;
 
 /// Secure-storage-backed [FingerprintStore] (kernel contract).
 class SecureFingerprintStore implements FingerprintStore {
@@ -69,26 +69,50 @@ class SecureHubAddressStore implements HubAddressStore {
   Future<void> write(String hostPort) => _backend.write(_storageKey, hostPort);
 }
 
+/// Secure-storage-backed [ServerCertStore] (mobile domain seam, T-37 W7).
+///
+/// Persists the hub certificate PEM handed over at pairing completion so the
+/// WS/REST TLS pinning (`pinned_transport_factory.dart`) can rebuild its
+/// [SecurityContext] across restarts without re-pairing.
+class SecureServerCertStore implements ServerCertStore {
+  SecureServerCertStore({required SecureStorageBackend backend})
+      : _backend = backend;
+
+  static const String _storageKey = 'qcopy.server_cert_pem';
+
+  final SecureStorageBackend _backend;
+
+  @override
+  Future<String?> read() => _backend.read(_storageKey);
+
+  @override
+  Future<void> write(String pem) => _backend.write(_storageKey, pem);
+}
+
 /// Bundles the trust records a paired device keeps (fingerprint + device_id
-/// + hub address) behind one backend, with a [clearTrust] used by the revoked
-/// page's "re-pair" action (UI design §5.8).
+/// + hub address + server certificate) behind one backend, with a
+/// [clearTrust] used by the revoked page's "re-pair" action (UI design §5.8).
 class SecureTrustStore {
   SecureTrustStore({required this.backend})
       : fingerprintStore = SecureFingerprintStore(backend: backend),
         deviceIdStore = SecureDeviceIdStore(backend: backend),
-        hubAddressStore = SecureHubAddressStore(backend: backend);
+        hubAddressStore = SecureHubAddressStore(backend: backend),
+        serverCertStore = SecureServerCertStore(backend: backend);
 
   /// The injected secure-storage sub-seam (overridable in tests).
   final SecureStorageBackend backend;
   final SecureFingerprintStore fingerprintStore;
   final SecureDeviceIdStore deviceIdStore;
   final SecureHubAddressStore hubAddressStore;
+  final SecureServerCertStore serverCertStore;
 
-  /// Removes the fingerprint, device_id and hub address (keeps the ed25519
-  /// key pair — the kernel PairingService reuses it on the next pairing).
+  /// Removes the fingerprint, device_id, hub address and server certificate
+  /// (keeps the ed25519 key pair — the kernel PairingService reuses it on
+  /// the next pairing).
   Future<void> clearTrust() async {
     await backend.delete(SecureFingerprintStore._storageKey);
     await backend.delete(SecureDeviceIdStore._storageKey);
     await backend.delete(SecureHubAddressStore._storageKey);
+    await backend.delete(SecureServerCertStore._storageKey);
   }
 }

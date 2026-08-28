@@ -17,6 +17,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_mobile/data/platform/pinned_transport_factory.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -69,8 +70,18 @@ final loadedSessionConfigProvider =
 ///
 /// Transports are one-shot, so this factory — never a cached instance — is
 /// what the session's reconnect loop calls.
+///
+/// T-37 W7: when the startup bootstrap loaded TLS pinning
+/// ([loadedTlsPinningProvider]) the transport dials through the pinned
+/// channel factory (SecurityContext holding the paired hub certificate);
+/// with no pinning (unpaired / corrupt record) the kernel's default
+/// `WebSocket.connect` chain applies — the kernel package is untouched.
 final syncTransportFactoryProvider = Provider<TransportFactory>((ref) {
-  return () => WebSocketTransport(codec: const JsonMessageCodec());
+  final pinning = ref.watch(loadedTlsPinningProvider);
+  return () => WebSocketTransport(
+    codec: const JsonMessageCodec(),
+    channelFactory: pinning?.wsChannelFactory,
+  );
 });
 
 /// Mobile [FingerprintStore] (server-fingerprint trust anchor, contract A8)
@@ -99,6 +110,14 @@ final syncLocalStoreProvider = Provider<LocalStore>((ref) {
 /// `null` = not loaded. The applier in `di/app_startup.dart` is the only
 /// writer; the disposer there closes the store with the container.
 final loadedLocalStoreProvider = StateProvider<LocalStore?>((ref) => null);
+
+/// TLS-pinning slot populated once by the startup bootstrap (T-37 W7).
+///
+/// Carries the SecurityContext derived from the paired `server_cert_pem`;
+/// `null` = unpaired or corrupt record → both the WS channel factory and
+/// the REST HttpClient keep the default trust chain (progressive
+/// degradation). The applier in `di/app_startup.dart` is the only writer.
+final loadedTlsPinningProvider = StateProvider<TlsPinning?>((ref) => null);
 
 /// Shared local 10s anti-loop guard (BR-T02 / T-34).
 ///

@@ -64,4 +64,27 @@ void main() {
       expect(await store.fingerprintStore.getFingerprint(), isNull);
     });
   });
+
+  group('AC-T37-W7 server-certificate record (TLS pinning source)', () {
+    test('round-trips the paired server certificate PEM', () async {
+      await store.serverCertStore.write('-----BEGIN CERTIFICATE-----');
+      expect(
+        await store.serverCertStore.read(),
+        '-----BEGIN CERTIFICATE-----',
+      );
+    });
+
+    test('reads null before the first pairing stored a certificate', () async {
+      expect(await store.serverCertStore.read(), isNull);
+    });
+
+    test('clearTrust wipes the certificate with the other trust records',
+        () async {
+      await store.serverCertStore.write('pem-bytes');
+
+      await store.clearTrust();
+
+      expect(await store.serverCertStore.read(), isNull);
+    });
+  });
 }

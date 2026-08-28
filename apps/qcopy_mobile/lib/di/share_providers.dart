@@ -20,7 +20,10 @@
 // provider is the single override point when it lands.
 library;
 
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_mobile/data/platform/notification_share_feedback.dart';
@@ -56,10 +59,8 @@ final shareDedupGuardProvider = Provider<DedupGuard>((ref) => DedupGuard());
 ///
 /// T-37 wiring: the kernel's dio-backed [DioFileHttpTransfer] (contract
 /// §4.3.1 upload) over the shared [fileHttpDioProvider] client; tests
-/// override with a fake. TLS assumption (documented in the T-37 report):
-/// the hub presents a certificate the Android trust store accepts —
-/// pinning the paired fingerprint into an HttpClientAdapter is a
-/// cross-stack follow-up (contract A8 note).
+/// override with a fake. T-37 W7: the dio client pins the paired hub
+/// certificate (see [fileHttpDioProvider]).
 final shareFileHttpProvider = Provider<FileHttpTransfer>((ref) {
   return DioFileHttpTransfer(ref.watch(fileHttpDioProvider));
 });
@@ -69,11 +70,25 @@ final shareFileHttpProvider = Provider<FileHttpTransfer>((ref) {
 /// One client per container so connection pooling survives across uploads;
 /// no base URL — the uploader builds absolute endpoint URIs from the live
 /// session config.
+///
+/// T-37 W7: when the startup bootstrap loaded TLS pinning
+/// ([loadedTlsPinningProvider]) the underlying HttpClient is created with
+/// the pinned SecurityContext (the paired hub certificate is the ONLY
+/// trusted anchor — Android's default chain would reject the self-signed
+/// hub). Without pinning the adapter's default client applies.
 final fileHttpDioProvider = Provider<Dio>((ref) {
-  return Dio(BaseOptions(
+  final dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 30),
   ));
+  final context = ref.watch(loadedTlsPinningProvider)?.securityContext;
+  if (context != null) {
+    final adapter = dio.httpClientAdapter;
+    if (adapter is IOHttpClientAdapter) {
+      adapter.createHttpClient = () => HttpClient(context: context);
+    }
+  }
+  return dio;
 });
 
 /// The share send pipeline (sha256 → dedup → 512KB shunt → PUSH_CLIP).

@@ -185,6 +185,23 @@ class NoopDeviceIdStore implements DeviceIdStore {
   Future<void> write(String deviceId) async {}
 }
 
+/// Persistence for the paired hub certificate PEM (T-37 W7): saved on
+/// pairing success so the TLS pinning can rebuild its SecurityContext
+/// across restarts without re-pairing.
+abstract class ServerCertStore {
+  Future<String?> read();
+  Future<void> write(String pem);
+}
+
+/// No-op store used when the DI layer has not wired persistence yet.
+class NoopServerCertStore implements ServerCertStore {
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String pem) async {}
+}
+
 /// Immutable state of [MobilePairingFlow].
 class PairingMobileState {
   const PairingMobileState({
@@ -374,11 +391,13 @@ class MobilePairingFlow {
     SecurityEventSink? securityEvents,
     DeviceIdStore? deviceIdStore,
     HubAddressStore? hubAddressStore,
+    ServerCertStore? serverCertStore,
     String Function()? deviceName,
     String Function()? platform,
   })  : _securityEvents = securityEvents ?? InMemorySecurityEventSink(),
         _deviceIdStore = deviceIdStore ?? NoopDeviceIdStore(),
         _hubAddressStore = hubAddressStore ?? NoopHubAddressStore(),
+        _serverCertStore = serverCertStore ?? NoopServerCertStore(),
         _deviceName = deviceName ?? _defaultDeviceName,
         _platform = platform ?? _defaultPlatform;
 
@@ -388,6 +407,7 @@ class MobilePairingFlow {
   final SecurityEventSink _securityEvents;
   final DeviceIdStore _deviceIdStore;
   final HubAddressStore _hubAddressStore;
+  final ServerCertStore _serverCertStore;
   final String Function() _deviceName;
   final String Function() _platform;
 
@@ -520,6 +540,10 @@ class MobilePairingFlow {
       if (hubAddress != null) {
         await _hubAddressStore.write(hubAddress);
       }
+      // T-37 W7: keep the hub certificate for the WS/REST TLS pinning —
+      // without it every later connection falls back to the default
+      // (user-CA-dependent) trust chain.
+      await _serverCertStore.write(result.serverCertPem);
 
       _emit(_state.copyWith(
         step: PairingMobileStep.result,

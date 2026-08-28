@@ -150,6 +150,18 @@ class _FakeHubAddressStore implements HubAddressStore {
   }
 }
 
+class _FakeServerCertStore implements ServerCertStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String pem) async {
+    value = pem;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Fixture helpers
 // ---------------------------------------------------------------------------
@@ -196,6 +208,7 @@ class _Harness {
   late final _FakeFingerprintStore fingerprintStore = _FakeFingerprintStore();
   late final _FakeDeviceIdStore deviceIdStore = _FakeDeviceIdStore();
   late final _FakeHubAddressStore hubAddressStore = _FakeHubAddressStore();
+  late final _FakeServerCertStore serverCertStore = _FakeServerCertStore();
   late final InMemorySecurityEventSink securityEvents =
       InMemorySecurityEventSink();
 
@@ -214,6 +227,7 @@ class _Harness {
       securityEvents: securityEvents,
       deviceIdStore: deviceIdStore,
       hubAddressStore: hubAddressStore,
+      serverCertStore: serverCertStore,
     );
   }
 }
@@ -553,6 +567,56 @@ void main() {
       // T-32 failure routing: the failure surfaces on the result step.
       expect(flow.currentState.step, PairingMobileStep.result);
       expect(flow.currentState.failure?.kind, PairingFailureKind.spake2Fail);
+    });
+  });
+
+  group('AC-T37-W7 pairing persists the server certificate (TLS pinning)',
+      () {
+    test('a successful pairing stores the hub certificate PEM', () async {
+      final h = _Harness();
+      final flow = h.build();
+
+      await flow.submitQr(_qrUri());
+      await flow.confirmFingerprint();
+
+      // The fake transport's PairingCompleteResponse carries this PEM.
+      expect(h.serverCertStore.value, 'cert-pem');
+      expect(h.deviceIdStore.value, 'dev-0001');
+    });
+
+    test('a failed pairing writes no certificate', () async {
+      final h = _Harness();
+      h.transport.completeError = const PairingHttpException(
+          statusCode: 401, code: 'PAIRING_SPAKE2_FAIL', reason: 'r');
+      final flow = h.build();
+
+      await flow.submitQr(_qrUri());
+      await flow.confirmFingerprint();
+
+      expect(h.serverCertStore.value, isNull);
+    });
+
+    test('the flow works without an injected cert store (default no-op)',
+        () async {
+      final h = _Harness();
+      final pairing = PairingService(
+        transport: h.transport,
+        spake2: h.spake2,
+        keystore: h.keystore,
+        fingerprintStore: h.fingerprintStore,
+        random: _DeterministicRandom(),
+      );
+      final flow = MobilePairingFlow(
+        pairing: pairing,
+        totp: const TotpGenerator(),
+        clock: h.clock.now,
+      );
+
+      await flow.submitQr(_qrUri());
+      await flow.confirmFingerprint();
+
+      expect(flow.currentState.step, PairingMobileStep.result);
+      expect(flow.currentState.result?.deviceId, 'dev-0001');
     });
   });
 

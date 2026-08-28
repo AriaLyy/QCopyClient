@@ -69,6 +69,9 @@ dependencies:
   # REST byte transport (file upload/download) via the kernel's
   # DioFileHttpTransfer — same major line as qcopy_sync.
   dio: ^5.7.0
+  # Pinned WS dial (T-37 W7): IOWebSocketChannel with the paired hub
+  # certificate — same major line as qcopy_sync.
+  web_socket_channel: ^3.0.1
 
 dev_dependencies:
   flutter_test:

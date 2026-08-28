@@ -19,6 +19,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_mobile/data/platform/android_keystore.dart';
 import 'package:qcopy_mobile/di/app_startup.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/di/share_providers.dart';
@@ -198,6 +199,7 @@ ProviderContainer _wiredContainer({
   required _HubTransport hub,
   required _FakeReceiver receiver,
   required _RecordingClipboard clipboard,
+  SecureStorageBackend? backend,
 }) {
   return ProviderContainer(overrides: [
     syncTransportFactoryProvider.overrideWithValue(() => hub),
@@ -208,6 +210,7 @@ ProviderContainer _wiredContainer({
     shareReceiverProvider.overrideWithValue(receiver),
     foregroundShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
     coldStartShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
+    if (backend != null) secureStorageBackendProvider.overrideWithValue(backend),
   ]);
 }
 
@@ -349,4 +352,88 @@ void main() {
       expect(receiver.coldStartCalls, 1);
     });
   });
+
+  group('AC-T37-W7 StartupApplier loads the TLS pinning slot', () {
+    Future<ProviderContainer> appliedWithCert(String? pem) async {
+      final backend = _InMemorySecureBackend();
+      if (pem != null) {
+        await backend.write('qcopy.server_cert_pem', pem);
+      }
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+      );
+      final applier = StartupApplier(read: container.read);
+      await applier.apply(_pairedResult);
+      await _pump();
+      return container;
+    }
+
+    test('a stored certificate populates the pinning slot', () async {
+      final container = await appliedWithCert(_kCertPem);
+      addTearDown(container.dispose);
+
+      expect(container.read(loadedTlsPinningProvider), isNotNull);
+    });
+
+    test('a corrupt stored certificate degrades to no pinning', () async {
+      final container = await appliedWithCert('garbage-not-a-pem');
+      addTearDown(container.dispose);
+
+      expect(container.read(loadedTlsPinningProvider), isNull);
+    });
+
+    test('a paired device without a stored certificate keeps no pinning',
+        () async {
+      final container = await appliedWithCert(null);
+      addTearDown(container.dispose);
+
+      expect(container.read(loadedTlsPinningProvider), isNull);
+    });
+  });
+}
+
+/// Self-signed test fixture (CN=qcopy-hub-test) — a parseable PEM, the same
+/// certificate the pinned-transport tests use.
+const String _kCertPem = '''
+-----BEGIN CERTIFICATE-----
+MIIDEzCCAfugAwIBAgIUE9SET4vKYTQ4eHd+mwRw+OKV1M4wDQYJKoZIhvcNAQEL
+BQAwGTEXMBUGA1UEAwwOcWNvcHktaHViLXRlc3QwHhcNMjYwODI3MDI1MjQ3WhcN
+MzYwODI0MDI1MjQ3WjAZMRcwFQYDVQQDDA5xY29weS1odWItdGVzdDCCASIwDQYJ
+KoZIhvcNAQEBBQADggEPADCCAQoCggEBANSEEtBWL29wUp3pLWbyzAv6NtxZ5ujj
+An4eEVb8TZVH/9Pp95PBUGhxbz968GEYNvXXyhGQ8vKz1hVZr6S08Vx452PIfF3f
+3oRXSNL6l2jBFZI9+zVGO3a50e6/OS7jRtfObmlC44KqRdOjTpacVbLFHTQ0BIyy
+OCk4rf4w/T8MFoa+G07VvMuI5kuEdyKF+UXAXLUrZQViYb0tHBCHsh2w8r8/joUi
+JK70e0tWMnhtE4VNa3N+Xsw5oSU0+zoH9LsRZKBdNCkqG+u4GtRrP7RNU3xww6IC
+PRyc70++rSj/JPo4G0zEnT19GNJp21wgf0rsE0EL0ZqFGRAPymY0FAsCAwEAAaNT
+MFEwHQYDVR0OBBYEFA9huxPZPXm6h4gkJNUhYBFdh93SMB8GA1UdIwQYMBaAFA9h
+uxPZPXm6h4gkJNUhYBFdh93SMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQEL
+BQADggEBAHsDwXeJpb2YP2r2dtQMu+osCrlb2B+wCjNK3xNov1uNHFzgZHWZ6INz
+7AQw2Tm4JPng2yoDRVtVuQ1HuTN3neolbrEfwH/JmWE/2GFPMmCss4a4ADWHDFyy
+dmQGclcj7wqYjUxbJ6ERtek5ObqZElGHay5Fd+PiJEpO+T3m5YXj9/LcziQMwfUI
+QtPxWL5/NpqMpf+5diGljt35ChI85qRz0g8Sl08sgy0RsGx2ZEVmmsHrWbz6haFN
+f8cKSEsWFoBXN02NBqjevNqTg6i2MvfB+sO8Xqpz1+roh3dk67Ro0IGGk/xeVSMB
+TpNI4keVUEeqs43vbfa7/h4P17EnH3k=
+-----END CERTIFICATE-----
+''';
+
+/// In-memory secure-storage backend double (the flutter_secure_storage
+/// plugin is absent on the host VM).
+class _InMemorySecureBackend implements SecureStorageBackend {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    _values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    _values.remove(key);
+  }
 }

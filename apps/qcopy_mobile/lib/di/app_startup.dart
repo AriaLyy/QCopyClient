@@ -24,6 +24,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:qcopy_mobile/data/platform/pinned_transport_factory.dart';
 import 'package:qcopy_mobile/di/instant_read_providers.dart';
 import 'package:qcopy_mobile/di/platform_providers.dart';
 import 'package:qcopy_mobile/di/broadcast_providers.dart';
@@ -128,6 +129,20 @@ class StartupApplier {
       port: credentials.port,
     );
     _read(_localStoreDisposerProvider);
+
+    // 1b. TLS pinning (W7): load the paired hub certificate into the
+    //     SecurityContext slot BEFORE the session constructs its transport —
+    //     without it every WS/REST connection rides the Android default
+    //     chain, which rejects the self-signed hub. A missing or corrupt
+    //     record degrades to no pinning (the transport keeps the default
+    //     factory), never blocks startup.
+    try {
+      final pem =
+          await _read(secureTrustStoreProvider).serverCertStore.read();
+      _read(loadedTlsPinningProvider.notifier).state = buildTlsPinning(pem);
+    } on Object {
+      // Secure-storage read failure: degrade to the default trust chain.
+    }
 
     // 2. Session connect loop (AUTH + reconnect + queue drain).
     try {
