@@ -1,1 +1,42 @@
-/* upload styles */
+.title {
+  font-size: 32rpx;
+  font-weight: 600;
+  margin-bottom: 16rpx;
+}
+
+.hint {
+  font-size: 24rpx;
+  color: #737373;
+  margin-bottom: 20rpx;
+}
+
+.btn.primary {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.progress,
+.status {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: #525252;
+}
+
+.bc {
+  display: flex;
+  justify-content: space-between;
+  padding: 12rpx 0;
+  border-bottom: 2rpx solid #f0f0f0;
+}
+
+.bc-preview {
+  font-size: 26rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bc-time {
+  font-size: 22rpx;
+  color: #737373;
+}
