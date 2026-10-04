@@ -1,6 +1,6 @@
 // T-04 RED: tests for the macOS Keychain ed25519 keystore implementation.
 //
-// The seam under test is MacosKeystore (the platform KeyStoreRepository impl).
+// The seam under test is SecureKeystore (the platform KeyStoreRepository impl).
 // The real macOS Keychain is not available in `flutter test`, so we inject an
 // in-memory KeychainBackend double. This verifies the keystore LOGIC — key
 // generation, signing, and failure detection — independently of the OS
@@ -12,17 +12,17 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_desktop/platform/keychain_backend.dart';
-import 'package:qcopy_desktop/platform/macos_keystore.dart';
+import 'package:qcopy_desktop/platform/secure_keystore.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
-  group('MacosKeystore', () {
+  group('SecureKeystore', () {
     late InMemoryKeychainBackend backend;
-    late MacosKeystore keystore;
+    late SecureKeystore keystore;
 
     setUp(() {
       backend = InMemoryKeychainBackend();
-      keystore = MacosKeystore(backend: backend);
+      keystore = SecureKeystore(backend: backend);
     });
 
     test(
@@ -42,20 +42,20 @@ void main() {
 
         // The private key seed MUST be persisted in the backend so signing
         // works across process restarts.
-        final storedSeed = await backend.read(MacosKeystore.privateKeyKey);
+        final storedSeed = await backend.read(SecureKeystore.privateKeyKey);
         expect(storedSeed, isNotNull);
         final seedBytes = base64Decode(storedSeed!);
         expect(seedBytes.length, 32); // ed25519 seed is 32 bytes
 
         // The public key is also persisted for later retrieval.
-        final storedPub = await backend.read(MacosKeystore.publicKeyKey);
+        final storedPub = await backend.read(SecureKeystore.publicKeyKey);
         expect(storedPub, isNotNull);
         expect(base64Decode(storedPub!).length, 32);
       },
     );
 
     test(
-      'AC-T04-1: MacosKeystore exposes no method that returns the private key '
+      'AC-T04-1: SecureKeystore exposes no method that returns the private key '
       '(it is never exportable)',
       () {
       // Static/structural assertion: the KeyStoreRepository contract has
@@ -63,7 +63,7 @@ void main() {
       // which return private key material. This is enforced by the interface;
       // we assert the instance conforms to the contract.
       expect(keystore, isA<KeyStoreRepository>());
-      // No public getter on MacosKeystore leaks the seed.
+      // No public getter on SecureKeystore leaks the seed.
       expect(
         keystore.toString(),
         isNot(contains('PrivateKey')),
@@ -87,8 +87,8 @@ void main() {
       () async {
       final pubB64 = await keystore.generateKeyPair();
 
-      // Simulate a process restart: new MacosKeystore instance, same backend.
-      final restarted = MacosKeystore(backend: backend);
+      // Simulate a process restart: new SecureKeystore instance, same backend.
+      final restarted = SecureKeystore(backend: backend);
       expect(await restarted.getPublicKey(), pubB64);
       },
     );
@@ -109,9 +109,9 @@ void main() {
       'corrupted (invalid base64)',
       () async {
         // Seed a valid public key but corrupt the private key slot.
-        await backend.write(MacosKeystore.publicKeyKey,
+        await backend.write(SecureKeystore.publicKeyKey,
             base64Encode(List<int>.filled(32, 1)));
-        await backend.write(MacosKeystore.privateKeyKey, '!!!not-base64!!!');
+        await backend.write(SecureKeystore.privateKeyKey, '!!!not-base64!!!');
 
         expect(
           () => keystore.sign([1, 2, 3]),
@@ -124,11 +124,11 @@ void main() {
       'AC-T04-3: sign throws KeyUnavailableException when the private key has '
       'the wrong byte length (truncated)',
       () async {
-        await backend.write(MacosKeystore.publicKeyKey,
+        await backend.write(SecureKeystore.publicKeyKey,
             base64Encode(List<int>.filled(32, 1)));
         // A valid base64 string but only 10 bytes — wrong seed length.
         await backend.write(
-            MacosKeystore.privateKeyKey, base64Encode(List<int>.filled(10, 7)));
+            SecureKeystore.privateKeyKey, base64Encode(List<int>.filled(10, 7)));
 
         expect(
           () => keystore.sign([1, 2, 3]),
@@ -162,7 +162,7 @@ void main() {
         final pubB64 = await keystore.generateKeyPair();
         final challenge = [10, 20, 30, 40];
 
-        final restarted = MacosKeystore(backend: backend);
+        final restarted = SecureKeystore(backend: backend);
         final sigB64 = await restarted.sign(challenge);
 
         final ed25519 = Ed25519();
@@ -188,7 +188,7 @@ void main() {
 /// In-memory [KeychainBackend] double for testing.
 ///
 /// Mimics the flutter_secure_storage API surface (read/write/delete by key)
-/// without touching the real macOS Keychain, so MacosKeystore logic is fully
+/// without touching the real macOS Keychain, so SecureKeystore logic is fully
 /// testable in `flutter test`.
 class InMemoryKeychainBackend implements KeychainBackend {
   final Map<String, String> _store = {};

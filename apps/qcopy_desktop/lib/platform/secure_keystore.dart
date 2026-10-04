@@ -24,12 +24,12 @@ import 'keychain_backend.dart';
 /// Implements the domain [KeyStoreRepository] (which transitively satisfies
 /// the platform [KeyStoreInterface]), so it is directly injectable wherever
 /// the kernel expects a keystore.
-class MacosKeystore implements KeyStoreRepository {
+class SecureKeystore implements KeyStoreRepository {
   /// Constructs a keystore backed by [backend].
   ///
   /// Pass a [SecureStorageKeychainBackend] in production; pass an in-memory
   /// double in tests.
-  MacosKeystore({required KeychainBackend backend}) : _backend = backend;
+  SecureKeystore({required KeychainBackend backend}) : _backend = backend;
 
   final KeychainBackend _backend;
   final Ed25519 _ed25519 = Ed25519();
@@ -99,5 +99,5 @@ class MacosKeystore implements KeyStoreRepository {
   /// Fixed toString that never includes key material (BR-T05: private key
   /// never enters logs, even accidentally via object dumps).
   @override
-  String toString() => 'MacosKeystore';
+  String toString() => 'SecureKeystore';
 }

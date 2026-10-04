@@ -19,9 +19,9 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// macOS implementation of [TrayInterface] backed by [trayManager].
-class MacosTray implements TrayInterface, TrayListener {
+class StatusItemTray implements TrayInterface, TrayListener {
   /// Creates the tray adapter.
-  MacosTray();
+  StatusItemTray();
 
   /// Base template icon shown before any status overlay (spec §7.7).
   static const String baseIconPath = 'assets/icons/app_icon_template.png';
