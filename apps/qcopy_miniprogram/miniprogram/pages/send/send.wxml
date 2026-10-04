@@ -1,1 +1,8 @@
-<view class="card"><text>send — T-48 scaffold</text></view>
+<view class="card">
+  <view class="title">发送文件给朋友</view>
+  <view class="file mono">{{filename || "(未选择文件)"}}</view>
+  <button class="btn primary" bindtap="on_share_to_chat">转发到微信聊天</button>
+  <button class="btn" bindtap="on_keep_copy">保存副本</button>
+  <view wx:if="{{status}}" class="status">{{status}}</view>
+  <view class="hint">文件来自中枢下载;也可在微信聊天中长按转发给更多人。</view>
+</view>
