@@ -1,6 +1,6 @@
 # Review — Issue #45
 
-T-45 系统通知 Windows · 分支 `feature/45` · merge → `releases/20261003/1.2` · Issue #45
+PR #84 · merge → `releases/20261003/1.2` · merge_commit `c637e56`
 
 ## 任务
 
