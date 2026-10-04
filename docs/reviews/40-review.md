@@ -1,6 +1,6 @@
 # Review — Issue #40
 
-T-40 Keychain Windows/DPAPI · 分支 `feature/40` · merge → `releases/20261003/1.2` · Issue #40
+PR #79 · merge → `releases/20261003/1.2` · merge_commit `8f225f0`
 
 ## 任务
 
