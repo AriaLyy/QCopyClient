@@ -26,6 +26,7 @@ import 'package:qcopy_desktop/platform/secure_keystore.dart';
 import 'package:qcopy_desktop/platform/bonjour_mdns.dart';
 import 'package:qcopy_desktop/platform/desktop_notification.dart';
 import 'package:qcopy_desktop/platform/status_item_tray.dart';
+import 'package:qcopy_desktop/platform/windows_tray.dart';
 import 'package:qcopy_desktop/platform/win_pasteboard_backend.dart';
 import 'package:qcopy_desktop/platform/pasteboard_backend.dart';
 import 'package:qcopy_desktop/platform/keychain_backend.dart';
@@ -101,11 +102,11 @@ final notificationProvider = Provider<NotificationInterface>((ref) {
 
 /// Injection point for the system-tray adapter.
 ///
-/// Resolves to [StatusItemTray] (T-19) implementing [TrayInterface]. Typed
-/// against the interface (DIP) so tests override with a fake tray. Windows
-/// swaps in the NotifyIcon tray (double-click to summon) in T-43.
+/// Resolves to [StatusItemTray] (T-19) on macOS or the NotifyIcon
+/// [WindowsTray] (T-43, double-click summons) on Windows. Typed against
+/// [TrayInterface] (DIP) so tests override with a fake tray.
 final trayProvider = Provider<TrayInterface>((ref) {
-  return StatusItemTray();
+  return kHostIsWindows ? WindowsTray() : StatusItemTray();
 });
 
 // ---------------------------------------------------------------------------

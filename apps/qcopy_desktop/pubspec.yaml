@@ -95,6 +95,10 @@ flutter:
   # Enable generation of AppLocalizations from ARB files (T-16 l10n).
   generate: true
 
+  # Windows tray icons (T-43): base + per-state dot overlays, 32px PNG.
+  assets:
+    - assets/icons/win/
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg
