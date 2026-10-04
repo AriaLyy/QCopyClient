@@ -1,6 +1,14 @@
-// QCopy mini program entry (T-48). Resident orchestration lands in T-51.
+// QCopy mini program entry (T-51): session lifecycle hooks.
+import { session_manager } from "./utils/store/session_manager";
+
 App({
   onLaunch() {
-    // Pairing state / connection bootstrap is page-driven for now.
+    // Pairing state determines whether we can connect at all.
+  },
+  onShow() {
+    session_manager.on_app_show();
+  },
+  onHide() {
+    session_manager.on_app_hide();
   },
 });
