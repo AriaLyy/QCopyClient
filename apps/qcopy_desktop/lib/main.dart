@@ -12,8 +12,11 @@
 /// scaffolds the DI graph and the app shell.
 library;
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:local_notifier/local_notifier.dart';
 import 'package:qcopy_desktop/presentation/app.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -33,6 +36,10 @@ Future<void> main() async {
   // environments (no native window) do not crash — tests call runApp()
   // directly via pumpWidget and bypass main().
   await _initWindow();
+
+  // Windows Toast notifications (T-45): local_notifier requires the app
+  // name before the first post. Guarded like _initWindow for headless runs.
+  await _initNotifications();
 
   runApp(
     ProviderScope(
@@ -55,5 +62,15 @@ Future<void> _initWindow() async {
     await windowManager.setTitle('QCopy');
   } catch (_) {
     // Headless / unsupported environment — skip window setup.
+  }
+}
+
+/// Registers the Toast app identity for local_notifier (Windows arm).
+Future<void> _initNotifications() async {
+  if (!Platform.isWindows) return;
+  try {
+    await localNotifier.setup(appName: 'QCopy');
+  } catch (_) {
+    // Headless / plugin unavailable — notifications degrade to no-ops.
   }
 }
