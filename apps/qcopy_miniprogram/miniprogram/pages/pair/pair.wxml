@@ -1,1 +1,48 @@
-<view class="card"><text>pair — T-48 scaffold</text></view>
+<view class="card">
+  <view class="title">配对 QCopy 中枢</view>
+
+  <block wx:if="{{!existing}}">
+    <view class="row">
+      <button class="btn primary" bindtap="on_scan_qr">扫码配对(桌面端二维码)</button>
+    </view>
+
+    <view class="row" wx:if="{{mdns_ok}}">
+      <button class="btn" bindtap="on_mdns_toggle">
+        {{mdns_scanning ? "停止搜索" : "局域网搜索(mDNS)"}}
+      </button>
+    </view>
+
+    <view wx:for="{{mdns_rows}}" wx:key="host" class="mdns-row" bindtap="on_pick_mdns" data-index="{{index}}">
+      <text class="mdns-name">{{item.label}}</text>
+      <text class="mdns-addr">{{item.host}}:{{item.port}}</text>
+    </view>
+
+    <view class="field">
+      <text class="label">中枢地址</text>
+      <input class="input" placeholder="192.168.1.10:9443" value="{{manual_addr}}" bindinput="on_addr_input" />
+    </view>
+
+    <view class="field">
+      <text class="label">设备名称(可选)</text>
+      <input class="input" placeholder="微信小程序" value="{{device_name}}" bindinput="on_name_input" />
+    </view>
+
+    <view class="field">
+      <text class="label">8 位配对码</text>
+      <input class="input code" placeholder="桌面端「添加小程序设备」生成" value="{{pair_code}}" bindinput="on_code_input" />
+    </view>
+
+    <button class="btn primary" bindtap="on_pair" loading="{{busy}}" disabled="{{busy}}">开始配对</button>
+  </block>
+
+  <block wx:else>
+    <view class="paired-title">已配对</view>
+    <view class="kv"><text>设备 ID</text><text class="mono">{{existing.device_id}}</text></view>
+    <view class="kv"><text>设备名</text><text>{{existing.device_name}}</text></view>
+    <view class="kv"><text>中枢</text><text class="mono">{{existing.host}}:{{existing.port}}</text></view>
+    <view class="kv"><text>指纹</text><text class="mono">{{existing.pinned_fp16 || "(首次连接时绑定)"}}</text></view>
+    <button class="btn danger" bindtap="on_unpair">解除配对</button>
+  </block>
+
+  <view wx:if="{{status}}" class="status">{{status}}</view>
+</view>

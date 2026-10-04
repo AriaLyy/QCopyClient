@@ -58,6 +58,11 @@ export class ClientHandshake {
     return to_hex(this.signing.publicKey);
   }
 
+  /** Hex ed25519 secret key — pairing output persisted to storage (T-50). */
+  get secret_key_hex(): string {
+    return to_hex(this.signing.secretKey);
+  }
+
   /** Builds the PAIR_BY_CODE payload (hub registers then challenges). */
   pair_by_code(pair_code: string, device_name: string): Envelope<PairByCodePayload> {
     return new_envelope("PAIR_BY_CODE", now_ms(), {
