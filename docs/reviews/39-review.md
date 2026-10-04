@@ -1,6 +1,6 @@
 # Review — Issue #39
 
-T-39 DI 中性化重构 · 分支 `feature/39` · merge → `releases/20261003/1.2` · Issue #39
+PR #78 · merge → `releases/20261003/1.2` · merge_commit `779876b`
 
 ## 任务
 
