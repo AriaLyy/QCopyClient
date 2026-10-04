@@ -1,6 +1,6 @@
 # Review — Issue #38
 
-T-38 Windows 构建打通 · 分支 `feature/38` · merge → `releases/20261003/1.2` · Issue #38
+PR #77 · merge → `releases/20261003/1.2` · merge_commit `76d565d`
 
 ## 任务
 
