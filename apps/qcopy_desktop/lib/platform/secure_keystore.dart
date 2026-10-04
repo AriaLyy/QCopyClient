@@ -1,7 +1,7 @@
-/// macOS implementation of [KeyStoreRepository] (the ed25519 keystore).
+/// Desktop implementation of [KeyStoreRepository] (the ed25519 keystore).
 ///
 /// Uses the cryptography package for ed25519 key generation and signing, and
-/// persists the private key seed + public key in the macOS Keychain via a
+/// persists the private key seed + public key in the OS secure store via a
 /// [KeychainBackend]. On supported hardware the production backend targets
 /// the Secure Enclave (see README); otherwise the Keychain provides
 /// hardware-encrypted at-rest protection.
@@ -19,7 +19,8 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 
 import 'keychain_backend.dart';
 
-/// macOS-platform ed25519 keystore.
+/// Platform-neutral desktop ed25519 keystore (macOS Keychain / Windows DPAPI
+/// behind [KeychainBackend]).
 ///
 /// Implements the domain [KeyStoreRepository] (which transitively satisfies
 /// the platform [KeyStoreInterface]), so it is directly injectable wherever
