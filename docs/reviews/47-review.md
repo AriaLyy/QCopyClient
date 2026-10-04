@@ -1,6 +1,6 @@
 # Review — Issue #47
 
-T-47 集成冒烟 + 打包 · 分支 `feature/47` · merge → `releases/20261003/1.2` · Issue #47
+PR #86 · merge → `releases/20261003/1.2` · merge_commit `9aa7251`
 
 ## 任务
 
