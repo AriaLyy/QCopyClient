@@ -1,0 +1,4 @@
+{
+  "desc": "QCopy LAN clipboard sync",
+  "rules": [{ "action": "allow", "page": "*" }]
+}
