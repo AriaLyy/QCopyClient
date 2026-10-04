@@ -26,6 +26,7 @@ import 'package:qcopy_desktop/platform/secure_keystore.dart';
 import 'package:qcopy_desktop/platform/bonjour_mdns.dart';
 import 'package:qcopy_desktop/platform/desktop_notification.dart';
 import 'package:qcopy_desktop/platform/status_item_tray.dart';
+import 'package:qcopy_desktop/platform/windows_autostart.dart';
 import 'package:qcopy_desktop/platform/windows_tray.dart';
 import 'package:qcopy_desktop/platform/win_pasteboard_backend.dart';
 import 'package:qcopy_desktop/platform/pasteboard_backend.dart';
@@ -168,9 +169,9 @@ final hotkeyProvider = Provider<HotkeyInterface>((ref) {
 
 /// Injects the auto-start service (T-21, D-F05).
 ///
-/// Resolves to [AutostartService], which writes/removes the
-/// `com.qcopy.desktop` LaunchAgent to toggle login auto-start. Windows swaps
-/// in the registry `Run` key implementation (T-44).
+/// Resolves to [AutostartService] (LaunchAgent plist) on macOS or the
+/// registry Run-key [WindowsAutostartService] (T-44) on Windows; both share
+/// the same implicit interface consumed by the settings layer.
 final autostartProvider = Provider<AutostartService>((ref) {
-  return AutostartService();
+  return kHostIsWindows ? WindowsAutostartService() : AutostartService();
 });
