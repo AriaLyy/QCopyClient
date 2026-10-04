@@ -1,6 +1,6 @@
 # Review — Issue #46
 
-T-46 UI 键盘/字体/关窗适配 · 分支 `feature/46` · merge → `releases/20261003/1.2` · Issue #46
+PR #85 · merge → `releases/20261003/1.2` · merge_commit `8017509`
 
 ## 任务
 
