@@ -1,1 +1,12 @@
-<view class="card"><text>home — T-48 scaffold</text></view>
+<view class="card center">
+  <view class="dot {{state === 'connected' ? 'green' : state === 'connecting' ? 'yellow' : 'red'}}"></view>
+  <view class="state">{{state_label}}</view>
+  <view wx:if="{{!paired}}" class="hint">尚未配对,请先完成配对</view>
+  <button wx:if="{{!paired}}" class="btn primary" bindtap="go_pair">去配对</button>
+  <button wx:elif="{{state !== 'connected'}}" class="btn primary" bindtap="on_connect">立即连接</button>
+</view>
+
+<view class="card">
+  <button class="btn" bindtap="go_list">剪贴板 / 文件</button>
+  <button class="btn" bindtap="go_upload">发送聊天文件到设备</button>
+</view>
