@@ -1,6 +1,6 @@
 # Review — Issue #42
 
-T-42 mDNS/热键 Windows 冒烟 · 分支 `feature/42` · merge → `releases/20261003/1.2` · Issue #42
+PR #81 · merge → `releases/20261003/1.2` · merge_commit `bb844f1`
 
 ## 任务
 
