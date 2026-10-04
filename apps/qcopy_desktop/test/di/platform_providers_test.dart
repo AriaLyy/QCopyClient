@@ -1,5 +1,6 @@
 // T-16 AC-T16-1: ProviderScope overrides inject macOS platform impl.
 //
+import 'dart:io';
 // Verifies that the production DI wiring resolves each platform-interface
 // provider to its macOS implementation (or stub placeholder for B6 tasks).
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,10 +60,13 @@ void main() {
       expect(notification, isA<NotificationInterface>());
     });
 
-    test('trayProvider resolves to StatusItemTray (T-19, implements TrayInterface)',
-        () {
+    test(
+        'trayProvider resolves to the host tray (T-19 StatusItemTray / '
+        'T-43 WindowsTray, implements TrayInterface)', () {
       final tray = container.read(trayProvider);
-      expect(tray.runtimeType.toString(), contains('StatusItemTray'));
+      final expected =
+          Platform.isWindows ? contains('WindowsTray') : contains('StatusItemTray');
+      expect(tray.runtimeType.toString(), expected);
       expect(tray, isA<TrayInterface>());
     });
 
