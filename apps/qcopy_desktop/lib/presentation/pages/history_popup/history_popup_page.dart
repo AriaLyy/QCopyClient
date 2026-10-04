@@ -200,7 +200,8 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.backspace &&
-        HardwareKeyboard.instance.isMetaPressed) {
+        HardwareKeyboard.instance.isMetaPressed ||
+            HardwareKeyboard.instance.isControlPressed) {
       // ⌘⌫ delete
       if (_selectedIndex < allItems.length) {
         _deleteItem(allItems[_selectedIndex]);
@@ -208,7 +209,8 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyP &&
-        HardwareKeyboard.instance.isMetaPressed) {
+        HardwareKeyboard.instance.isMetaPressed ||
+            HardwareKeyboard.instance.isControlPressed) {
       // ⌘P toggle pin
       if (_selectedIndex < allItems.length) {
         _togglePin(allItems[_selectedIndex]);

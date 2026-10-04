@@ -55,14 +55,72 @@ Future<void> main() async {
 ///
 /// Called once at startup. Failures are non-fatal: on platforms without
 /// window_manager support (unit tests, CI) the call is skipped silently.
+/// Closing the window hides to the tray instead of quitting (resident-semantics,
+/// UI design §4.2) — quit goes through the tray menu.
 Future<void> _initWindow() async {
   try {
     await windowManager.ensureInitialized();
     await windowManager.setSize(_kDefaultWindowSize);
     await windowManager.setTitle('QCopy');
+    await windowManager.setPreventClose(true);
+    windowManager.addListener(_ResidentWindowListener());
   } catch (_) {
     // Headless / unsupported environment — skip window setup.
   }
+}
+
+/// Hides the window on close instead of destroying the app.
+class _ResidentWindowListener implements WindowListener {
+  @override
+  void onWindowClose() {
+    windowManager.hide();
+  }
+
+  // Unused WindowListener hooks — kept empty intentionally.
+  @override
+  void onWindowFocus() {}
+
+  @override
+  void onWindowBlur() {}
+
+  @override
+  void onWindowMaximize() {}
+
+  @override
+  void onWindowUnmaximize() {}
+
+  @override
+  void onWindowMinimize() {}
+
+  @override
+  void onWindowRestore() {}
+
+  @override
+  void onWindowResize() {}
+
+  @override
+  void onWindowResized() {}
+
+  @override
+  void onWindowMove() {}
+
+  @override
+  void onWindowMoved() {}
+
+  @override
+  void onWindowEnterFullScreen() {}
+
+  @override
+  void onWindowLeaveFullScreen() {}
+
+  @override
+  void onWindowEvent(String eventName) {}
+
+  @override
+  void onWindowDocked() {}
+
+  @override
+  void onWindowUndocked() {}
 }
 
 /// Registers the Toast app identity for local_notifier (Windows arm).

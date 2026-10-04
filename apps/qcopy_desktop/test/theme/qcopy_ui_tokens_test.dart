@@ -1,6 +1,8 @@
 // T-16 AC-T16-2: Clay Trust theme tokens align with design spec §2-§9.
 // Verifies every token value matches the spec — the single source of truth
 // for colors, typography, spacing, radius, elevation, and motion.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_desktop/theme/qcopy_ui_tokens.dart';
@@ -106,6 +108,12 @@ void main() {
       expect(theme.textTheme.bodySmall, isNotNull);
       expect(theme.textTheme.titleSmall, isNotNull);
       expect(theme.textTheme.headlineSmall, isNotNull);
+    });
+  });
+  group('QCopyTypography.fontFamily (T-46 platform-aware)', () {
+    test('Windows host resolves Segoe UI, others resolve Inter', () {
+      final expected = Platform.isWindows ? 'Segoe UI' : 'Inter';
+      expect(QCopyTypography.fontFamily, expected);
     });
   });
 }
