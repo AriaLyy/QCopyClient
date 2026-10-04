@@ -1,0 +1,17 @@
+/* Shared tokens (Clay Trust light subset; full theming is not a mini-program
+   concern — keep it minimal and native). */
+page {
+  background-color: #f7f7f7;
+  color: #171717;
+  font-size: 28rpx;
+}
+.card {
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin: 16rpx;
+}
+.primary {
+  background: #4f46e5;
+  color: #ffffff;
+}

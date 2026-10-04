@@ -1,0 +1,17 @@
+{
+  "pages": [
+    "pages/pair/pair",
+    "pages/home/home",
+    "pages/list/list",
+    "pages/send/send",
+    "pages/upload/upload"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#4F46E5",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "QCopy",
+    "backgroundColor": "#F7F7F7"
+  },
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

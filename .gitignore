@@ -16,3 +16,7 @@ build/
 **/generated/
 *.g.dart
 *.freezed.dart
+
+# Mini program dependencies (T-48)
+apps/qcopy_miniprogram/node_modules/
+apps/qcopy_miniprogram/dist/
