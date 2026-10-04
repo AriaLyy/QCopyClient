@@ -1,1 +1,53 @@
-/* list styles */
+.search {
+  border: 2rpx solid #e5e5e5;
+  border-radius: 12rpx;
+  padding: 14rpx;
+}
+
+.status {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #525252;
+}
+
+.row .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.preview {
+  font-size: 28rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin {
+  font-size: 20rpx;
+  color: #4f46e5;
+  background: #eef2ff;
+  border-radius: 8rpx;
+  padding: 4rpx 10rpx;
+}
+
+.meta {
+  font-size: 22rpx;
+  color: #737373;
+  margin: 8rpx 0;
+}
+
+.actions {
+  display: flex;
+  gap: 12rpx;
+}
+
+.mini {
+  font-size: 22rpx;
+  margin-right: 12rpx;
+}
+
+.empty {
+  text-align: center;
+  color: #737373;
+}

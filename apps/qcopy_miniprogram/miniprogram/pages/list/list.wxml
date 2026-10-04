@@ -1,1 +1,23 @@
-<view class="card"><text>list — T-48 scaffold</text></view>
+<view class="card">
+  <input class="search" placeholder="搜索…" value="{{query}}" bindinput="on_query" />
+  <view wx:if="{{status}}" class="status">{{status}}</view>
+  <view wx:if="{{loading}}" class="status">同步中…</view>
+</view>
+
+<view wx:for="{{rows}}" wx:key="id" class="card row">
+  <view class="head">
+    <text class="preview">{{item.preview}}</text>
+    <text wx:if="{{item.pinned}}" class="pin">已置顶</text>
+  </view>
+  <view class="meta">{{item.meta}} · {{item.type}}</view>
+  <view class="actions">
+    <button class="mini" size="mini" bindtap="on_copy" data-id="{{item.id}}">复制</button>
+    <button class="mini" size="mini" bindtap="on_pin" data-id="{{item.id}}">{{item.pinned ? "取消置顶" : "置顶"}}</button>
+    <button class="mini" size="mini" bindtap="on_delete" data-id="{{item.id}}">删除</button>
+    <button wx:if="{{item.storage_key}}" class="mini" size="mini" bindtap="on_download" data-id="{{item.id}}" disabled="{{downloading_id === item.id}}">
+      {{downloading_id === item.id ? "下载中" : "下载"}}
+    </button>
+  </view>
+</view>
+
+<view wx:if="{{rows.length === 0 && !loading}}" class="card empty">暂无记录——复制点内容试试</view>
