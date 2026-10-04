@@ -1,6 +1,6 @@
 # Review — Issue #44
 
-T-44 自启动注册表 · 分支 `feature/44` · merge → `releases/20261003/1.2` · Issue #44
+PR #83 · merge → `releases/20261003/1.2` · merge_commit `571623d`
 
 ## 任务
 
