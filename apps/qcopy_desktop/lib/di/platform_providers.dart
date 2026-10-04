@@ -25,6 +25,7 @@ import 'package:qcopy_desktop/platform/global_hotkey.dart';
 import 'package:qcopy_desktop/platform/secure_keystore.dart';
 import 'package:qcopy_desktop/platform/bonjour_mdns.dart';
 import 'package:qcopy_desktop/platform/desktop_notification.dart';
+import 'package:qcopy_desktop/platform/local_notifier_backend.dart';
 import 'package:qcopy_desktop/platform/status_item_tray.dart';
 import 'package:qcopy_desktop/platform/windows_autostart.dart';
 import 'package:qcopy_desktop/platform/windows_tray.dart';
@@ -92,13 +93,16 @@ final clipboardProvider = Provider<ClipboardInterface>((ref) {
 
 /// Injection point for the system-notification adapter (T-18 / US-T06).
 ///
-/// Resolves to [DesktopNotification] which wraps the platform notification
-/// center via a [NotificationBackend]. Typed against the
-/// [NotificationInterface] contract (DIP) so the [BroadcastHandler] and tests
-/// depend only on the abstraction. Windows swaps in the local_notifier
-/// backend in T-45.
+/// Resolves to [DesktopNotification] wrapping a [NotificationBackend]:
+/// local_notifier Toasts on Windows (T-45), the UNUserNotificationCenter
+/// MethodChannel on macOS. Typed against [NotificationInterface] (DIP) so
+/// the [BroadcastHandler] and tests depend only on the abstraction.
 final notificationProvider = Provider<NotificationInterface>((ref) {
-  return DesktopNotification();
+  return DesktopNotification(
+    backend: kHostIsWindows
+        ? LocalNotifierBackend()
+        : MethodChannelNotificationBackend(),
+  );
 });
 
 /// Injection point for the system-tray adapter.
