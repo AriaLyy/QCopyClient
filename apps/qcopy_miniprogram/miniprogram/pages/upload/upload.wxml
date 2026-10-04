@@ -1,1 +1,17 @@
-<view class="card"><text>upload — T-48 scaffold</text></view>
+<view class="card">
+  <view class="title">发送聊天文件到其它设备</view>
+  <view class="hint">从微信聊天中选择文件 → 分片上传到中枢 → 桌面/手机端可立即取用</view>
+  <button class="btn primary" bindtap="on_choose_and_send" loading="{{busy}}" disabled="{{busy}}">
+    选择聊天文件并发送
+  </button>
+  <view wx:if="{{progress}}" class="progress">{{progress}}</view>
+  <view wx:if="{{status}}" class="status">{{status}}</view>
+</view>
+
+<view class="card" wx:if="{{broadcasts.length > 0}}">
+  <view class="title">来自其它设备的广播</view>
+  <view wx:for="{{broadcasts}}" wx:key="time" class="bc">
+    <text class="bc-preview">{{item.preview}}</text>
+    <text class="bc-time">{{item.time}}</text>
+  </view>
+</view>
