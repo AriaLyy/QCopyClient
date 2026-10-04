@@ -176,7 +176,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
     if (allItems.isEmpty) return KeyEventResult.ignored;
 
     final key = event.logicalKey;
-    final isMeta = HardwareKeyboard.instance.isMetaPressed;
+    // ⌘ on macOS, Ctrl on Windows — same shortcut, platform modifier.
+    final isMeta = HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isControlPressed;
 
     if (key == LogicalKeyboardKey.arrowDown) {
       setState(() {

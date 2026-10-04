@@ -9,6 +9,8 @@
 /// Windows, and future mobile targets with only density adjustments.
 library;
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 
 // ---------------------------------------------------------------------------
@@ -145,10 +147,12 @@ abstract final class QCopyColors {
 // §3  Typography tokens
 // ---------------------------------------------------------------------------
 
-/// Font family name — Inter is the primary typeface across all platforms.
+/// Font family tokens — Inter everywhere except Windows (Segoe UI, T-46).
 abstract final class QCopyTypography {
-  /// Primary sans-serif family (Inter), with platform fallbacks.
-  static const String fontFamily = 'Inter';
+  /// Primary sans-serif family: Segoe UI on Windows (native system font),
+  /// Inter elsewhere, with platform fallbacks.
+  static String get fontFamily =>
+      Platform.isWindows ? 'Segoe UI' : 'Inter';
 
   /// Monospace family for fingerprints, host:port, filenames.
   static const String monoFontFamily = 'JetBrains Mono';
