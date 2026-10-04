@@ -26,6 +26,8 @@ import 'package:qcopy_desktop/platform/secure_keystore.dart';
 import 'package:qcopy_desktop/platform/bonjour_mdns.dart';
 import 'package:qcopy_desktop/platform/desktop_notification.dart';
 import 'package:qcopy_desktop/platform/status_item_tray.dart';
+import 'package:qcopy_desktop/platform/win_pasteboard_backend.dart';
+import 'package:qcopy_desktop/platform/pasteboard_backend.dart';
 import 'package:qcopy_desktop/platform/keychain_backend.dart';
 import 'package:qcopy_desktop/services/tray_controller.dart';
 import 'package:qcopy_desktop/services/tray_l10n.dart';
@@ -76,9 +78,14 @@ final mdnsProvider = Provider<MdnsInterface>((ref) {
 /// Resolves to [PollingClipboard] which polls the pasteboard sequence number
 /// via a [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
 /// provider through the abstract [ClipboardInterface] contract (DIP).
-/// Windows swaps in the Win32 FFI backend in T-41.
+/// Windows arms the poller with the Win32 FFI backend (T-41); macOS keeps
+/// the NSPasteboard MethodChannel backend.
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
-  return PollingClipboard();
+  return PollingClipboard(
+    backend: kHostIsWindows
+        ? const WinPasteboardBackend()
+        : const MethodChannelPasteboardBackend(),
+  );
 });
 
 /// Injection point for the system-notification adapter (T-18 / US-T06).
