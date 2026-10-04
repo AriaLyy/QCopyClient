@@ -1,20 +1,20 @@
 // T-13 (T-F11) — macOS Bonjour implementation tests (AC-T13-1 / AC-T13-2).
 //
 // Seams under test:
-//   * [MacosMdns.serverFromRecord] — pure TXT-record -> DiscoveredServer
+//   * [BonjourMdns.serverFromRecord] — pure TXT-record -> DiscoveredServer
 //     mapping (unit-tested directly, no platform channels).
-//   * [MacosMdns.discover] — aggregation, 5 s deadline, dedupe, and the
+//   * [BonjourMdns.discover] — aggregation, 5 s deadline, dedupe, and the
 //     empty-on-timeout fallback. Driven through the injectable
 //     [BonjourBrowser] seam so no `bonsoir` platform code runs here.
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_desktop/platform/macos_mdns.dart';
+import 'package:qcopy_desktop/platform/bonjour_mdns.dart';
 
 void main() {
-  group('MacosMdns.serverFromRecord (TXT -> DiscoveredServer)', () {
+  group('BonjourMdns.serverFromRecord (TXT -> DiscoveredServer)', () {
     test('maps a well-formed TXT record to a DiscoveredServer', () {
-      final s = MacosMdns.serverFromRecord(const BonjourRecord(
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
         hostname: 'QCopy-a1b2c3d4',
         ip: '192.168.1.10',
         port: 8443,
@@ -33,7 +33,7 @@ void main() {
     });
 
     test('falls back to the record port when TXT port is absent', () {
-      final s = MacosMdns.serverFromRecord(const BonjourRecord(
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
         hostname: 'h',
         ip: '1.1.1.1',
         port: 9000,
@@ -44,7 +44,7 @@ void main() {
 
     test('returns null when server_id TXT is missing (not a QCopy service)',
         () {
-      final s = MacosMdns.serverFromRecord(const BonjourRecord(
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
         hostname: 'h',
         ip: '1.1.1.1',
         port: 8443,
@@ -54,7 +54,7 @@ void main() {
     });
 
     test('returns null when port TXT is invalid', () {
-      final s = MacosMdns.serverFromRecord(const BonjourRecord(
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
         hostname: 'h',
         ip: '1.1.1.1',
         port: 8443,
@@ -64,9 +64,9 @@ void main() {
     });
   });
 
-  group('MacosMdns.discover', () {
+  group('BonjourMdns.discover', () {
     test('aggregates multiple hubs within the deadline (AC-T13-1)', () async {
-      final mdns = MacosMdns(
+      final mdns = BonjourMdns(
         bonjourBrowser: _FakeBrowser([
           _rec('hub-a', '10.0.0.1', 'aaaa'),
           _rec('hub-b', '10.0.0.2', 'bbbb'),
@@ -84,7 +84,7 @@ void main() {
 
     test('returns an empty list when no hub is found (AC-T13-2 fallback)',
         () async {
-      final mdns = MacosMdns(bonjourBrowser: _FakeBrowser(const []));
+      final mdns = BonjourMdns(bonjourBrowser: _FakeBrowser(const []));
       final result = await mdns.discover(
         timeout: const Duration(milliseconds: 100),
       );
@@ -93,7 +93,7 @@ void main() {
 
     test('returns an empty list when the browser hangs until the deadline '
         '(AC-T13-2 timeout)', () async {
-      final mdns = MacosMdns(bonjourBrowser: _HangingBrowser());
+      final mdns = BonjourMdns(bonjourBrowser: _HangingBrowser());
       final result = await mdns.discover(
         timeout: const Duration(milliseconds: 100),
       );
@@ -101,7 +101,7 @@ void main() {
     });
 
     test('dedupes records that share a server_id', () async {
-      final mdns = MacosMdns(
+      final mdns = BonjourMdns(
         bonjourBrowser: _FakeBrowser([
           _rec('hub-a', '10.0.0.1', 'aaaa'),
           _rec('hub-a-again', '10.0.0.1', 'aaaa'),
@@ -114,7 +114,7 @@ void main() {
     });
 
     test('skips records lacking a server_id TXT', () async {
-      final mdns = MacosMdns(
+      final mdns = BonjourMdns(
         bonjourBrowser: _FakeBrowser([
           const BonjourRecord(
               hostname: 'noise', ip: '10.0.0.9', port: 8443, txt: {}),
@@ -128,7 +128,7 @@ void main() {
 
     test('swallows browser errors and returns an empty list (graceful '
         'degradation to manual entry)', () async {
-      final mdns = MacosMdns(bonjourBrowser: _ErrorBrowser());
+      final mdns = BonjourMdns(bonjourBrowser: _ErrorBrowser());
       final result = await mdns.discover(
         timeout: const Duration(milliseconds: 100),
       );

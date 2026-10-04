@@ -1,4 +1,4 @@
-// T-18 RED: tests for MacosNotification — the macOS UNUserNotificationCenter
+// T-18 RED: tests for DesktopNotification — the macOS UNUserNotificationCenter
 // adapter implementing NotificationInterface (AC-T18-2 file notification).
 //
 // The real UNUserNotificationCenter is not available in `flutter test`, so we
@@ -8,17 +8,17 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_desktop/platform/macos_notification.dart';
+import 'package:qcopy_desktop/platform/desktop_notification.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
-  group('MacosNotification', () {
+  group('DesktopNotification', () {
     late RecordingNotificationBackend backend;
-    late MacosNotification notification;
+    late DesktopNotification notification;
 
     setUp(() {
       backend = RecordingNotificationBackend();
-      notification = MacosNotification(backend: backend);
+      notification = DesktopNotification(backend: backend);
     });
 
     test('implements NotificationInterface', () {
@@ -182,7 +182,7 @@ class RecordingNotificationBackend implements NotificationBackend {
   }
 
   /// Simulates the user tapping the notification with [id], emitting on the
-  /// activation stream that MacosNotification subscribes to.
+  /// activation stream that DesktopNotification subscribes to.
   void simulateTap(int id) {
     _activationController.add(id);
   }

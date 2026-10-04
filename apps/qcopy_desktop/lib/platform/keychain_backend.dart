@@ -1,6 +1,6 @@
 /// Abstract Keychain backend for macOS secure storage.
 ///
-/// Decouples [MacosKeystore] from the concrete storage mechanism so the
+/// Decouples [SecureKeystore] from the concrete storage mechanism so the
 /// keystore logic is unit-testable with an in-memory double (no real Keychain
 /// required in `flutter test`). The production implementation
 /// ([SecureStorageKeychainBackend]) wraps flutter_secure_storage, which uses
@@ -11,7 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Minimal read/write/delete contract over a platform secure store.
 ///
-/// Mirrors the subset of the flutter_secure_storage API that [MacosKeystore]
+/// Mirrors the subset of the flutter_secure_storage API that [SecureKeystore]
 /// needs. Keeping it narrow (ISP) lets us swap in a fake during tests and
 /// keeps the production backend a thin adapter.
 abstract class KeychainBackend {

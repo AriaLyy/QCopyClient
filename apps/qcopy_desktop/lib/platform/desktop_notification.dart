@@ -21,7 +21,7 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Abstract notification backend for macOS UNUserNotificationCenter.
 ///
-/// Decouples [MacosNotification] from the concrete platform mechanism so the
+/// Decouples [DesktopNotification] from the concrete platform mechanism so the
 /// notification LOGIC is unit-testable with an in-memory double (no real
 /// notification center required in `flutter test`). The production
 /// implementation ([MethodChannelNotificationBackend]) wraps a MethodChannel
@@ -47,9 +47,9 @@ abstract class NotificationBackend {
 
   /// Emits the notification identifier each time the user taps a notification.
   ///
-  /// [MacosNotification] subscribes to this stream and looks up the
+  /// [DesktopNotification] subscribes to this stream and looks up the
   /// [storageKey] associated with the tapped notification to fire
-  /// [MacosNotification.onFileNotificationTap].
+  /// [DesktopNotification.onFileNotificationTap].
   Stream<int> get activations;
 }
 
@@ -100,7 +100,7 @@ class MethodChannelNotificationBackend implements NotificationBackend {
   }
 
   /// Called by the native side to report a notification tap.
-  /// Wired via the MethodChannel handler set in [MacosNotification].
+  /// Wired via the MethodChannel handler set in [DesktopNotification].
   void handleActivation(int notificationId) {
     _activationController.add(notificationId);
   }
@@ -113,13 +113,13 @@ class MethodChannelNotificationBackend implements NotificationBackend {
 /// once per instance). Each posted notification's [storageKey] is stored so
 /// tap events can be routed back to [onFileNotificationTap] for lazy-download
 /// deep-linking (AC-T18-2 / BR-T03).
-class MacosNotification implements NotificationInterface {
+class DesktopNotification implements NotificationInterface {
   /// Creates the macOS notification adapter.
   ///
   /// [backend] provides the raw UNUserNotificationCenter access. In production
   /// this is a [MethodChannelNotificationBackend]; in tests an in-memory
   /// double is injected.
-  MacosNotification({NotificationBackend? backend})
+  DesktopNotification({NotificationBackend? backend})
       : _backend = backend ?? MethodChannelNotificationBackend() {
     _subscription = _backend.activations.listen(_handleActivation);
   }

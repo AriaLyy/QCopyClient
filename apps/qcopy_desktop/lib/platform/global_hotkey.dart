@@ -12,7 +12,7 @@
 ///
 /// The host-plugin access is isolated behind the injectable [HotkeyRegistrar]
 /// seam so the registration, callback-dispatch and teardown logic can be
-/// unit-tested without platform channels (mirrors the [MacosMdns]
+/// unit-tested without platform channels (mirrors the [BonjourMdns]
 /// `BonjourBrowser` seam pattern).
 library;
 
@@ -60,12 +60,12 @@ abstract class HotkeyRegistrar {
 /// [HotkeyInterface] contract into registrar calls and normalizes the
 /// accelerator string. The backend (default [HotkeyManagerRegistrar]) holds
 /// the real OS hotkey registrations and dispatches callbacks directly.
-class MacosHotkey implements HotkeyInterface {
+class GlobalHotkey implements HotkeyInterface {
   final HotkeyRegistrar _registrar;
 
   /// [registrar] defaults to the real [HotkeyManagerRegistrar]; tests inject
   /// a fake to avoid platform channels.
-  MacosHotkey({HotkeyRegistrar? registrar})
+  GlobalHotkey({HotkeyRegistrar? registrar})
       : _registrar = registrar ?? const HotkeyManagerRegistrar();
 
   @override

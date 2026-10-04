@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// One resolved `_qcopy._tcp.local` record, surfaced in a
-/// host-framework-agnostic shape so [MacosMdns] can be unit-tested without
+/// host-framework-agnostic shape so [BonjourMdns] can be unit-tested without
 /// platform channels.
 @immutable
 class BonjourRecord {
@@ -33,7 +33,7 @@ class BonjourRecord {
 ///
 /// The production implementation [BonsoirBonjourBrowser] wraps the `bonsoir`
 /// plugin; tests inject a fake. Implementations emit every resolved service
-/// and then complete the stream (or let [MacosMdns.discover]'s deadline
+/// and then complete the stream (or let [BonjourMdns.discover]'s deadline
 /// cancel it).
 abstract class BonjourBrowser {
   /// Emits resolved `_qcopy._tcp.local` services. [duration] is informational
@@ -49,7 +49,7 @@ abstract class BonjourBrowser {
 /// active maintenance, so this app ships no hand-rolled native Bonjour code.
 /// Windows / mobile apps reuse the same [MdnsInterface] with their own
 /// backends.
-class MacosMdns implements MdnsInterface {
+class BonjourMdns implements MdnsInterface {
   /// QCopy Bonjour service type (protocol contract §6).
   static const String serviceType = '_qcopy._tcp';
 
@@ -57,7 +57,7 @@ class MacosMdns implements MdnsInterface {
 
   /// [bonjourBrowser] defaults to the real [BonsoirBonjourBrowser]; tests
   /// inject a fake to avoid platform channels.
-  MacosMdns({BonjourBrowser? bonjourBrowser})
+  BonjourMdns({BonjourBrowser? bonjourBrowser})
       : _browser = bonjourBrowser ?? const BonsoirBonjourBrowser();
 
   @override
@@ -124,14 +124,14 @@ class MacosMdns implements MdnsInterface {
 /// Production [BonjourBrowser] backed by the `bonsoir` plugin.
 ///
 /// Resolves each found service and maps it to a [BonjourRecord]. The caller
-/// ([MacosMdns.discover]) enforces the hard deadline; this browser keeps
+/// ([BonjourMdns.discover]) enforces the hard deadline; this browser keeps
 /// listening until cancelled or the underlying discovery stops.
 class BonsoirBonjourBrowser implements BonjourBrowser {
   const BonsoirBonjourBrowser();
 
   @override
   Stream<BonjourRecord> browse({required Duration duration}) async* {
-    final discovery = BonsoirDiscovery(type: MacosMdns.serviceType);
+    final discovery = BonsoirDiscovery(type: BonjourMdns.serviceType);
     await discovery.ready;
 
     final controller = StreamController<BonjourRecord>();

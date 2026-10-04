@@ -38,13 +38,13 @@ const Duration kDefaultClipboardPollInterval = Duration(milliseconds: 500);
 /// [changeCount] stream only when the count increases (avoiding spurious
 /// wakes for unchanged reads). The stream is a broadcast stream controlled
 /// internally.
-class MacosClipboard implements ClipboardInterface {
+class PollingClipboard implements ClipboardInterface {
   /// Creates the macOS clipboard adapter.
   ///
   /// [backend] provides the raw NSPasteboard access. [pollInterval]
   /// controls the changeCount polling cadence; defaults to
   /// [kDefaultClipboardPollInterval].
-  MacosClipboard({
+  PollingClipboard({
     PasteboardBackend? backend,
     Duration pollInterval = kDefaultClipboardPollInterval,
   })  : _backend = backend ?? const MethodChannelPasteboardBackend(),

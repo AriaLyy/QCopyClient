@@ -1,38 +1,38 @@
 // T-21 (D-F02) — macOS global hotkey tests (AC-T21-1).
 //
 // Seams under test:
-//   * [MacosHotkey.normalizeAccelerator] — pure accelerator normalization
+//   * [GlobalHotkey.normalizeAccelerator] — pure accelerator normalization
 //     (unit-tested directly, no platform channels).
-//   * [MacosHotkey.register] / [MacosHotkey.unregisterAll] — registration,
+//   * [GlobalHotkey.register] / [GlobalHotkey.unregisterAll] — registration,
 //     callback dispatch, teardown. Driven through the injectable
 //     [HotkeyRegistrar] seam so no `hotkey_manager` platform code runs here.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_desktop/platform/macos_hotkey.dart';
+import 'package:qcopy_desktop/platform/global_hotkey.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
-  group('MacosHotkey.normalizeAccelerator (pure)', () {
+  group('GlobalHotkey.normalizeAccelerator (pure)', () {
     test('lower-cases a mixed-case accelerator', () {
-      expect(MacosHotkey.normalizeAccelerator('Cmd+K'), 'cmd+k');
+      expect(GlobalHotkey.normalizeAccelerator('Cmd+K'), 'cmd+k');
     });
 
     test('normalizes the meta alias "meta" to "cmd"', () {
-      expect(MacosHotkey.normalizeAccelerator('Meta+K'), 'cmd+k');
+      expect(GlobalHotkey.normalizeAccelerator('Meta+K'), 'cmd+k');
     });
 
     test('normalizes a multi-modifier accelerator', () {
-      expect(MacosHotkey.normalizeAccelerator('Cmd+Shift+K'), 'cmd+shift+k');
+      expect(GlobalHotkey.normalizeAccelerator('Cmd+Shift+K'), 'cmd+shift+k');
     });
 
     test('is idempotent on an already-canonical accelerator', () {
-      expect(MacosHotkey.normalizeAccelerator('cmd+k'), 'cmd+k');
+      expect(GlobalHotkey.normalizeAccelerator('cmd+k'), 'cmd+k');
     });
   });
 
-  group('MacosHotkey.register (AC-T21-1)', () {
+  group('GlobalHotkey.register (AC-T21-1)', () {
     test('delegates registration to the backend with a normalized key', () async {
       final registrar = _RecordingRegistrar();
-      final hotkey = MacosHotkey(registrar: registrar);
+      final hotkey = GlobalHotkey(registrar: registrar);
       var fired = 0;
 
       await hotkey.register('Cmd+K', () => fired++);
@@ -45,7 +45,7 @@ void main() {
 
     test('re-registering the same key replaces the callback', () async {
       final registrar = _RecordingRegistrar();
-      final hotkey = MacosHotkey(registrar: registrar);
+      final hotkey = GlobalHotkey(registrar: registrar);
       var first = 0;
       var second = 0;
 
@@ -59,7 +59,7 @@ void main() {
 
     test('supports multiple distinct accelerators simultaneously', () async {
       final registrar = _RecordingRegistrar();
-      final hotkey = MacosHotkey(registrar: registrar);
+      final hotkey = GlobalHotkey(registrar: registrar);
       var popup = 0;
       var settings = 0;
 
@@ -73,10 +73,10 @@ void main() {
     });
   });
 
-  group('MacosHotkey.unregisterAll (AC-T21-1 teardown)', () {
+  group('GlobalHotkey.unregisterAll (AC-T21-1 teardown)', () {
     test('clears all registrations and stops dispatching callbacks', () async {
       final registrar = _RecordingRegistrar();
-      final hotkey = MacosHotkey(registrar: registrar);
+      final hotkey = GlobalHotkey(registrar: registrar);
       var fired = 0;
 
       await hotkey.register('cmd+k', () => fired++);
@@ -89,7 +89,7 @@ void main() {
 
     test('is a safe no-op when nothing was registered (boundary)', () async {
       final registrar = _RecordingRegistrar();
-      final hotkey = MacosHotkey(registrar: registrar);
+      final hotkey = GlobalHotkey(registrar: registrar);
 
       await hotkey.unregisterAll();
 
@@ -97,9 +97,9 @@ void main() {
     });
   });
 
-  group('MacosHotkey implements HotkeyInterface (DIP)', () {
+  group('GlobalHotkey implements HotkeyInterface (DIP)', () {
     test('is a HotkeyInterface', () {
-      final hotkey = MacosHotkey(registrar: _RecordingRegistrar());
+      final hotkey = GlobalHotkey(registrar: _RecordingRegistrar());
       expect(hotkey, isA<HotkeyInterface>());
     });
   });
@@ -107,7 +107,7 @@ void main() {
   group('backend failures (platform exception handling)', () {
     test('propagates a registration error from the backend', () async {
       final hotkey =
-          MacosHotkey(registrar: _ErrorRegistrar());
+          GlobalHotkey(registrar: _ErrorRegistrar());
       await expectLater(
         hotkey.register('cmd+k', () {}),
         throwsA(isA<HotkeyRegistrationException>()),
@@ -115,7 +115,7 @@ void main() {
     });
 
     test('propagates an unregister error from the backend', () async {
-      final hotkey = MacosHotkey(
+      final hotkey = GlobalHotkey(
         registrar: _ErrorRegistrar(unregisterFails: true),
       );
       await expectLater(

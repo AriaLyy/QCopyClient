@@ -2,38 +2,37 @@
 ///
 /// This is the DIP boundary: qcopy_sync depends on abstract interfaces
 /// ([KeyStoreInterface], [MdnsInterface]); the desktop app provides the
-/// concrete macOS implementations here, wired through Riverpod providers.
+/// concrete desktop implementations here, wired through Riverpod providers.
 ///
-/// Two categories of providers exist:
+/// Implementations are platform-neutral by name ([PollingClipboard],
+/// [GlobalHotkey], ...) and currently resolve to the macOS flavour on every
+/// host. Windows arms land per-task behind the [kHostIsWindows] dispatch:
+/// keychain (T-40), pasteboard backend (T-41), hotkey accelerator (T-42),
+/// tray (T-43), autostart (T-44), notifications (T-45).
 ///
-/// 1. **Real implementations** (delivered): [MacosKeystore] (T-04) and
-///    [MacosMdns] (T-13). These are production-ready.
-///
-/// 2. **Stub injection points** (TODO B6): [MacosClipboard] (T-17),
-///    [MacosNotification] (T-18), [MacosTray] (T-19), [MacosHotkey] (T-21).
-///    These are compile-only placeholders that throw [UnimplementedError] at
-///    runtime. They exist so the DI graph is complete and the app compiles;
-///    each is overridden by its real implementation when the corresponding
-///    B6 task lands.
-///
-/// AC-T16-1: ProviderScope overrides inject macOS platform impl.
+/// AC-T16-1: ProviderScope overrides inject platform impls; tests keep using
+/// fake seams and are unaffected by host dispatch.
 library;
 
+import 'dart:io' show Platform;
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_desktop/platform/macos_autostart.dart';
 import 'package:qcopy_desktop/l10n/generated/app_localizations.dart';
-import 'package:qcopy_desktop/platform/macos_clipboard.dart';
-import 'package:qcopy_desktop/platform/macos_hotkey.dart';
-import 'package:qcopy_desktop/platform/macos_keystore.dart';
-import 'package:qcopy_desktop/platform/macos_mdns.dart';
-import 'package:qcopy_desktop/platform/macos_notification.dart';
-import 'package:qcopy_desktop/platform/macos_tray.dart';
+import 'package:qcopy_desktop/platform/clipboard_poller.dart';
+import 'package:qcopy_desktop/platform/global_hotkey.dart';
+import 'package:qcopy_desktop/platform/secure_keystore.dart';
+import 'package:qcopy_desktop/platform/bonjour_mdns.dart';
+import 'package:qcopy_desktop/platform/desktop_notification.dart';
+import 'package:qcopy_desktop/platform/status_item_tray.dart';
 import 'package:qcopy_desktop/platform/keychain_backend.dart';
 import 'package:qcopy_desktop/services/tray_controller.dart';
 import 'package:qcopy_desktop/services/tray_l10n.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+
+/// Whether the host OS is Windows (dispatch point for T-40 ~ T-45 arms).
+final bool kHostIsWindows = Platform.isWindows;
 
 // ---------------------------------------------------------------------------
 // Backend seam (overridable in tests)
@@ -42,8 +41,8 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 /// Keychain backend used by [keystoreProvider].
 ///
 /// In production this resolves to [SecureStorageKeychainBackend] (macOS
-/// Keychain). Tests override this provider with an in-memory double to
-/// avoid platform channels.
+/// Keychain; Windows DPAPI options land in T-40). Tests override this
+/// provider with an in-memory double to avoid platform channels.
 final keychainBackendProvider = Provider<KeychainBackend>((ref) {
   return SecureStorageKeychainBackend();
 });
@@ -52,48 +51,54 @@ final keychainBackendProvider = Provider<KeychainBackend>((ref) {
 // Real platform-interface providers (delivered)
 // ---------------------------------------------------------------------------
 
-/// Injects the macOS [KeyStoreInterface] implementation (T-04).
+/// Injects the [KeyStoreInterface] implementation (T-04).
 ///
-/// Resolves to [MacosKeystore] backed by the [keychainBackendProvider].
+/// Resolves to [SecureKeystore] backed by the [keychainBackendProvider]
+/// (macOS Keychain; Windows DPAPI options land in T-40).
 final keystoreProvider = Provider<KeyStoreInterface>((ref) {
-  return MacosKeystore(backend: ref.watch(keychainBackendProvider));
+  return SecureKeystore(backend: ref.watch(keychainBackendProvider));
 });
 
-/// Injects the macOS [MdnsInterface] implementation (T-13).
+/// Injects the [MdnsInterface] implementation (T-13).
 ///
-/// Resolves to [MacosMdns] using Bonjour via the `bonsoir` plugin.
+/// Resolves to [BonjourMdns] using Bonjour via the `bonsoir` plugin
+/// (cross-platform; Windows arm verified in T-42).
 final mdnsProvider = Provider<MdnsInterface>((ref) {
-  return MacosMdns();
+  return BonjourMdns();
 });
 
 // ---------------------------------------------------------------------------
 // Real platform-interface providers (delivered)
 // ---------------------------------------------------------------------------
 
-/// Injects the macOS [ClipboardInterface] implementation (T-17).
+/// Injects the [ClipboardInterface] implementation (T-17).
 ///
-/// Resolves to [MacosClipboard] which polls NSPasteboard.changeCount via a
-/// [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
+/// Resolves to [PollingClipboard] which polls the pasteboard sequence number
+/// via a [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
 /// provider through the abstract [ClipboardInterface] contract (DIP).
+/// Windows swaps in the Win32 FFI backend in T-41.
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
-  return MacosClipboard();
+  return PollingClipboard();
 });
 
-/// Injection point for the macOS system-notification adapter (T-18 / US-T06).
+/// Injection point for the system-notification adapter (T-18 / US-T06).
 ///
-/// Resolves to [MacosNotification] which wraps UNUserNotificationCenter via
-/// a [NotificationBackend]. Typed against the [NotificationInterface] contract
-/// (DIP) so the [BroadcastHandler] and tests depend only on the abstraction.
+/// Resolves to [DesktopNotification] which wraps the platform notification
+/// center via a [NotificationBackend]. Typed against the
+/// [NotificationInterface] contract (DIP) so the [BroadcastHandler] and tests
+/// depend only on the abstraction. Windows swaps in the local_notifier
+/// backend in T-45.
 final notificationProvider = Provider<NotificationInterface>((ref) {
-  return MacosNotification();
+  return DesktopNotification();
 });
 
-/// Injection point for the macOS system-tray adapter.
+/// Injection point for the system-tray adapter.
 ///
-/// Resolves to [MacosTray] (T-19) implementing [TrayInterface]. Typed against
-/// the interface (DIP) so tests override with a fake tray.
+/// Resolves to [StatusItemTray] (T-19) implementing [TrayInterface]. Typed
+/// against the interface (DIP) so tests override with a fake tray. Windows
+/// swaps in the NotifyIcon tray (double-click to summon) in T-43.
 final trayProvider = Provider<TrayInterface>((ref) {
-  return MacosTray();
+  return StatusItemTray();
 });
 
 // ---------------------------------------------------------------------------
@@ -144,19 +149,20 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
   );
 });
 
-/// Injects the macOS [HotkeyInterface] implementation (T-21, D-F02).
+/// Injects the [HotkeyInterface] implementation (T-21, D-F02).
 ///
-/// Resolves to [MacosHotkey] backed by the `hotkey_manager` plugin; ⌘K is
-/// registered system-wide to summon the history popup from any foreground
-/// application.
+/// Resolves to [GlobalHotkey] backed by the `hotkey_manager` plugin; ⌘K
+/// (Ctrl+K on Windows, T-42) is registered system-wide to summon the history
+/// popup from any foreground application.
 final hotkeyProvider = Provider<HotkeyInterface>((ref) {
-  return MacosHotkey();
+  return GlobalHotkey();
 });
 
-/// Injects the macOS auto-start service (T-21, D-F05).
+/// Injects the auto-start service (T-21, D-F05).
 ///
 /// Resolves to [AutostartService], which writes/removes the
-/// `com.qcopy.desktop` LaunchAgent to toggle login auto-start.
+/// `com.qcopy.desktop` LaunchAgent to toggle login auto-start. Windows swaps
+/// in the registry `Run` key implementation (T-44).
 final autostartProvider = Provider<AutostartService>((ref) {
   return AutostartService();
 });

@@ -1,6 +1,6 @@
-// T-17 RED: tests for MacosClipboard — the NSPasteboard changeCount adapter.
+// T-17 RED: tests for PollingClipboard — the NSPasteboard changeCount adapter.
 //
-// Seam under test: MacosClipboard, the platform [ClipboardInterface] impl.
+// Seam under test: PollingClipboard, the platform [ClipboardInterface] impl.
 // The real NSPasteboard is unavailable in `flutter test`, so we inject a
 // [FakePasteboardBackend] double that exposes a controllable changeCount and
 // snapshot data. This verifies the polling + stream + read/write LOGIC — the
@@ -12,12 +12,12 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_desktop/platform/macos_clipboard.dart';
+import 'package:qcopy_desktop/platform/clipboard_poller.dart';
 import 'package:qcopy_desktop/platform/pasteboard_backend.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
-  group('MacosClipboard', () {
+  group('PollingClipboard', () {
     late FakePasteboardBackend backend;
 
     setUp(() {
@@ -25,7 +25,7 @@ void main() {
     });
 
     test('implements ClipboardInterface (AC-T16-1 DI contract)', () {
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
       expect(clipboard, isA<ClipboardInterface>());
     });
 
@@ -39,7 +39,7 @@ void main() {
         () {
       fakeAsync((async) {
         backend.changeCount = 0;
-        final clipboard = MacosClipboard(
+        final clipboard = PollingClipboard(
           backend: backend,
           pollInterval: const Duration(milliseconds: 500),
         );
@@ -69,7 +69,7 @@ void main() {
     test('changeCount stream does NOT emit when the count is unchanged', () {
       fakeAsync((async) {
         backend.changeCount = 5;
-        final clipboard = MacosClipboard(
+        final clipboard = PollingClipboard(
           backend: backend,
           pollInterval: const Duration(milliseconds: 200),
         );
@@ -89,7 +89,7 @@ void main() {
     test('start establishes the initial baseline without emitting it', () {
       fakeAsync((async) {
         backend.changeCount = 42;
-        final clipboard = MacosClipboard(
+        final clipboard = PollingClipboard(
           backend: backend,
           pollInterval: const Duration(milliseconds: 100),
         );
@@ -113,7 +113,7 @@ void main() {
     test('read() returns a text snapshot when the pasteboard holds a string',
         () {
       backend.text = 'clipboard text';
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
 
       final snapshot = clipboard.read();
       expect(snapshot.isText, isTrue);
@@ -123,7 +123,7 @@ void main() {
     test('read() returns an image snapshot when the pasteboard holds image '
         'data', () {
       backend.imageBytes = [1, 2, 3, 4];
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
 
       final snapshot = clipboard.read();
       expect(snapshot.isImage, isTrue);
@@ -133,7 +133,7 @@ void main() {
     test('read() returns a file snapshot when the pasteboard holds a file URL',
         () {
       backend.filePath = '/Users/test/screenshot.png';
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
 
       final snapshot = clipboard.read();
       expect(snapshot.isFile, isTrue);
@@ -145,13 +145,13 @@ void main() {
         ..text = 'hello'
         ..imageBytes = [9, 9]
         ..filePath = '/tmp/x';
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
 
       expect(clipboard.read().isText, isTrue);
     });
 
     test('read() returns empty snapshot when pasteboard has nothing', () {
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
       expect(clipboard.read().isEmpty, isTrue);
     });
 
@@ -160,7 +160,7 @@ void main() {
     // ------------------------------------------------------------------
 
     test('writeText delegates to the backend', () {
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
       clipboard.writeText('overwrite me');
       expect(backend.writtenText, 'overwrite me');
     });
@@ -172,7 +172,7 @@ void main() {
     test('stop() cancels polling (no further emissions)', () {
       fakeAsync((async) {
         backend.changeCount = 0;
-        final clipboard = MacosClipboard(
+        final clipboard = PollingClipboard(
           backend: backend,
           pollInterval: const Duration(milliseconds: 100),
         );
@@ -194,7 +194,7 @@ void main() {
     });
 
     test('isRunning reflects start/stop state', () {
-      final clipboard = MacosClipboard(backend: backend);
+      final clipboard = PollingClipboard(backend: backend);
       expect(clipboard.isRunning, isFalse);
 
       clipboard.start();
@@ -207,7 +207,7 @@ void main() {
     test('start() is idempotent (double-start does not create two timers)', () {
       fakeAsync((async) {
         backend.changeCount = 0;
-        final clipboard = MacosClipboard(
+        final clipboard = PollingClipboard(
           backend: backend,
           pollInterval: const Duration(milliseconds: 100),
         );
@@ -230,7 +230,7 @@ void main() {
 /// In-memory [PasteboardBackend] double for testing.
 ///
 /// Exposes settable fields that mimic the NSPasteboard state without any
-/// platform-channel calls, so MacosClipboard's polling/stream logic is fully
+/// platform-channel calls, so PollingClipboard's polling/stream logic is fully
 /// testable under FakeAsync.
 class FakePasteboardBackend implements PasteboardBackend {
   @override
