@@ -1,6 +1,6 @@
 # Review — Issue #43
 
-T-43 托盘 Windows · 分支 `feature/43` · merge → `releases/20261003/1.2` · Issue #43
+PR #82 · merge → `releases/20261003/1.2` · merge_commit `b62c188`
 
 ## 任务
 
