@@ -1,6 +1,6 @@
 # Review — Issue #41
 
-T-41 剪贴板 Win32 FFI · 分支 `feature/41` · merge → `releases/20261003/1.2` · Issue #41
+PR #80 · merge → `releases/20261003/1.2` · merge_commit `b792de4`
 
 ## 任务
 
