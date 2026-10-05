@@ -30,7 +30,7 @@ class AssistantFilterChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return SizedBox(
-      height: QCopyMobileDimens.chipHeight + QCopySpacing.space2,
+      height: QCopyCompactDimens.chipHeight + QCopySpacing.space2,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding:

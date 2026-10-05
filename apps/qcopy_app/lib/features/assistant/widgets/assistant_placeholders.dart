@@ -39,13 +39,13 @@ class _AssistantSkeletonState extends State<AssistantSkeleton>
         itemCount: 6,
         physics: const NeverScrollableScrollPhysics(),
         itemBuilder: (context, index) => SizedBox(
-          height: QCopyMobileDimens.listItemHeight,
+          height: QCopyCompactDimens.listItemHeight,
           child: Row(
             children: [
               const SizedBox(width: QCopySpacing.space4),
               Container(
-                width: QCopyMobileDimens.thumbSize,
-                height: QCopyMobileDimens.thumbSize,
+                width: QCopyCompactDimens.thumbSize,
+                height: QCopyCompactDimens.thumbSize,
                 decoration: BoxDecoration(
                   color: base,
                   borderRadius: const BorderRadius.all(
@@ -60,13 +60,13 @@ class _AssistantSkeletonState extends State<AssistantSkeleton>
                 children: [
                   Container(
                     width: 220,
-                    height: QCopyTypographyMobile.titleMd,
+                    height: QCopyTypographyCompact.titleMd,
                     color: base,
                   ),
                   const SizedBox(height: QCopySpacing.space2),
                   Container(
                     width: 140,
-                    height: QCopyTypographyMobile.bodySm,
+                    height: QCopyTypographyCompact.bodySm,
                     color: base,
                   ),
                 ],
@@ -172,7 +172,7 @@ class _Centered extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              fontSize: QCopyTypographyMobile.titleMd,
+              fontSize: QCopyTypographyCompact.titleMd,
               fontWeight: FontWeight.w600,
               color: titleColor,
             ),
@@ -182,7 +182,7 @@ class _Centered extends StatelessWidget {
             Text(
               body!,
               style: TextStyle(
-                fontSize: QCopyTypographyMobile.bodySm,
+                fontSize: QCopyTypographyCompact.bodySm,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),

@@ -55,7 +55,7 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
     return SafeArea(
       top: false,
       child: SizedBox(
-        height: QCopyMobileDimens.bottomBarHeight,
+        height: QCopyCompactDimens.bottomBarHeight,
         child: Padding(
           padding:
               const EdgeInsets.symmetric(horizontal: QCopySpacing.space3),
@@ -67,7 +67,7 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
                   controller: _controller,
                   onSubmitted: (_) => _submit(),
                   style: const TextStyle(
-                      fontSize: QCopyTypographyMobile.bodyMd),
+                      fontSize: QCopyTypographyCompact.bodyMd),
                   decoration: InputDecoration(
                     hintText: l10n.inputHint,
                     isDense: true,

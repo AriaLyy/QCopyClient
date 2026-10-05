@@ -874,5 +874,656 @@
         "type": "int"
       }
     }
+  },
+  "statusOnline": "Connected",
+  "@statusOnline": {
+    "description": "Connection status: online / connected."
+  },
+  "statusReconnecting": "Reconnecting…",
+  "@statusReconnecting": {
+    "description": "Connection status: reconnecting with backoff."
+  },
+  "statusOffline": "Disconnected",
+  "@statusOffline": {
+    "description": "Connection status: offline / disconnected."
+  },
+  "statusPairing": "Pairing",
+  "@statusPairing": {
+    "description": "Connection status: pairing in progress."
+  },
+  "statusPaused": "Sync paused",
+  "@statusPaused": {
+    "description": "Connection status: sync manually paused."
+  },
+  "bootPlaceholder": "QCopy Desktop — starting up",
+  "@bootPlaceholder": {
+    "description": "Placeholder text shown while the desktop shell initializes."
+  },
+  "trayTooltipOnline": "QCopy — Connected",
+  "@trayTooltipOnline": {
+    "description": "Tray tooltip shown when the connection is online."
+  },
+  "trayTooltipReconnecting": "QCopy — Reconnecting… (attempt {attempt}, retry in {seconds}s)",
+  "@trayTooltipReconnecting": {
+    "description": "Tray tooltip shown while reconnecting with a countdown.",
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "trayTooltipReconnectingNoCountdown": "QCopy — Reconnecting… (attempt {attempt})",
+  "@trayTooltipReconnectingNoCountdown": {
+    "description": "Tray tooltip shown while reconnecting without a known countdown.",
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      }
+    }
+  },
+  "trayTooltipOffline": "QCopy — Disconnected · offline changes will sync after reconnect",
+  "@trayTooltipOffline": {
+    "description": "Tray tooltip shown when offline."
+  },
+  "trayTooltipPairing": "QCopy — Pairing",
+  "@trayTooltipPairing": {
+    "description": "Tray tooltip shown while pairing."
+  },
+  "trayTooltipPaused": "QCopy — Sync paused",
+  "@trayTooltipPaused": {
+    "description": "Tray tooltip shown while sync is manually paused."
+  },
+  "trayMenuOpenPopup": "Open history popup",
+  "@trayMenuOpenPopup": {
+    "description": "Context-menu item: open the history popup (⌘K)."
+  },
+  "trayMenuStatusConnected": "● Connected",
+  "@trayMenuStatusConnected": {
+    "description": "Context-menu status row when online (read-only)."
+  },
+  "trayMenuStatusReconnecting": "● Reconnecting",
+  "@trayMenuStatusReconnecting": {
+    "description": "Context-menu status row while reconnecting (read-only)."
+  },
+  "trayMenuStatusDisconnected": "● Disconnected",
+  "@trayMenuStatusDisconnected": {
+    "description": "Context-menu status row when offline (read-only)."
+  },
+  "trayMenuStatusPairing": "● Pairing",
+  "@trayMenuStatusPairing": {
+    "description": "Context-menu status row while pairing (read-only)."
+  },
+  "trayMenuStatusPaused": "● Paused",
+  "@trayMenuStatusPaused": {
+    "description": "Context-menu status row while sync is paused (read-only)."
+  },
+  "trayMenuPause": "Pause sync",
+  "@trayMenuPause": {
+    "description": "Context-menu item: pause clipboard sync."
+  },
+  "trayMenuResume": "Resume sync",
+  "@trayMenuResume": {
+    "description": "Context-menu item: resume clipboard sync."
+  },
+  "trayMenuSettings": "Settings…",
+  "@trayMenuSettings": {
+    "description": "Context-menu item: open the settings window (⌘,)."
+  },
+  "trayMenuRepairPairing": "Repair pairing…",
+  "@trayMenuRepairPairing": {
+    "description": "Context-menu item: re-enter the pairing flow."
+  },
+  "trayMenuQuit": "Quit QCopy",
+  "@trayMenuQuit": {
+    "description": "Context-menu item: quit the application."
+  },
+  "trayKickedToast": "This device has been revoked",
+  "@trayKickedToast": {
+    "description": "System toast shown when the server kicks (revokes) this device."
+  },
+  "historySearchHint": "Search clipboard…",
+  "@historySearchHint": {
+    "description": "Placeholder text for the history popup search field."
+  },
+  "historyPinnedSection": "Pinned",
+  "@historyPinnedSection": {
+    "description": "Section header for pinned clip items."
+  },
+  "historyRecentSection": "Recent",
+  "@historyRecentSection": {
+    "description": "Section header for recent clip items."
+  },
+  "historyEmptyTitle": "No clipboard history yet",
+  "@historyEmptyTitle": {
+    "description": "Title shown when there is no clipboard history."
+  },
+  "historyEmptyDesc": "Copied content will appear here",
+  "@historyEmptyDesc": {
+    "description": "Description shown when there is no clipboard history."
+  },
+  "historyNoResults": "No results for \"{query}\"",
+  "@historyNoResults": {
+    "description": "Shown when the search query returns no results.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "historyClearSearch": "Clear search",
+  "@historyClearSearch": {
+    "description": "Button label to clear the active search query."
+  },
+  "historyCopiedToast": "Copied",
+  "@historyCopiedToast": {
+    "description": "Toast shown after selecting an item (written to clipboard)."
+  },
+  "historyDeletedToast": "Deleted",
+  "@historyDeletedToast": {
+    "description": "SnackBar message shown after deleting an item."
+  },
+  "historyUndo": "Undo",
+  "@historyUndo": {
+    "description": "SnackBar action to undo a deletion."
+  },
+  "historyOfflineBar": "Offline · showing local cache only",
+  "@historyOfflineBar": {
+    "description": "Bottom bar shown when the connection is offline."
+  },
+  "historyRetryButton": "Retry",
+  "@historyRetryButton": {
+    "description": "Button to retry loading after an error."
+  },
+  "historyLoadError": "Failed to load local data",
+  "@historyLoadError": {
+    "description": "Error message shown when local cache cannot be read."
+  },
+  "historyPinTooltip": "Pin",
+  "@historyPinTooltip": {
+    "description": "Tooltip for the pin button on a clip item."
+  },
+  "historyUnpinTooltip": "Unpin",
+  "@historyUnpinTooltip": {
+    "description": "Tooltip for the unpin button on a pinned clip item."
+  },
+  "historyDeleteTooltip": "Delete",
+  "@historyDeleteTooltip": {
+    "description": "Tooltip for the delete button on a clip item."
+  },
+  "historyDownloadTooltip": "Download",
+  "@historyDownloadTooltip": {
+    "description": "Tooltip for the download button on an undownloaded file item."
+  },
+  "historyImageLabel": "Image {width}x{height}",
+  "@historyImageLabel": {
+    "description": "Label for an image clip item showing dimensions.",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "historyImageGeneric": "Image",
+  "@historyImageGeneric": {
+    "description": "Generic label for an image clip item without known dimensions."
+  },
+  "historyFileNotDownloaded": "Not downloaded",
+  "@historyFileNotDownloaded": {
+    "description": "Label for a file_large item that has not been downloaded."
+  },
+  "historySyncing": "Syncing…",
+  "@historySyncing": {
+    "description": "Caption shown in the sync progress bar."
+  },
+  "settingsGeneralSection": "General",
+  "@settingsGeneralSection": {
+    "description": "Section header for general settings."
+  },
+  "settingsAutostart": "Launch QCopy at login",
+  "@settingsAutostart": {
+    "description": "Label for the auto-start toggle switch."
+  },
+  "settingsStatusOnlineDevice": "Connected · {device}",
+  "@settingsStatusOnlineDevice": {
+    "description": "Status bar text when online with a device name.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingGuideTitle": "Pairing Guide",
+  "@pairingGuideTitle": {
+    "description": "Window title for the pairing guide."
+  },
+  "pairingGuideStepDiscovery": "Discover",
+  "@pairingGuideStepDiscovery": {
+    "description": "Step indicator label: discovery step."
+  },
+  "pairingGuideStepAddress": "Address",
+  "@pairingGuideStepAddress": {
+    "description": "Step indicator label: address input step."
+  },
+  "pairingGuideStepFingerprint": "Fingerprint",
+  "@pairingGuideStepFingerprint": {
+    "description": "Step indicator label: fingerprint verification step."
+  },
+  "pairingGuideStepCode": "Code",
+  "@pairingGuideStepCode": {
+    "description": "Step indicator label: TOTP code step."
+  },
+  "pairingGuideStepHandshake": "Handshake",
+  "@pairingGuideStepHandshake": {
+    "description": "Step indicator label: handshake step."
+  },
+  "pairingGuideSearching": "Searching local network…",
+  "@pairingGuideSearching": {
+    "description": "Loading text while mDNS discovery is in progress."
+  },
+  "pairingGuideNoHubFound": "No QCopy hub found on this network",
+  "@pairingGuideNoHubFound": {
+    "description": "Empty state when no hub is discovered within the timeout."
+  },
+  "pairingGuideManualInput": "Enter address manually",
+  "@pairingGuideManualInput": {
+    "description": "Button to switch to manual host:port entry."
+  },
+  "pairingGuideManualInputHint": "For cross-network or isolated environments, enter the address manually.",
+  "@pairingGuideManualInputHint": {
+    "description": "Hint text under the manual input button."
+  },
+  "pairingGuideSelectHub": "Select a QCopy hub",
+  "@pairingGuideSelectHub": {
+    "description": "Section header above the discovered hub list."
+  },
+  "pairingGuideEnterAddress": "Enter hub address",
+  "@pairingGuideEnterAddress": {
+    "description": "Section header for the host:port input step."
+  },
+  "pairingGuideHostHint": "192.168.1.10:8443",
+  "@pairingGuideHostHint": {
+    "description": "Placeholder for the hub address input."
+  },
+  "pairingGuidePairingIdLabel": "Pairing ID",
+  "@pairingGuidePairingIdLabel": {
+    "description": "Label for the pairing ID input field."
+  },
+  "pairingGuidePairingIdHint": "Copy from the dashboard",
+  "@pairingGuidePairingIdHint": {
+    "description": "Placeholder for the pairing ID input."
+  },
+  "pairingGuideEnsureInvite": "Make sure the dashboard has generated a pairing invite.",
+  "@pairingGuideEnsureInvite": {
+    "description": "Helper text reminding the user to generate an invite first."
+  },
+  "pairingGuideHostError": "Please enter a valid address, e.g. 192.168.1.10:8443",
+  "@pairingGuideHostError": {
+    "description": "Validation error for an invalid hub address."
+  },
+  "pairingGuidePairingIdError": "Please enter the pairing ID from the dashboard.",
+  "@pairingGuidePairingIdError": {
+    "description": "Validation error for a missing pairing ID."
+  },
+  "pairingGuideNext": "Next",
+  "@pairingGuideNext": {
+    "description": "Button to advance to the next step."
+  },
+  "pairingGuideBack": "Back",
+  "@pairingGuideBack": {
+    "description": "Button to return to the previous step."
+  },
+  "pairingGuideHelloError": "Cannot connect to hub: {reason}",
+  "@pairingGuideHelloError": {
+    "description": "Error toast when the hello request fails.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingGuideVerifyFingerprint": "Verify the fingerprint",
+  "@pairingGuideVerifyFingerprint": {
+    "description": "Section header for the fingerprint verification step."
+  },
+  "pairingGuideServerFingerprint": "Hub fingerprint (first 8 bytes):",
+  "@pairingGuideServerFingerprint": {
+    "description": "Label above the displayed server fingerprint."
+  },
+  "pairingGuideFingerprintInstruction": "Go to the dashboard Device Management and check if the first 8 bytes match.",
+  "@pairingGuideFingerprintInstruction": {
+    "description": "Instruction telling the user to compare fingerprints."
+  },
+  "pairingGuideFingerprintMatch": "They match",
+  "@pairingGuideFingerprintMatch": {
+    "description": "Radio option: fingerprint confirmed matching."
+  },
+  "pairingGuideFingerprintMismatch": "They don't match (will abort)",
+  "@pairingGuideFingerprintMismatch": {
+    "description": "Radio option: fingerprint does not match."
+  },
+  "pairingGuideConfirmContinue": "Confirmed, continue",
+  "@pairingGuideConfirmContinue": {
+    "description": "Button to proceed after confirming the fingerprint."
+  },
+  "pairingGuideFingerprintMismatchTitle": "Fingerprint mismatch",
+  "@pairingGuideFingerprintMismatchTitle": {
+    "description": "Title of the mismatch abort dialog."
+  },
+  "pairingGuideFingerprintMismatchBody": "Possible man-in-the-middle attack. Pairing has been aborted for your safety.",
+  "@pairingGuideFingerprintMismatchBody": {
+    "description": "Body text of the mismatch abort dialog."
+  },
+  "pairingGuideEnterTotp": "Enter pairing code",
+  "@pairingGuideEnterTotp": {
+    "description": "Section header for the TOTP input step."
+  },
+  "pairingGuideTotpLabel": "6-digit pairing code from dashboard (updates every 30s):",
+  "@pairingGuideTotpLabel": {
+    "description": "Label above the TOTP input fields."
+  },
+  "pairingGuideTotpRefreshIn": "Code refreshes in {seconds}s",
+  "@pairingGuideTotpRefreshIn": {
+    "description": "Countdown text showing when the TOTP code will refresh.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "pairingGuideTotpExpiringSoon": "Expiring soon…",
+  "@pairingGuideTotpExpiringSoon": {
+    "description": "Warning text when less than 5 seconds remain."
+  },
+  "pairingGuideTotpRefreshed": "Pairing code refreshed, please re-enter",
+  "@pairingGuideTotpRefreshed": {
+    "description": "Toast shown when the TOTP window rotates and input is cleared."
+  },
+  "pairingGuideStartPairing": "Start pairing",
+  "@pairingGuideStartPairing": {
+    "description": "Button to begin the SPAKE2 handshake."
+  },
+  "pairingGuideHandshaking": "Handshaking with hub…",
+  "@pairingGuideHandshaking": {
+    "description": "Title shown during the handshake step."
+  },
+  "pairingGuideSpake2Status": "SPAKE2 handshake · verifying code and signature",
+  "@pairingGuideSpake2Status": {
+    "description": "Status text during the SPAKE2 handshake."
+  },
+  "pairingGuideDoNotClose": "This usually takes 2-3 seconds. Please don't close the window.",
+  "@pairingGuideDoNotClose": {
+    "description": "Reassurance text during the handshake."
+  },
+  "pairingGuideSuccess": "Pairing successful!",
+  "@pairingGuideSuccess": {
+    "description": "Heading shown on the success step."
+  },
+  "pairingGuideDeviceLabel": "Device: {name}",
+  "@pairingGuideDeviceLabel": {
+    "description": "Label showing the paired device name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingGuideDeviceIdLabel": "Device ID: {id}",
+  "@pairingGuideDeviceIdLabel": {
+    "description": "Label showing the assigned device ID.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingGuideFingerprintSaved": "Fingerprint saved. Future connections will verify automatically.",
+  "@pairingGuideFingerprintSaved": {
+    "description": "Confirmation text on the success step."
+  },
+  "pairingGuideDone": "Done, start using",
+  "@pairingGuideDone": {
+    "description": "Button to close the pairing guide on success."
+  },
+  "pairingGuideFailed": "Pairing failed",
+  "@pairingGuideFailed": {
+    "description": "Heading shown on the failure step."
+  },
+  "pairingGuideFailSpake2": "TOTP mismatch or payload tampered. Check the code and try again.",
+  "@pairingGuideFailSpake2": {
+    "description": "Failure reason for SPAKE2 verification failure."
+  },
+  "pairingGuideFailSig": "Signature verification error.",
+  "@pairingGuideFailSig": {
+    "description": "Failure reason for ed25519 signature failure."
+  },
+  "pairingGuideFailUsed": "Pairing invite already used or expired. Please regenerate on the dashboard.",
+  "@pairingGuideFailUsed": {
+    "description": "Failure reason for used/expired pairing ID."
+  },
+  "pairingGuideFailBlocked": "Rate limited. Unblocks in {minutes} min.",
+  "@pairingGuideFailBlocked": {
+    "description": "Failure reason when blocked by IP rate limiting.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pairingGuideFailNetwork": "Network error. Please check your connection and retry.",
+  "@pairingGuideFailNetwork": {
+    "description": "Failure reason for network/timeout errors."
+  },
+  "pairingGuideFailUnknown": "Unknown error: {reason}",
+  "@pairingGuideFailUnknown": {
+    "description": "Failure reason for unmapped errors.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingGuideRetryTotp": "Back to pairing code",
+  "@pairingGuideRetryTotp": {
+    "description": "Button to go back to the TOTP step from failure."
+  },
+  "pairingGuideRediscover": "Rediscover",
+  "@pairingGuideRediscover": {
+    "description": "Button to restart discovery from the failure step."
+  },
+  "pairingGuideClose": "Close",
+  "@pairingGuideClose": {
+    "description": "Button to close the mismatch dialog."
+  },
+  "fileListTitle": "Files",
+  "@fileListTitle": {
+    "description": "Window title for the file list window."
+  },
+  "fileListDownloadingTitle": "Files · Downloading {count}",
+  "@fileListDownloadingTitle": {
+    "description": "Window title when downloads are in progress.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListSearchHint": "Search files…",
+  "@fileListSearchHint": {
+    "description": "Placeholder for the file search input."
+  },
+  "fileListFilterAll": "All",
+  "@fileListFilterAll": {
+    "description": "Filter chip: show all file types."
+  },
+  "fileListFilterDocument": "Documents",
+  "@fileListFilterDocument": {
+    "description": "Filter chip: show document files only."
+  },
+  "fileListFilterImage": "Images",
+  "@fileListFilterImage": {
+    "description": "Filter chip: show image files only."
+  },
+  "fileListFilterArchive": "Archives",
+  "@fileListFilterArchive": {
+    "description": "Filter chip: show archive files only."
+  },
+  "fileListFilterOther": "Other",
+  "@fileListFilterOther": {
+    "description": "Filter chip: show other file types."
+  },
+  "fileListPinnedSection": "Pinned ({count})",
+  "@fileListPinnedSection": {
+    "description": "Section header for pinned files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListRecentSection": "Recent",
+  "@fileListRecentSection": {
+    "description": "Section header for recent files."
+  },
+  "fileListEmptyTitle": "No files yet",
+  "@fileListEmptyTitle": {
+    "description": "Empty state heading when no files exist."
+  },
+  "fileListEmptyBody": "Files sent from other devices will appear here",
+  "@fileListEmptyBody": {
+    "description": "Empty state subtext."
+  },
+  "fileListNoResults": "No matching files",
+  "@fileListNoResults": {
+    "description": "Shown when search/filter matches nothing."
+  },
+  "fileListClearFilters": "Clear filters",
+  "@fileListClearFilters": {
+    "description": "Button to clear search and filters."
+  },
+  "fileListStatusNotDownloaded": "Not downloaded",
+  "@fileListStatusNotDownloaded": {
+    "description": "Badge: file not yet downloaded."
+  },
+  "fileListStatusDownloading": "Downloading {percent}%",
+  "@fileListStatusDownloading": {
+    "description": "Badge: download in progress with percentage.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListStatusQueued": "Queued",
+  "@fileListStatusQueued": {
+    "description": "Badge: download waiting in queue."
+  },
+  "fileListStatusDownloaded": "Downloaded",
+  "@fileListStatusDownloaded": {
+    "description": "Badge: download complete."
+  },
+  "fileListStatusFailed": "Download failed",
+  "@fileListStatusFailed": {
+    "description": "Badge: download failed."
+  },
+  "fileListButtonDownload": "Download",
+  "@fileListButtonDownload": {
+    "description": "Button: start download."
+  },
+  "fileListButtonCancel": "Cancel",
+  "@fileListButtonCancel": {
+    "description": "Button: cancel active download."
+  },
+  "fileListButtonOpen": "Open",
+  "@fileListButtonOpen": {
+    "description": "Button: open downloaded file."
+  },
+  "fileListButtonRetry": "Retry",
+  "@fileListButtonRetry": {
+    "description": "Button: retry failed download."
+  },
+  "fileListButtonPin": "Pin",
+  "@fileListButtonPin": {
+    "description": "Tooltip: pin file."
+  },
+  "fileListButtonUnpin": "Unpin",
+  "@fileListButtonUnpin": {
+    "description": "Tooltip: unpin file."
+  },
+  "fileListButtonDelete": "Delete",
+  "@fileListButtonDelete": {
+    "description": "Tooltip: delete file."
+  },
+  "fileListErrorNotFound": "File no longer exists on hub",
+  "@fileListErrorNotFound": {
+    "description": "Error reason: NOT_FOUND (non-retryable)."
+  },
+  "fileListErrorQuota": "Storage quota exceeded",
+  "@fileListErrorQuota": {
+    "description": "Error reason: QUOTA_EXCEEDED (non-retryable)."
+  },
+  "fileListErrorIntegrity": "File corrupted, automatically cleaned",
+  "@fileListErrorIntegrity": {
+    "description": "Error reason: sha256 mismatch (non-retryable)."
+  },
+  "fileListErrorNetwork": "Network interrupted, tap retry",
+  "@fileListErrorNetwork": {
+    "description": "Error reason: network error (retryable)."
+  },
+  "fileListErrorTimeout": "Download timed out, tap retry",
+  "@fileListErrorTimeout": {
+    "description": "Error reason: timeout (retryable)."
+  },
+  "fileListLoadError": "Failed to load file data",
+  "@fileListLoadError": {
+    "description": "Error message when local cache read fails."
+  },
+  "fileListRetryLoad": "Retry loading",
+  "@fileListRetryLoad": {
+    "description": "Button to retry loading after error."
+  },
+  "fileListDeletedToast": "Deleted",
+  "@fileListDeletedToast": {
+    "description": "SnackBar message after deleting a file."
+  },
+  "fileListUndo": "Undo",
+  "@fileListUndo": {
+    "description": "SnackBar action to undo deletion."
+  },
+  "fileListOfflineBar": "Offline · downloaded files can be opened; new downloads resume when reconnected",
+  "@fileListOfflineBar": {
+    "description": "Bottom bar shown when offline."
+  },
+  "fileListFromDevice": "from {device}",
+  "@fileListFromDevice": {
+    "description": "Caption: source device name.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "fileListDownloadingCount": "Downloading {count}",
+  "@fileListDownloadingCount": {
+    "description": "Status bar: number of active downloads.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListQueuedCount": "Queued {count}",
+  "@fileListQueuedCount": {
+    "description": "Status bar: number of queued downloads.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

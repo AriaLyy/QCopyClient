@@ -1,0 +1,181 @@
+/// Platform-interface dependency-injection layer for the QCopy desktop shell.
+///
+/// This is the DIP boundary: qcopy_sync depends on abstract interfaces
+/// ([KeyStoreInterface], [MdnsInterface]); the desktop app provides the
+/// concrete desktop implementations here, wired through Riverpod providers.
+///
+/// Implementations are platform-neutral by name ([PollingClipboard],
+/// [GlobalHotkey], ...) and currently resolve to the macOS flavour on every
+/// host. Windows arms land per-task behind the [kHostIsWindows] dispatch:
+/// keychain (T-40), pasteboard backend (T-41), hotkey accelerator (T-42),
+/// tray (T-43), autostart (T-44), notifications (T-45).
+///
+/// AC-T16-1: ProviderScope overrides inject platform impls; tests keep using
+/// fake seams and are unaffected by host dispatch.
+library;
+
+import 'dart:io' show Platform;
+import 'dart:ui';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
+import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
+import 'package:qcopy_app/platform/desktop/global_hotkey.dart';
+import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
+import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
+import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
+import 'package:qcopy_app/platform/desktop/local_notifier_backend.dart';
+import 'package:qcopy_app/platform/desktop/status_item_tray.dart';
+import 'package:qcopy_app/platform/desktop/windows_autostart.dart';
+import 'package:qcopy_app/platform/desktop/windows_tray.dart';
+import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
+import 'package:qcopy_app/platform/desktop/pasteboard_backend.dart';
+import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
+import 'package:qcopy_app/services/tray_controller.dart';
+import 'package:qcopy_app/services/tray_l10n.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
+
+/// Whether the host OS is Windows (dispatch point for T-40 ~ T-45 arms).
+final bool kHostIsWindows = Platform.isWindows;
+
+// ---------------------------------------------------------------------------
+// Backend seam (overridable in tests)
+// ---------------------------------------------------------------------------
+
+/// Keychain backend used by [keystoreProvider].
+///
+/// In production this resolves to [SecureStorageKeychainBackend] (macOS
+/// Keychain; Windows DPAPI options land in T-40). Tests override this
+/// provider with an in-memory double to avoid platform channels.
+final keychainBackendProvider = Provider<KeychainBackend>((ref) {
+  return SecureStorageKeychainBackend();
+});
+
+// ---------------------------------------------------------------------------
+// Real platform-interface providers (delivered)
+// ---------------------------------------------------------------------------
+
+/// Injects the [KeyStoreInterface] implementation (T-04).
+///
+/// Resolves to [SecureKeystore] backed by the [keychainBackendProvider]
+/// (macOS Keychain; Windows DPAPI options land in T-40).
+final keystoreProvider = Provider<KeyStoreInterface>((ref) {
+  return SecureKeystore(backend: ref.watch(keychainBackendProvider));
+});
+
+/// Injects the [MdnsInterface] implementation (T-13).
+///
+/// Resolves to [BonjourMdns] using Bonjour via the `bonsoir` plugin
+/// (cross-platform; Windows arm verified in T-42).
+final mdnsProvider = Provider<MdnsInterface>((ref) {
+  return BonjourMdns();
+});
+
+// ---------------------------------------------------------------------------
+// Real platform-interface providers (delivered)
+// ---------------------------------------------------------------------------
+
+/// Injects the [ClipboardInterface] implementation (T-17).
+///
+/// Resolves to [PollingClipboard] which polls the pasteboard sequence number
+/// via a [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
+/// provider through the abstract [ClipboardInterface] contract (DIP).
+/// Windows arms the poller with the Win32 FFI backend (T-41); macOS keeps
+/// the NSPasteboard MethodChannel backend.
+final clipboardProvider = Provider<ClipboardInterface>((ref) {
+  return PollingClipboard(
+    backend: kHostIsWindows
+        ? const WinPasteboardBackend()
+        : const MethodChannelPasteboardBackend(),
+  );
+});
+
+/// Injection point for the system-notification adapter (T-18 / US-T06).
+///
+/// Resolves to [DesktopNotification] wrapping a [NotificationBackend]:
+/// local_notifier Toasts on Windows (T-45), the UNUserNotificationCenter
+/// MethodChannel on macOS. Typed against [NotificationInterface] (DIP) so
+/// the [BroadcastHandler] and tests depend only on the abstraction.
+final notificationProvider = Provider<NotificationInterface>((ref) {
+  return DesktopNotification(
+    backend: kHostIsWindows
+        ? LocalNotifierBackend()
+        : MethodChannelNotificationBackend(),
+  );
+});
+
+/// Injection point for the system-tray adapter.
+///
+/// Resolves to [StatusItemTray] (T-19) on macOS or the NotifyIcon
+/// [WindowsTray] (T-43, double-click summons) on Windows. Typed against
+/// [TrayInterface] (DIP) so tests override with a fake tray.
+final trayProvider = Provider<TrayInterface>((ref) {
+  return kHostIsWindows ? WindowsTray() : StatusItemTray();
+});
+
+// ---------------------------------------------------------------------------
+// T-19: tray controller wiring (connection status → tray surface)
+// ---------------------------------------------------------------------------
+
+/// Resolves localized tray strings for the active platform locale.
+///
+/// The tray service has no [BuildContext]; this provider loads
+/// [AppLocalizations] via the delegate (locale-only, no widget tree) and maps
+/// it to a [TrayL10n] bundle.
+final trayL10nProvider = FutureProvider<TrayL10n>((ref) async {
+  final locale = PlatformDispatcher.instance.locale;
+  final l10n = await AppLocalizations.delegate.load(locale);
+  return TrayL10n.fromAppLocalizations(l10n);
+});
+
+/// Builds the [TrayController] once the l10n bundle is resolved.
+///
+/// The controller subscribes to [connectionStatusStreamProvider] and drives
+/// [trayProvider]. Menu-action callbacks are TODO placeholders — the target
+/// windows (history popup / settings / pairing) land in T-20+ and will replace
+/// them. The controller is started/stopped by the app lifecycle task.
+final trayControllerProvider = FutureProvider<TrayController>((ref) async {
+  final l10n = await ref.watch(trayL10nProvider.future);
+  return TrayController(
+    tray: ref.watch(trayProvider),
+    statusStream: ref.watch(connectionStatusStreamProvider),
+    l10n: l10n,
+    onOpenPopup: () async {
+      // TODO(T-20): open the history popup window (⌘K equivalent).
+    },
+    onOpenSettings: () async {
+      // TODO(T-22): open the settings window (⌘, equivalent).
+    },
+    onRepairPairing: () async {
+      // TODO(T-20): open the pairing guide window.
+    },
+    onQuit: () async {
+      // TODO(T-21): confirm + release hotkey/tray/connection, then quit.
+    },
+    onShowToast: (message) async {
+      // TODO(T-18): route to the notification adapter.
+    },
+    onNavigateToPairing: () async {
+      // TODO(T-20): focus the pairing guide window (KICKED flow).
+    },
+  );
+});
+
+/// Injects the [HotkeyInterface] implementation (T-21, D-F02).
+///
+/// Resolves to [GlobalHotkey] backed by the `hotkey_manager` plugin; ⌘K
+/// (Ctrl+K on Windows, T-42) is registered system-wide to summon the history
+/// popup from any foreground application.
+final hotkeyProvider = Provider<HotkeyInterface>((ref) {
+  return GlobalHotkey();
+});
+
+/// Injects the auto-start service (T-21, D-F05).
+///
+/// Resolves to [AutostartService] (LaunchAgent plist) on macOS or the
+/// registry Run-key [WindowsAutostartService] (T-44) on Windows; both share
+/// the same implicit interface consumed by the settings layer.
+final autostartProvider = Provider<AutostartService>((ref) {
+  return kHostIsWindows ? WindowsAutostartService() : AutostartService();
+});

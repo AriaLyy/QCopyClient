@@ -126,8 +126,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
           child: SizedBox(
             key: Key('tile_${item.dedupHash}'),
             height: downloading
-                ? QCopyMobileDimens.listItemHeightDownloading
-                : QCopyMobileDimens.listItemHeight,
+                ? QCopyCompactDimens.listItemHeightDownloading
+                : QCopyCompactDimens.listItemHeight,
             child: Row(
               children: [
                 SizedBox(width: QCopySpacing.space4),
@@ -145,7 +145,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: QCopyTypographyMobile.titleMd,
+                          fontSize: QCopyTypographyCompact.titleMd,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -156,7 +156,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: QCopyTypographyMobile.bodySm,
+                          fontSize: QCopyTypographyCompact.bodySm,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -165,7 +165,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
                 ),
                 if (item.pinned) ...[
                   Icon(Icons.push_pin,
-                      size: QCopyTypographyMobile.titleMd,
+                      size: QCopyTypographyCompact.titleMd,
                       color: theme.colorScheme.primary),
                   SizedBox(width: QCopySpacing.space2),
                 ],
@@ -187,8 +187,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     switch (item.type) {
       case ClipItemType.image:
         return Container(
-          width: QCopyMobileDimens.thumbSize,
-          height: QCopyMobileDimens.thumbSize,
+          width: QCopyCompactDimens.thumbSize,
+          height: QCopyCompactDimens.thumbSize,
           decoration: BoxDecoration(
             borderRadius: const BorderRadius.all(
               Radius.circular(QCopyRadius.md),
@@ -196,17 +196,17 @@ class _AssistantItemTileState extends State<AssistantItemTile>
             color: theme.colorScheme.surfaceContainerHighest,
           ),
           child: Icon(Icons.image_outlined,
-              size: QCopyTypographyMobile.displaySm,
+              size: QCopyTypographyCompact.displaySm,
               color: theme.colorScheme.onSurfaceVariant),
         );
       case ClipItemType.fileSmall:
       case ClipItemType.fileLarge:
         return Icon(Icons.description_outlined,
-            size: QCopyMobileDimens.thumbSize,
+            size: QCopyCompactDimens.thumbSize,
             color: theme.colorScheme.onSurfaceVariant);
       case ClipItemType.text:
         return Icon(Icons.notes_outlined,
-            size: QCopyMobileDimens.thumbSize,
+            size: QCopyCompactDimens.thumbSize,
             color: theme.colorScheme.onSurfaceVariant);
     }
   }
@@ -228,7 +228,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
         return Text(
           l10n.itemFileQueued,
           style: TextStyle(
-            fontSize: QCopyTypographyMobile.bodySm,
+            fontSize: QCopyTypographyCompact.bodySm,
             color: theme.colorScheme.onSurfaceVariant,
           ),
         );
@@ -240,7 +240,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
             Text(
               l10n.itemFileDownloading(percent),
               style: TextStyle(
-                fontSize: QCopyTypographyMobile.bodySm,
+                fontSize: QCopyTypographyCompact.bodySm,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
@@ -255,7 +255,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
         return Text(
           l10n.itemFileDone,
           style: TextStyle(
-            fontSize: QCopyTypographyMobile.bodySm,
+            fontSize: QCopyTypographyCompact.bodySm,
             color: theme.colorScheme.primary,
           ),
         );
