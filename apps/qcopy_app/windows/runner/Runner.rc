@@ -92,9 +92,9 @@ BEGIN
             VALUE "CompanyName", "QCopy" "\0"
             VALUE "FileDescription", "QCopy" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "qcopy_desktop" "\0"
+            VALUE "InternalName", "qcopy_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 QCopy. All rights reserved." "\0"
-            VALUE "OriginalFilename", "qcopy_desktop.exe" "\0"
+            VALUE "OriginalFilename", "qcopy_app.exe" "\0"
             VALUE "ProductName", "QCopy" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
