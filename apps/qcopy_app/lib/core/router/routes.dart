@@ -1,0 +1,23 @@
+/// Route-name constants for the QCopy mobile shell (UI design §2.1).
+///
+/// Single source of truth for the five destinations so navigation call
+/// sites never inline string literals (T-25 data model: 路由名常量).
+library;
+
+/// Named routes of the mobile app.
+abstract final class Routes {
+  /// File assistant (home page).
+  static const String assistant = '/assistant';
+
+  /// Settings (entered from the assistant AppBar gear icon).
+  static const String settings = '/settings';
+
+  /// Pairing guide (full screen, scan-first path).
+  static const String pairing = '/pairing';
+
+  /// Manual host:port pairing fallback.
+  static const String pairingManual = '/pairing/manual';
+
+  /// Revoked-device / broken-key explanation page.
+  static const String revoked = '/revoked';
+}

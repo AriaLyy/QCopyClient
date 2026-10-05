@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  T-37 (AC-T37-W7, fix item 1): TLS trust for the self-signed hub.
+
+  The hub serves a self-signed certificate. Android's default (targetSdk
+  24+) only trusts system CAs for app traffic, so a hub CA the user
+  installed under Settings would be ignored without this config — the
+  pairing-stage REST calls (which run BEFORE the hub certificate is
+  obtained and pinned) would all fail the handshake.
+
+  Layer 1 (this file): trust system + user-installed CAs for pairing-time
+  traffic over the platform HTTP stacks.
+  Layer 2 (pinned_transport_factory.dart): once paired, WS + REST pin the
+  hub certificate itself via a dedicated SecurityContext and no longer
+  depend on this config.
+
+  cleartext stays disabled — the hub is TLS-only (wss/https).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="user"/>
+        </trust-anchors>
+    </base-config>
+</network-security-config>

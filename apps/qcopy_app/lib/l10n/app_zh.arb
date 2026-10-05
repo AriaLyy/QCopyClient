@@ -1,0 +1,878 @@
+{
+  "@@locale": "zh",
+  "appTitle": "QCopy",
+  "@appTitle": {
+    "description": "Application name shown in the app title and system surfaces."
+  },
+  "bootChecking": "正在准备 QCopy…",
+  "@bootChecking": {
+    "description": "Startup gate placeholder shown while the pairing check resolves."
+  },
+  "assistantTitle": "QCopy",
+  "@assistantTitle": {
+    "description": "File assistant page (home) AppBar title."
+  },
+  "assistantEmptyBody": "暂无同步内容，配对完成后即可开始",
+  "@assistantEmptyBody": {
+    "description": "File assistant scaffold placeholder body before the real list lands (T-33)."
+  },
+  "assistantSettingsTooltip": "设置",
+  "@assistantSettingsTooltip": {
+    "description": "Semantic label for the AppBar settings gear icon."
+  },
+  "settingsTitle": "设置",
+  "@settingsTitle": {
+    "description": "Settings page AppBar title."
+  },
+  "settingsHubSection": "中枢",
+  "@settingsHubSection": {
+    "description": "Settings section header: hub connection (T-36)."
+  },
+  "settingsHostLabel": "中枢地址",
+  "@settingsHostLabel": {
+    "description": "Label above the hub host:port input (T-36)."
+  },
+  "settingsHostHint": "192.168.1.10:8443",
+  "@settingsHostHint": {
+    "description": "Placeholder hint of the hub host:port input (T-36)."
+  },
+  "settingsHostError": "请输入合法的 host:port，如 192.168.1.10:8443",
+  "@settingsHostError": {
+    "description": "Validation error under the hub input on invalid host:port (T-36)."
+  },
+  "settingsTestConnection": "测试连接",
+  "@settingsTestConnection": {
+    "description": "Button probing the hub address (T-36)."
+  },
+  "settingsTesting": "测试中…",
+  "@settingsTesting": {
+    "description": "Button label while a connection probe is in flight (T-36)."
+  },
+  "settingsTestSuccess": "连接成功 · 延迟 {ms}ms",
+  "@settingsTestSuccess": {
+    "description": "SnackBar after a successful connection probe (T-36).",
+    "placeholders": {
+      "ms": {
+        "type": "int",
+        "example": "42"
+      }
+    }
+  },
+  "settingsTestFail": "无法连接：{reason}",
+  "@settingsTestFail": {
+    "description": "SnackBar after a failed connection probe (T-36); fallback for unknown reasons.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "timeout"
+      }
+    }
+  },
+  "settingsTestFailTimeout": "无法连接：连接超时",
+  "@settingsTestFailTimeout": {
+    "description": "Probe failure: the connect budget expired (T-37 TCP probe)."
+  },
+  "settingsTestFailRefused": "无法连接：连接被拒绝（中枢未监听该端口）",
+  "@settingsTestFailRefused": {
+    "description": "Probe failure: reachable host, nothing listening (T-37 TCP probe)."
+  },
+  "settingsTestFailUnreachable": "无法连接：网络不可达",
+  "@settingsTestFailUnreachable": {
+    "description": "Probe failure: host/route unreachable (T-37 TCP probe)."
+  },
+  "settingsTestFailInvalid": "无法连接：地址无效",
+  "@settingsTestFailInvalid": {
+    "description": "Probe failure: the address could not be parsed (T-37 TCP probe)."
+  },
+  "settingsFingerprintSection": "指纹与信任",
+  "@settingsFingerprintSection": {
+    "description": "Settings section header: fingerprint & trust (T-36)."
+  },
+  "settingsFingerprintLabel": "当前信任指纹（前 8 字节）",
+  "@settingsFingerprintLabel": {
+    "description": "Label above the trusted fingerprint echo (T-36)."
+  },
+  "settingsFingerprintNone": "尚未配对",
+  "@settingsFingerprintNone": {
+    "description": "Fingerprint row copy while the device has no pairing (T-36)."
+  },
+  "settingsStartPairing": "开始配对",
+  "@settingsStartPairing": {
+    "description": "Action starting the pairing guide from settings (T-36)."
+  },
+  "settingsRePair": "重新配对",
+  "@settingsRePair": {
+    "description": "Danger action re-running pairing from settings (T-36)."
+  },
+  "settingsRePairConfirmTitle": "与中枢重新配对？",
+  "@settingsRePairConfirmTitle": {
+    "description": "Danger confirmation dialog title (T-36)."
+  },
+  "settingsRePairConfirmBody": "此操作将清除当前信任并启动新的配对流程。用于指纹变化、私钥损坏或更换中枢时。",
+  "@settingsRePairConfirmBody": {
+    "description": "Danger confirmation dialog body (T-36)."
+  },
+  "settingsRePairConfirmButton": "重新配对",
+  "@settingsRePairConfirmButton": {
+    "description": "Confirm button of the re-pair danger dialog (T-36)."
+  },
+  "settingsCancel": "取消",
+  "@settingsCancel": {
+    "description": "Generic cancel action (T-36)."
+  },
+  "settingsCopyFingerprint": "复制",
+  "@settingsCopyFingerprint": {
+    "description": "Copy action next to the fingerprint echo (T-36)."
+  },
+  "settingsFingerprintCopied": "指纹已复制",
+  "@settingsFingerprintCopied": {
+    "description": "SnackBar after copying the fingerprint (T-36)."
+  },
+  "settingsNotificationsSection": "通知",
+  "@settingsNotificationsSection": {
+    "description": "Settings section header: notifications (T-36)."
+  },
+  "settingsNotificationsLabel": "通知权限",
+  "@settingsNotificationsLabel": {
+    "description": "Label of the notification permission status row (T-36)."
+  },
+  "settingsNotificationsEnabled": "已开启",
+  "@settingsNotificationsEnabled": {
+    "description": "Notification permission status: granted (T-36)."
+  },
+  "settingsNotificationsDisabled": "未开启",
+  "@settingsNotificationsDisabled": {
+    "description": "Notification permission status: not granted (T-36)."
+  },
+  "settingsNotificationsEnableAction": "去开启",
+  "@settingsNotificationsEnableAction": {
+    "description": "Action re-requesting the notification permission (T-36)."
+  },
+  "settingsAppearanceSection": "外观主题",
+  "@settingsAppearanceSection": {
+    "description": "Settings section header: appearance (T-36)."
+  },
+  "settingsThemeLabel": "主题",
+  "@settingsThemeLabel": {
+    "description": "Label above the theme choice chips (T-36)."
+  },
+  "settingsThemeSystem": "随系统",
+  "@settingsThemeSystem": {
+    "description": "Theme choice: follow the system (T-36)."
+  },
+  "settingsThemeLight": "浅色",
+  "@settingsThemeLight": {
+    "description": "Theme choice: light (T-36)."
+  },
+  "settingsThemeDark": "深色",
+  "@settingsThemeDark": {
+    "description": "Theme choice: dark (T-36)."
+  },
+  "settingsLanguageSection": "语言",
+  "@settingsLanguageSection": {
+    "description": "Settings section header: language (T-36)."
+  },
+  "settingsLanguageSystem": "随系统",
+  "@settingsLanguageSystem": {
+    "description": "Language choice: follow the system (T-36)."
+  },
+  "settingsLanguageChinese": "简体中文",
+  "@settingsLanguageChinese": {
+    "description": "Language choice: Simplified Chinese (T-36)."
+  },
+  "settingsLanguageEnglish": "English",
+  "@settingsLanguageEnglish": {
+    "description": "Language choice: English (T-36)."
+  },
+  "settingsAboutSection": "关于",
+  "@settingsAboutSection": {
+    "description": "Settings section header: about (T-36)."
+  },
+  "settingsAboutVersion": "版本 {version}",
+  "@settingsAboutVersion": {
+    "description": "App version row of the about section (T-36).",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.0"
+      }
+    }
+  },
+  "settingsFingerprintWarning": "检测到中枢指纹变化，可能是迁移或劫持，连接已被拒绝。",
+  "@settingsFingerprintWarning": {
+    "description": "Top warning banner when the hub fingerprint mismatches (T-36)."
+  },
+  "pairingTitle": "扫码配对",
+  "@pairingTitle": {
+    "description": "Pairing guide page AppBar title (mobile scan path)."
+  },
+  "pairingStepScan": "扫码",
+  "@pairingStepScan": {
+    "description": "Step indicator label 1 of the QR main path (UI §5.1)."
+  },
+  "pairingStepFingerprint": "指纹",
+  "@pairingStepFingerprint": {
+    "description": "Step indicator label 2 of the QR main path (UI §5.1)."
+  },
+  "pairingStepHandshake": "握手",
+  "@pairingStepHandshake": {
+    "description": "Step indicator label 3 of both pairing paths (UI §5.1)."
+  },
+  "pairingStepAddress": "地址",
+  "@pairingStepAddress": {
+    "description": "Step indicator label 1 of the manual fallback path (UI §5.1)."
+  },
+  "pairingStepCode": "配对码",
+  "@pairingStepCode": {
+    "description": "Step indicator label 2 of the manual fallback path (UI §5.1)."
+  },
+  "pairingScanHint": "将中枢仪表板二维码对准框内",
+  "@pairingScanHint": {
+    "description": "Hint under the scan frame on the scan page (UI §5.2 step-m1)."
+  },
+  "pairingTorchTooltip": "手电筒",
+  "@pairingTorchTooltip": {
+    "description": "Tooltip of the 48dp torch button on the scan page."
+  },
+  "pairingCloseTooltip": "关闭",
+  "@pairingCloseTooltip": {
+    "description": "Tooltip of the close (X) button on the pairing page."
+  },
+  "pairingManualEntry": "手动输入地址",
+  "@pairingManualEntry": {
+    "description": "Secondary text button on the scan page opening the manual fallback (always visible, PM decision 3)."
+  },
+  "pairingInvalidQr": "不是 QCopy 配对二维码",
+  "@pairingInvalidQr": {
+    "description": "Inline message when a scanned code is not a qcopy://pair payload (stays on scan page, UI §5.5)."
+  },
+  "pairingCameraDeniedTitle": "需要相机权限才能扫码",
+  "@pairingCameraDeniedTitle": {
+    "description": "Guidance-state title after camera permission denial (PM decision 3)."
+  },
+  "pairingCameraDeniedBody": "你可以在系统设置中开启相机权限，或改用手动输入地址连接",
+  "@pairingCameraDeniedBody": {
+    "description": "Guidance-state body after camera permission denial (PM decision 3)."
+  },
+  "pairingCameraDeniedAction": "手动输入地址连接",
+  "@pairingCameraDeniedAction": {
+    "description": "Primary action of the camera-denied guidance state (jumps to the fallback)."
+  },
+  "pairingFingerprintTitle": "确认中枢指纹",
+  "@pairingFingerprintTitle": {
+    "description": "Fingerprint echo confirmation title (UI §5.2 step-m2, PM decision 4)."
+  },
+  "pairingFingerprintOob": "来自二维码的安全信道 (OOB)：",
+  "@pairingFingerprintOob": {
+    "description": "Label above the address/fingerprint card explaining the QR is the OOB channel."
+  },
+  "pairingFingerprintAddressLabel": "中枢地址",
+  "@pairingFingerprintAddressLabel": {
+    "description": "Row label for the hub address on the fingerprint page."
+  },
+  "pairingFingerprintLabel": "指纹(前 8 字节)：",
+  "@pairingFingerprintLabel": {
+    "description": "Row label for the fingerprint groups on the fingerprint page."
+  },
+  "pairingFingerprintHint": "请与中枢仪表板「设备管理」显示的指纹前 8 字节核对",
+  "@pairingFingerprintHint": {
+    "description": "Helper telling the user what to compare the fingerprint against."
+  },
+  "pairingFingerprintConfirm": "确认，开始配对",
+  "@pairingFingerprintConfirm": {
+    "description": "Primary one-tap confirm button (48dp, UI §5.2 step-m2)."
+  },
+  "pairingFingerprintMismatchLink": "指纹不一致？",
+  "@pairingFingerprintMismatchLink": {
+    "description": "Tertiary text link opening the mismatch danger dialog (UI A6)."
+  },
+  "pairingFingerprintCopied": "已复制",
+  "@pairingFingerprintCopied": {
+    "description": "SnackBar after tapping a fingerprint group to copy it."
+  },
+  "pairingMismatchDialogTitle": "指纹不一致？",
+  "@pairingMismatchDialogTitle": {
+    "description": "Danger dialog title when the user reports a fingerprint mismatch."
+  },
+  "pairingMismatchDialogBody": "连接可能被篡改。即将停止配对并记录安全事件。",
+  "@pairingMismatchDialogBody": {
+    "description": "Danger dialog body: pairing aborts and a security event is recorded."
+  },
+  "pairingMismatchDialogStop": "停止配对",
+  "@pairingMismatchDialogStop": {
+    "description": "Confirming action of the mismatch danger dialog."
+  },
+  "actionCancel": "取消",
+  "@actionCancel": {
+    "description": "Generic cancel action shared by pairing dialogs."
+  },
+  "pairingHandshakeTitle": "正在与中枢握手…",
+  "@pairingHandshakeTitle": {
+    "description": "Handshake view title (UI §5.2 step-m3)."
+  },
+  "pairingHandshakeBody": "SPAKE2 验证 · 配对码已由二维码自动提供",
+  "@pairingHandshakeBody": {
+    "description": "Handshake view body line explaining the automated TOTP."
+  },
+  "pairingHandshakeHint": "通常 2–3 秒，请勿离开此页",
+  "@pairingHandshakeHint": {
+    "description": "Handshake view hint (do not leave the page)."
+  },
+  "pairingSuccessTitle": "配对成功",
+  "@pairingSuccessTitle": {
+    "description": "Success view title (UI §5.2 step-m4)."
+  },
+  "pairingSuccessDeviceIdLabel": "设备 ID",
+  "@pairingSuccessDeviceIdLabel": {
+    "description": "Label of the device id row on the success view."
+  },
+  "pairingSuccessBody": "指纹已保存，后续连接将自动校验",
+  "@pairingSuccessBody": {
+    "description": "Success view body: fingerprint persisted and auto-verified later."
+  },
+  "pairingSuccessDone": "完成，开始使用",
+  "@pairingSuccessDone": {
+    "description": "Primary button on the success view; replaces the route with the assistant."
+  },
+  "pairingFailureTitle": "配对失败",
+  "@pairingFailureTitle": {
+    "description": "Failure view title (UI §5.2 failure card)."
+  },
+  "pairingFailureReasonLabel": "原因",
+  "@pairingFailureReasonLabel": {
+    "description": "Row label for the failure reason."
+  },
+  "pairingFailureAdviceLabel": "建议",
+  "@pairingFailureAdviceLabel": {
+    "description": "Row label for the failure advice."
+  },
+  "pairingFailSpake2Reason": "配对码校验失败",
+  "@pairingFailSpake2Reason": {
+    "description": "PAIRING_SPAKE2_FAIL reason copy (UI §5.6)."
+  },
+  "pairingFailSpake2Advice": "二维码可能已被刷新，请在仪表板重新生成",
+  "@pairingFailSpake2Advice": {
+    "description": "PAIRING_SPAKE2_FAIL advice copy (UI §5.6)."
+  },
+  "pairingFailSigReason": "签名校验失败",
+  "@pairingFailSigReason": {
+    "description": "PAIRING_SIG_FAIL reason copy (UI §5.6, danger emphasis)."
+  },
+  "pairingFailSigAdvice": "连接可能被篡改，请确认网络环境",
+  "@pairingFailSigAdvice": {
+    "description": "PAIRING_SIG_FAIL advice copy (UI §5.6, danger emphasis)."
+  },
+  "pairingFailUsedReason": "邀请已被使用",
+  "@pairingFailUsedReason": {
+    "description": "PAIRING_USED reason copy (UI §5.6)."
+  },
+  "pairingFailUsedAdvice": "每个邀请只能配对一台设备 · 仪表板重新生成",
+  "@pairingFailUsedAdvice": {
+    "description": "PAIRING_USED advice copy (UI §5.6)."
+  },
+  "pairingFailExpiredReason": "邀请已过期",
+  "@pairingFailExpiredReason": {
+    "description": "PAIRING_EXPIRED reason copy (UI §5.6)."
+  },
+  "pairingFailExpiredAdvice": "二维码有效期已过 · 仪表板重新生成",
+  "@pairingFailExpiredAdvice": {
+    "description": "PAIRING_EXPIRED advice copy (UI §5.6)."
+  },
+  "pairingFailBlockedReason": "尝试过于频繁，已被限流",
+  "@pairingFailBlockedReason": {
+    "description": "BLOCKED reason copy (UI §5.6)."
+  },
+  "pairingBlockedCountdown": "{minutes} 分钟后解封",
+  "@pairingBlockedCountdown": {
+    "description": "BLOCKED unban countdown text disabling the retry button (UI §5.6).",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "pairingFailNetworkReason": "网络错误或超时",
+  "@pairingFailNetworkReason": {
+    "description": "Network error / timeout reason copy (UI §5.6)."
+  },
+  "pairingFailNetworkAdvice": "检查 Wi-Fi 与中枢地址",
+  "@pairingFailNetworkAdvice": {
+    "description": "Network error / timeout advice copy (UI §5.6)."
+  },
+  "pairingFailMismatchReason": "指纹不一致",
+  "@pairingFailMismatchReason": {
+    "description": "Fingerprint mismatch failure reason (hello fp differs from the QR anchor)."
+  },
+  "pairingFailMismatchAdvice": "建议在仪表板核对指纹后重新扫码",
+  "@pairingFailMismatchAdvice": {
+    "description": "Fingerprint mismatch failure advice."
+  },
+  "pairingRetryScan": "重新扫码",
+  "@pairingRetryScan": {
+    "description": "Primary failure-view action returning to the scan page."
+  },
+  "pairingUseManual": "改用手动输入",
+  "@pairingUseManual": {
+    "description": "Secondary failure-view action opening the manual fallback."
+  },
+  "pairingRetry": "重试",
+  "@pairingRetry": {
+    "description": "Primary failure-view action for network errors (retry the handshake)."
+  },
+  "pairingBackBlockedToast": "完成配对后才能使用",
+  "@pairingBackBlockedToast": {
+    "description": "Toast shown when the system back is intercepted on the first-route pairing page (UI §5.3)."
+  },
+  "pairingExitDialogTitle": "握手中断需重新开始",
+  "@pairingExitDialogTitle": {
+    "description": "Exit-confirmation dialog title while the handshake runs (UI §5.3)."
+  },
+  "pairingExitDialogBody": "现在退出将中断握手，已输入的信息不会提交。确定退出吗？",
+  "@pairingExitDialogBody": {
+    "description": "Exit-confirmation dialog body while the handshake runs."
+  },
+  "pairingExitDialogExit": "退出",
+  "@pairingExitDialogExit": {
+    "description": "Confirming action of the handshake exit dialog."
+  },
+  "pairingManualTitle": "手动输入",
+  "@pairingManualTitle": {
+    "description": "Manual pairing fallback page AppBar title."
+  },
+  "pairingManualHostLabel": "中枢地址",
+  "@pairingManualHostLabel": {
+    "description": "Field label of the manual host:port input (UI §5.2 step-f1)."
+  },
+  "pairingManualHostInvalid": "请输入合法的 host:port，如 192.168.1.10:8443",
+  "@pairingManualHostInvalid": {
+    "description": "Focus-loss validation error of the manual host:port field."
+  },
+  "pairingManualTotpLabel": "仪表板显示的 6 位配对码（每 30s 更新）：",
+  "@pairingManualTotpLabel": {
+    "description": "Label above the six TOTP cells (read from the dashboard)."
+  },
+  "pairingManualCountdown": "配对码 {seconds}s 后刷新",
+  "@pairingManualCountdown": {
+    "description": "TOTP window countdown text above the progress bar (UI §5.2 step-f1).",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "27"
+      }
+    }
+  },
+  "pairingManualExpiredToast": "配对码已刷新，请重新输入",
+  "@pairingManualExpiredToast": {
+    "description": "SnackBar when the 30s window rolled over and the digits were cleared (UI §5.3)."
+  },
+  "pairingManualSubmit": "开始配对",
+  "@pairingManualSubmit": {
+    "description": "Manual fallback submit button (enabled when the address is valid and all six digits are in)."
+  },
+  "pairingManualPasteTooltip": "粘贴配对码",
+  "@pairingManualPasteTooltip": {
+    "description": "Tooltip of the paste action filling all six TOTP cells."
+  },
+  "pairingManualDiscoveredTitle": "本网络发现的中枢",
+  "@pairingManualDiscoveredTitle": {
+    "description": "Header of the mDNS-discovered hub list at the top of the manual pairing fallback page (T-33)."
+  },
+  "pairingManualDiscoveredSearching": "正在搜索本网络的中枢…",
+  "@pairingManualDiscoveredSearching": {
+    "description": "Compact progress hint shown while mDNS discovery is scanning the local network."
+  },
+  "revokedTitle": "设备已移除",
+  "@revokedTitle": {
+    "description": "Revoked-device full-screen page title (UI §5.8)."
+  },
+  "revokedBody": "管理员已在中枢吊销此设备。如需继续使用，请重新配对。",
+  "@revokedBody": {
+    "description": "Revoked-device explanation shown before routing back to pairing."
+  },
+  "revokedHint": "若为换机/重装导致，请在仪表板吊销旧设备后再配对。",
+  "@revokedHint": {
+    "description": "Secondary hint on the revoked page about switching devices / reinstalls."
+  },
+  "revokedRepairAction": "重新配对",
+  "@revokedRepairAction": {
+    "description": "Button on the revoked page that clears trust and restarts the pairing flow."
+  },
+  "shareSending": "正在发送…",
+  "@shareSending": {
+    "description": "Progress title while a shared item is hashed / uploaded / pushed."
+  },
+  "shareSent": "已发送",
+  "@shareSent": {
+    "description": "Completion summary for an accepted share."
+  },
+  "shareDuplicate": "已同步（重复内容）",
+  "@shareDuplicate": {
+    "description": "Completion summary when the hub accepts the share as a benign duplicate."
+  },
+  "shareQueued": "已进入离线队列，联网后自动发送",
+  "@shareQueued": {
+    "description": "Completion summary for a share parked in the offline queue."
+  },
+  "shareDeduped": "内容未变化，已跳过",
+  "@shareDeduped": {
+    "description": "Completion summary for a share deduplicated locally (unchanged content)."
+  },
+  "shareFailed": "发送失败",
+  "@shareFailed": {
+    "description": "Failure summary prefix for a rejected share (raw error code appended)."
+  },
+  "shareSyncedItems": "已同步 {count} 项",
+  "@shareSyncedItems": {
+    "description": "Completion summary for a multi-file share batch.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRetryAction": "重试",
+  "@shareRetryAction": {
+    "description": "Label of the retry action on the failed-share SnackBar / notification."
+  },
+  "toastReceivedText": "已接收 文本",
+  "@toastReceivedText": {
+    "description": "前台收到文本广播时的轻 Toast 文案（T-34）。"
+  },
+  "toastReceivedImage": "已接收 图片",
+  "@toastReceivedImage": {
+    "description": "前台收到图片广播时的轻 Toast 文案（T-34）。"
+  },
+  "toastDismissTooltip": "关闭",
+  "@toastDismissTooltip": {
+    "description": "前台轻 Toast 关闭按钮的语义标签。"
+  },
+  "bannerMissedFilesTitle": "通知未开启，已在此为你保留了 {count} 个新文件",
+  "@bannerMissedFilesTitle": {
+    "description": "A12 降级横幅标题：通知被拒期间保留的文件数。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bannerMissedFilesView": "查看",
+  "@bannerMissedFilesView": {
+    "description": "A12 横幅操作：确认并关闭错过文件提示。"
+  },
+  "bannerMissedFilesEnable": "去开启",
+  "@bannerMissedFilesEnable": {
+    "description": "A12 横幅操作：重新请求通知权限。"
+  },
+  "notificationFileTitle": "QCopy 收到文件",
+  "@notificationFileTitle": {
+    "description": "单文件系统通知标题（US-T06 AC2）。"
+  },
+  "notificationFileBody": "{name} · {size} · 来自 {device}",
+  "@notificationFileBody": {
+    "description": "单文件系统通知正文：文件名、可读大小、来源设备。",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationSummaryTitle": "收到 {count} 个新文件",
+  "@notificationSummaryTitle": {
+    "description": "离线错过文件合并汇总通知标题（A11）。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationSummaryBody": "{files}",
+  "@notificationSummaryBody": {
+    "description": "合并汇总通知正文：覆盖的文件名列表。",
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "stripOnline": "已连接 · {peer}",
+  "@stripOnline": {
+    "description": "Connection strip label while online (peer = hub address).",
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "stripReconnecting": "正在重连… 第 {attempt} 次 · {seconds}s 后重试",
+  "@stripReconnecting": {
+    "description": "Connection strip label while reconnecting, with the attempt counter and seconds to the next retry.",
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "stripOffline": "未连接 · 离线更改将在恢复后同步",
+  "@stripOffline": {
+    "description": "Connection strip label while offline."
+  },
+  "stripTooltip": "连接详情",
+  "@stripTooltip": {
+    "description": "Semantic label for tapping the connection strip."
+  },
+  "drawerTitle": "连接详情",
+  "@drawerTitle": {
+    "description": "Connection detail bottom-sheet title (M-F06)."
+  },
+  "drawerHubAddress": "中枢地址",
+  "@drawerHubAddress": {
+    "description": "Connection drawer row label for the hub host:port."
+  },
+  "drawerDeviceId": "本机设备 ID",
+  "@drawerDeviceId": {
+    "description": "Connection drawer row label for the local device id."
+  },
+  "drawerOfflineQueue": "{count} 条待发",
+  "@drawerOfflineQueue": {
+    "description": "Connection drawer row value for the offline queue length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "drawerRetry": "立即重试",
+  "@drawerRetry": {
+    "description": "Connection drawer action forcing an immediate reconnect."
+  },
+  "drawerRepair": "重新配对",
+  "@drawerRepair": {
+    "description": "Connection drawer action navigating to the pairing guide."
+  },
+  "drawerClose": "关闭",
+  "@drawerClose": {
+    "description": "Connection drawer close action."
+  },
+  "searchHint": "搜索剪贴板…",
+  "@searchHint": {
+    "description": "Assistant search field placeholder (UI §3.2)."
+  },
+  "searchClear": "清空搜索",
+  "@searchClear": {
+    "description": "Semantic label for the search field clear button."
+  },
+  "filterAll": "全部",
+  "@filterAll": {
+    "description": "Filter chip: no type/pin restriction (UI §4.1)."
+  },
+  "filterPinned": "已置顶 {count}",
+  "@filterPinned": {
+    "description": "Filter chip: pinned items only, with the live pin count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterText": "文本",
+  "@filterText": {
+    "description": "Filter chip: text items only."
+  },
+  "filterImage": "图片",
+  "@filterImage": {
+    "description": "Filter chip: image items only."
+  },
+  "filterFile": "文件",
+  "@filterFile": {
+    "description": "Filter chip: file items only."
+  },
+  "sectionPinned": "已置顶 ({count})",
+  "@sectionPinned": {
+    "description": "Pinned section header with item count (M-F09).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sectionRecent": "近期",
+  "@sectionRecent": {
+    "description": "Recent section header (LWW order)."
+  },
+  "sectionSending": "发送中",
+  "@sectionSending": {
+    "description": "Header of the in-flight send section (A4)."
+  },
+  "itemImageLabel": "图片",
+  "@itemImageLabel": {
+    "description": "Fallback title for an image list item without dimensions."
+  },
+  "itemFileDownload": "下载",
+  "@itemFileDownload": {
+    "description": "File item trailing action when not downloaded (US-T05 AC2)."
+  },
+  "itemFileQueued": "排队中",
+  "@itemFileQueued": {
+    "description": "File download badge while waiting in queue."
+  },
+  "itemFileDownloading": "下载中 {percent}%",
+  "@itemFileDownloading": {
+    "description": "File download badge with live percent.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "itemFileDone": "已下载",
+  "@itemFileDone": {
+    "description": "File download badge after success."
+  },
+  "itemFileFailed": "下载失败",
+  "@itemFileFailed": {
+    "description": "File download badge after failure."
+  },
+  "itemFileRetry": "重试下载",
+  "@itemFileRetry": {
+    "description": "File item trailing action after a failed download."
+  },
+  "itemFileCancel": "取消下载",
+  "@itemFileCancel": {
+    "description": "File item trailing action while downloading."
+  },
+  "itemFileCorruptedNotice": "文件已损坏，已自动清理",
+  "@itemFileCorruptedNotice": {
+    "description": "Notice shown when a completed download fails sha256 verification and the partial is auto-cleaned (T-35 failure triage)."
+  },
+  "itemFileFailedNotFound": "文件不存在，无法下载",
+  "@itemFileFailedNotFound": {
+    "description": "Non-retryable download failure: the blob is gone from the hub (404)."
+  },
+  "itemFileFailedQuota": "中枢存储配额已满，无法下载",
+  "@itemFileFailedQuota": {
+    "description": "Non-retryable download failure: hub storage quota exceeded (507)."
+  },
+  "itemPinAction": "置顶",
+  "@itemPinAction": {
+    "description": "Context-menu / tooltip action to pin an item."
+  },
+  "itemUnpinAction": "取消置顶",
+  "@itemUnpinAction": {
+    "description": "Context-menu / tooltip action to unpin an item."
+  },
+  "itemCopyAction": "复制到剪贴板",
+  "@itemCopyAction": {
+    "description": "Context-menu action copying an item to the clipboard."
+  },
+  "itemDeleteAction": "删除",
+  "@itemDeleteAction": {
+    "description": "Context-menu action deleting an item."
+  },
+  "menuCancel": "取消",
+  "@menuCancel": {
+    "description": "Context-menu dismissal action."
+  },
+  "copiedSnackbar": "已复制",
+  "@copiedSnackbar": {
+    "description": "SnackBar confirmation after a copy (US-T05 AC3)."
+  },
+  "syncedSnackbar": "已同步",
+  "@syncedSnackbar": {
+    "description": "SnackBar confirmation after a successful send."
+  },
+  "deletedSnackbar": "已删除",
+  "@deletedSnackbar": {
+    "description": "SnackBar shown after a swipe delete, carrying the undo action."
+  },
+  "undoAction": "撤销",
+  "@undoAction": {
+    "description": "SnackBar action restoring a just-deleted item."
+  },
+  "sendQueuedSnackbar": "已加入队列 · 恢复连接后自动发出",
+  "@sendQueuedSnackbar": {
+    "description": "SnackBar confirmation when a send was parked in the offline queue."
+  },
+  "sendRetryAction": "重试",
+  "@sendRetryAction": {
+    "description": "Retry action of a failed send entry in the sending section."
+  },
+  "emptyTitle": "还没有剪贴板历史",
+  "@emptyTitle": {
+    "description": "Assistant empty state title (UI §3.5)."
+  },
+  "emptyBody": "在其他设备复制，或用下方输入栏发送第一条",
+  "@emptyBody": {
+    "description": "Assistant empty state body (UI §3.5)."
+  },
+  "noResultsTitle": "未找到匹配内容",
+  "@noResultsTitle": {
+    "description": "Search/filter no-result state title (UI §3.5)."
+  },
+  "noResultsClear": "清除筛选",
+  "@noResultsClear": {
+    "description": "Search/filter no-result state action."
+  },
+  "emptyPinnedTitle": "还没有置顶内容",
+  "@emptyPinnedTitle": {
+    "description": "Pinned-filter empty state title (UI §4.3)."
+  },
+  "emptyPinnedBody": "长按任意条目可选择置顶",
+  "@emptyPinnedBody": {
+    "description": "Pinned-filter empty state body (UI §4.3)."
+  },
+  "emptyFilterText": "没有文本类内容",
+  "@emptyFilterText": {
+    "description": "Type-filter empty state (UI §4.3)."
+  },
+  "emptyFilterImage": "没有图片类内容",
+  "@emptyFilterImage": {
+    "description": "Type-filter empty state (UI §4.3)."
+  },
+  "emptyFilterFile": "没有文件类内容",
+  "@emptyFilterFile": {
+    "description": "Type-filter empty state (UI §4.3)."
+  },
+  "errorTitle": "本地数据读取失败",
+  "@errorTitle": {
+    "description": "Local-cache error state title (UI §3.5)."
+  },
+  "errorRetry": "重试加载",
+  "@errorRetry": {
+    "description": "Local-cache error state action."
+  },
+  "inputHint": "输入要发送的文本…",
+  "@inputHint": {
+    "description": "Bottom input bar placeholder (UI §3.2)."
+  },
+  "inputSend": "发送",
+  "@inputSend": {
+    "description": "Bottom input bar send action (online)."
+  },
+  "inputSendQueued": "加入队列",
+  "@inputSendQueued": {
+    "description": "Bottom input bar send action while offline (queue mode)."
+  },
+  "inputAttachTooltip": "选择附件文件",
+  "@inputAttachTooltip": {
+    "description": "Semantic label for the attachment (paper-clip) button."
+  },
+  "offlineQueueBanner": "离线 · 发送将进入队列（{count}），恢复后自动发出",
+  "@offlineQueueBanner": {
+    "description": "Banner above the input bar while offline, with the queue depth (UI §3.2).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}
