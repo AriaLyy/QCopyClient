@@ -1,13 +1,17 @@
-/// Platform-interface dependency-injection layer for the QCopy mobile shell.
+/// Platform-interface dependency-injection layer for the QCopy app shell.
 ///
 /// This is the DIP boundary: the app and the sync core depend on abstract
 /// contracts — kernel interfaces ([KeyStoreInterface], [ClipboardInterface],
 /// [NotificationInterface], [MdnsInterface]) plus the mobile-only domain
 /// seams ([ShareReceiver], [QrScannerController], [FilePickerService]) — and
-/// this file wires them through Riverpod providers dispatched by
-/// `defaultTargetPlatform`.
+/// this file wires them through Riverpod providers dispatched by host
+/// platform (desktop arms added in T-104; iOS reserved).
 ///
-/// Status after T-25 (AC-T25-5) + T-26 + T-27 + T-29 + T-32 + T-33:
+/// Status:
+/// * Windows / macOS — keystore ([SecureKeystore] over the
+///   [SecureStorageKeychainBackend]), clipboard ([PollingClipboard] with the
+///   Win32 FFI backend on Windows), notifications ([DesktopNotification] with
+///   local_notifier on Windows) and mDNS ([BonjourMdns]).
 /// * Android branch — keystore, clipboard, notifications, share receiver,
 ///   QR scanner and mDNS resolve the real adapters ([AndroidKeystore] via the
 ///   [secureStorageBackendProvider] sub-seam, [AndroidClipboard],
@@ -27,6 +31,8 @@
 ///   ProviderScope / ProviderContainer (LSP: fakes satisfy the same contract).
 library;
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_clipboard.dart';
@@ -40,6 +46,14 @@ import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart' show DeviceIdStore;
+import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
+import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
+import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
+import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
+import 'package:qcopy_app/platform/desktop/local_notifier_backend.dart';
+import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
+import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
+import 'package:qcopy_app/core/di/desktop_providers.dart' show kHostIsWindows;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Throws the reserved-iOS error shared by every non-Android branch.

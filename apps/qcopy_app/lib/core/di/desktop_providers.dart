@@ -34,6 +34,9 @@ import 'package:qcopy_app/platform/desktop/pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
+import 'package:qcopy_app/core/di/broadcast_providers.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/services/broadcast_handler.dart';
 import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -186,4 +189,20 @@ final hotkeyProvider = Provider<HotkeyInterface>((ref) {
 /// the same implicit interface consumed by the settings layer.
 final autostartProvider = Provider<AutostartService>((ref) {
   return kHostIsWindows ? WindowsAutostartService() : AutostartService();
+});
+
+/// Desktop resident receive pipeline (T-104 / US-T06): BROADCAST_CLIP →
+/// dedup → system clipboard write + notification. Same contract the mobile
+/// broadcast pipeline fulfils on Android; here the desktop arms from this
+/// file supply clipboard/notifications.
+final desktopBroadcastHandlerProvider = Provider<BroadcastHandler>((ref) {
+  final handler = BroadcastHandler(
+    incoming: ref.watch(broadcastIncomingProvider),
+    clipboard: ref.watch(clipboardProvider),
+    notification: ref.watch(notificationProvider),
+    dedupGuard: ref.watch(dedupGuardProvider),
+    hasher: const Sha256Hasher(),
+  );
+  ref.onDispose(handler.stop);
+  return handler;
 });
