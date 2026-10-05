@@ -30,6 +30,20 @@ lib/
 | Android | `flutter build apk` | **需 JDK 17~21**(Gradle 拒绝 Java 25;`-Dorg.gradle.java.home=<jdk>` 或 JAVA_HOME) |
 | macOS | `flutter build macos` | |
 
+## 启动脚本
+
+```bash
+./run.sh <platform> [mode]     # 或 run.bat <platform> [mode]
+```
+
+| 示例 | 行为 |
+|------|------|
+| `./run.sh windows` | 桌面调试运行(flutter run,热重载) |
+| `./run.sh windows release` | 构建 release exe 并启动 |
+| `./run.sh android` | 构建调试 apk(JDK 自动探测)→ adb 安装 → 启动 |
+| `./run.sh android release` | release apk 同上 |
+| `./run.sh macos` | 需在 macOS 主机执行 |
+
 ## 平台能力
 
 | 能力 | Windows | macOS | Android |
