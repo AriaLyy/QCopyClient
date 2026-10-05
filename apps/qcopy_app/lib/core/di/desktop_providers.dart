@@ -14,7 +14,7 @@
 /// fake seams and are unaffected by host dispatch.
 library;
 
-import 'dart:io' show Platform;
+import 'dart:io' show exit, Platform;
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +33,7 @@ import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
+import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -132,32 +133,39 @@ final trayL10nProvider = FutureProvider<TrayL10n>((ref) async {
 /// Builds the [TrayController] once the l10n bundle is resolved.
 ///
 /// The controller subscribes to [connectionStatusStreamProvider] and drives
-/// [trayProvider]. Menu-action callbacks are TODO placeholders — the target
-/// windows (history popup / settings / pairing) land in T-20+ and will replace
-/// them. The controller is started/stopped by the app lifecycle task.
+/// [trayProvider]. Surface entry points publish [WindowIntent]s on the
+/// [windowIntentBus]; the app shell (T-103) consumes them against the root
+/// navigator.
 final trayControllerProvider = FutureProvider<TrayController>((ref) async {
   final l10n = await ref.watch(trayL10nProvider.future);
+  ref.onDispose(windowIntentBus.close);
   return TrayController(
     tray: ref.watch(trayProvider),
     statusStream: ref.watch(connectionStatusStreamProvider),
     l10n: l10n,
     onOpenPopup: () async {
-      // TODO(T-20): open the history popup window (⌘K equivalent).
+      windowIntentBus.emit(
+        const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+      );
     },
     onOpenSettings: () async {
-      // TODO(T-22): open the settings window (⌘, equivalent).
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.settings));
     },
     onRepairPairing: () async {
-      // TODO(T-20): open the pairing guide window.
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.pairingGuide));
     },
     onQuit: () async {
-      // TODO(T-21): confirm + release hotkey/tray/connection, then quit.
+      // Release resident surfaces, then exit (T-21 semantics).
+      await ref.read(trayProvider).dispose();
+      windowIntentBus.close();
+      exit(0);
     },
     onShowToast: (message) async {
-      // TODO(T-18): route to the notification adapter.
+      final notifier = ref.read(notificationProvider);
+      await notifier.notifyFile(title: 'QCopy', body: message);
     },
     onNavigateToPairing: () async {
-      // TODO(T-20): focus the pairing guide window (KICKED flow).
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.pairingGuide));
     },
   );
 });

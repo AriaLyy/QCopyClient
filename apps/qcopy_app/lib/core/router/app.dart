@@ -25,6 +25,10 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/pairing/manual/manual_pairing_page.dart';
 import 'package:qcopy_app/features/pairing/pairing_page.dart';
+import 'package:qcopy_app/core/router/window_shell.dart';
+import 'package:qcopy_app/features/files/file_list_page.dart';
+import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart'
@@ -73,13 +77,19 @@ class QCopyApp extends ConsumerWidget {
         Routes.pairing: (_) => const PairingPage(),
         Routes.pairingManual: (_) => const ManualPairingPage(),
         Routes.revoked: (_) => const RevokedPage(),
+        Routes.history: (_) => const HistoryPopupPage(),
+        Routes.pairingGuide: (_) => const PairingGuidePage(),
+        Routes.files: (_) => const FileListPage(),
       },
       home: const StartupGate(),
       builder: (context, child) {
         _scheduleNotificationLabelSync(context, ref);
-        return NotificationTapRouter(
+        return WindowIntentShell(
           navigatorKey: appNavigatorKey,
-          child: BroadcastToastHost(child: child ?? const SizedBox.shrink()),
+          child: NotificationTapRouter(
+            navigatorKey: appNavigatorKey,
+            child: BroadcastToastHost(child: child ?? const SizedBox.shrink()),
+          ),
         );
       },
     );

@@ -20,4 +20,15 @@ abstract final class Routes {
 
   /// Revoked-device / broken-key explanation page.
   static const String revoked = '/revoked';
+
+  // --- desktop-only surfaces (T-103) ---
+
+  /// History popup (tray / hotkey summon).
+  static const String history = '/history';
+
+  /// Desktop five-step pairing guide.
+  static const String pairingGuide = '/pairing/guide';
+
+  /// Desktop file list with lazy download.
+  static const String files = '/files';
 }
