@@ -144,6 +144,14 @@ class MobileSyncSession {
   final OfflineQueue _offlineQueue;
   final DedupGuard _dedupGuard;
 
+  /// Queue shared with out-of-band senders (desktop clipboard watcher,
+  /// T-107) so their sends drain on the same reconnect loop.
+  OfflineQueue get offlineQueue => _offlineQueue;
+
+  /// Dedup guard shared with receive-side pipelines (BR-T02 echo
+  /// suppression) — the same instance the push path consults.
+  DedupGuard get dedupGuard => _dedupGuard;
+
   /// BR-T08 / P11: consecutive REST 401s that add up to a revocation.
   static const int _restUnauthorizedThreshold = 2;
 

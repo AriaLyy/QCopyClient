@@ -21,10 +21,12 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcopy_app/platform/mobile/pinned_transport_factory.dart';
+import 'package:qcopy_app/core/di/desktop_outbound.dart';
 import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
@@ -157,6 +159,16 @@ class StartupApplier {
       _read(mobileBroadcastServiceProvider);
     } on Object {
       // Degraded pipeline: banners/toasts stay silent, pages keep working.
+    }
+
+    // 3b. Desktop outbound: clipboard watcher pushes local copies (T-107).
+    //     Mobile keeps its share-entry/instant-read flows instead.
+    if (Platform.isWindows || Platform.isMacOS) {
+      try {
+        _read(desktopClipboardWatcherProvider).start();
+      } on Object {
+        // Degraded outbound: manual send surfaces keep working.
+      }
     }
 
     // 4. Foreground instant-read lifecycle observer (US-T04).
