@@ -83,7 +83,7 @@ void main() {
 
       final strip =
           tester.widget<SizedBox>(find.byKey(const Key('connection_strip')));
-      expect(strip.height, QCopyMobileDimens.statusStripHeight);
+      expect(strip.height, QCopyCompactDimens.statusStripHeight);
     });
 
     testWidgets('reconnecting: yellow dot + retry countdown', (tester) async {

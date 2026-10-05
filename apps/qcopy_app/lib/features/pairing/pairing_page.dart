@@ -324,7 +324,7 @@ class _PairingPageState extends ConsumerState<PairingPage> {
                         state.displayHostPort,
                         style: TextStyle(
                           fontFamily: QCopyTypography.monoFontFamily,
-                          fontSize: QCopyTypographyMobile.monoMd,
+                          fontSize: QCopyTypographyCompact.monoMd,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
@@ -539,7 +539,7 @@ class _SuccessView extends StatelessWidget {
               '${l10n.pairingSuccessDeviceIdLabel}  ${result.deviceId}',
               style: TextStyle(
                 fontFamily: QCopyTypography.monoFontFamily,
-                fontSize: QCopyTypographyMobile.monoMd,
+                fontSize: QCopyTypographyCompact.monoMd,
                 color: theme.colorScheme.onSurface,
               ),
             ),

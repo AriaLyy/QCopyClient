@@ -83,7 +83,7 @@ class ConnectionStatusStrip extends ConsumerWidget {
 
     return SizedBox(
       key: const Key('connection_strip'),
-      height: QCopyMobileDimens.statusStripHeight,
+      height: QCopyCompactDimens.statusStripHeight,
       child: Tooltip(
         message: l10n.stripTooltip,
         child: InkWell(
@@ -113,7 +113,7 @@ class ConnectionStatusStrip extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: QCopyTypographyMobile.bodySm,
+                        fontSize: QCopyTypographyCompact.bodySm,
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
@@ -179,7 +179,7 @@ class _ConnectionDetailSheet extends ConsumerWidget {
             Text(
               l10n.drawerTitle,
               style: TextStyle(
-                fontSize: QCopyTypographyMobile.titleMd,
+                fontSize: QCopyTypographyCompact.titleMd,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -233,7 +233,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               label!,
               style: TextStyle(
-                fontSize: QCopyTypographyMobile.bodySm,
+                fontSize: QCopyTypographyCompact.bodySm,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -242,7 +242,7 @@ class _DetailRow extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
-            fontSize: QCopyTypographyMobile.monoMd,
+            fontSize: QCopyTypographyCompact.monoMd,
             fontFamily: QCopyTypography.monoFontFamily,
           ),
         ),

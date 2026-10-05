@@ -61,80 +61,80 @@ void main() {
 
         // display-sm: 26 / w600
         expect(textTheme.headlineSmall!.fontSize,
-            QCopyTypographyMobile.displaySm);
+            QCopyTypographyCompact.displaySm);
         expect(textTheme.headlineSmall!.fontWeight, FontWeight.w600);
 
         // title-lg: 22 / w600
         expect(
-            textTheme.titleLarge!.fontSize, QCopyTypographyMobile.titleLg);
+            textTheme.titleLarge!.fontSize, QCopyTypographyCompact.titleLg);
         expect(textTheme.titleLarge!.fontWeight, FontWeight.w600);
 
         // title-md: 17 / w600
         expect(
-            textTheme.titleMedium!.fontSize, QCopyTypographyMobile.titleMd);
+            textTheme.titleMedium!.fontSize, QCopyTypographyCompact.titleMd);
         expect(textTheme.titleMedium!.fontWeight, FontWeight.w600);
 
         // title-sm: 15 / w600
         expect(
-            textTheme.titleSmall!.fontSize, QCopyTypographyMobile.titleSm);
+            textTheme.titleSmall!.fontSize, QCopyTypographyCompact.titleSm);
         expect(textTheme.titleSmall!.fontWeight, FontWeight.w600);
 
         // body-md: 16 / w400, line height 1.5 (spec §11 mobile)
         expect(
-            textTheme.bodyMedium!.fontSize, QCopyTypographyMobile.bodyMd);
+            textTheme.bodyMedium!.fontSize, QCopyTypographyCompact.bodyMd);
         expect(textTheme.bodyMedium!.fontWeight, FontWeight.w400);
         expect(textTheme.bodyMedium!.height, 1.5);
 
         // body-sm: 13 / w400
         expect(
-            textTheme.bodySmall!.fontSize, QCopyTypographyMobile.bodySm);
+            textTheme.bodySmall!.fontSize, QCopyTypographyCompact.bodySm);
         expect(textTheme.bodySmall!.fontWeight, FontWeight.w400);
 
         // caption: 12 / w400
         expect(
-            textTheme.labelSmall!.fontSize, QCopyTypographyMobile.caption);
+            textTheme.labelSmall!.fontSize, QCopyTypographyCompact.caption);
         expect(textTheme.labelSmall!.fontWeight, FontWeight.w400);
       });
     }
 
     test('type-scale-m numeric values match the UI design table', () {
-      expect(QCopyTypographyMobile.displaySm, 26);
-      expect(QCopyTypographyMobile.titleLg, 22);
-      expect(QCopyTypographyMobile.titleMd, 17);
-      expect(QCopyTypographyMobile.titleSm, 15);
-      expect(QCopyTypographyMobile.bodyMd, 16);
-      expect(QCopyTypographyMobile.bodySm, 13);
-      expect(QCopyTypographyMobile.caption, 12);
-      expect(QCopyTypographyMobile.monoMd, 14);
+      expect(QCopyTypographyCompact.displaySm, 26);
+      expect(QCopyTypographyCompact.titleLg, 22);
+      expect(QCopyTypographyCompact.titleMd, 17);
+      expect(QCopyTypographyCompact.titleSm, 15);
+      expect(QCopyTypographyCompact.bodyMd, 16);
+      expect(QCopyTypographyCompact.bodySm, 13);
+      expect(QCopyTypographyCompact.caption, 12);
+      expect(QCopyTypographyCompact.monoMd, 14);
     });
   });
 
   group('mobile dimension tokens (UI §1.2 移动端新增)', () {
     test('touch targets meet the 48dp minimum and 8dp gap', () {
-      expect(QCopyMobileDimens.touchTargetMin, 48);
-      expect(QCopyMobileDimens.touchTargetGap, 8);
+      expect(QCopyCompactDimens.touchTargetMin, 48);
+      expect(QCopyCompactDimens.touchTargetGap, 8);
     });
 
     test('status strip is 36dp tall', () {
-      expect(QCopyMobileDimens.statusStripHeight, 36);
+      expect(QCopyCompactDimens.statusStripHeight, 36);
     });
 
     test('list item, thumbnail and bottom bar sizes', () {
-      expect(QCopyMobileDimens.listItemHeight, 64);
-      expect(QCopyMobileDimens.listItemHeightDownloading, 76);
-      expect(QCopyMobileDimens.thumbSize, 48);
-      expect(QCopyMobileDimens.bottomBarHeight, 64);
-      expect(QCopyMobileDimens.chipHeight, 32);
+      expect(QCopyCompactDimens.listItemHeight, 64);
+      expect(QCopyCompactDimens.listItemHeightDownloading, 76);
+      expect(QCopyCompactDimens.thumbSize, 48);
+      expect(QCopyCompactDimens.bottomBarHeight, 64);
+      expect(QCopyCompactDimens.chipHeight, 32);
     });
 
     test('gesture tokens', () {
-      expect(QCopyMobileDimens.longPress,
+      expect(QCopyCompactDimens.longPress,
           const Duration(milliseconds: 500));
-      expect(QCopyMobileDimens.swipeDismissRatio, 0.4);
-      expect(QCopyMobileDimens.pullRefreshTriggerDistance, 72);
-      expect(QCopyMobileDimens.pullRefreshMaxDistance, 112);
-      expect(QCopyMobileDimens.sheetHandleWidth, 32);
-      expect(QCopyMobileDimens.sheetHandleHeight, 4);
+      expect(QCopyCompactDimens.swipeDismissRatio, 0.4);
+      expect(QCopyCompactDimens.pullRefreshTriggerDistance, 72);
+      expect(QCopyCompactDimens.pullRefreshMaxDistance, 112);
+      expect(QCopyCompactDimens.sheetHandleWidth, 32);
+      expect(QCopyCompactDimens.sheetHandleHeight, 4);
     });
 
     test('primary buttons meet the 48dp touch target (spec §7.2 mobile)',

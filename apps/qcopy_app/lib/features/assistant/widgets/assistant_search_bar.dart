@@ -35,7 +35,7 @@ class _AssistantSearchBarState extends State<AssistantSearchBar> {
         key: const Key('assistant_search_field'),
         controller: _controller,
         onChanged: widget.onChanged,
-        style: const TextStyle(fontSize: QCopyTypographyMobile.bodyMd),
+        style: const TextStyle(fontSize: QCopyTypographyCompact.bodyMd),
         decoration: InputDecoration(
           hintText: l10n.searchHint,
           prefixIcon: const Icon(Icons.search),

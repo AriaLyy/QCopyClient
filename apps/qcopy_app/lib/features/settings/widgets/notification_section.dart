@@ -113,7 +113,7 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
             ),
             if (!granted)
               SizedBox(
-                height: QCopyMobileDimens.touchTargetMin,
+                height: QCopyCompactDimens.touchTargetMin,
                 child: TextButton(
                   onPressed: _actionAllowed
                       ? () => _runThrottled(_enable)

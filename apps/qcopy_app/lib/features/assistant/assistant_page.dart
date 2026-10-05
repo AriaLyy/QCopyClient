@@ -195,7 +195,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: QCopyTypographyMobile.titleSm,
+          fontSize: QCopyTypographyCompact.titleSm,
           fontWeight: FontWeight.w600,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
@@ -213,7 +213,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       key: Key('dismiss_${item.dedupHash}'),
       direction: DismissDirection.horizontal,
       dismissThresholds: const {
-        DismissDirection.horizontal: QCopyMobileDimens.swipeDismissRatio,
+        DismissDirection.horizontal: QCopyCompactDimens.swipeDismissRatio,
       },
       background: Container(
         color: Theme.of(context).colorScheme.errorContainer,

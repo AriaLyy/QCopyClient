@@ -95,7 +95,7 @@ class _FingerprintSectionState extends ConsumerState<FingerprintSection> {
           ),
           SizedBox(height: QCopySpacing.space3),
           SizedBox(
-            height: QCopyMobileDimens.touchTargetMin,
+            height: QCopyCompactDimens.touchTargetMin,
             child: FilledButton(
               onPressed: widget.onRepair,
               child: Text(l10n.settingsStartPairing),
@@ -121,7 +121,7 @@ class _FingerprintSectionState extends ConsumerState<FingerprintSection> {
                 display,
                 style: TextStyle(
                   fontFamily: QCopyTypography.monoFontFamily,
-                  fontSize: QCopyTypographyMobile.titleLg,
+                  fontSize: QCopyTypographyCompact.titleLg,
                   fontWeight: FontWeight.w600,
                   color: theme.textTheme.titleLarge?.color,
                   letterSpacing: 1.5,
@@ -130,7 +130,7 @@ class _FingerprintSectionState extends ConsumerState<FingerprintSection> {
             ),
             SizedBox(width: QCopySpacing.space2),
             SizedBox(
-              height: QCopyMobileDimens.touchTargetMin,
+              height: QCopyCompactDimens.touchTargetMin,
               child: OutlinedButton(
                 onPressed: _actionAllowed
                     ? () => _runThrottled(() => _copy(display))
@@ -142,7 +142,7 @@ class _FingerprintSectionState extends ConsumerState<FingerprintSection> {
         ),
         SizedBox(height: QCopySpacing.space3),
         SizedBox(
-          height: QCopyMobileDimens.touchTargetMin,
+          height: QCopyCompactDimens.touchTargetMin,
           child: OutlinedButton.icon(
             onPressed: widget.onRepair,
             style: OutlinedButton.styleFrom(

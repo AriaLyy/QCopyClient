@@ -173,7 +173,7 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
                   controller: _hostController,
                   style: TextStyle(
                     fontFamily: QCopyTypography.monoFontFamily,
-                    fontSize: QCopyTypographyMobile.monoMd,
+                    fontSize: QCopyTypographyCompact.monoMd,
                   ),
                   decoration: InputDecoration(
                     hintText: '192.168.1.10:8443',

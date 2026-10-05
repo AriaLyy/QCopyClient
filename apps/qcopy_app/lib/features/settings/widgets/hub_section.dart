@@ -145,7 +145,7 @@ class _HubSectionState extends ConsumerState<HubSection> {
         // Test connection: disabled while probing, throttled against
         // double-taps (500ms window).
         SizedBox(
-          height: QCopyMobileDimens.touchTargetMin,
+          height: QCopyCompactDimens.touchTargetMin,
           child: OutlinedButton.icon(
             onPressed: testing || !_actionAllowed
                 ? null

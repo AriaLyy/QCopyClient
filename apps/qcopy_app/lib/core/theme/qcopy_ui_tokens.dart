@@ -151,13 +151,24 @@ abstract final class QCopyTypography {
 
   /// Monospace family for fingerprints, host:port, filenames.
   static const String monoFontFamily = 'JetBrains Mono';
+
+  // Desktop type-scale (design spec §3.1). Mobile density lives in
+  // QCopyTypographyCompact.
+  static const double displaySm = 24;
+  static const double bodyMd = 14;
+  static const double bodySm = 12;
+  static const double caption = 11;
+  static const double titleLg = 20;
+  static const double titleMd = 16;
+  static const double titleSm = 14;
+  static const double monoMd = 13;
 }
 
 /// Mobile font-size scale (`type-scale-m`, UI design §1.2).
 ///
 /// Same token names as the desktop scale (spec §3.1) with mobile density
 /// values; body baseline is 16sp (spec §11).
-abstract final class QCopyTypographyMobile {
+abstract final class QCopyTypographyCompact {
   /// display-sm: 26sp / w600 — pairing success heading, empty-state title.
   static const double displaySm = 26;
 
@@ -264,7 +275,7 @@ abstract final class QCopyElevation {
       ];
 
   /// Elevation-2 — floating surface default.
-  static List<BoxShadow> elevation2Light() => [
+  static List<BoxShadow> elevation2Light([Brightness? brightness]) => [
         const BoxShadow(
           offset: Offset(0, 2),
           blurRadius: 6,
@@ -315,7 +326,7 @@ abstract final class QCopyMotion {
 // ---------------------------------------------------------------------------
 
 /// Mobile density dimensions defined by the mobile UI design §1.2.
-abstract final class QCopyMobileDimens {
+abstract final class QCopyCompactDimens {
   /// Minimum hit area for every tappable element (Android M3 recommendation;
   /// above the spec §8 44px floor — icons may render smaller, hit areas may
   /// not).
@@ -369,7 +380,7 @@ abstract final class QCopyMobileDimens {
 /// Builds the Clay Trust [ThemeData] for the QCopy mobile shell.
 ///
 /// Every color and text style flows from [QCopyColors] and
-/// [QCopyTypographyMobile] — no hardcoded HEX values escape this class.
+/// [QCopyTypographyCompact] — no hardcoded HEX values escape this class.
 abstract final class QCopyTheme {
   /// Light-mode Clay Trust theme.
   static ThemeData get lightTheme => _buildTheme(Brightness.light);
@@ -462,7 +473,7 @@ abstract final class QCopyTheme {
           foregroundColor: Colors.white,
           // Primary buttons are 48dp tall on mobile (spec §7.2) to meet the
           // touch-target-min token.
-          minimumSize: const Size(0, QCopyMobileDimens.touchTargetMin),
+          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
@@ -472,7 +483,7 @@ abstract final class QCopyTheme {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           // 48dp hit area for AppBar icon actions (UI §2.1).
-          minimumSize: const Size.square(QCopyMobileDimens.touchTargetMin),
+          minimumSize: const Size.square(QCopyCompactDimens.touchTargetMin),
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
@@ -494,49 +505,49 @@ abstract final class QCopyTheme {
     return TextTheme(
       // display-sm: 26 / w600
       headlineSmall: TextStyle(
-        fontSize: QCopyTypographyMobile.displaySm,
+        fontSize: QCopyTypographyCompact.displaySm,
         fontWeight: FontWeight.w600,
         height: 1.25,
         color: fgPrimary,
       ),
       // title-lg: 22 / w600
       titleLarge: TextStyle(
-        fontSize: QCopyTypographyMobile.titleLg,
+        fontSize: QCopyTypographyCompact.titleLg,
         fontWeight: FontWeight.w600,
         height: 1.3,
         color: fgPrimary,
       ),
       // title-md: 17 / w600
       titleMedium: TextStyle(
-        fontSize: QCopyTypographyMobile.titleMd,
+        fontSize: QCopyTypographyCompact.titleMd,
         fontWeight: FontWeight.w600,
         height: 1.4,
         color: fgPrimary,
       ),
       // title-sm: 15 / w600
       titleSmall: TextStyle(
-        fontSize: QCopyTypographyMobile.titleSm,
+        fontSize: QCopyTypographyCompact.titleSm,
         fontWeight: FontWeight.w600,
         height: 1.4,
         color: fgPrimary,
       ),
       // body-md: 16 / w400, line height 1.5 (spec §11 mobile)
       bodyMedium: TextStyle(
-        fontSize: QCopyTypographyMobile.bodyMd,
+        fontSize: QCopyTypographyCompact.bodyMd,
         fontWeight: FontWeight.w400,
         height: 1.5,
         color: fgPrimary,
       ),
       // body-sm: 13 / w400
       bodySmall: TextStyle(
-        fontSize: QCopyTypographyMobile.bodySm,
+        fontSize: QCopyTypographyCompact.bodySm,
         fontWeight: FontWeight.w400,
         height: 1.45,
         color: fgSecondary,
       ),
       // caption: 12 / w400
       labelSmall: TextStyle(
-        fontSize: QCopyTypographyMobile.caption,
+        fontSize: QCopyTypographyCompact.caption,
         fontWeight: FontWeight.w400,
         height: 1.4,
         color: fgTertiary,

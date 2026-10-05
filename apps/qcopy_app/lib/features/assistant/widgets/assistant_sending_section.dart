@@ -40,7 +40,7 @@ class AssistantSendingSection extends StatelessWidget {
           child: Text(
             l10n.sectionSending,
             style: TextStyle(
-              fontSize: QCopyTypographyMobile.titleSm,
+              fontSize: QCopyTypographyCompact.titleSm,
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -59,7 +59,7 @@ class AssistantSendingSection extends StatelessWidget {
   ) {
     return SizedBox(
       key: Key('sending_${entry.id}'),
-      height: QCopyMobileDimens.listItemHeight,
+      height: QCopyCompactDimens.listItemHeight,
       child: Row(
         children: [
           SizedBox(width: QCopySpacing.space4),
@@ -85,7 +85,7 @@ class AssistantSendingSection extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: QCopyTypographyMobile.titleMd,
+                    fontSize: QCopyTypographyCompact.titleMd,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -103,7 +103,7 @@ class AssistantSendingSection extends StatelessWidget {
                       entry.errorCode ?? l10n.itemFileFailed,
                   },
                   style: TextStyle(
-                    fontSize: QCopyTypographyMobile.bodySm,
+                    fontSize: QCopyTypographyCompact.bodySm,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
