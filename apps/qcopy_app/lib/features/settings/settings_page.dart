@@ -27,6 +27,8 @@ import 'package:qcopy_app/features/settings/widgets/hub_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
+import 'dart:io' show Platform;
+import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
@@ -128,6 +130,13 @@ class SettingsPage extends ConsumerWidget {
                       title: l10n.settingsAboutSection,
                       child: const AboutSection(),
                     ),
+                    if (Platform.isWindows || Platform.isMacOS) ...[
+                      SizedBox(height: QCopySpacing.space4),
+                      SettingsSection(
+                        title: l10n.settingsAutostart,
+                        child: const AutostartSection(),
+                      ),
+                    ],
                   ],
                 ),
               ),
