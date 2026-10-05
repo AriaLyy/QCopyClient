@@ -1,0 +1,33 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+// T-37: align each Kotlin compile with its same-variant Java target. The
+// plugin set is mixed — legacy modules compile Java at 1.8 while modern ones
+// (mobile_scanner) use 17 — so a single global target breaks the other side;
+// per-variant matching (lazily, Kotlin side looks up the Java task) keeps
+// every module internally consistent.
+subprojects {
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile)
+        .configureEach { kc ->
+            def javaTask = tasks.findByName(
+                kc.name.replaceFirst('Kotlin$', 'JavaWithJavac'))
+            if (javaTask != null) {
+                kc.kotlinOptions.jvmTarget = javaTask.targetCompatibility
+            }
+        }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
