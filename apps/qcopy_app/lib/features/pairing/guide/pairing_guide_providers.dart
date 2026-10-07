@@ -68,7 +68,10 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
   Timer? _totpTimer;
 
   @override
-  Future<PairingGuideState> build() async {
+  // Synchronous on purpose: an async build opens an AsyncLoading window in
+  // which the post-frame auto-startDiscovery reads state.valueOrNull == null
+  // and silently returns — the "first entry never searches" bug.
+  PairingGuideState build() {
     ref.onDispose(() => _totpTimer?.cancel());
     return const PairingGuideState();
   }
