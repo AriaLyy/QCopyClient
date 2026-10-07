@@ -60,17 +60,20 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
           else if (state.discoveredServers.isEmpty)
             _EmptyView(l10n: l10n)
           else
-            Expanded(
-              child: ListView.builder(
-                itemCount: state.discoveredServers.length,
-                itemBuilder: (context, index) {
-                  final server = state.discoveredServers[index];
-                  return _ServerTile(
-                    server: server,
-                    onTap: () => _selectServer(server),
-                  );
-                },
-              ),
+            // Shrink-wrapped: the surrounding scroll view provides scrolling
+            // and this column has unbounded height there (Expanded is illegal).
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: state.discoveredServers.length,
+              itemBuilder: (context, index) {
+                final server = state.discoveredServers[index];
+                return _ServerTile(
+                  server: server,
+                  onTap: () => _selectServer(server),
+                );
+              },
             ),
           if (!state.isDiscovering) ...[
             const SizedBox(height: QCopySpacing.space3),
