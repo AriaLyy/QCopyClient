@@ -59,6 +59,19 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 /// Throws the reserved-iOS error shared by every non-Android branch.
 Never _throwIosReserved() => throw UnimplementedError('iOS: 下迭代');
 
+/// The effective host platform for provider dispatch.
+///
+/// Honors [debugDefaultTargetPlatformOverride] first so widget/unit tests can
+/// force the Android or iOS arm on any host; production falls back to the
+/// real OS (Windows/macOS desktop arms, android mobile arm).
+TargetPlatform _hostTarget() {
+  final o = debugDefaultTargetPlatformOverride;
+  if (o != null) return o;
+  if (Platform.isWindows) return TargetPlatform.windows;
+  if (Platform.isMacOS) return TargetPlatform.macOS;
+  return defaultTargetPlatform;
+}
+
 // ---------------------------------------------------------------------------
 // Kernel platform-interface seams
 // ---------------------------------------------------------------------------
@@ -75,36 +88,49 @@ final secureStorageBackendProvider = Provider<SecureStorageBackend>((ref) {
   return FlutterSecureStorageBackend();
 });
 
-/// Injects the Android [KeyStoreInterface] implementation (T-26).
+/// Injects the [KeyStoreInterface] implementation (T-26 desktop arms T-40).
 ///
-/// Resolves [AndroidKeystore] backed by the [secureStorageBackendProvider]
-/// sub-seam; the ed25519 seed never leaves the secure-storage boundary.
+/// Windows / macOS: [SecureKeystore] over the desktop
+/// [SecureStorageKeychainBackend] (DPAPI / Keychain). Android:
+/// [AndroidKeystore] backed by the [secureStorageBackendProvider] sub-seam.
 final keystoreProvider = Provider<KeyStoreInterface>((ref) {
+  if (_hostTarget() == TargetPlatform.windows ||
+      _hostTarget() == TargetPlatform.macOS) {
+    return SecureKeystore(backend: SecureStorageKeychainBackend());
+  }
   if (defaultTargetPlatform == TargetPlatform.android) {
     return AndroidKeystore(backend: ref.watch(secureStorageBackendProvider));
   }
   return _throwIosReserved();
 });
 
-/// Injects the Android [ClipboardInterface] implementation (T-26).
+/// Injects the [ClipboardInterface] implementation (T-26 / T-41 desktop arm).
 ///
-/// Resolves [AndroidClipboard]: writeText → system clipboard, async
-/// readLatest() extension for the instant-read flow, and a never-emitting
-/// changeCount (BR-T04: no background clipboard polling on Android).
+/// Windows / macOS: [PollingClipboard] (Win32 FFI backend on Windows).
+/// Android: [AndroidClipboard] with the instant-read readLatest() extension.
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
+  if (_hostTarget() == TargetPlatform.windows) {
+    return PollingClipboard(backend: const WinPasteboardBackend());
+  }
+  if (Platform.isMacOS) {
+    return PollingClipboard();
+  }
   if (defaultTargetPlatform == TargetPlatform.android) {
     return AndroidClipboard();
   }
   return _throwIosReserved();
 });
 
-/// Injects the Android [NotificationInterface] implementation (real adapter:
-/// T-27).
+/// Injects the [NotificationInterface] implementation (T-27 / T-45 desktop
+/// arm).
 ///
-/// [AndroidNotifications] construction is pure — platform channels are only
-/// touched by the first notification/permission call (lazy initialization) —
-/// so resolving this provider needs no channel mocks in tests.
+/// Windows: [DesktopNotification] over local_notifier. Android:
+/// [AndroidNotifications] (construction is pure — channels are touched by
+/// the first notification/permission call only).
 final notificationProvider = Provider<NotificationInterface>((ref) {
+  if (_hostTarget() == TargetPlatform.windows) {
+    return DesktopNotification(backend: LocalNotifierBackend());
+  }
   if (defaultTargetPlatform == TargetPlatform.android) {
     final notifications = AndroidNotifications();
     ref.onDispose(notifications.dispose);
@@ -134,6 +160,10 @@ final mobileNotificationsProvider = Provider<AndroidNotifications>((ref) {
 /// `discover()` (lazy) — so resolving this provider needs no channel mocks in
 /// tests; tests override it with a fake [MdnsInterface] anyway (LSP).
 final mdnsProvider = Provider<MdnsInterface>((ref) {
+  if (_hostTarget() == TargetPlatform.windows ||
+      _hostTarget() == TargetPlatform.macOS) {
+    return BonjourMdns();
+  }
   if (defaultTargetPlatform == TargetPlatform.android) {
     return BonsoirMdns();
   }

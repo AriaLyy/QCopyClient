@@ -235,6 +235,10 @@ void main() {
 
   group('Android branch (T-26 + T-27: keystore/clipboard/notifications real)',
       () {
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    });
+
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
     });
@@ -333,6 +337,10 @@ void main() {
   });
 
   group('notification seam (T-27 real adapter wiring)', () {
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    });
+
     test('notificationProvider resolves AndroidNotifications without touching '
         'platform channels at construction', () {
       // No mock handler is installed: constructing the adapter must be pure.
