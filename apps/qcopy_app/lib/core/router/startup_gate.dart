@@ -18,6 +18,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
@@ -116,9 +117,15 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
         // await, so the destination route builds against a live graph.
         unawaited(ref.read(startupApplierProvider).apply(result));
       }
-      Navigator.of(context).pushReplacementNamed(
-        widget.needsPairing ? Routes.pairing : Routes.assistant,
-      );
+      // Platform-adaptive landing (T-104): desktop unpaired goes to the
+      // five-step guide (desktop arms); mobile keeps the scan page.
+      final isDesktop = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+         defaultTargetPlatform == TargetPlatform.macOS);
+      final target = widget.needsPairing
+          ? (isDesktop ? Routes.pairingGuide : Routes.pairing)
+          : (isDesktop ? Routes.history : Routes.assistant);
+      Navigator.of(context).pushReplacementNamed(target);
     });
   }
 
