@@ -16,6 +16,7 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/host_port_validator.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
 
 // ---------------------------------------------------------------------------
 // DI seams
@@ -92,7 +93,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
     List<DiscoveredServer> results;
     try {
       results = await mdns.discover(timeout: kDiscoveryTimeout);
-    } catch (_) {
+    } catch (e, st) {
+      logPipelineError('pairing.mdns', e, st);
       results = const [];
     }
 
@@ -193,7 +195,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
           fingerprintConfirm: FingerprintConfirm.none,
         ));
       }
-    } catch (e) {
+    } catch (e, st) {
+      logPipelineError('pairing.handshake', e, st);
       final latest = state.valueOrNull;
       if (latest != null) {
         state = AsyncData(latest.copyWith(
@@ -342,6 +345,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
         ));
       }
     } on PairingException catch (e) {
+      logPipelineError('pairing.handshake', e);
+      logPipelineError('pairing.handshake', e);
       final latest = state.valueOrNull;
       if (latest != null) {
         state = AsyncData(latest.copyWith(
