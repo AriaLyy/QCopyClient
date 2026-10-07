@@ -28,6 +28,7 @@ import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
 
 /// Decides whether the startup gate routes into the pairing guide.
 ///
@@ -42,7 +43,8 @@ final needsPairingProvider = FutureProvider<bool>((ref) async {
       fingerprintStore: ref.watch(fingerprintStoreProvider),
     ).needsPairing();
     return kernelNeeds || deviceId == null;
-  } catch (_) {
+  } catch (e, st) {
+    logPipelineError('startup.needsPairing', e, st);
     return true;
   }
 });

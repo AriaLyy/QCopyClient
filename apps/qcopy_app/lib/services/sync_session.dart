@@ -24,6 +24,7 @@ library;
 import 'dart:async';
 
 import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
 
 /// Creates a fresh one-shot [Transport] per connection attempt.
 ///
@@ -354,7 +355,8 @@ class MobileSyncSession {
       final transport = _transportFactory();
       try {
         await transport.connect(_uri);
-      } catch (_) {
+      } catch (e, st) {
+        logPipelineError('session.connect', e, st);
         // Network-level failure (unreachable, TLS, timeout): retry later.
         await _closeQuietly(transport);
         if (!await _scheduleReconnect()) return;

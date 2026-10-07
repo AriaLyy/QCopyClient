@@ -35,6 +35,7 @@ import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:qcopy_app/core/di/debug_log.dart';
 
 // ---------------------------------------------------------------------------
 // Coordinator composition
@@ -166,7 +167,8 @@ class StartupApplier {
     if (Platform.isWindows || Platform.isMacOS) {
       try {
         _read(desktopClipboardWatcherProvider).start();
-      } on Object {
+      } on Object catch (e) {
+        logPipelineError('startup.outbound', e);
         // Degraded outbound: manual send surfaces keep working.
       }
     }
