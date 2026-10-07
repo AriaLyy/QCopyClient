@@ -76,6 +76,16 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
             const Divider(),
             const SizedBox(height: QCopySpacing.space3),
             OutlinedButton.icon(
+              // T-110: explicit refresh — mDNS may miss the hub (service
+              // starting late, Bonjour backend missing on Windows).
+              onPressed: () => ref
+                  .read(pairingGuideNotifierProvider.notifier)
+                  .startDiscovery(),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(l10n.pairingGuideRefresh),
+            ),
+            const SizedBox(height: QCopySpacing.space2),
+            OutlinedButton.icon(
               onPressed: _enterManually,
               icon: const Icon(Icons.edit, size: 18),
               label: Text(l10n.pairingGuideManualInput),

@@ -1014,5 +1014,9 @@
   "fileListOfflineBar": "离线模式 · 已下载文件可打开，新下载待恢复连接",
   "fileListFromDevice": "来自 {device}",
   "fileListDownloadingCount": "下载中 {count}",
-  "fileListQueuedCount": "排队 {count}"
+  "fileListQueuedCount": "排队 {count}",
+  "pairingGuideRefresh": "重新搜索",
+  "@pairingGuideRefresh": {
+    "description": "Refresh button for the mDNS discovery list when no hub is found."
+  }
 }
