@@ -1525,5 +1525,9 @@
         "type": "int"
       }
     }
+  },
+  "pairingGuideRefresh": "Search again",
+  "@pairingGuideRefresh": {
+    "description": "Refresh button for the mDNS discovery list when no hub is found."
   }
 }

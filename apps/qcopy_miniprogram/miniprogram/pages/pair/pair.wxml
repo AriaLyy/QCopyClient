@@ -17,6 +17,14 @@
       <text class="mdns-addr">{{item.host}}:{{item.port}}</text>
     </view>
 
+    <view wx:if="{{mdns_rows.length === 0 && !mdns_scanning}}" class="mdns-refresh" bindtap="on_mdns_toggle">
+      <text class="mdns-refresh-icon">⟳</text>
+      <text>未找到中枢,点击刷新重试</text>
+    </view>
+    <view wx:if="{{mdns_scanning && mdns_rows.length === 0}}" class="mdns-refresh">
+      <text>正在搜索局域网…</text>
+    </view>
+
     <view class="field">
       <text class="label">中枢地址</text>
       <input class="input" placeholder="192.168.1.10:9443" value="{{manual_addr}}" bindinput="on_addr_input" />
