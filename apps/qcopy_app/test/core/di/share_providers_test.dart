@@ -161,6 +161,8 @@ void main() {
 
   test('feedback providers resolve their presentations (pure construction)',
       () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -176,6 +178,8 @@ void main() {
 
   test('the Android shareReceiverProvider branch resolves ShareReceiverImpl',
       () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
