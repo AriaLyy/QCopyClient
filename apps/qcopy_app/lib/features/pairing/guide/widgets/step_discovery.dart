@@ -46,8 +46,9 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
 
     return Padding(
       padding: const EdgeInsets.all(QCopySpacing.space4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             l10n.pairingGuideSelectHub,
@@ -59,17 +60,20 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
           else if (state.discoveredServers.isEmpty)
             _EmptyView(l10n: l10n)
           else
-            Expanded(
-              child: ListView.builder(
-                itemCount: state.discoveredServers.length,
-                itemBuilder: (context, index) {
-                  final server = state.discoveredServers[index];
-                  return _ServerTile(
-                    server: server,
-                    onTap: () => _selectServer(server),
-                  );
-                },
-              ),
+            // Shrink-wrapped: the surrounding scroll view provides scrolling
+            // and this column has unbounded height there (Expanded is illegal).
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: state.discoveredServers.length,
+              itemBuilder: (context, index) {
+                final server = state.discoveredServers[index];
+                return _ServerTile(
+                  server: server,
+                  onTap: () => _selectServer(server),
+                );
+              },
             ),
           if (!state.isDiscovering) ...[
             const SizedBox(height: QCopySpacing.space3),
@@ -102,6 +106,7 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
           ],
         ],
       ),
+    ),
     );
   }
 
@@ -152,7 +157,8 @@ class _EmptyView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
-    return Expanded(
+    return SizedBox(
+      height: 220,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(QCopySpacing.space6),

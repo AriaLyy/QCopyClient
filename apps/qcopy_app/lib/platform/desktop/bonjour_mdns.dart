@@ -138,20 +138,30 @@ class BonsoirBonjourBrowser implements BonjourBrowser {
     StreamSubscription<BonsoirDiscoveryEvent>? subscription;
     subscription = discovery.eventStream?.listen(
       (event) {
-        if (event.type != BonsoirDiscoveryEventType.discoveryServiceResolved) {
-          return;
-        }
         final service = event.service;
         if (service == null) return;
-        final host = service is ResolvedBonsoirService
-            ? (service.host ?? service.name)
-            : service.name;
-        controller.add(BonjourRecord(
-          hostname: service.name,
-          ip: host,
-          port: service.port,
-          txt: Map<String, String>.from(service.attributes),
-        ));
+
+        switch (event.type) {
+          case BonsoirDiscoveryEventType.discoveryServiceFound:
+            // The Windows backend only emits "found" (name + TXT); host/port
+            // require an explicit resolve round-trip (SRV/A query). Fire and
+            // forget — the resolved event below carries the results.
+            unawaited(service.resolve(discovery.serviceResolver));
+            return;
+          case BonsoirDiscoveryEventType.discoveryServiceResolved:
+            final host = service is ResolvedBonsoirService
+                ? (service.host ?? service.name)
+                : service.name;
+            controller.add(BonjourRecord(
+              hostname: service.name,
+              ip: host,
+              port: service.port,
+              txt: Map<String, String>.from(service.attributes),
+            ));
+            return;
+          default:
+            return; // lost / stopped / txt events are irrelevant here.
+        }
       },
       onError: (Object error, StackTrace stackTrace) =>
           controller.addError(error, stackTrace),
