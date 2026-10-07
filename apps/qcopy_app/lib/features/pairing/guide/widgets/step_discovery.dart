@@ -46,8 +46,9 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
 
     return Padding(
       padding: const EdgeInsets.all(QCopySpacing.space4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             l10n.pairingGuideSelectHub,
@@ -102,6 +103,7 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
           ],
         ],
       ),
+    ),
     );
   }
 
@@ -152,7 +154,8 @@ class _EmptyView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
-    return Expanded(
+    return SizedBox(
+      height: 220,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(QCopySpacing.space6),
