@@ -66,10 +66,12 @@ class StartupGate extends ConsumerWidget {
       error: (_, __) => const _BootView(),
       data: (needsPairing) {
         if (needsPairing) {
-          // Unpaired: no bootstrap, no resident services — silent.
-          return const _RouteRedirect(
+          // Unpaired: no bootstrap, no pairing-derived services — but still
+          // apply once, so the desktop resident entry points (tray + hotkeys)
+          // mount; the applier itself stops at the credentials check.
+          return _RouteRedirect(
             needsPairing: true,
-            applyResult: null,
+            applyResult: AppStartupResult.unpaired(),
           );
         }
         // Paired: await the bootstrap, then apply + redirect together.
@@ -98,9 +100,9 @@ class _RouteRedirect extends ConsumerStatefulWidget {
 
   final bool needsPairing;
 
-  /// Bootstrap result to apply before routing (null = unpaired, apply
-  /// nothing — the applier itself is a no-op for unpaired results anyway,
-  /// so null simply skips the call).
+  /// Bootstrap result to apply before routing (unpaired results mount only
+  /// the desktop resident entry points; null skips the call entirely — used
+  /// by the gate's error branch where even that must stay silent).
   final AppStartupResult? applyResult;
 
   @override

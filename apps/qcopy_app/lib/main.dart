@@ -3,7 +3,8 @@
 /// Boot sequence:
 /// 1. Flutter bindings.
 /// 2. Desktop hosts: window_manager init (resident semantics — close hides
-///    to tray), Windows Toast setup. Mobile: no extra host init.
+///    to tray) and the local_notifier handshake (macOS + Windows toasts).
+///    Mobile: no extra host init.
 /// 3. [QCopyApp] — unified route table; the startup gate drives pairing /
 ///    bootstrap per platform (desktop uses the same mobile composition root
 ///    with the desktop platform arms from `desktop_providers`).
@@ -28,7 +29,7 @@ Future<void> main() async {
   final isDesktop = Platform.isWindows || Platform.isMacOS;
   if (isDesktop) {
     await _initDesktopWindow();
-    if (Platform.isWindows) await _initWindowsToasts();
+    await _initDesktopNotifier();
   }
 
   runApp(const ProviderScope(child: QCopyApp()));
@@ -48,7 +49,12 @@ Future<void> _initDesktopWindow() async {
   }
 }
 
-Future<void> _initWindowsToasts() async {
+/// Initializes local_notifier for the desktop notification arm (T-18 / T-45).
+///
+/// Windows needs the setup handshake before the first Toast; on macOS the
+/// plugin resolves to a local flag, so the same call keeps both hosts on one
+/// code path.
+Future<void> _initDesktopNotifier() async {
   try {
     await localNotifier.setup(appName: 'QCopy');
   } catch (_) {

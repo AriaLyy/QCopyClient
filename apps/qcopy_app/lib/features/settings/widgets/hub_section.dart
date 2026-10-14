@@ -1,5 +1,5 @@
-// T-36 (UI design §6): hub settings section — host:port input with live
-// validation (red border on invalid input) and the test-connection action.
+// T-36 (UI design §6): hub settings group — the host:port field with live
+// validation and the connection probe, as two rows of one card.
 library;
 
 import 'dart:async';
@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
+import 'package:qcopy_app/features/settings/settings_state.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// How long the test-connection action stays locked after firing
@@ -16,7 +18,7 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 @visibleForTesting
 const Duration kTestConnectionThrottle = Duration(milliseconds: 500);
 
-/// The hub connection section (AC-T36-1).
+/// The hub connection group (AC-T36-1).
 class HubSection extends ConsumerStatefulWidget {
   /// Constructs the section.
   const HubSection({super.key});
@@ -69,33 +71,29 @@ class _HubSectionState extends ConsumerState<HubSection> {
     setState(() {});
   }
 
+  void _runProbe() => _runThrottled(_onTestConnection);
+
   Future<void> _onTestConnection() async {
-    final notifier = ref.read(settingsNotifierProvider.notifier);
-    await notifier.testConnection();
+    await ref.read(settingsNotifierProvider.notifier).testConnection();
     if (!mounted) return;
     _showResultSnackBar();
   }
 
   void _showResultSnackBar() {
-    final result =
-        ref.read(settingsNotifierProvider).valueOrNull?.testResult;
+    final result = ref.read(settingsNotifierProvider).valueOrNull?.testResult;
     if (result == null) return;
 
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final theme = Theme.of(context);
     final String message;
-    final Color background;
+    final QCopyTone tone;
     if (result is ConnectionTestSuccess) {
       message = l10n.settingsTestSuccess(result.latencyMs);
-      background = theme.brightness == Brightness.light
-          ? QCopyColors.successLight
-          : QCopyColors.successDark;
+      tone = QCopyTone.success;
     } else if (result is ConnectionTestFailure) {
       message = localizeTestFailReason(l10n, result.reason);
-      background = theme.brightness == Brightness.light
-          ? QCopyColors.dangerLight
-          : QCopyColors.dangerDark;
+      tone = QCopyTone.danger;
     } else {
       return;
     }
@@ -103,64 +101,87 @@ class _HubSectionState extends ConsumerState<HubSection> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: background,
+        backgroundColor: qcopyToneColor(tone, theme.brightness),
         duration: const Duration(seconds: 2),
       ),
     );
   }
 
+  /// Recap of the previous probe, so the result outlives the SnackBar.
+  String? _lastResultLine(SettingsState? state, AppLocalizations l10n) {
+    final result = state?.testResult;
+    if (result is ConnectionTestSuccess) {
+      return l10n.settingsLastProbe(l10n.settingsTestSuccess(result.latencyMs));
+    }
+    if (result is ConnectionTestFailure) {
+      return l10n
+          .settingsLastProbe(localizeTestFailReason(l10n, result.reason));
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final state = ref.watch(settingsNotifierProvider).valueOrNull;
+    final testing = state?.isTestingConnection ?? false;
+    // testConnection returns silently for an unparsable draft, so the row is
+    // disabled instead of looking like it did nothing.
+    final probeBlocked = testing ||
+        !_actionAllowed ||
+        (state?.hasHostPortError ?? false) ||
+        (state?.hostPort.trim().isEmpty ?? true);
 
     if (state != null && !_hostInitialized) {
       _hostController.text = state.hostPort;
       _hostInitialized = true;
     }
 
-    final testing = state?.isTestingConnection ?? false;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return SettingsGroup(
+      icon: Icons.dns,
+      title: l10n.settingsHubSection,
+      footer: l10n.settingsInstantApply,
       children: [
-        Text(l10n.settingsHostLabel, style: theme.textTheme.bodyMedium),
-        SizedBox(height: QCopySpacing.space2),
-        TextField(
-          controller: _hostController,
-          focusNode: _hostFocus,
-          onChanged: (v) =>
-              ref.read(settingsNotifierProvider.notifier).updateHostPort(v),
-          style: const TextStyle(fontFamily: QCopyTypography.monoFontFamily),
-          decoration: InputDecoration(
-            hintText: l10n.settingsHostHint,
-            errorText: (state?.hasHostPortError ?? false)
-                ? l10n.settingsHostError
-                : null,
-            isDense: true,
-          ),
-        ),
-        SizedBox(height: QCopySpacing.space3),
-        // Test connection: disabled while probing, throttled against
-        // double-taps (500ms window).
-        SizedBox(
-          height: QCopyCompactDimens.touchTargetMin,
-          child: OutlinedButton.icon(
-            onPressed: testing || !_actionAllowed
-                ? null
-                : () => _runThrottled(_onTestConnection),
-            icon: testing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.wifi_find, size: 18),
-            label: Text(
-              testing ? l10n.settingsTesting : l10n.settingsTestConnection,
+        SettingsTile(
+          title: l10n.settingsHostLabel,
+          subtitle: l10n.settingsHostHint,
+          icon: Icons.link,
+          iconTone: QCopyTone.brand,
+          child: TextField(
+            controller: _hostController,
+            focusNode: _hostFocus,
+            onChanged: (v) =>
+                ref.read(settingsNotifierProvider.notifier).updateHostPort(v),
+            textInputAction: TextInputAction.done,
+            keyboardType: TextInputType.url,
+            style: const TextStyle(
+              fontFamily: QCopyTypography.monoFontFamily,
+            ),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: l10n.settingsHostHint,
+              errorText: (state?.hasHostPortError ?? false)
+                  ? l10n.settingsHostError
+                  : null,
+              prefixIcon: const Icon(Icons.dns_outlined, size: 18),
             ),
           ),
+        ),
+        SettingsTile(
+          title: l10n.settingsTestConnection,
+          subtitle: _lastResultLine(state, l10n),
+          icon: Icons.wifi_find,
+          iconTone: QCopyTone.brand,
+          // Tapping anywhere on the row runs the probe; blocked while it is
+          // already in flight or inside the debounce window.
+          onTap: probeBlocked ? null : _runProbe,
+          trailing: testing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
         ),
       ],
     );

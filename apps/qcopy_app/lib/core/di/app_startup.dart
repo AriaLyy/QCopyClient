@@ -27,6 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcopy_app/platform/mobile/pinned_transport_factory.dart';
 import 'package:qcopy_app/core/di/desktop_outbound.dart';
+import 'package:qcopy_app/core/di/desktop_providers.dart' as desktop_di;
 import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
@@ -43,14 +44,19 @@ import 'package:qcopy_app/core/di/debug_log.dart';
 
 /// Production local-store opener (T-37).
 ///
-/// Opens the kernel [SqfliteLocalStore] at `<documents>/qcopy_sync.db`
-/// through the sqflite plugin's Android platform factory. The FFI factory
-/// the kernel defaults to bundles its own native SQLite for desktop; Android
-/// uses the platform channel — no extra native dependency.
+/// Opens the kernel [SqfliteLocalStore] through the sqflite plugin's platform
+/// factory. Desktop hosts run WITHOUT the App-Store sandbox (the LaunchAgent
+/// auto-start writes `~/Library/LaunchAgents`), so the documents directory
+/// would raise a one-time TCC prompt and drop a `.db` next to the user's own
+/// files — the app-support directory is the desktop home for app-private
+/// data. Mobile keeps its shipped documents path (no migration for released
+/// installs).
 final localStoreOpenerProvider =
     Provider<Future<LocalStore> Function()>((ref) {
   return () async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = Platform.isWindows || Platform.isMacOS
+        ? await getApplicationSupportDirectory()
+        : await getApplicationDocumentsDirectory();
     return SqfliteLocalStore.open(
       dbPath: '${dir.path}/qcopy_sync.db',
       factory: sqflite.databaseFactory,
@@ -112,17 +118,29 @@ class StartupApplier {
 
   final ProviderReader _read;
 
-  /// Applies [result]: paired → slots + resident chain; unpaired → nothing.
+  /// Applies [result]: paired → slots + resident chain; unpaired → only the
+  /// desktop resident entry points.
   ///
   /// Never throws: each activation stage is fault-isolated (a broken service
   /// must not block the rest), and the guard flag is set before any work so
-  /// concurrent invocations collapse to one run.
+  /// concurrent invocations collapse to one run. The desktop entry-point
+  /// mount is fire-and-forget — a tray/hotkey platform channel that never
+  /// answers (headless host) must not delay the session and slots.
   Future<void> apply(AppStartupResult result) async {
     if (_read(startupAppliedProvider)) return;
     _read(startupAppliedProvider.notifier).state = true;
 
+    // 0. Desktop resident entry points (T-19 / T-21), BEFORE the pairing
+    //    branch: the app hides instead of closing, so an unpaired instance
+    //    without its menu-bar tray would be unreachable until reboot. The
+    //    tray renders the offline / needs-pairing state from the status
+    //    stream, which needs no pairing material.
+    if (Platform.isWindows || Platform.isMacOS) {
+      unawaited(_mountDesktopEntryPoints());
+    }
+
     final credentials = result.credentials;
-    if (credentials == null) return; // unpaired: everything stays silent.
+    if (credentials == null) return; // unpaired: everything else stays silent.
 
     // 1. Persistence slots FIRST — session construction reads both.
     _read(loadedLocalStoreProvider.notifier).state = result.localStore;
@@ -188,6 +206,28 @@ class StartupApplier {
       await shareEntry.handleColdStart();
     } on Object {
       // Best-effort (feedback isolation contract, T-29).
+    }
+  }
+
+  /// Mounts the tray surface and the system-wide hotkeys.
+  ///
+  /// Fire-and-forget body (see [apply]): each stage is fault-isolated, and a
+  /// platform channel that never answers (headless / test host) stalls only
+  /// these cosmetic surfaces, never the resident sync chain.
+  Future<void> _mountDesktopEntryPoints() async {
+    try {
+      final trayController =
+          await _read(desktop_di.trayControllerProvider.future);
+      await trayController.start();
+    } on Object catch (e) {
+      logPipelineError('startup.tray', e);
+      // No tray surface: the window and its routes stay usable.
+    }
+    try {
+      await _read(desktop_di.hotkeyMountProvider.future);
+    } on Object catch (e) {
+      logPipelineError('startup.hotkey', e);
+      // Hotkeys taken by another app: in-window shortcuts still work.
     }
   }
 }

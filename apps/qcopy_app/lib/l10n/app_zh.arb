@@ -112,7 +112,7 @@
   "@settingsRePairConfirmBody": {
     "description": "Danger confirmation dialog body (T-36)."
   },
-  "settingsRePairConfirmButton": "重新配对",
+  "settingsRePairConfirmButton": "清除信任并重新配对",
   "@settingsRePairConfirmButton": {
     "description": "Confirm button of the re-pair danger dialog (T-36)."
   },
@@ -945,7 +945,7 @@
   "pairingGuideBack": "上一步",
   "pairingGuideHelloError": "无法连接中枢：{reason}",
   "pairingGuideVerifyFingerprint": "核对你看到的指纹",
-  "pairingGuideServerFingerprint": "中枢指纹(前 8 字节):",
+  "pairingGuideServerFingerprint": "中枢指纹（前 8 字节）",
   "pairingGuideFingerprintInstruction": "请前往仪表板「设备管理」核对显示的指纹前 8 字节是否一致",
   "pairingGuideFingerprintMatch": "完全一致",
   "pairingGuideFingerprintMismatch": "不一致(将中止)",
@@ -1018,5 +1018,41 @@
   "pairingGuideRefresh": "重新搜索",
   "@pairingGuideRefresh": {
     "description": "Refresh button for the mDNS discovery list when no hub is found."
-  }
+  },
+  "pairingGuideStepAnnouncement": "第 {current} 步，共 {total} 步：{name}",
+  "pairingGuideLeadDiscovery": "选择附近发现的中枢，或手动输入它的地址。",
+  "pairingGuideLeadAddress": "填写中枢地址，以及仪表板上显示的配对 ID。",
+  "pairingGuideLeadFingerprint": "继续之前，请先与仪表板上的指纹核对一致。",
+  "pairingGuideLeadCode": "输入仪表板当前显示的 6 位配对码。",
+  "pairingGuideHubCountFound": "发现 {count} 个中枢",
+  "pairingGuideHubFromLan": "局域网发现",
+  "pairingGuideEmptyCheckHub": "中枢端 QCopy 已启动",
+  "pairingGuideEmptyCheckNetwork": "两台机器处于同一局域网或 Wi-Fi",
+  "pairingGuideEmptyCheckFirewall": "防火墙已放行 mDNS（UDP 5353）",
+  "pairingGuideEmptyActions": "仍然没找到？改用地址直接连接。",
+  "pairingGuideCopyAddress": "复制地址",
+  "pairingGuideCopyFingerprint": "复制指纹",
+  "pairingGuideCopiedToast": "已复制到剪贴板",
+  "pairingGuidePaste": "粘贴",
+  "pairingGuideHubAddressLabel": "中枢地址",
+  "pairingGuideHubAddressHelper": "IP 或主机名 + 端口",
+  "pairingGuidePairingIdHelper": "来自配对邀请弹窗",
+  "pairingGuideFingerprintLabel": "指纹",
+  "pairingGuideInviteDetail": "在仪表板「设备管理 → 配对设备」中生成邀请，邀请会很快过期。",
+  "pairingGuideFingerprintWhy": "指纹只在你的两台设备上可见，一致才说明你连的是自己的中枢。",
+  "pairingGuideTotpWhy": "配对码每 30 秒轮换一次，超时会自动清空已输入内容。",
+  "pairingGuidePairedHubTitle": "已配对的中枢",
+  "pairingGuideDeviceIdFieldLabel": "设备 ID",
+  "pairingGuideErrorCodeLabel": "错误码",
+  "settingsStatusSection": "连接状态",
+  "settingsStatusUnknown": "暂无法获取连接状态",
+  "settingsStatusNeedsPairing": "本机需要重新配对",
+  "settingsDeviceIdLabel": "设备 ID",
+  "settingsQueuedLabel": "离线待同步",
+  "settingsInstantApply": "改动即时生效，没有保存按钮。",
+  "settingsFingerprintHint": "请与中枢仪表板显示的指纹核对；不一致说明连到的不是你自己的中枢。",
+  "settingsNotificationsHint": "用于接收中枢推送的剪贴板与文件更新。",
+  "settingsAutostartHint": "登录后自动驻留托盘，无需手动启动 QCopy。",
+  "settingsStartupSection": "启动",
+  "settingsLastProbe": "上次探测：{result}"
 }

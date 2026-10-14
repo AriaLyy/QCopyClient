@@ -35,10 +35,16 @@ final broadcastIncomingProvider = Provider<Stream<MessageEnvelope>>((ref) {
 
 /// Notification-availability gate for the file-notification path (A12).
 ///
-/// Resolves the T-27 permission surface: granted → notify normally; denied
-/// or unknown → the receipts degrade to the in-app banner.
+/// Android: the T-27 permission surface — granted → notify normally, denied or
+/// unknown → receipts degrade to the in-app banner. Desktop: there is no
+/// per-app notification permission to consult (local_notifier drives both the
+/// macOS user notification center and Windows Toasts), so receipts always
+/// notify and the mobile permission seam is never resolved on those hosts.
 final broadcastNotificationsEnabledProvider =
     Provider<Future<bool> Function()>((ref) {
+  if (hostIsDesktopArm) {
+    return () async => true;
+  }
   return () async {
     final status = await ref.read(mobileNotificationsProvider).permissionStatus();
     return status == NotificationPermissionStatus.granted;
@@ -122,6 +128,11 @@ final broadcastToastEventsProvider =
 
 /// Merged notification-tap events (cold-start + foreground) for the
 /// assistant deep-link (US-T06 AC2).
+///
+/// Desktop taps are bridged straight to the window-intent bus by the
+/// notification arm in `platform_providers.dart`, so on those hosts this
+/// stream stays empty rather than resolving the mobile permission seam.
 final notificationTapsProvider = StreamProvider<NotificationTap>((ref) async* {
+  if (hostIsDesktopArm) return;
   yield* ref.watch(mobileNotificationsProvider).taps;
 });

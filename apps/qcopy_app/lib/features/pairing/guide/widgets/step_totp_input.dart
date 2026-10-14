@@ -1,8 +1,11 @@
 // T-22 (UI §6.1 step-3): 6-cell TOTP input + 30s countdown.
 //
-// Six independent digit cells with auto-advance on input and Backspace
-// regression. A 30s linear progress bar shows the remaining TOTP window,
-// switching to warning color in the last 5 seconds.
+// Digits are chunked 3+3 so the code is easy to transcribe from the dashboard,
+// every cell shows its own focus/filled state, and Backspace now really clears
+// a digit (state-backed, so the post-frame sync cannot restore it). The
+// countdown pairs its warning colour with a timer icon and text, uses tabular
+// figures, and Enter in the last cell starts the handshake. The start-pairing
+// CTA lives in the window action bar.
 library;
 
 import 'package:flutter/material.dart';
@@ -11,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
+import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// Step 3: TOTP 6-digit input with countdown (AC-T22-3).
@@ -25,6 +29,10 @@ class StepTotpInput extends ConsumerStatefulWidget {
 class _StepTotpInputState extends ConsumerState<StepTotpInput> {
   late final List<TextEditingController> _controllers;
   late final List<FocusNode> _focusNodes;
+
+  /// Digits present as of the last build, so the rotation listener can tell
+  /// "window expired" from "the user never started typing".
+  bool _hadDigits = false;
 
   @override
   void initState() {
@@ -47,26 +55,29 @@ class _StepTotpInputState extends ConsumerState<StepTotpInput> {
   void _onChanged(int index, String value) {
     final notifier = ref.read(pairingGuideNotifierProvider.notifier);
 
-    // Handle paste (multi-char input).
+    // Bulk paste into a cell.
     if (value.length > 1) {
       notifier.pasteTotp(value);
       _syncControllers();
-      // Focus the next empty cell or the last.
-      final state = ref.read(pairingGuideNotifierProvider).valueOrNull;
-      final totpLen = state?.totp.length ?? 0;
-      if (totpLen < 6) {
-        _focusNodes[totpLen].requestFocus();
+      final filled =
+          ref.read(pairingGuideNotifierProvider).valueOrNull?.totp.length ?? 0;
+      if (filled < 6) {
+        _focusNodes[filled].requestFocus();
       } else {
         _focusNodes[5].unfocus();
       }
       return;
     }
 
-    if (value.isEmpty) return;
+    // Backspace: clear this digit in state, then step one cell back.
+    if (value.isEmpty) {
+      notifier.clearTotpDigit(index);
+      if (index > 0) _focusNodes[index - 1].requestFocus();
+      return;
+    }
 
     notifier.setTotpDigit(index, value);
 
-    // Auto-advance to next cell.
     if (index < 5) {
       _focusNodes[index + 1].requestFocus();
     } else {
@@ -75,8 +86,8 @@ class _StepTotpInputState extends ConsumerState<StepTotpInput> {
   }
 
   void _syncControllers() {
-    final state = ref.read(pairingGuideNotifierProvider).valueOrNull;
-    final totp = state?.totp ?? '';
+    if (!mounted) return;
+    final totp = ref.read(pairingGuideNotifierProvider).valueOrNull?.totp ?? '';
     for (var i = 0; i < 6; i++) {
       final char = i < totp.length ? totp[i] : '';
       if (_controllers[i].text != char) {
@@ -85,106 +96,255 @@ class _StepTotpInputState extends ConsumerState<StepTotpInput> {
     }
   }
 
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || text.isEmpty) return;
+    ref.read(pairingGuideNotifierProvider.notifier).pasteTotp(text);
+    _syncControllers();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
     final state = ref.watch(pairingGuideNotifierProvider).valueOrNull ??
         const PairingGuideState();
     final notifier = ref.read(pairingGuideNotifierProvider.notifier);
 
-    // Sync controllers on every build.
+    // The rotation timer clears the code from state; mirror it into the cells.
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncControllers());
+    _hadDigits = state.totp.isNotEmpty;
+
+    // Say so when a rotation wipes typed digits — otherwise the cells appear to
+    // clear themselves for no reason (BR-P02).
+    ref.listen(
+      pairingGuideNotifierProvider
+          .select((s) => s.valueOrNull?.totpRemainingSeconds ?? 0),
+      (previous, next) {
+        final rotated = (previous ?? 0) <= 1 && next == kTotpStepSeconds;
+        if (!rotated || !_hadDigits || !mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(l10n.pairingGuideTotpRefreshed),
+              duration: const Duration(seconds: 3),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      },
+    );
 
     final remaining = state.totpRemainingSeconds;
-    final progress = remaining / kTotpStepSeconds;
-    final isExpiringSoon = remaining < 5;
+    final progress = (remaining / kTotpStepSeconds).clamp(0.0, 1.0);
+    final isExpiringSoon = remaining <= 5;
+    final accent = isExpiringSoon
+        ? (isLight ? QCopyColors.warningLight : QCopyColors.warningDark)
+        : theme.colorScheme.primary;
 
-    return Padding(
-      padding: const EdgeInsets.all(QCopySpacing.space4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l10n.pairingGuideEnterTotp, style: theme.textTheme.titleMedium),
-          const SizedBox(height: QCopySpacing.space3),
-          Text(l10n.pairingGuideTotpLabel, style: theme.textTheme.bodySmall),
-          const SizedBox(height: QCopySpacing.space4),
-          // 6-cell TOTP input row.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List.generate(6, (i) {
-              return SizedBox(
-                width: 40,
-                height: 48,
-                child: TextField(
-                  controller: _controllers[i],
-                  focusNode: _focusNodes[i],
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  maxLength: 1,
-                  style: TextStyle(
-                    fontSize: QCopyTypography.titleLg,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                  ],
-                  decoration: const InputDecoration(
-                    counterText: '',
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  onChanged: (v) => _onChanged(i, v),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: QCopySpacing.space4),
-          // Countdown progress bar.
-          ClipRRect(
-            borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: theme.brightness == Brightness.light
-                  ? QCopyColors.borderSubtleLight
-                  : QCopyColors.borderSubtleDark,
-              valueColor: AlwaysStoppedAnimation(
-                isExpiringSoon
-                    ? (theme.brightness == Brightness.light
-                        ? QCopyColors.warningLight
-                        : QCopyColors.warningDark)
-                    : theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          const SizedBox(height: QCopySpacing.space2),
-          Text(
-            isExpiringSoon
-                ? l10n.pairingGuideTotpExpiringSoon
-                : l10n.pairingGuideTotpRefreshIn(remaining),
-            style: theme.textTheme.labelSmall,
-            textAlign: TextAlign.center,
-          ),
-          const Spacer(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return GuideStepBody(
+      title: l10n.pairingGuideEnterTotp,
+      lead: l10n.pairingGuideLeadCode,
+      trailing: TextButton.icon(
+        onPressed: _paste,
+        icon: const Icon(Icons.content_paste, size: 16),
+        label: Text(l10n.pairingGuidePaste),
+      ),
+      children: [
+        GuidePanel(
+          tone: QCopyTone.brand,
+          leading: Icon(Icons.pin, size: 18, color: theme.colorScheme.primary),
+          title: l10n.pairingGuideStepCode,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextButton(
-                onPressed: () {
-                  // Go back to fingerprint step.
-                  notifier.setFingerprintConfirm(FingerprintConfirm.none);
+              // Six fixed cells plus the 3+3 gap do not fit a narrow window,
+              // so the cell width follows the space available.
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final gaps = QCopySpacing.space2 * 4 + QCopySpacing.space4;
+                  final cellWidth = ((constraints.maxWidth - gaps) / 6).clamp(
+                    28.0,
+                    QCopyGuideDimens.totpCellWidth,
+                  );
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < 6; i++) ...[
+                        if (i == 3)
+                          const SizedBox(width: QCopySpacing.space4)
+                        else if (i > 0)
+                          const SizedBox(width: QCopySpacing.space2),
+                        _TotpCell(
+                          index: i,
+                          width: cellWidth,
+                          controller: _controllers[i],
+                          focusNode: _focusNodes[i],
+                          filled: i < state.totp.length,
+                          label: '${i + 1}',
+                          onSubmit: state.isTotpComplete
+                              ? notifier.startHandshake
+                              : null,
+                          onChanged: _onChanged,
+                        ),
+                      ],
+                    ],
+                  );
                 },
-                child: Text(l10n.pairingGuideBack),
               ),
-              FilledButton(
-                onPressed: state.isTotpComplete
-                    ? () => notifier.startHandshake()
-                    : null,
-                child: Text(l10n.pairingGuideStartPairing),
+              const SizedBox(height: QCopySpacing.space4),
+              Row(
+                children: [
+                  Icon(
+                    isExpiringSoon ? Icons.timer_outlined : Icons.schedule,
+                    size: 15,
+                    color: accent,
+                  ),
+                  const SizedBox(width: QCopySpacing.space2),
+                  Expanded(
+                    child: Text(
+                      isExpiringSoon
+                          ? l10n.pairingGuideTotpExpiringSoon
+                          : l10n.pairingGuideTotpRefreshIn(remaining),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: QCopySpacing.space2),
+              SizedBox(
+                height: 4,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: isLight
+                              ? QCopyColors.borderSubtleLight
+                              : QCopyColors.borderSubtleDark,
+                          borderRadius: BorderRadius.circular(QCopyRadius.pill),
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedFractionallySizedBox(
+                        duration: QCopyMotion.fast,
+                        curve: QCopyMotion.easeOut,
+                        widthFactor: progress,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius:
+                                BorderRadius.circular(QCopyRadius.pill),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-        ],
+        ),
+        const SizedBox(height: QCopySpacing.space4),
+        GuideBanner(
+          tone: QCopyTone.info,
+          icon: Icons.autorenew,
+          message: l10n.pairingGuideTotpWhy,
+        ),
+      ],
+    );
+  }
+}
+
+/// One digit cell with a visible focus ring and filled state.
+class _TotpCell extends StatelessWidget {
+  const _TotpCell({
+    required this.index,
+    required this.width,
+    required this.controller,
+    required this.focusNode,
+    required this.filled,
+    required this.label,
+    required this.onSubmit,
+    required this.onChanged,
+  });
+
+  final int index;
+  final double width;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool filled;
+  final String label;
+  final VoidCallback? onSubmit;
+  final void Function(int index, String value) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
+
+    return SizedBox(
+      width: width,
+      height: QCopyGuideDimens.totpCellHeight,
+      child: Semantics(
+        textField: true,
+        label: label,
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          maxLength: 1,
+          textInputAction:
+              index == 5 ? TextInputAction.done : TextInputAction.next,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          style: TextStyle(
+            fontSize: QCopyTypographyCompact.titleLg,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: theme.colorScheme.onSurface,
+          ),
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (v) => onChanged(index, v),
+          onSubmitted: (_) => onSubmit?.call(),
+          decoration: InputDecoration(
+            counterText: '',
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              vertical: QCopySpacing.space3,
+            ),
+            filled: true,
+            fillColor: filled
+                ? (isLight
+                    ? QCopyColors.brandContainerLight
+                    : QCopyColors.brandContainerDark)
+                : (isLight
+                    ? QCopyColors.bgWindowLight
+                    : QCopyColors.bgWindowDark),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(QCopyRadius.md),
+              borderSide: BorderSide(
+                color: isLight
+                    ? QCopyColors.borderStrongLight
+                    : QCopyColors.borderStrongDark,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(QCopyRadius.md),
+              borderSide:
+                  BorderSide(color: theme.colorScheme.primary, width: 2),
+            ),
+          ),
+        ),
       ),
     );
   }

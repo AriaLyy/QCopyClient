@@ -131,13 +131,15 @@ abstract final class QCopyColors {
   static const Color borderSubtleLight = Color(0x1A000000); // rgba(0,0,0,0.10)
 
   /// Subtle divider — dark mode.
-  static const Color borderSubtleDark = Color(0x1AFFFFFF); // rgba(255,255,255,0.10)
+  static const Color borderSubtleDark =
+      Color(0x1AFFFFFF); // rgba(255,255,255,0.10)
 
   /// Strong border (input unfocused) — light mode.
   static const Color borderStrongLight = Color(0x2E000000); // rgba(0,0,0,0.18)
 
   /// Strong border — dark mode.
-  static const Color borderStrongDark = Color(0x2EFFFFFF); // rgba(255,255,255,0.18)
+  static const Color borderStrongDark =
+      Color(0x2EFFFFFF); // rgba(255,255,255,0.18)
 }
 
 // ---------------------------------------------------------------------------
@@ -374,6 +376,63 @@ abstract final class QCopyCompactDimens {
 }
 
 // ---------------------------------------------------------------------------
+// Pairing-guide layout dimensions
+// ---------------------------------------------------------------------------
+
+/// Fixed sizes for the pairing guide wizard surfaces.
+///
+/// The guide opens in a user-resizable desktop window, so the content column
+/// is width-capped and the rails/actions are sized from these tokens rather
+/// than per-widget literals.
+abstract final class QCopyGuideDimens {
+  /// Maximum width of the guide content column on wide windows.
+  static const double maxContentWidth = 680;
+
+  /// Window content width below which the progress rail collapses to its
+  /// compact form.
+  static const double railCompactBreakpoint = 520;
+
+  /// Action bar content width below which the buttons stack full-width.
+  static const double actionStackBreakpoint = 480;
+
+  /// Leading thumbnail in a discovered-hub row.
+  static const double hubThumbSize = 44;
+
+  /// Height of a single TOTP digit cell.
+  static const double totpCellHeight = 56;
+
+  /// Width of a single TOTP digit cell.
+  static const double totpCellWidth = 48;
+
+  /// Height of the persistent bottom action bar (excluding safe area).
+  static const double actionBarHeight = 72;
+
+  /// Diameter of the status glyph on result screens.
+  static const double resultGlyphSize = 72;
+}
+
+// ---------------------------------------------------------------------------
+// Settings layout dimensions
+// ---------------------------------------------------------------------------
+
+/// Row metrics for the grouped settings list.
+abstract final class QCopySettingsDimens {
+  /// Minimum height of a settings row (above the 48dp touch floor, since rows
+  /// carry two text lines).
+  static const double rowMinHeight = 56;
+
+  /// Leading glyph size in a settings row.
+  static const double leadingIconSize = 20;
+
+  /// Left inset of a row divider: row padding + leading glyph + gap.
+  static const double rowDividerInset =
+      QCopySpacing.space4 + leadingIconSize + QCopySpacing.space3;
+
+  /// Maximum width of the settings column on desktop windows.
+  static const double maxContentWidth = 720;
+}
+
+// ---------------------------------------------------------------------------
 // ThemeData builder — Clay Trust light & dark themes (mobile density)
 // ---------------------------------------------------------------------------
 
@@ -390,13 +449,18 @@ abstract final class QCopyTheme {
 
   static ThemeData _buildTheme(Brightness brightness) {
     final isLight = brightness == Brightness.light;
+    // The dark-mode brand accent is a light indigo (#818CF8); white label text
+    // on it lands under 3:1, so dark surfaces flip to the near-black window
+    // colour for AA contrast on every primary button.
+    final onBrand = isLight ? Colors.white : QCopyColors.bgWindowDark;
+    final brand = isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
 
     final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
-      onPrimary: Colors.white,
-      secondary: isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
-      onSecondary: Colors.white,
+      primary: brand,
+      onPrimary: onBrand,
+      secondary: brand,
+      onSecondary: onBrand,
       error: isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark,
       onError: Colors.white,
       surface: isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
@@ -412,8 +476,9 @@ abstract final class QCopyTheme {
           isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark,
       canvasColor:
           isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark,
-      dividerColor:
-          isLight ? QCopyColors.borderSubtleLight : QCopyColors.borderSubtleDark,
+      dividerColor: isLight
+          ? QCopyColors.borderSubtleLight
+          : QCopyColors.borderSubtleDark,
       fontFamily: QCopyTypography.fontFamily,
       textTheme: _buildTextTheme(isLight),
       appBarTheme: AppBarTheme(
@@ -426,8 +491,7 @@ abstract final class QCopyTheme {
         titleTextStyle: _buildTextTheme(isLight).titleLarge,
       ),
       cardTheme: CardThemeData(
-        color:
-            isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
+        color: isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.lg),
@@ -468,13 +532,48 @@ abstract final class QCopyTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor:
-              isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
-          foregroundColor: Colors.white,
+          backgroundColor: brand,
+          foregroundColor: onBrand,
           // Primary buttons are 48dp tall on mobile (spec §7.2) to meet the
           // touch-target-min token.
           minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: brand,
+          foregroundColor: onBrand,
+          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
+          padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor:
+              isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
+          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
+          side: BorderSide(
+            color: isLight
+                ? QCopyColors.borderStrongLight
+                : QCopyColors.borderStrongDark,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
+          padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space3),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
           ),
@@ -556,7 +655,8 @@ abstract final class QCopyTheme {
   }
 
   /// Returns the status color for a connection state label (spec §2.1).
-  static Color statusColor(ConnectionStatusColor status, Brightness brightness) {
+  static Color statusColor(
+      ConnectionStatusColor status, Brightness brightness) {
     final isLight = brightness == Brightness.light;
     switch (status) {
       case ConnectionStatusColor.online:
@@ -577,3 +677,53 @@ abstract final class QCopyTheme {
 
 /// Semantic enum for connection-status color resolution (spec §2.1).
 enum ConnectionStatusColor { online, reconnecting, offline }
+
+// ---------------------------------------------------------------------------
+// Semantic tone vocabulary
+// ---------------------------------------------------------------------------
+
+/// Accent tone for informational surfaces (banners, status cards, settings
+/// rows). Tone is always paired with an icon or text — never colour alone.
+enum QCopyTone { neutral, brand, info, success, warning, danger }
+
+/// Foreground colour for a [QCopyTone] in the given brightness.
+Color qcopyToneColor(QCopyTone tone, Brightness brightness) {
+  final isLight = brightness == Brightness.light;
+  switch (tone) {
+    case QCopyTone.neutral:
+      return isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark;
+    case QCopyTone.brand:
+      return isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
+    case QCopyTone.info:
+      return isLight ? QCopyColors.infoLight : QCopyColors.infoDark;
+    case QCopyTone.success:
+      return isLight ? QCopyColors.successLight : QCopyColors.successDark;
+    case QCopyTone.warning:
+      return isLight ? QCopyColors.warningLight : QCopyColors.warningDark;
+    case QCopyTone.danger:
+      return isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark;
+  }
+}
+
+/// Container colour for a [QCopyTone] — brand/danger use their dedicated
+/// containers, the rest a low-alpha tint of the accent.
+Color qcopyToneContainer(QCopyTone tone, Brightness brightness) {
+  final isLight = brightness == Brightness.light;
+  switch (tone) {
+    case QCopyTone.neutral:
+      return isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark;
+    case QCopyTone.brand:
+      return isLight
+          ? QCopyColors.brandContainerLight
+          : QCopyColors.brandContainerDark;
+    case QCopyTone.danger:
+      return isLight
+          ? QCopyColors.dangerContainerLight
+          : QCopyColors.dangerContainerDark;
+    case QCopyTone.info:
+    case QCopyTone.success:
+    case QCopyTone.warning:
+      return qcopyToneColor(tone, brightness)
+          .withValues(alpha: isLight ? 0.10 : 0.18);
+  }
+}

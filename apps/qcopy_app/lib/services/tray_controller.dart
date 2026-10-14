@@ -87,10 +87,15 @@ class TrayController {
   /// Whether sync is currently manually paused.
   bool get isPaused => _isPaused;
 
-  /// Subscribes to the status stream and renders the initial offline state.
+  /// Initialises the tray surface, subscribes to the status stream and renders
+  /// the initial offline state.
+  ///
+  /// [TrayInterface.init] is what registers the click listener on the native
+  /// status item — without it the menu is visible but every action is dead.
   Future<void> start() async {
     if (_isStarted) return;
     _isStarted = true;
+    await tray.init();
     tray.setMenuActionHandler(_handleMenuActionSync);
     // Initial render before the first status event arrives.
     await _render(const ConnectionStatus.offline());

@@ -1,14 +1,13 @@
 // T-36 (UI design §6): fingerprint-mismatch warning banner (AC-T36-5).
 //
 // A SessionFingerprintMismatch event (the hub's fingerprint changed since
-// pairing — possibly a MITM) raises this banner at the top of the settings
-// page. Its single 重新配对 action reuses the page-level danger-dialog
-// policy (see SettingsPage._confirmAndRepair): confirm → clear trust →
-// /pairing.
+// pairing — possibly a MITM) raises this banner above the settings list. It is
+// pinned outside the scroll view so it cannot be scrolled away, states what
+// happened plus what to do, and its single 重新配对 action reuses the
+// page-level danger-dialog policy (see SettingsPage._confirmAndRepair).
 //
-// Same visual language as MissedFilesBanner (T-34): warning-toned border on
-// a surface container. Data-driven via [settingsFingerprintMismatchProvider]
-// — the banner disappears when a later event lowers the flag.
+// Data-driven via [settingsFingerprintMismatchProvider] — the banner disappears
+// when a later event lowers the flag.
 library;
 
 import 'dart:async';
@@ -23,6 +22,9 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 /// 按钮防抖). State-owned leading-edge throttle timer, canceled on dispose.
 @visibleForTesting
 const Duration kFingerprintWarningThrottle = Duration(milliseconds: 500);
+
+/// Test/semantics handle for the banner's repair affordance.
+const Key kRepairFromBannerKey = ValueKey('settings-repair-banner');
 
 /// The fingerprint-mismatch warning banner (AC-T36-5).
 class FingerprintWarningBar extends ConsumerStatefulWidget {
@@ -75,12 +77,12 @@ class _FingerprintWarningBarState extends ConsumerState<FingerprintWarningBar> {
 
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final warning = theme.brightness == Brightness.dark
-        ? QCopyColors.warningDark
-        : QCopyColors.warningLight;
+    final danger = qcopyToneColor(QCopyTone.danger, theme.brightness);
 
     return Semantics(
       container: true,
+      liveRegion: true,
+      label: l10n.settingsFingerprintWarning,
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.fromLTRB(
@@ -89,19 +91,17 @@ class _FingerprintWarningBarState extends ConsumerState<FingerprintWarningBar> {
           QCopySpacing.space4,
           0,
         ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: QCopySpacing.space3,
-          vertical: QCopySpacing.space2,
-        ),
+        padding: const EdgeInsets.all(QCopySpacing.space3),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
+          color: qcopyToneContainer(QCopyTone.danger, theme.brightness),
           borderRadius: BorderRadius.circular(QCopyRadius.lg),
-          border: Border.all(color: warning),
+          border: Border.all(color: danger.withValues(alpha: 0.45)),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(Icons.fingerprint, color: warning),
-            const SizedBox(width: QCopySpacing.space2),
+            Icon(Icons.fingerprint, size: 20, color: danger),
+            const SizedBox(width: QCopySpacing.space3),
             Expanded(
               child: Text(
                 l10n.settingsFingerprintWarning,
@@ -109,16 +109,16 @@ class _FingerprintWarningBarState extends ConsumerState<FingerprintWarningBar> {
                     ?.copyWith(color: theme.colorScheme.onSurface),
               ),
             ),
-            TextButton(
+            const SizedBox(width: QCopySpacing.space2),
+            FilledButton(
+              key: kRepairFromBannerKey,
               onPressed: _runThrottled,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 48),
+              style: FilledButton.styleFrom(
+                backgroundColor: danger,
+                minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: QCopySpacing.space2,
+                  horizontal: QCopySpacing.space3,
                 ),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: warning,
-                textStyle: theme.textTheme.labelLarge,
               ),
               child: Text(l10n.settingsRePair),
             ),

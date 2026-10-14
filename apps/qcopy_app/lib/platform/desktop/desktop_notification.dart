@@ -1,10 +1,11 @@
-/// macOS system notification adapter — UNUserNotificationCenter (T-18 / US-T06).
+/// Desktop system-notification adapter (T-18 / US-T06).
 ///
-/// Implements [NotificationInterface] for macOS by wrapping
-/// UNUserNotificationCenter via a [NotificationBackend] (DIP):
-/// [MethodChannelNotificationBackend] in production, an in-memory double in
-/// tests. This keeps the authorization + posting + tap-routing LOGIC fully
-/// unit-testable without any platform channels.
+/// Implements [NotificationInterface] by wrapping the host notification center
+/// through a [NotificationBackend] (DIP): [LocalNotifierBackend] in production
+/// (local_notifier drives macOS NSUserNotificationCenter and the Windows
+/// Toast API, so neither host needs runner-side native code), an in-memory
+/// double in tests. This keeps the authorization + posting + tap-routing LOGIC
+/// fully unit-testable without touching a notification center.
 ///
 /// File-type clip notifications (BR-T03) carry an optional [storageKey] so
 /// the platform layer can register a lazy-download action (US-T07). When the
@@ -15,17 +16,14 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Abstract notification backend for macOS UNUserNotificationCenter.
+/// Abstract notification backend for a desktop notification center.
 ///
 /// Decouples [DesktopNotification] from the concrete platform mechanism so the
 /// notification LOGIC is unit-testable with an in-memory double (no real
 /// notification center required in `flutter test`). The production
-/// implementation ([MethodChannelNotificationBackend]) wraps a MethodChannel
-/// to the native UNUserNotificationCenter.
+/// implementation is [LocalNotifierBackend].
 abstract class NotificationBackend {
   /// Requests notification authorization from the OS.
   ///
@@ -53,74 +51,20 @@ abstract class NotificationBackend {
   Stream<int> get activations;
 }
 
-/// Production [NotificationBackend] backed by a MethodChannel to the native
-/// macOS UNUserNotificationCenter.
-///
-/// The native side (Swift/ObjC) registers a UNUserNotificationCenterDelegate,
-/// requests authorization, posts UNNotificationRequests, and forwards
-/// `didReceive` activation events back through the channel.
-class MethodChannelNotificationBackend implements NotificationBackend {
-  MethodChannelNotificationBackend()
-      : _channel = const MethodChannel('com.qcopy.desktop/notifications');
-
-  @visibleForTesting
-  MethodChannelNotificationBackend.withChannel(this._channel);
-
-  final MethodChannel _channel;
-
-  final StreamController<int> _activationController =
-      StreamController<int>.broadcast();
-
-  @override
-  Stream<int> get activations => _activationController.stream;
-
-  @override
-  Future<bool> requestAuthorization() async {
-    final result = await _channel.invokeMethod<bool>('requestAuthorization');
-    return result ?? false;
-  }
-
-  @override
-  Future<int> showNotification({
-    required String title,
-    required String body,
-    String? storageKey,
-  }) async {
-    final id = await _channel.invokeMethod<int>('showNotification', {
-      'title': title,
-      'body': body,
-      'storageKey': storageKey,
-    });
-    return id ?? 0;
-  }
-
-  @override
-  Future<void> cancelAllNotifications() async {
-    await _channel.invokeMethod<void>('cancelAllNotifications');
-  }
-
-  /// Called by the native side to report a notification tap.
-  /// Wired via the MethodChannel handler set in [DesktopNotification].
-  void handleActivation(int notificationId) {
-    _activationController.add(notificationId);
-  }
-}
-
-/// macOS [NotificationInterface] implementation backed by
-/// UNUserNotificationCenter.
+/// Desktop [NotificationInterface] implementation (US-T06).
 ///
 /// Authorization is requested lazily before the first notification (only
 /// once per instance). Each posted notification's [storageKey] is stored so
 /// tap events can be routed back to [onFileNotificationTap] for lazy-download
 /// deep-linking (AC-T18-2 / BR-T03).
 class DesktopNotification implements NotificationInterface {
-  /// Creates the macOS notification adapter.
+  /// Creates the desktop notification adapter.
   ///
-  /// [backend] provides the raw UNUserNotificationCenter access. In production
-  /// this is a [MethodChannelNotificationBackend]; in tests an in-memory
-  /// double is injected.
-  DesktopNotification({NotificationBackend? backend})
-      : _backend = backend ?? MethodChannelNotificationBackend() {
+  /// [backend] is the host's notification mechanism; the composition root
+  /// selects it ([LocalNotifierBackend] on both desktop hosts), tests inject an
+  /// in-memory double.
+  DesktopNotification({required NotificationBackend backend})
+      : _backend = backend {
     _subscription = _backend.activations.listen(_handleActivation);
   }
 

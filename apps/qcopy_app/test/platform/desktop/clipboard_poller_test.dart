@@ -66,6 +66,29 @@ void main() {
       });
     });
 
+    test(
+        'the first listener arms polling — no explicit start() required '
+        '(ClipboardWatcher only subscribes)', () {
+      fakeAsync((async) {
+        backend.changeCount = 0;
+        final clipboard = PollingClipboard(
+          backend: backend,
+          pollInterval: const Duration(milliseconds: 500),
+        );
+
+        final emitted = <int>[];
+        // Baseline captured at listen time; polling armed by onListen.
+        clipboard.changeCount.listen(emitted.add);
+
+        backend.changeCount = 7;
+        async.elapse(const Duration(milliseconds: 500));
+        expect(emitted, [7],
+            reason: 'a watcher that never calls start() must still see writes');
+
+        clipboard.stop();
+      });
+    });
+
     test('changeCount stream does NOT emit when the count is unchanged', () {
       fakeAsync((async) {
         backend.changeCount = 5;

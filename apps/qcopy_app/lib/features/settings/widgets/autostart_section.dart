@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
-import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 
 /// Desktop-only auto-start toggle (UI design §5.2).
 class AutostartSection extends ConsumerStatefulWidget {
@@ -54,14 +54,21 @@ class _AutostartSectionState extends ConsumerState<AutostartSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return SettingsSection(
-      title: l10n.settingsAutostart,
-      child: Row(
-        children: [
-          Expanded(child: Text(l10n.settingsAutostart, style: Theme.of(context).textTheme.bodyMedium)),
-          Switch(value: _enabled ?? false, onChanged: (v) => _toggle(v)),
-        ],
-      ),
+    return SettingsGroup(
+      icon: Icons.rocket_launch_outlined,
+      title: l10n.settingsStartupSection,
+      footer: l10n.settingsAutostartHint,
+      children: [
+        SettingsTile(
+          title: l10n.settingsAutostart,
+          icon: Icons.login,
+          iconTone: QCopyTone.brand,
+          trailing: Switch(
+            value: _enabled ?? false,
+            onChanged: _toggle,
+          ),
+        ),
+      ],
     );
   }
 }

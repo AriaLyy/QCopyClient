@@ -163,6 +163,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
   Future<void> proceedToHello() async {
     final current = state.valueOrNull;
     if (current == null) return;
+    // Enter in a text field can fire while a hello request is in flight.
+    if (current.isFetchingHello) return;
 
     // Validate host:port.
     final hostOk = isValidHostPort(current.hostPort);
@@ -257,8 +259,7 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
       newTotp = currentTotp + cleaned[0];
     } else {
       // Gap (e.g. user jumped to a later cell) — pad with zeros.
-      newTotp =
-          currentTotp + '0' * (index - currentTotp.length) + cleaned[0];
+      newTotp = currentTotp + '0' * (index - currentTotp.length) + cleaned[0];
     }
     if (newTotp.length > 6) newTotp = newTotp.substring(0, 6);
 
@@ -316,6 +317,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
     final current = state.valueOrNull;
     if (current == null) return;
     if (!current.isTotpComplete) return;
+    // A second submit would burn the one-shot pairing code.
+    if (current.isHandshaking) return;
     final hello = current.helloResponse;
     if (hello == null) return;
 
@@ -344,9 +347,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
           result: result,
         ));
       }
-    } on PairingException catch (e) {
-      logPipelineError('pairing.handshake', e);
-      logPipelineError('pairing.handshake', e);
+    } on PairingException catch (e, st) {
+      logPipelineError('pairing.handshake', e, st);
       final latest = state.valueOrNull;
       if (latest != null) {
         state = AsyncData(latest.copyWith(
@@ -395,9 +397,42 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
       clearFailureCode: true,
       clearBlockedMinutes: true,
       discoveredServers: const [],
+      fingerprintConfirm: FingerprintConfirm.none,
     ));
     // Kick off discovery automatically.
     Future.microtask(() => startDiscovery());
+  }
+
+  /// One step back, keeping everything the user already entered.
+  ///
+  /// The wizard's Back affordance lives in the window action bar, so it must
+  /// resolve the real predecessor step instead of jumping to discovery (which
+  /// used to discard the hub list and the typed address).
+  void goBack() {
+    final current = state.valueOrNull;
+    if (current == null) return;
+
+    switch (current.step) {
+      case PairingStep.discovery:
+        return;
+      case PairingStep.hostInput:
+        state = AsyncData(current.copyWith(
+          step: PairingStep.discovery,
+          clearHelloError: true,
+        ));
+      case PairingStep.fingerprint:
+        state = AsyncData(current.copyWith(
+          step: PairingStep.hostInput,
+          clearHelloError: true,
+        ));
+      case PairingStep.totp:
+        _totpTimer?.cancel();
+        state = AsyncData(current.copyWith(step: PairingStep.fingerprint));
+      case PairingStep.handshake:
+      case PairingStep.success:
+      case PairingStep.failure:
+        return;
+    }
   }
 
   // -- Internal helpers --

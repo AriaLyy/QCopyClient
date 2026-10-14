@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// Displayed app version. Manually kept in sync with the `version:` field
 /// in apps/qcopy_app/pubspec.yaml (no build-time injection — T-36
@@ -17,15 +19,16 @@ class AboutSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
 
-    return Row(
+    return SettingsGroup(
+      icon: Icons.info_outline,
+      title: l10n.settingsAboutSection,
       children: [
-        Text(l10n.appTitle, style: theme.textTheme.titleSmall),
-        const Spacer(),
-        Text(
-          l10n.settingsAboutVersion(kSettingsAppVersion),
-          style: theme.textTheme.bodySmall,
+        SettingsTile(
+          title: l10n.appTitle,
+          subtitle: l10n.settingsAboutVersion(kSettingsAppVersion),
+          icon: Icons.apps,
+          iconTone: QCopyTone.brand,
         ),
       ],
     );

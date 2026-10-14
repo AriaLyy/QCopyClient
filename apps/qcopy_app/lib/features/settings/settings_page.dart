@@ -1,18 +1,19 @@
 /// Settings page (route `/settings`, T-36 / UI design §6).
 ///
-/// Six groups with instant-apply semantics (no save button): 中枢 (hub
-/// host:port + test connection), 指纹与信任, 通知, 外观主题, 语言, 关于.
-/// Every mutation writes a provider the shell or the sync layer already
-/// watches, so changes take effect immediately.
+/// A grouped list, ordered by what a user comes here to answer: *am I
+/// connected* (status card), *to what* (hub address + probe), *is it my hub*
+/// (fingerprint + re-pair), then preferences (notifications, theme, language,
+/// desktop auto-start) and finally build info. Six groups with instant-apply
+/// semantics (no save button): every mutation writes a provider the shell or
+/// the sync layer already watches.
 ///
-/// The page owns the re-pair policy shared by the fingerprint section and
-/// the mismatch warning banner: a danger confirmation dialog, then
+/// The page owns the re-pair policy shared by the fingerprint section and the
+/// mismatch warning banner: a danger confirmation dialog, then
 /// [SettingsNotifier.repairPairing] (clears local trust) and a push to
 /// /pairing.
 ///
 /// AC-T36-4: theme changes animate through a page-level [AnimatedTheme]
-/// (200ms, ease-in-out; snaps to zero under reduce-motion — the same
-/// MediaQuery.disableAnimationsOf convention as the scan frame).
+/// (200ms, ease-in-out; snaps to zero under reduce-motion).
 library;
 
 import 'package:flutter/material.dart';
@@ -21,12 +22,13 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/features/settings/widgets/about_section.dart';
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
+import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/features/settings/widgets/fingerprint_section.dart';
 import 'package:qcopy_app/features/settings/widgets/fingerprint_warning_bar.dart';
 import 'package:qcopy_app/features/settings/widgets/hub_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
-import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'dart:io' show Platform;
 import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
 import 'package:qcopy_app/core/router/routes.dart';
@@ -44,14 +46,13 @@ class SettingsPage extends ConsumerWidget {
   Future<void> _confirmAndRepair(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final danger = theme.brightness == Brightness.light
-        ? QCopyColors.dangerLight
-        : QCopyColors.dangerDark;
+    final danger = qcopyToneColor(QCopyTone.danger, theme.brightness);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          icon: Icon(Icons.warning_amber_rounded, color: danger),
           title: Text(l10n.settingsRePairConfirmTitle),
           content: Text(l10n.settingsRePairConfirmBody),
           actions: [
@@ -80,6 +81,7 @@ class SettingsPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isDesktop = Platform.isWindows || Platform.isMacOS;
 
     return AnimatedTheme(
       data: theme,
@@ -96,48 +98,47 @@ class SettingsPage extends ConsumerWidget {
                 onRepair: () => _confirmAndRepair(context, ref),
               ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(QCopySpacing.space4),
-                  children: [
-                    SettingsSection(
-                      title: l10n.settingsHubSection,
-                      child: const HubSection(),
+                child: Center(
+                  // The same route renders in a resizable desktop window; cap
+                  // the measure so rows stay readable when maximised.
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: QCopySettingsDimens.maxContentWidth,
                     ),
-                    SizedBox(height: QCopySpacing.space4),
-                    SettingsSection(
-                      title: l10n.settingsFingerprintSection,
-                      child: FingerprintSection(
-                        onRepair: () => _confirmAndRepair(context, ref),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        QCopySpacing.space4,
+                        QCopySpacing.space3,
+                        QCopySpacing.space4,
+                        QCopySpacing.space8,
                       ),
+                      children: [
+                        SettingsGroup(
+                          icon: Icons.monitor_heart_outlined,
+                          title: l10n.settingsStatusSection,
+                          children: const [ConnectionStatusCard()],
+                        ),
+                        SizedBox(height: QCopySpacing.space5),
+                        const HubSection(),
+                        SizedBox(height: QCopySpacing.space5),
+                        FingerprintSection(
+                          onRepair: () => _confirmAndRepair(context, ref),
+                        ),
+                        SizedBox(height: QCopySpacing.space5),
+                        const NotificationSection(),
+                        SizedBox(height: QCopySpacing.space5),
+                        const AppearanceSection(),
+                        SizedBox(height: QCopySpacing.space5),
+                        const LanguageSection(),
+                        if (isDesktop) ...[
+                          SizedBox(height: QCopySpacing.space5),
+                          const AutostartSection(),
+                        ],
+                        SizedBox(height: QCopySpacing.space5),
+                        const AboutSection(),
+                      ],
                     ),
-                    SizedBox(height: QCopySpacing.space4),
-                    SettingsSection(
-                      title: l10n.settingsNotificationsSection,
-                      child: const NotificationSection(),
-                    ),
-                    SizedBox(height: QCopySpacing.space4),
-                    SettingsSection(
-                      title: l10n.settingsAppearanceSection,
-                      child: const AppearanceSection(),
-                    ),
-                    SizedBox(height: QCopySpacing.space4),
-                    SettingsSection(
-                      title: l10n.settingsLanguageSection,
-                      child: const LanguageSection(),
-                    ),
-                    SizedBox(height: QCopySpacing.space4),
-                    SettingsSection(
-                      title: l10n.settingsAboutSection,
-                      child: const AboutSection(),
-                    ),
-                    if (Platform.isWindows || Platform.isMacOS) ...[
-                      SizedBox(height: QCopySpacing.space4),
-                      SettingsSection(
-                        title: l10n.settingsAutostart,
-                        child: const AutostartSection(),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ],

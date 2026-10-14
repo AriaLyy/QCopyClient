@@ -42,4 +42,5 @@ class WindowRoutes {
   static const history = '/history';
   static const settings = '/settings';
   static const pairingGuide = '/pairing/guide';
+  static const files = '/files';
 }
