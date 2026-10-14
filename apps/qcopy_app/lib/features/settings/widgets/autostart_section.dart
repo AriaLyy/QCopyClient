@@ -1,17 +1,19 @@
-// Auto-start section (desktop only, T-102): "Launch QCopy at login" switch
+// Auto-start row (desktop only, T-102): "Launch QCopy at login" switch
 // backed by the platform autostart provider (LaunchAgent / registry Run key).
 // Hidden on Android — the concept does not exist there.
+//
+// The settings page already frames this in a titled SettingsSection card
+// (header = settingsAutostart), so the row carries only the hint + switch —
+// repeating the title inside the card rendered it three times.
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/desktop_providers.dart';
-import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
-import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
 
-/// Desktop-only auto-start toggle (UI design §5.2).
+/// Desktop-only auto-start toggle row (UI design §5.2).
 class AutostartSection extends ConsumerStatefulWidget {
   const AutostartSection({super.key});
 
@@ -54,14 +56,23 @@ class _AutostartSectionState extends ConsumerState<AutostartSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return SettingsSection(
-      title: l10n.settingsAutostart,
-      child: Row(
-        children: [
-          Expanded(child: Text(l10n.settingsAutostart, style: Theme.of(context).textTheme.bodyMedium)),
-          Switch(value: _enabled ?? false, onChanged: (v) => _toggle(v)),
-        ],
-      ),
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            l10n.settingsAutostartHint,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+        Semantics(
+          label: l10n.settingsAutostart,
+          toggled: _enabled ?? false,
+          child: Switch(
+            value: _enabled ?? false,
+            onChanged: _toggle,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -14,7 +14,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'package:qcopy_app/core/di/desktop_providers.dart';
+import 'package:qcopy_app/core/router/app.dart' show shellRouteTracker;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 
@@ -46,6 +46,21 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     final navigator = widget.navigatorKey.currentState;
     if (navigator == null) return;
 
+    // Tray summon: the window may be hidden (closed to tray) or minimised —
+    // surface it FIRST, or the navigation below happens into an invisible
+    // window and the tray click appears dead. focus() matters too: the
+    // history popup hides on blur, and a window shown without focus would be
+    // blurred (and re-hidden) the moment it appears.
+    try {
+      await windowManager.show();
+      if (await windowManager.isMinimized()) {
+        await windowManager.restore();
+      }
+      await windowManager.focus();
+    } catch (_) {
+      // Headless/unsupported — navigation still works.
+    }
+
     if (intent.kind == WindowKind.popup) {
       // Popup semantics: keep the single window but give it the
       // always-on-top tool-window behavior while the popup route shows.
@@ -64,12 +79,17 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     }
 
     final route = intent.route;
-    final current = ModalRoute.of(context)?.settings.name;
-    if (current == route) return;
+    // The builder context sits ABOVE the Navigator, so ModalRoute.of(context)
+    // is always null here and every summon pushed a duplicate route (a
+    // double-clicked tray stacked a second /assistant on the first). Read the
+    // live top route from the shell observer instead.
+    if (shellRouteTracker.topRouteName == route) return;
 
     if (route == Routes.settings ||
         route == Routes.pairingGuide ||
-        route == Routes.history) {
+        route == Routes.history ||
+        route == Routes.files ||
+        route == Routes.assistant) {
       navigator.pushNamed(route);
     }
   }

@@ -31,11 +31,13 @@ class FileUploader {
     required KeyStoreInterface keystore,
     required FileHttpTransfer http,
     Sha256Hasher hasher = const Sha256Hasher(),
+    void Function(String message)? onLog,
   })  : _baseRestUri = baseRestUri,
         _signer = signer,
         _keystore = keystore,
         _http = http,
-        _hasher = hasher;
+        _hasher = hasher,
+        onLog = onLog;
 
   final Uri _baseRestUri;
   final RestSigner _signer;
@@ -43,24 +45,40 @@ class FileUploader {
   final FileHttpTransfer _http;
   final Sha256Hasher _hasher;
 
+  /// Optional pipeline logger (send-boundary trace). Null = silent.
+  final void Function(String message)? onLog;
+
+  void _log(String message) => onLog?.call(message);
+
   /// Uploads [bytes] and returns `storage_key` from the hub response.
   ///
   /// [mime] is forwarded as a hint header (`X-QCopy-Mime`); the hub ultimately
-  /// sniffs magic bytes (contract §4.3.1).
+  /// sniffs magic bytes (contract §4.3.1). [onProgress] receives cumulative
+  /// (sent, total) byte counts while the body streams, when the injected
+  /// transfer supports progress. [bodySha256Hex] lets a caller that already
+  /// hashed the same bytes reuse the digest — SHA-256 over a large file runs
+  /// on the calling isolate, so a second pass is real UI time.
   ///
   /// Throws:
   /// - [QuotaExceededException] on 507 (AC-T12-4).
   /// - [FileHttpException] on other HTTP errors.
-  Future<String> upload({required List<int> bytes, String? mime}) async {
+  Future<String> upload({
+    required List<int> bytes,
+    String? mime,
+    void Function(int sent, int total)? onProgress,
+    String? bodySha256Hex,
+  }) async {
     // Contract §3.2: body_sha256_hex participates in the signed canonical str.
-    final bodySha256Hex = await _hasher.hashBytes(bytes);
+    final bodyHash = bodySha256Hex ?? await _hasher.hashBytes(bytes);
 
+    _log('upload sign begin endpoint=$_baseRestUri bytes=${bytes.length}');
     final headers = await _signer.sign(
       method: 'POST',
       pathWithQuery: '/api/files/upload',
-      bodySha256Hex: bodySha256Hex,
+      bodySha256Hex: bodyHash,
       keystore: _keystore,
     );
+    _log('upload sign done');
     // Contract §4.3.1: raw bytes body.
     headers['Content-Type'] = 'application/octet-stream';
     if (mime != null) {
@@ -68,21 +86,24 @@ class FileUploader {
     }
 
     final endpoint = _baseRestUri.replace(path: '/api/files/upload');
+    _log('upload http begin $endpoint');
     try {
       final response = await _http.upload(
         endpoint: endpoint,
         bytes: bytes,
         headers: headers,
+        onSendProgress: onProgress,
       );
+      _log('upload http done key=${response.storageKey}');
       return response.storageKey;
-    } on FileHttpException catch (e) {
+    } on Object catch (e) {
+      _log('upload http failed: ${e.runtimeType}: $e');
       // AC-T12-4: normalize any 507 (whether thrown as the typed subclass by
       // DioFileHttpTransfer or as a plain FileHttpException by another impl)
       // to [QuotaExceededException] so the UI can branch on the type and toast.
-      if (e.statusCode == 507) {
+      if (e is FileHttpException && e.statusCode == 507) {
         throw QuotaExceededException(e.reason);
       }
-      // Other HTTP errors propagate with their typed code/reason intact.
       rethrow;
     }
   }

@@ -1,0 +1,167 @@
+/// The metadata a landed file clip carries in [RecentItem.payload], plus the
+/// single encoder/decoder pair every writer and reader shares (2026-10
+/// file-list redesign).
+///
+/// This lives in the domain because the receive paths (broadcast handler,
+/// mobile broadcast service), the own-send mirror (clipboard watcher), the
+/// replay decode (assistant providers) and the file list all read and write
+/// the same shape — the earlier split (each landing path storing a bare
+/// filename, the list expecting JSON) is what made every row render as
+/// "file" with no size and disabled the type filters.
+library;
+
+import 'dart:convert';
+
+import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
+
+export 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
+
+/// The one-line text a landed clip contributes to the UI (bubble caption,
+/// history row, search haystack, save-as filename).
+///
+/// File clips resolve through [FileMetadata.fromItem] so a JSON payload never
+/// leaks braces into the chat; text and image clips carry plain display
+/// strings and pass through untouched.
+String clipDisplayLabel(RecentItem item) {
+  if (item.type != ClipItemType.fileSmall &&
+      item.type != ClipItemType.fileLarge) {
+    return item.payload ?? '';
+  }
+  return FileMetadata.fromItem(item).filename;
+}
+
+/// Structured file metadata stored in [RecentItem.payload].
+///
+/// [RecentItem] has one nullable string column, so file metadata is
+/// JSON-encoded there to surface filename, mime, size and the
+/// content-addressed `storage_key` without extending the qcopy_sync model.
+/// [encodeClipPayload] is the ONLY writer of that shape — receive, replay and
+/// own-send mirror all go through it, so a row looks identical live and after
+/// a resync.
+///
+/// Rows recorded before that encoding carry a bare filename (as may rows from
+/// a peer that sends no mime/size): [fromItem] is the tolerant reader both
+/// surfaces use, while [decodePayload] stays strict for callers that must
+/// only act on real metadata.
+class FileMetadata {
+  /// Creates file metadata.
+  const FileMetadata({
+    required this.filename,
+    required this.mime,
+    required this.size,
+    this.storageKey,
+  });
+
+  /// Original filename from the clip body (contract §2.4).
+  final String filename;
+
+  /// MIME type (e.g. `application/pdf`); '' when the row never carried one.
+  final String mime;
+
+  /// Raw byte count, 0 when unknown.
+  final int size;
+
+  /// Content-addressed storage key (sha256 hex). Null for file_small items
+  /// whose bytes are inlined.
+  final String? storageKey;
+
+  /// Serializes to a JSON map.
+  Map<String, dynamic> toJson() => {
+        'filename': filename,
+        'mime': mime,
+        'size': size,
+        if (storageKey != null) 'storage_key': storageKey,
+      };
+
+  /// Deserializes from a JSON map.
+  factory FileMetadata.fromJson(Map<String, dynamic> json) {
+    return FileMetadata(
+      filename: json['filename'] as String? ?? 'unknown',
+      mime: json['mime'] as String? ?? 'application/octet-stream',
+      size: (json['size'] as num?)?.toInt() ?? 0,
+      storageKey: json['storage_key'] as String?,
+    );
+  }
+
+  /// Encodes to a JSON string for storage in [RecentItem.payload].
+  String encodePayload() => jsonEncode(toJson());
+
+  /// Decodes from a JSON string (the [RecentItem.payload] value).
+  ///
+  /// Returns null if [payload] is null, not valid JSON, or does not contain
+  /// the expected `filename` field — i.e. for the legacy rows whose payload
+  /// is a plain filename or storage key.
+  static FileMetadata? decodePayload(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is! Map<String, dynamic>) return null;
+      if (!decoded.containsKey('filename')) return null;
+      return FileMetadata.fromJson(decoded);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The [RecentItem] payload a landed clip of [type]/[body] should carry.
+  ///
+  /// File clips serialize their full metadata (the list needs mime and size);
+  /// text and image clips keep the plain display string, since the chat
+  /// renders those payloads verbatim.
+  static String encodeClipPayload(ClipType type, ClipBody body) {
+    if (type != ClipType.fileSmall && type != ClipType.fileLarge) {
+      return body.text ?? body.filename ?? body.fullStorageKey ?? '';
+    }
+    final filename =
+        body.filename ?? body.fullStorageKey ?? body.text ?? 'file';
+    return FileMetadata(
+      filename: filename,
+      mime: body.mime ?? 'application/octet-stream',
+      size: body.size ?? 0,
+      storageKey: body.storageKey ?? body.fullStorageKey,
+    ).encodePayload();
+  }
+
+  /// Metadata of a landed [item] — never null, never a lie about the size.
+  ///
+  /// Falls back to treating the payload as a bare filename when the row
+  /// predates [encodeClipPayload]: the kind then comes from the extension and
+  /// the size stays unknown, which readers render as no size at all.
+  static FileMetadata fromItem(RecentItem item) {
+    final decoded = decodePayload(item.payload);
+    if (decoded != null) return decoded;
+    final raw = (item.payload ?? '').trim();
+    final isKey = _isStorageKey(raw);
+    return FileMetadata(
+      filename: switch (raw) {
+        '' => 'file',
+        // JSON that failed to decode is not a filename — braces in a list row
+        // would be worse than the generic label.
+        _ when raw.startsWith('{') || raw.startsWith('[') => 'file',
+        _ => raw.split(RegExp(r'[\\/]')).last,
+      },
+      mime: '',
+      size: 0,
+      storageKey: isKey ? raw : null,
+    );
+  }
+
+  /// A bare sha256 hex digest (the storage-key-only payloads).
+  static bool _isStorageKey(String raw) =>
+      raw.length == 64 && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(raw);
+
+  /// Humanized byte size ("1.5 MB"), null when unknown.
+  String? get sizeLabel => formatFileClipSize(size);
+
+  /// Coarse kind of this file (mime first, extension fallback).
+  FileClipKind get kind => classifyFileClip(filename: filename, mime: mime);
+
+  /// The extension shown inside the file-list icon block, uppercase and at
+  /// most 4 chars ('' when the name carries none).
+  String get extensionBadge {
+    final ext = fileExtensionOf(filename).toUpperCase();
+    if (ext.length <= 4) return ext;
+    return ext.substring(0, 4);
+  }
+}

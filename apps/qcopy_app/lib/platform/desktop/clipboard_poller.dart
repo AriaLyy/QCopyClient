@@ -6,7 +6,7 @@
 // [ClipboardWatcher] that the user copied something.
 //
 // The raw NSPasteboard access is delegated to a [PasteboardBackend] (DIP):
-// [MethodChannelPasteboardBackend] in production, an in-memory double in
+// [MacosPasteboardBackend] in production, an in-memory double in
 // tests. This keeps the polling + stream + read-priority LOGIC fully unit
 // testable under FakeAsync without any platform channels.
 //
@@ -20,6 +20,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
+import 'macos_pasteboard_backend.dart';
 import 'pasteboard_backend.dart';
 
 /// Default polling interval for NSPasteboard changeCount.
@@ -47,7 +48,7 @@ class PollingClipboard implements ClipboardInterface {
   PollingClipboard({
     PasteboardBackend? backend,
     Duration pollInterval = kDefaultClipboardPollInterval,
-  })  : _backend = backend ?? const MethodChannelPasteboardBackend(),
+  })  : _backend = backend ?? MacosPasteboardBackend(),
         _pollInterval = pollInterval;
 
   final PasteboardBackend _backend;
@@ -60,7 +61,15 @@ class PollingClipboard implements ClipboardInterface {
 
   @override
   Stream<int> get changeCount {
-    _controller ??= StreamController<int>.broadcast();
+    _controller ??= StreamController<int>.broadcast(
+      // Subscribing IS the contract for "start monitoring": the watcher only
+      // does `.listen()`, so polling must arm itself here. Without this the
+      // timer never runs and a copy is never detected (D-F01 regression from
+      // the T-104 consolidation, which dropped the old poller start call).
+      onListen: () {
+        if (!_running) start();
+      },
+    );
     return _controller!.stream;
   }
 

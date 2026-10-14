@@ -25,6 +25,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Outcome of processing a single BROADCAST_CLIP message.
@@ -77,13 +79,15 @@ class BroadcastHandler {
     required Sha256Hasher hasher,
     Duration fileMergeWindow = kDefaultFileMergeWindow,
     ToastCallback? onToast,
+    ClipLedger? ledger,
   })  : _incoming = incoming,
         _clipboard = clipboard,
         _notification = notification,
         _dedupGuard = dedupGuard,
         _hasher = hasher,
         _fileMergeWindow = fileMergeWindow,
-        _onToast = onToast;
+        _onToast = onToast,
+        _ledger = ledger;
 
   final Stream<MessageEnvelope> _incoming;
   final ClipboardInterface _clipboard;
@@ -92,6 +96,10 @@ class BroadcastHandler {
   final Sha256Hasher _hasher;
   final Duration _fileMergeWindow;
   final ToastCallback? _onToast;
+
+  /// When set, an accepted broadcast is mirrored into the local cache + live
+  /// feed so open surfaces (assistant chat) show the received clip in place.
+  final ClipLedger? _ledger;
 
   StreamSubscription<MessageEnvelope>? _subscription;
   bool _running = false;
@@ -167,15 +175,75 @@ class BroadcastHandler {
 
     switch (payload.type) {
       case ClipType.text:
-        return _handleText(payload);
+        final result = await _handleText(payload);
+        await _ledgerRecord(payload, hash, result);
+        return result;
       case ClipType.image:
-        return _handleImage(payload);
+        final result = await _handleImage(payload);
+        await _ledgerRecord(payload, hash, result);
+        return result;
       case ClipType.fileSmall:
       case ClipType.fileLarge:
         _enqueueFileNotification(payload);
         lastResult = BroadcastResult.notified;
+        await _ledgerRecord(payload, hash, BroadcastResult.notified);
         return BroadcastResult.notified;
     }
+  }
+
+  /// Mirrors an accepted broadcast into the ledger (cache + live feed).
+  ///
+  /// Skipped / ignored / failed receipts are not recorded — only content
+  /// that actually materialized on this device. Image clips carry their
+  /// preview bytes (wire thumbnail, or the inline payload of an image/*)
+  /// so the chat bubble can render the real picture.
+  Future<void> _ledgerRecord(
+    BroadcastClipPayload payload,
+    String hash,
+    BroadcastResult result,
+  ) async {
+    final ledger = _ledger;
+    if (ledger == null) return;
+    if (result != BroadcastResult.writtenToClipboard &&
+        result != BroadcastResult.notified) {
+      return;
+    }
+    await ledger.record(
+      RecentItem(
+        dedupHash: hash,
+        type: switch (payload.type) {
+          ClipType.text => ClipItemType.text,
+          ClipType.image => ClipItemType.image,
+          ClipType.fileSmall => ClipItemType.fileSmall,
+          ClipType.fileLarge => ClipItemType.fileLarge,
+        },
+        payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+        serverTs: payload.serverTs,
+        clientTs: payload.clientTs,
+        sourceDevice: payload.sourceDevice,
+        sourceApp: payload.sourceApp,
+      ),
+      preview: _previewOf(payload),
+    );
+  }
+
+  /// The renderable preview of an image-shaped clip, when one rode inline.
+  static List<int>? _previewOf(BroadcastClipPayload payload) {
+    switch (payload.type) {
+      case ClipType.image:
+        final thumb = payload.body.thumbnailB64;
+        if (thumb != null && thumb.isNotEmpty) return base64Decode(thumb);
+      case ClipType.fileSmall:
+      case ClipType.fileLarge:
+        final mime = payload.body.mime ?? '';
+        final data = payload.body.dataB64;
+        if (mime.startsWith('image/') && data != null && data.isNotEmpty) {
+          return base64Decode(data);
+        }
+      case ClipType.text:
+        break;
+    }
+    return null;
   }
 
   /// Processes a batch of records from SYNC_BATCH replay (AC-T18-5).

@@ -87,6 +87,7 @@ class FakeDownloadHttp implements FileHttpTransfer {
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) =>
       throw UnimplementedError('upload is not part of the download path');
 }

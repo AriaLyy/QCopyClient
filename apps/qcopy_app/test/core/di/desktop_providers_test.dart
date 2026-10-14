@@ -5,11 +5,13 @@ import 'dart:io';
 // provider to its macOS implementation (or stub placeholder for B6 tasks).
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart';
+import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
 import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
-import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
-import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
+import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
@@ -83,6 +85,100 @@ void main() {
       expect(autostart, isA<AutostartService>());
     });
   });
+
+  group('desktopBroadcastHandlerProvider (desktop inbound receipts, #19)', () {
+    test('composes BroadcastHandler from the desktop arms; arming is left to '
+        'the startup applier', () {
+      final container = ProviderContainer(overrides: [
+        broadcastIncomingProvider
+            .overrideWithValue(const Stream<MessageEnvelope>.empty()),
+        clipboardProvider.overrideWithValue(_RecordingClipboard()),
+        notificationProvider.overrideWithValue(_FakeNotification()),
+      ]);
+      addTearDown(container.dispose);
+
+      final handler = container.read(desktopBroadcastHandlerProvider);
+      expect(handler, isA<BroadcastHandler>());
+      expect(handler.isRunning, isFalse,
+          reason: 'the wiring constructs only; StartupApplier starts it');
+    });
+  });
+
+  group('trayControllerProvider surface intents (desktop shell)', () {
+    test('the "files" menu entry publishes the /files window intent on the '
+        'shared bus as a NORMAL window', () async {
+      final container = ProviderContainer(overrides: [
+        trayProvider.overrideWithValue(_RecordingTray()),
+      ]);
+      addTearDown(container.dispose);
+
+      final controller = await container.read(trayControllerProvider.future);
+      final intents = <WindowIntent>[];
+      final sub = windowIntentBus.stream.listen(intents.add);
+      addTearDown(sub.cancel);
+
+      await controller.handleMenuAction(TrayMenuAction.openFiles);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(intents, hasLength(1));
+      expect(intents.single.route, WindowRoutes.files);
+      expect(intents.single.kind, WindowKind.normal,
+          reason: 'files is a workspace window (like settings), not a popup');
+    });
+  });
+}
+
+/// TrayInterface double: the controller only registers a handler + renders
+/// states/menus; the platform channels are never touched here.
+class _RecordingTray implements TrayInterface {
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> setState(TrayState state) async {}
+
+  @override
+  Future<void> setTooltip(String tooltip) async {}
+
+  @override
+  Future<void> setMenu(List<TrayMenuItem> items) async {}
+
+  @override
+  void setMenuActionHandler(void Function(String action)? handler) {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+/// ClipboardInterface double for the handler-wiring test (no platform).
+class _RecordingClipboard implements ClipboardInterface {
+  final List<String> writes = [];
+
+  @override
+  ClipboardSnapshot read() => const ClipboardSnapshot();
+
+  @override
+  void writeText(String text) => writes.add(text);
+
+  @override
+  Stream<int> get changeCount => const Stream<int>.empty();
+}
+
+/// NotificationInterface double for the handler-wiring test (no platform).
+class _FakeNotification implements NotificationInterface {
+  final List<Map<String, Object?>> calls = [];
+
+  @override
+  Future<void> notifyFile({
+    required String title,
+    required String body,
+    String? storageKey,
+  }) async {
+    calls.add({'title': title, 'body': body, 'storageKey': storageKey});
+  }
+
+  @override
+  Future<void> cancelAll() async {}
 }
 
 /// In-memory KeychainBackend double for unit tests (no platform channels).

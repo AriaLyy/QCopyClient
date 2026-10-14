@@ -79,7 +79,9 @@ class _StepChip extends StatelessWidget {
     switch (state) {
       case _StepState.done:
         fill = isDark ? QCopyColors.statusOnlineDark : QCopyColors.statusOnlineLight;
-        foreground = Colors.white;
+        // statusOnlineDark is a light green — white would be 2:1 on it.
+        foreground =
+            isDark ? QCopyColors.bgWindowDark : Colors.white;
       case _StepState.current:
         fill = isDark ? QCopyColors.brandDark : QCopyColors.brandLight;
         foreground = Colors.white;

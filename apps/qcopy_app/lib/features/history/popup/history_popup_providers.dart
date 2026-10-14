@@ -6,8 +6,8 @@
 // PIN / delete / select-and-copy mutations.
 //
 // DI seams:
-//   [localStoreProvider]  — must be overridden with a real [SqfliteLocalStore]
-//                           in production and a fake in tests.
+//   [localStoreProvider]  — resolves the T-37 bootstrap store; tests override
+//                           it with an in-memory fake.
 //   [clipboardProvider]   — already declared in di/platform_providers.dart
 //                           (T-17), reused here for writing selected items.
 //
@@ -17,7 +17,13 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/pin_item.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show SessionPinChannel;
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -32,20 +38,55 @@ const Duration kSearchDebounce = Duration(milliseconds: 200);
 // DI seam: LocalStore
 // ---------------------------------------------------------------------------
 
-/// Provides the [LocalStore] used by the history popup.
+/// The [LocalStore] backing the history popup.
 ///
-/// This is an override point: production wires a [SqfliteLocalStore] (T-15)
-/// opened at the app-support database path; tests override with an in-memory
-/// fake. The default throws to catch missing wiring early.
+/// Resolves through the T-37 bootstrap store ([syncLocalStoreProvider]) so
+/// every surface reads one store. The default used to throw
+/// `UnimplementedError` because nothing in the production [ProviderScope]
+/// ever overrode it — that is what rendered 本地数据读取失败 on the desktop
+/// landing page. Tests still override this provider with an in-memory fake.
 final localStoreProvider = Provider<LocalStore>((ref) {
-  throw UnimplementedError(
-    'localStoreProvider must be overridden with a LocalStore implementation.',
-  );
+  return ref.watch(syncLocalStoreProvider);
 });
+
+// ---------------------------------------------------------------------------
+// DI seams: hub PIN / DELETE control messages (#8 / #9)
+// ---------------------------------------------------------------------------
+
+/// Outbound control channel for the popup's pin/delete sends, bound to the
+/// live session's raw envelope send (same seam as the assistant page).
+///
+/// Resolving this while unpaired throws (progressive degradation, T-37) —
+/// the notifier catches and keeps the mutation local.
+final historyControlChannelProvider = Provider<PinChannel>((ref) {
+  return SessionPinChannel(ref.watch(syncSessionProvider));
+});
+
+/// PIN/UNPIN through the hub PIN message + local mirror (#9: the popup used
+/// to toggle the local flag only, so pins never synced cross-device).
+final historyPinItemProvider = Provider<PinItem>((ref) => PinItem(
+      channel: ref.watch(historyControlChannelProvider),
+      localStore: ref.watch(localStoreProvider),
+    ));
+
+/// Hub DELETE envelope sender (#8: the popup used to delete locally only).
+final historyDeleteItemProvider = Provider<DeleteItem>(
+    (ref) => DeleteItem(channel: ref.watch(historyControlChannelProvider)));
 
 // ---------------------------------------------------------------------------
 // ClipHistoryNotifier
 // ---------------------------------------------------------------------------
+
+/// Live session-status snapshots for the popup, as an [AsyncValue] view over
+/// the kernel [connectionStatusStreamProvider] (#20).
+///
+/// `main()` mounts `connectionStatusOverrides()`, so this resolves to the
+/// live `MobileSyncSession.status` in production; while the session seam is
+/// not loaded (unpaired / bootstrap pending) it degrades to AsyncError and
+/// the popup keeps the flag unset (progressive degradation, T-37).
+final historyConnectionStatusProvider = StreamProvider<ConnectionStatus>(
+  (ref) => ref.watch(connectionStatusStreamProvider),
+);
 
 /// Manages the clip-history popup state (T-20).
 ///
@@ -66,7 +107,35 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     ref.onDispose(() {
       _debounceTimer?.cancel();
     });
-    return _load(null);
+    _observeConnectionStatus();
+    final loaded = await _load(null);
+    // A snapshot that arrived while the store read was in flight was dropped
+    // by setOffline (state still AsyncLoading) — fold the live snapshot in so
+    // the offline bar is right from the first paint (#20).
+    final live = _offlineOf(ref.read(historyConnectionStatusProvider));
+    if (live == loaded.isOffline) return loaded;
+    return loaded.copyWith(isOffline: live);
+  }
+
+  /// #20: mirrors the live session status into [ClipHistoryState.isOffline].
+  ///
+  /// `setOffline` used to have no caller, so the offline bar never showed.
+  /// Subscribes via ref.listen — deliberately NOT a watch, so reconnect
+  /// backoff ticks must not re-run the load (no skeleton flash). A missing
+  /// snapshot (AsyncLoading/AsyncError while the session seam is not loaded)
+  /// counts as NOT offline: only a real status decides.
+  void _observeConnectionStatus() {
+    ref.listen(historyConnectionStatusProvider, (_, next) {
+      setOffline(_offlineOf(next));
+    });
+  }
+
+  /// Maps a status snapshot onto the offline flag (non-online = offline,
+  /// same rule as the assistant input bar: needsPairing / reconnecting are
+  /// both "no authenticated channel").
+  bool _offlineOf(AsyncValue<ConnectionStatus> snapshot) {
+    final status = snapshot.valueOrNull;
+    return status != null && status.state != ConnectionState.online;
   }
 
   /// (Re)loads recent items from the store, preserving the current query.
@@ -107,7 +176,7 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     final clipboard = ref.read(clipboardProvider);
 
     // Write to system clipboard.
-    clipboard.writeText(item.payload ?? '');
+    clipboard.writeText(clipDisplayLabel(item));
 
     // Bump client_ts and persist so the item moves to the top.
     final updated = item.copyWith(
@@ -125,25 +194,45 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     }
   }
 
-  /// Toggles the pinned flag on [item] and persists the change.
+  /// Toggles the pinned flag on [item] through the hub PIN message (#9),
+  /// then persists the mirrored change locally.
+  ///
+  /// Hub-first ordering (same as the assistant's toggle): a channel failure
+  /// aborts BEFORE the local write — a pin the hub never received must not
+  /// surface as pinned locally. Unpaired / offline degrades to no-op.
   Future<void> togglePin(RecentItem item) async {
-    final store = ref.read(localStoreProvider);
-    final updated = item.copyWith(pinned: !item.pinned);
-    await store.upsert(updated);
+    RecentItem? updated;
+    try {
+      final result = await ref.read(historyPinItemProvider).toggle(item);
+      if (result.outcome != PinOutcome.applied) return;
+      updated = result.item;
+    } on Object {
+      // Seam not wired (unpaired) — state unchanged, as before #9.
+      return;
+    }
+    updated ??= item.copyWith(pinned: !item.pinned);
+    final next = updated;
 
     final current = state.valueOrNull;
     if (current != null) {
       final newItems = current.items.map((i) {
-        return i.dedupHash == updated.dedupHash ? updated : i;
+        return i.dedupHash == next.dedupHash ? next : i;
       }).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
     }
   }
 
-  /// Soft-deletes [item] from the store and removes it from state.
+  /// Soft-deletes [item] from the store, removes it from state, and sends
+  /// the hub DELETE envelope (#8).
+  ///
+  /// The local delete stays optimistic: the envelope is fire-and-forget and
+  /// a channel failure (offline / unpaired) keeps the local deletion while
+  /// the remote record survives until the next successful attempt — the
+  /// same fail-fast semantics the PIN use case applies to control messages.
   Future<void> delete(RecentItem item) async {
     final store = ref.read(localStoreProvider);
     await store.delete(item.dedupHash);
+    unawaited(_sendRemoteDelete(item.dedupHash));
 
     final current = state.valueOrNull;
     if (current != null) {
@@ -151,6 +240,17 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
           .where((i) => i.dedupHash != item.dedupHash)
           .toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
+    }
+  }
+
+  Future<void> _sendRemoteDelete(String recordId) async {
+    try {
+      final outcome =
+          await ref.read(historyDeleteItemProvider).delete(recordId);
+      logPipeline('history.delete',
+          'hub DELETE record=$recordId outcome=${outcome.name}');
+    } on Object {
+      // Offline / unpaired — remote record survives; local delete kept.
     }
   }
 
@@ -168,13 +268,17 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     final store = ref.read(localStoreProvider);
     try {
       final items = await store.getRecent(kHistoryLoadLimit);
+      logPipeline('history.load', '${items.length} item(s) from local store');
       return ClipHistoryState(
         items: items,
         query: prev?.query ?? '',
         isOffline: prev?.isOffline ?? false,
         isLoading: false,
       );
-    } catch (e) {
+    } catch (e, st) {
+      // The UI only ever shows the fixed copy "本地数据读取失败"; the cause
+      // has to reach the log or the report is undiagnosable.
+      logPipelineError('history.load', e, st);
       return ClipHistoryState(
         items: const [],
         query: prev?.query ?? '',

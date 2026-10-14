@@ -303,23 +303,29 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
                 )
               : null,
           isDense: true,
+          filled: true,
+          fillColor: theme.colorScheme.surfaceContainerHigh,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: QCopySpacing.space3,
             vertical: QCopySpacing.space2,
           ),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 36,
+            minHeight: 36,
+          ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            borderSide: BorderSide(color: theme.dividerColor),
+            borderSide: BorderSide.none,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            borderSide: BorderSide(color: theme.dividerColor),
+            borderSide: BorderSide.none,
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.pill),
             borderSide: BorderSide(
               color: theme.colorScheme.primary,
-              width: 2,
+              width: 1.5,
             ),
           ),
         ),
@@ -344,7 +350,6 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
 
     final pinned = state.pinnedItems;
     final recent = state.recentItems;
-    final allItems = [...pinned, ...recent];
 
     return Column(
       children: [
@@ -417,7 +422,14 @@ class _SectionHeader extends StatelessWidget {
         QCopySpacing.space4,
         QCopySpacing.space1,
       ),
-      child: Text(label, style: theme.textTheme.labelSmall),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+        ),
+      ),
     );
   }
 }

@@ -32,6 +32,8 @@ void main() {
       statusStream: status.stream,
       l10n: TrayL10n.fixtures(),
       onOpenPopup: () async => actions.add('openPopup'),
+      onOpenFiles: () async => actions.add('openFiles'),
+      onOpenAssistant: () async {},
       onOpenSettings: () async => actions.add('openSettings'),
       onRepairPairing: () async => actions.add('repairPairing'),
       onQuit: () async => actions.add('quit'),
@@ -145,6 +147,7 @@ void main() {
 
       final labels = tray.lastMenuLabels;
       expect(labels, contains('Open history popup'));
+      expect(labels, contains('Files'));
       expect(labels, contains('Pause sync'));
       expect(labels, contains('Settings…'));
       expect(labels, contains('Repair pairing…'));
@@ -252,6 +255,12 @@ void main() {
       await controller.start();
       await controller.handleMenuAction(TrayMenuAction.openPopup);
       expect(actions, ['openPopup']);
+    });
+
+    test('open_files invokes the open-files callback', () async {
+      await controller.start();
+      await controller.handleMenuAction(TrayMenuAction.openFiles);
+      expect(actions, ['openFiles']);
     });
 
     test('open_settings invokes the settings callback', () async {

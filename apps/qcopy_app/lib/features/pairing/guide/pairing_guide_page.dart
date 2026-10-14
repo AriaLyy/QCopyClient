@@ -1,6 +1,6 @@
-// T-22 (UI §6): Pairing guide page — 5-step PageView state machine.
+// T-22 (UI §6): Pairing guide page — 4-step PageView state machine.
 //
-// Assembles the discovery, host input, fingerprint, TOTP, and handshake/result
+// Assembles the discovery, host+code input, fingerprint, and handshake/result
 // steps into a single window. A top [PairingStepIndicator] tracks progress.
 // The PageView is controlled programmatically (swipe disabled) to enforce the
 // state-machine transitions defined in [PairingGuideNotifier].
@@ -19,14 +19,14 @@ import 'package:qcopy_app/features/pairing/guide/widgets/step_fingerprint.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_handshake.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_host_input.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_indicator.dart';
-import 'package:qcopy_app/features/pairing/guide/widgets/step_totp_input.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// The pairing guide page (T-22).
 ///
-/// Displays a 5-step wizard guiding the user from mDNS discovery through
-/// SPAKE2 handshake. State transitions are driven by [PairingGuideNotifier];
-/// the PageView controller is synced to [PairingGuideState.step] on each build.
+/// Displays a 4-step wizard guiding the user from mDNS discovery through the
+/// LAN PAIR_BY_CODE handshake. State transitions are driven by
+/// [PairingGuideNotifier]; the PageView controller is synced to
+/// [PairingGuideState.step] on each build.
 class PairingGuidePage extends ConsumerStatefulWidget {
   /// Creates the pairing guide page.
   const PairingGuidePage({
@@ -48,6 +48,14 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
   void initState() {
     super.initState();
     _pageController = PageController();
+    // The notifier outlives the route; a completed run must not be replayed
+    // when the tray reopens the guide.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(pairingGuideNotifierProvider).step == PairingStep.success) {
+        ref.read(pairingGuideNotifierProvider.notifier).reset();
+      }
+    });
   }
 
   @override
@@ -56,7 +64,7 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
     super.dispose();
   }
 
-  /// Maps a pairing step to its PageView index (0–4).
+  /// Maps a pairing step to its PageView index (0–3).
   int _pageForStep(PairingStep step) {
     switch (step) {
       case PairingStep.discovery:
@@ -65,12 +73,10 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
         return 1;
       case PairingStep.fingerprint:
         return 2;
-      case PairingStep.totp:
-        return 3;
       case PairingStep.handshake:
       case PairingStep.success:
       case PairingStep.failure:
-        return 4;
+        return 3;
     }
   }
 
@@ -78,8 +84,7 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final asyncState = ref.watch(pairingGuideNotifierProvider);
-    final state = asyncState.valueOrNull ?? const PairingGuideState();
+    final state = ref.watch(pairingGuideNotifierProvider);
 
     // Sync PageController with the state step.
     final targetPage = _pageForStep(state.step);
@@ -117,7 +122,6 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
                 const StepDiscovery(),
                 const StepHostInput(),
                 const StepFingerprint(),
-                const StepTotpInput(),
                 StepHandshakeResult(
                   key: ValueKey('handshake-${state.step.name}'),
                 ),

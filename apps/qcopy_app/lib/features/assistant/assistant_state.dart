@@ -10,15 +10,15 @@
 library;
 
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Filter chips (UI design §4): five states, one active at a time.
+/// Filter chips (UI design §4): four states, one active at a time. Pinned
+/// items keep their conversation position under every chip — pinning is not
+/// a filter.
 enum AssistantFilter {
   /// No restriction — every cached item.
   all,
-
-  /// Pinned section only (M-F09).
-  pinned,
 
   /// Text clips.
   text,
@@ -53,6 +53,8 @@ class SendQueueEntry {
     required this.status,
     this.stage,
     this.errorCode,
+    this.fraction,
+    this.totalBytes,
   });
 
   /// Stable id (retry routing key).
@@ -70,21 +72,35 @@ class SendQueueEntry {
   /// Error code for [SendEntryStatus.failed] / queuedOffline entries.
   final String? errorCode;
 
+  /// 0.0–1.0 upload progress while the stage is [SendStage.uploading];
+  /// null = indeterminate (small inline payloads skip the upload entirely).
+  final double? fraction;
+
+  /// Payload size in bytes (the card's "filename · size" line); null when
+  /// the size is unknown (text sends, pickers that report no length).
+  final int? totalBytes;
+
   /// Returns a copy with [status] active and the error cleared.
   SendQueueEntry toActive() => SendQueueEntry(
         id: id,
         label: label,
         status: SendEntryStatus.active,
         stage: stage,
+        errorCode: errorCode,
+        fraction: fraction,
+        totalBytes: totalBytes,
       );
 
   /// Returns a copy carrying a live progress tick.
-  SendQueueEntry withStage(SendStage value) => SendQueueEntry(
+  SendQueueEntry withStage(SendStage value, {double? fraction}) =>
+      SendQueueEntry(
         id: id,
         label: label,
         status: status,
         stage: value,
         errorCode: errorCode,
+        fraction: fraction,
+        totalBytes: totalBytes,
       );
 
   /// Returns a copy carrying [status] and an optional [code].
@@ -95,6 +111,8 @@ class SendQueueEntry {
         status: value,
         stage: stage,
         errorCode: code,
+        fraction: fraction,
+        totalBytes: totalBytes,
       );
 }
 
@@ -120,18 +138,16 @@ class AssistantState {
   /// In-flight / parked / failed sends, oldest first (A4).
   final List<SendQueueEntry> sending;
 
-  /// Pinned count badge on the PIN chip (M-F09 AC2).
+  /// How many items are pinned (context-menu state, no chip badge any more).
   int get pinnedCount => items.where((i) => i.pinned).length;
 
   /// Items shown in the pinned section under the current query + filter.
   List<RecentItem> get visiblePinned =>
       _matching.where((i) => i.pinned).toList(growable: false);
 
-  /// Items shown in the recent section. Empty under the pinned chip — that
-  /// chip promotes the pinned section to the whole list.
-  List<RecentItem> get visibleRecent => filter == AssistantFilter.pinned
-      ? const []
-      : _matching.where((i) => !i.pinned).toList(growable: false);
+  /// Items shown in the recent section.
+  List<RecentItem> get visibleRecent =>
+      _matching.where((i) => !i.pinned).toList(growable: false);
 
   /// Whether anything survives the current query + filter (drives the
   /// empty / no-results placeholders).
@@ -144,11 +160,11 @@ class AssistantState {
     final q = activeQuery.toLowerCase();
     return items.where((item) {
       final contentHit = q.isEmpty ||
-          (item.payload ?? '').toLowerCase().contains(q) ||
+          clipDisplayLabel(item).toLowerCase().contains(q) ||
           (item.sourceDevice ?? '').toLowerCase().contains(q);
       if (!contentHit) return false;
       return switch (filter) {
-        AssistantFilter.all || AssistantFilter.pinned => true,
+        AssistantFilter.all => true,
         AssistantFilter.text => item.type == ClipItemType.text,
         AssistantFilter.image => item.type == ClipItemType.image,
         AssistantFilter.file =>

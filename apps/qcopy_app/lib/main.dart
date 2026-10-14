@@ -16,7 +16,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_notifier/local_notifier.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'package:qcopy_app/core/router/app.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
+import 'package:qcopy_app/core/di/desktop_providers.dart'
+    show windowPreferences;
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show connectionStatusOverrides;
+import 'package:qcopy_app/core/router/app.dart'
+    show QCopyApp, appNavigatorKey, shellRouteTracker;
+import 'package:qcopy_app/core/router/routes.dart' show Routes;
+import 'package:qcopy_app/services/window_preferences.dart'
+    show minimizeToTraySetting;
 
 /// Default window size for the boot window. Real surfaces (history popup,
 /// settings, files) manage their own geometry.
@@ -25,49 +34,93 @@ const Size _kDefaultWindowSize = Size(480, 320);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // First act after bindings: everything that fails later must reach a file.
+  final logFile = await initFileLogging();
+  logPipeline(
+    'boot',
+    'QCopy client starting os=${Platform.operatingSystem} '
+        'osVersion=${Platform.operatingSystemVersion} '
+        'logFile=${logFile ?? "<console only>"}',
+  );
+
   final isDesktop = Platform.isWindows || Platform.isMacOS;
   if (isDesktop) {
     await _initDesktopWindow();
     if (Platform.isWindows) await _initWindowsToasts();
   }
 
-  runApp(const ProviderScope(child: QCopyApp()));
+  // Not const: the overrides list replaces the kernel's placeholder
+  // connection-status stream with the live session stream (US-T11 AC2/AC3)
+  // and must be built at startup, outside the const scope.
+  runApp(
+    ProviderScope(
+      overrides: connectionStatusOverrides(),
+      child: const QCopyApp(),
+    ),
+  );
 }
 
 /// Resident window semantics (UI design §4.2): close hides to tray; quit
 /// goes through the tray menu.
 Future<void> _initDesktopWindow() async {
   try {
+    // The persisted choice must reach the notifier before any close can
+    // happen — the listener below reads it, and it is the only reader.
+    minimizeToTraySetting.value =
+        await windowPreferences.loadMinimizeToTray();
     await windowManager.ensureInitialized();
     await windowManager.setSize(_kDefaultWindowSize);
     await windowManager.setTitle('QCopy');
     await windowManager.setPreventClose(true);
     windowManager.addListener(_ResidentWindowListener());
-  } catch (_) {
+    logPipeline('boot',
+        'window manager ready (close hides to tray='
+        '${minimizeToTraySetting.value})');
+  } catch (e, st) {
     // Headless / unsupported environment — skip window setup.
+    logPipelineError('boot.window', e, st);
   }
 }
 
 Future<void> _initWindowsToasts() async {
   try {
     await localNotifier.setup(appName: 'QCopy');
-  } catch (_) {
+    logPipeline('boot', 'windows toast centre initialised');
+  } catch (e, st) {
     // Headless / plugin unavailable — notifications degrade to no-ops.
+    logPipelineError('boot.toasts', e, st);
   }
 }
 
-/// Hides the window on close instead of destroying the app.
+/// Hides the window on close instead of destroying the app — gated by the
+/// 「点击关闭最小化到托盘」setting ([minimizeToTraySetting]): when the user
+/// turns it off, the close button really quits (window destroy → app exit).
 class _ResidentWindowListener implements WindowListener {
   @override
   void onWindowClose() {
-    windowManager.hide();
+    if (minimizeToTraySetting.value) {
+      windowManager.hide();
+    } else {
+      // Destroying the last window ends the Flutter run loop (real quit).
+      windowManager.destroy();
+    }
   }
 
   @override
   void onWindowFocus() {}
 
   @override
-  void onWindowBlur() {}
+  void onWindowBlur() {
+    // D-F03: the history popup is a summon surface — it dismisses when focus
+    // leaves (Esc / click elsewhere / blur). Other routes stay open.
+    // #7: read the top route from the observer — the popUntil idiom in
+    // topRouteName (routes.dart) pops the whole stack, so it must never run
+    // against the live shell.
+    final navigator = appNavigatorKey.currentState;
+    if (navigator != null && shellRouteTracker.topRouteName == Routes.history) {
+      windowManager.hide();
+    }
+  }
 
   @override
   void onWindowMaximize() {}

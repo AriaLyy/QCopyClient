@@ -10,6 +10,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -189,4 +190,55 @@ void main() {
     expect(labels.fileTitle, isNotEmpty);
     expect(labels.fileTitle, BroadcastNotificationLabels.defaults().fileTitle);
   });
+
+  // Desktop semantics (#19) are inherently host-dependent: the production
+  // gate dispatches on the real Platform. Skipped on non-desktop hosts.
+  group(
+    'notification permission gate (desktop no-gate, #19)',
+    () {
+      test('desktop hosts are never gated — the mobile surface is untouched',
+          () async {
+        final container = ProviderContainer(overrides: [
+          broadcastIncomingProvider.overrideWithValue(incoming.stream),
+          clipboardProvider.overrideWithValue(clipboard),
+          notificationProvider.overrideWithValue(notification),
+          // The mobile-only permission surface is iOS-reserved on desktop —
+          // reading it throws. The gate must answer without consulting it.
+          mobileNotificationsProvider.overrideWith(
+              (ref) => throw UnimplementedError('mobile-only surface')),
+        ]);
+        addTearDown(container.dispose);
+
+        final check = container.read(broadcastNotificationsEnabledProvider);
+        expect(await check(), isTrue,
+            reason: 'desktop file receipts must not be permission-degraded');
+      });
+
+      test(
+          'desktop: a file receipt notifies instead of degrading to the banner',
+          () async {
+        // PRODUCTION gate (broadcastNotificationsEnabledProvider NOT
+        // overridden) over the desktop host: the receipt must surface as a
+        // system notification, not the /assistant-only banner.
+        final container = ProviderContainer(overrides: [
+          broadcastIncomingProvider.overrideWithValue(incoming.stream),
+          clipboardProvider.overrideWithValue(clipboard),
+          notificationProvider.overrideWithValue(notification),
+        ]);
+        addTearDown(container.dispose);
+
+        container.read(mobileBroadcastServiceProvider);
+        incoming.add(_fileEnv('receipt.zip', 'hash-desk-gate'));
+        await _until(() => notification.calls.isNotEmpty);
+
+        expect(container.read(missedFilesBannerProvider).count, 0,
+            reason:
+                'desktop must not degrade receipts to the assistant banner');
+        expect(notification.calls.single['body'], contains('receipt.zip'));
+      });
+    },
+    skip: (Platform.isWindows || Platform.isMacOS)
+        ? false
+        : 'desktop-only semantics',
+  );
 }

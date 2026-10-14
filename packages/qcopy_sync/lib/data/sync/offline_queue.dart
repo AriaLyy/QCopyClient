@@ -13,16 +13,20 @@
 // - Failures (PushClipException: QUOTA_EXCEEDED, transport error, …) remain
 //   queued so the next reconnect attempt can retry them.
 //
-// Persistence: this first slice holds the backlog in memory. Surviving a
-// process restart is the app layer's concern — it can snapshot [pending]
-// into [LocalStore] and re-enqueue on startup. The in-memory implementation
-// keeps the kernel framework-free and the contract focused on ordering
-// semantics, which is what AC-T11-3 verifies.
+// Persistence (T-F09「待发消息持久化」): when the host wires the optional
+// snapshot seams below, every queue mutation (enqueue / drain removal /
+// clear) rewrites a compact JSON list of the pending payloads through the
+// injected store — the kernel [LocalStore] snapshot slot in production — and
+// [restore] rehydrates a fresh queue from it before the first drain. A killed
+// process therefore loses nothing queued; a snapshot the queue cannot decode
+// degrades to an empty backlog (BR-T07 ordering stays owned by [drain]).
+// Without the seams the queue stays in-memory, exactly as before.
 //
 // This file is pure Dart (zero host-framework dependency).
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import '../../domain/usecases/push_clip.dart';
 import '../../data/models/messages/push_clip_payload.dart';
@@ -32,6 +36,14 @@ import '../../data/models/messages/push_clip_payload.dart';
 /// PushClipUseCase reference) so the queue depends on the *contract* of
 /// pushing, not the concrete use case (DIP).
 typedef PushFn = Future<PushClipResult> Function(PushClipPayload payload);
+
+/// Reads the persisted snapshot blob (compact JSON list of payloads), or
+/// null when nothing was persisted. Wired to the [LocalStore] snapshot slot.
+typedef QueueSnapshotLoader = Future<String?> Function();
+
+/// Persists the snapshot blob (null clears it). Wired to the [LocalStore]
+/// snapshot slot.
+typedef QueueSnapshotSaver = Future<void> Function(String? json);
 
 /// Outcome of an [OfflineQueue.drain] pass.
 class OfflineDrainResult {
@@ -61,8 +73,18 @@ class OfflineDrainResult {
 /// discard semantics. It performs no network I/O itself — that is delegated
 /// to the injected [PushFn] during [drain].
 class OfflineQueue {
-  /// Creates an empty offline queue.
-  OfflineQueue();
+  /// Creates an offline queue.
+  ///
+  /// [loadSnapshot] / [saveSnapshot] wire the persistence seams (T-F09).
+  /// When both are supplied every mutation persists the backlog and
+  /// [restore] rehydrates it; when omitted (or partially — the saver alone
+  /// cannot make a fresh process recover) the queue stays memory-only.
+  OfflineQueue({QueueSnapshotLoader? loadSnapshot, QueueSnapshotSaver? saveSnapshot})
+      : _loadSnapshot = loadSnapshot,
+        _saveSnapshot = saveSnapshot;
+
+  final QueueSnapshotLoader? _loadSnapshot;
+  final QueueSnapshotSaver? _saveSnapshot;
 
   final List<PushClipPayload> _pending = <PushClipPayload>[];
 
@@ -84,6 +106,75 @@ class OfflineQueue {
   /// Records [payload] for later replay while the transport is offline.
   void enqueue(PushClipPayload payload) {
     _pending.add(payload);
+    _persist();
+  }
+
+  /// Rehydrates the backlog from the persisted snapshot (T-F09).
+  ///
+  /// Merge semantics: snapshot entries are appended unless an entry with the
+  /// same (dedup_hash, client_ts) identity is already queued — so sends
+  /// enqueued while a restore was in flight are never lost and a repeated
+  /// [restore] cannot duplicate entries. [drain] owns replay ordering
+  /// (ascending client_ts), so queue position is irrelevant. A null blob
+  /// adds nothing; a blob the queue cannot decode degrades to a no-op
+  /// (fail-open: a corrupt backlog must never wedge the session start).
+  Future<void> restore() async {
+    final loader = _loadSnapshot;
+    if (loader == null) return;
+    final String? raw;
+    try {
+      raw = await loader();
+    } on Object {
+      return; // store unreadable → nothing to add
+    }
+    if (raw == null) return;
+    List<PushClipPayload> decoded;
+    try {
+      decoded = (jsonDecode(raw) as List<Object?>)
+          .map((entry) =>
+              PushClipPayload.fromJson((entry! as Map).cast<String, dynamic>()))
+          .toList();
+    } on Object {
+      return; // corrupt / foreign snapshot: drop it (the next persist overwrites)
+    }
+    final knownIdentities = {
+      for (final payload in _pending) _identity(payload),
+    };
+    for (final payload in decoded) {
+      if (knownIdentities.add(_identity(payload))) {
+        _pending.add(payload);
+      }
+    }
+  }
+
+  /// Content identity used to keep restore idempotent (dedup hash + client
+  /// timestamp — the hub addresses the same clip by the same pair).
+  static String _identity(PushClipPayload payload) =>
+      '${payload.dedupHash ?? ''}|${payload.clientTs}';
+
+  /// Rewrites the persisted snapshot after a queue mutation (best-effort:
+  /// a store failure must not break the send path — the in-memory list stays
+  /// authoritative for the running process and the next mutation retries).
+  void _persist() {
+    final saver = _saveSnapshot;
+    if (saver == null) return;
+    // Insertion order is the snapshot order; drain sorts its own copy. The
+    // blob is frozen synchronously at mutation time so concurrent saves can
+    // never write a newer list under an older blob.
+    final blob = jsonEncode(
+        [for (final payload in _pending) payload.toJson()]);
+    unawaited(_persistBlob(saver, blob));
+  }
+
+  static Future<void> _persistBlob(
+    QueueSnapshotSaver saver,
+    String blob,
+  ) async {
+    try {
+      await saver(blob);
+    } on Object {
+      // Persistence is best-effort (see _persist doc comment).
+    }
   }
 
   /// Replays the backlog in ascending client_ts order via [push].
@@ -118,6 +209,7 @@ class OfflineQueue {
     for (final payload in drained) {
       _pending.remove(payload);
     }
+    if (drained.isNotEmpty) _persist();
 
     return OfflineDrainResult(drained: drained, failed: failed);
   }
@@ -125,5 +217,6 @@ class OfflineQueue {
   /// Removes all pending payloads from the queue (e.g. on user sign-out).
   void clear() {
     _pending.clear();
+    _persist();
   }
 }

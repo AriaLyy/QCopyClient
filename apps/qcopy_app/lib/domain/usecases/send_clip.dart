@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:qcopy_app/domain/seams/file_picker.dart';
+import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Terminal classification of one send attempt.
@@ -80,6 +81,7 @@ class SendResult {
     this.serverTs,
     this.storageKey,
     this.dedupHash,
+    this.pushed,
   });
 
   /// Terminal classification of the attempt.
@@ -97,6 +99,11 @@ class SendResult {
 
   /// sha256 of the sent content, when computed.
   final String? dedupHash;
+
+  /// The exact record that went on the wire, set whenever a PUSH_CLIP was
+  /// attempted. BR-M04: the hub never re-broadcasts a clip to its source
+  /// device, so a UI that shows its own sends mirrors this record itself.
+  final PushClipPayload? pushed;
 
   @override
   String toString() =>
@@ -132,6 +139,8 @@ class ClipSendService {
     int maxBytes = kSendMaxBytes,
     FileBytesReader? readFileBytes,
     FileSizeProbe? fileSizeOf,
+    OutboundContentCache? contentCache,
+    void Function(String message)? onLog,
   })  : _push = push,
         _fileRouter = fileRouter,
         _sourceDevice = sourceDevice,
@@ -140,7 +149,9 @@ class ClipSendService {
         _dedupGuard = dedupGuard ?? DedupGuard(),
         _maxBytes = maxBytes,
         _readFileBytes = readFileBytes ?? _defaultReadFileBytes,
-        _fileSizeOf = fileSizeOf ?? _defaultFileSizeOf;
+        _fileSizeOf = fileSizeOf ?? _defaultFileSizeOf,
+        _contentCache = contentCache,
+        _log = onLog;
 
   /// Mobile send ceiling, mirroring the desktop clipboard limit
   /// (kClipboardMaxBytes, AC-T17-6): content above this is not auto-synced.
@@ -167,6 +178,14 @@ class ClipSendService {
   final int _maxBytes;
   final FileBytesReader _readFileBytes;
   final FileSizeProbe _fileSizeOf;
+
+  /// Images land here (keyed by their content hash) BEFORE the hub is
+  /// contacted, so the picture exists locally even if the send fails.
+  final OutboundContentCache? _contentCache;
+
+  /// Send-boundary trace: hash → route → upload → push → ACK. Without it a
+  /// send that stops half-way cannot be diagnosed from the console.
+  final void Function(String message)? _log;
 
   final StreamController<SendProgress> _progressController =
       StreamController<SendProgress>.broadcast();
@@ -234,6 +253,7 @@ class ClipSendService {
     if (oversize != null) return oversize;
 
     _emit(const SendProgress(stage: SendStage.hashing));
+    _log?.call('reading ${_resolveFilename(file)} ($size B) from ${file.path}');
     final bytes = await _readFileBytes(file.path);
     return _sendRoutedBytes(
       filename: _resolveFilename(file),
@@ -254,10 +274,25 @@ class ClipSendService {
     final hash = await _hasher.hashBytes(bytes);
     final guarded = _guard(hash);
     if (guarded != null) return guarded;
+    _log?.call('routed $filename ${bytes.length}B mime=$mime '
+        'path=${bytes.length > kFileSmallInlineThreshold ? 'upload' : 'inline'} '
+        'hash=${_short(hash)}');
+
+    // Persist first, send second: an image is on this device (chat preview,
+    // retry, restart) before the hub sees it. Non-image files are not cached
+    // here — they have no preview to render.
+    final cache = _contentCache;
+    if (cache != null && mime.startsWith('image/')) {
+      await cache.write(hash, bytes);
+      _log?.call('cached $filename (${bytes.length}B) for preview');
+    }
 
     if (bytes.length > kFileSmallInlineThreshold) {
       _emit(const SendProgress(stage: SendStage.uploading));
     }
+    // Progress is reported per HTTP chunk; a whole-percent gate keeps the
+    // UI's rebuild rate at ≤100 ticks per upload instead of one per chunk.
+    var lastPercent = -1;
     final payload = await _fileRouter.route(
       filename: filename,
       mime: mime,
@@ -265,6 +300,19 @@ class ClipSendService {
       sourceDevice: _sourceDevice,
       sourceApp: _sourceApp,
       clientTs: DateTime.now().millisecondsSinceEpoch,
+      // One SHA-256 pass per send: the router/uploader reuse this digest
+      // (both the dedup hash and the REST body hash are sha256(bytes)).
+      dedupHash: hash,
+      onUploadProgress: (sent, total) {
+        if (total <= 0) return;
+        final percent = (sent * 100 / total).floor().clamp(0, 100);
+        if (percent == lastPercent) return;
+        lastPercent = percent;
+        _emit(SendProgress(
+          stage: SendStage.uploading,
+          fraction: percent / 100,
+        ));
+      },
     );
     return _pushPayload(payload);
   }
@@ -284,18 +332,24 @@ class ClipSendService {
   /// Sends [payload] and classifies the session outcome.
   Future<SendResult> _pushPayload(PushClipPayload payload) async {
     _emit(const SendProgress(stage: SendStage.pushing));
+    _log?.call('push begin ${payload.type.wireName} '
+        'hash=${_short(payload.dedupHash ?? '')} (awaiting ACK)');
     try {
       final result = await _push(payload);
       final status =
           result.duplicate ? SendStatus.duplicate : SendStatus.sent;
       _markDedup(payload);
+      _log?.call('push $status serverTs=${result.serverTs} '
+          'key=${result.storageKey ?? '-'}');
       return SendResult(
         status: status,
         serverTs: result.serverTs,
         storageKey: result.storageKey,
         dedupHash: payload.dedupHash,
+        pushed: payload,
       );
     } on PushClipException catch (e) {
+      _log?.call('push failed code=${e.code}');
       if (_queuedCodes.contains(e.code)) {
         // The session already parked the payload in its offline queue.
         _markDedup(payload);
@@ -303,12 +357,14 @@ class ClipSendService {
           status: SendStatus.queuedOffline,
           code: e.code,
           dedupHash: payload.dedupHash,
+          pushed: payload,
         );
       }
       return SendResult(
         status: SendStatus.failed,
         code: e.code,
         dedupHash: payload.dedupHash,
+        pushed: payload,
       );
     }
   }
@@ -330,6 +386,9 @@ class ClipSendService {
   void _emit(SendProgress event) {
     if (!_progressController.isClosed) _progressController.add(event);
   }
+
+  static String _short(String hash) =>
+      hash.length <= 8 ? hash : hash.substring(0, 8);
 
   // -- File helpers ----------------------------------------------------------
 

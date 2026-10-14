@@ -1,35 +1,51 @@
-/// Clay Trust design tokens for the QCopy mobile shell.
+/// QCopy design tokens — "Neutral Transit" system (2026-10 redesign).
 ///
 /// Single source of truth for every visual value in the app, mirroring the
-/// desktop token file (design spec §2 colors, §4 spacing, §5 radius,
-/// §6 elevation, §9 motion) with the mobile density adjustments defined in
-/// the mobile UI design §1.2 (type-scale-m + 移动端新增 dimension tokens).
+/// desktop token file (spec §2 colors, §4 spacing, §5 radius, §6 elevation,
+/// §9 motion) with the mobile density adjustments from the mobile UI design
+/// §1.2 (type-scale-m + 移动端新增 dimension tokens).
 ///
-/// Widgets MUST reference these tokens — hardcoding HEX values or magic
-/// numbers is forbidden (AC-T25-3). Apps never share the token file across
-/// packages (A-ARCH-6); a shared package extraction is deferred.
+/// Design direction (2026-10): functional neutral surfaces + restrained blue
+/// accent + file-type colour coding (document blue / image violet / archive
+/// orange). Every foreground/background pairing in this file was verified
+/// against WCAG 2.1 — body text ≥ 4.5:1, UI glyphs & status dots ≥ 3:1 —
+/// in both light and dark mode (see .siyuan_tmp/contrast_audit.py).
+///
+/// Widgets MUST consume these tokens through [QCopyTheme]'s ColorScheme
+/// roles (primaryContainer, surfaceContainerHighest, onSurfaceVariant, …) —
+/// hardcoding HEX values or magic numbers is forbidden (AC-T25-3). Every
+/// M3 role consumed by widgets is explicitly wired below; none are left to
+/// framework fallbacks (framework fallbacks resolve to sibling roles, which
+/// is what flattened the pre-2026-10 hierarchy).
+///
+/// Apps never share the token file across packages (A-ARCH-6); a shared
+/// package extraction is deferred.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 
 // ---------------------------------------------------------------------------
-// §2  Color tokens (identical semantic values across platforms)
+// §2  Color tokens
 // ---------------------------------------------------------------------------
 
-/// Semantic color palette for the Clay Trust design system.
+/// Semantic color palette for the QCopy "Neutral Transit" design system.
 ///
 /// Every color is a static constant paired by light/dark mode; connect-status
 /// colors are the core three-state semantic set (spec §2.1).
 abstract final class QCopyColors {
   // -- Connection status semantic colors (spec §2.1) --
+  // Light-mode dots sit directly on the window background and are the only
+  // indicator inside the AppBar leading slot, so they clear WCAG 3:1
+  // non-text contrast (green-600 / amber-700 / red-500).
   /// Online / connected — light mode.
-  static const Color statusOnlineLight = Color(0xFF22C55E);
+  static const Color statusOnlineLight = Color(0xFF16A34A);
 
   /// Online / connected — dark mode.
   static const Color statusOnlineDark = Color(0xFF4ADE80);
 
   /// Reconnecting / backoff — light mode.
-  static const Color statusReconnectingLight = Color(0xFFEAB308);
+  static const Color statusReconnectingLight = Color(0xFFB45309);
 
   /// Reconnecting / backoff — dark mode.
   static const Color statusReconnectingDark = Color(0xFFFACC15);
@@ -41,69 +57,129 @@ abstract final class QCopyColors {
   static const Color statusOfflineDark = Color(0xFFF87171);
 
   // -- Brand & neutral colors (spec §2.2) --
-  /// Brand accent (indigo) — light mode.
-  static const Color brandLight = Color(0xFF4F46E5);
+  /// Brand accent (blue-600) — light mode. White label on it is 5.2:1.
+  static const Color brandLight = Color(0xFF2563EB);
 
-  /// Brand accent (indigo) — dark mode.
-  static const Color brandDark = Color(0xFF818CF8);
+  /// Brand accent — dark mode. Same fill as light so CTA contrast against
+  /// [Colors.white] is identical in both modes.
+  static const Color brandDark = Color(0xFF2563EB);
 
-  /// Brand container (selected item background) — light mode.
-  static const Color brandContainerLight = Color(0xFFEEF2FF);
+  /// Brand container (this-device chat bubbles, selection) — light mode.
+  static const Color brandContainerLight = Color(0xFFBFDBFE);
 
-  /// Brand container (selected item background) — dark mode.
-  static const Color brandContainerDark = Color(0xFF312E81);
+  /// Brand container — dark mode.
+  static const Color brandContainerDark = Color(0xFF1E3A8A);
 
-  /// Foreground primary (main text) — light mode.
-  static const Color fgPrimaryLight = Color(0xFF171717);
+  /// Text/icon on [brandContainer] — light mode (8.5:1).
+  static const Color onBrandContainerLight = Color(0xFF1E3A8A);
 
-  /// Foreground primary (main text) — dark mode.
-  static const Color fgPrimaryDark = Color(0xFFF5F5F5);
+  /// Text/icon on [brandContainer] — dark mode (7.5:1).
+  static const Color onBrandContainerDark = Color(0xFFC9DCFF);
 
-  /// Foreground secondary (description) — light mode.
-  static const Color fgSecondaryLight = Color(0xFF525252);
+  /// Foreground primary (main text) — light mode (17.9:1 on surface).
+  static const Color fgPrimaryLight = Color(0xFF0F172A);
 
-  /// Foreground secondary (description) — dark mode.
-  static const Color fgSecondaryDark = Color(0xFFA3A3A3);
+  /// Foreground primary — dark mode.
+  static const Color fgPrimaryDark = Color(0xFFE6EBF2);
 
-  /// Foreground tertiary (timestamp / auxiliary) — shared both modes.
-  static const Color fgTertiaryLight = Color(0xFF737373);
+  /// Foreground secondary (description) — light mode (7.6:1).
+  static const Color fgSecondaryLight = Color(0xFF475569);
+
+  /// Foreground secondary — dark mode.
+  static const Color fgSecondaryDark = Color(0xFF9DA7B4);
+
+  /// Foreground tertiary (timestamp / auxiliary) — light mode (5.1:1 even
+  /// on the window background).
+  static const Color fgTertiaryLight = Color(0xFF5B6B7E);
 
   /// Foreground tertiary — dark mode.
-  static const Color fgTertiaryDark = Color(0xFF737373);
+  static const Color fgTertiaryDark = Color(0xFF8792A1);
 
-  /// Foreground disabled — light mode.
-  static const Color fgDisabledLight = Color(0xFFA3A3A3);
+  /// Foreground disabled — light mode. Exempt from contrast requirements.
+  static const Color fgDisabledLight = Color(0xFF94A3B8);
 
   /// Foreground disabled — dark mode.
-  static const Color fgDisabledDark = Color(0xFF525252);
+  static const Color fgDisabledDark = Color(0xFF525D6B);
 
   /// Window background — light mode.
-  static const Color bgWindowLight = Color(0xFFF7F7F7);
+  static const Color bgWindowLight = Color(0xFFF5F7FA);
 
   /// Window background — dark mode.
-  static const Color bgWindowDark = Color(0xFF1E1E1E);
+  static const Color bgWindowDark = Color(0xFF0D1117);
 
   /// Surface (cards, list items) — light mode.
   static const Color bgSurfaceLight = Color(0xFFFFFFFF);
 
   /// Surface (cards, list items) — dark mode.
-  static const Color bgSurfaceDark = Color(0xFF2A2A2A);
+  static const Color bgSurfaceDark = Color(0xFF161C24);
 
-  /// Elevated surface (popups, menus) — light mode.
+  /// Elevated surface (popups, menus, dialogs) — light mode.
   static const Color bgSurfaceElevatedLight = Color(0xFFFFFFFF);
 
-  /// Elevated surface (popups, menus) — dark mode.
-  static const Color bgSurfaceElevatedDark = Color(0xFF323232);
+  /// Elevated surface — dark mode.
+  static const Color bgSurfaceElevatedDark = Color(0xFF1C242E);
+
+  // -- Surface container ramp (M3 elevation-by-tone) --
+  /// Container lowest — light mode.
+  static const Color surfaceContainerLowestLight = Color(0xFFFFFFFF);
+
+  /// Container lowest — dark mode.
+  static const Color surfaceContainerLowestDark = Color(0xFF10151C);
+
+  /// Container low — light mode.
+  static const Color surfaceContainerLowLight = Color(0xFFF8FAFC);
+
+  /// Container low — dark mode.
+  static const Color surfaceContainerLowDark = Color(0xFF131922);
+
+  /// Container — light mode.
+  static const Color surfaceContainerLight = Color(0xFFF1F5F9);
+
+  /// Container — dark mode.
+  static const Color surfaceContainerDark = Color(0xFF1A212B);
+
+  /// Container high (highlight flash, received-bubble alt) — light mode.
+  static const Color surfaceContainerHighLight = Color(0xFFE9EEF5);
+
+  /// Container high — dark mode.
+  static const Color surfaceContainerHighDark = Color(0xFF1F2833);
+
+  /// Container highest (received chat bubbles) — light mode.
+  static const Color surfaceContainerHighestLight = Color(0xFFE2E8F0);
+
+  /// Container highest — dark mode.
+  static const Color surfaceContainerHighestDark = Color(0xFF232D3A);
+
+  // -- Inverse surfaces (snackbars, tooltips) --
+  /// Inverse surface — light mode.
+  static const Color inverseSurfaceLight = Color(0xFF1D2530);
+
+  /// Inverse surface — dark mode.
+  static const Color inverseSurfaceDark = Color(0xFFE9EEF5);
+
+  /// On inverse surface — light mode (14.1:1).
+  static const Color onInverseSurfaceLight = Color(0xFFF1F5F9);
+
+  /// On inverse surface — dark mode.
+  static const Color onInverseSurfaceDark = Color(0xFF1D2530);
+
+  /// Primary action on an inverse surface (snackbar action link).
+  static const Color inversePrimaryLight = Color(0xFF93C5FD);
+
+  /// Inverse primary — dark mode.
+  static const Color inversePrimaryDark = Color(0xFF1D4ED8);
 
   // -- Semantic functional colors (spec §2.3) --
-  /// Success (toast, pairing success) — light mode.
-  static const Color successLight = Color(0xFF16A34A);
+  /// Success (toast, pairing success) — light mode. Dark enough for 4.5:1
+  /// when used as text on surface.
+  static const Color successLight = Color(0xFF15803D);
 
   /// Success — dark mode.
   static const Color successDark = Color(0xFF4ADE80);
 
-  /// Warning (fingerprint mismatch) — light mode.
-  static const Color warningLight = Color(0xFFD97706);
+  /// Warning (fingerprint mismatch) — light mode. amber-700 so warning text
+  /// also passes 4.5:1, not just the icon.
+  static const Color warningLight = Color(0xFFB45309);
 
   /// Warning — dark mode.
   static const Color warningDark = Color(0xFFFBBF24);
@@ -120,24 +196,76 @@ abstract final class QCopyColors {
   /// Danger container — dark mode.
   static const Color dangerContainerDark = Color(0xFF450A0A);
 
-  /// Info (neutral hint) — light mode.
-  static const Color infoLight = Color(0xFF0284C7);
+  /// Text on danger container — light mode (8.2:1).
+  static const Color onErrorContainerLight = Color(0xFF7F1D1D);
+
+  /// Text on danger container — dark mode.
+  static const Color onErrorContainerDark = Color(0xFFFECACA);
+
+  /// Label on a [dangerDark] fill (dark-mode error button) — white would be
+  /// 2.1:1 against the light-red fill, this is 6.2:1.
+  static const Color onErrorDark = Color(0xFF450A0A);
+
+  /// Info (neutral hint) — light mode. sky-700 for 4.5:1 text.
+  static const Color infoLight = Color(0xFF0369A1);
 
   /// Info — dark mode.
   static const Color infoDark = Color(0xFF38BDF8);
 
+  // -- File-type colour coding (2026-10) --
+  // Document blue / image violet / archive orange — four distinguishable
+  // hues that never collide with the status set (green/amber/red). Paired
+  // with the category icon (never colour alone); ≥3:1 as UI glyph on surface.
+
+  /// Documents (pdf / office / text) — light mode.
+  static const Color fileTypeDocumentLight = Color(0xFF2563EB);
+
+  /// Documents — dark mode.
+  static const Color fileTypeDocumentDark = Color(0xFF60A5FA);
+
+  /// Images — light mode.
+  static const Color fileTypeImageLight = Color(0xFF7C3AED);
+
+  /// Images — dark mode.
+  static const Color fileTypeImageDark = Color(0xFFA78BFA);
+
+  /// Archives (zip / 7z / tar) — light mode.
+  static const Color fileTypeArchiveLight = Color(0xFFEA580C);
+
+  /// Archives — dark mode.
+  static const Color fileTypeArchiveDark = Color(0xFFFB923C);
+
+  /// Foreground colour of a file-kind glyph (documents blue / images violet /
+  /// archives orange), shared by the file list and the history popup so the
+  /// two surfaces never drift apart.
+  static Color fileKind(
+    Brightness brightness,
+    FileClipKind kind,
+  ) {
+    final isLight = brightness == Brightness.light;
+    return switch (kind) {
+      FileClipKind.document =>
+        isLight ? fileTypeDocumentLight : fileTypeDocumentDark,
+      FileClipKind.image => isLight ? fileTypeImageLight : fileTypeImageDark,
+      FileClipKind.archive =>
+        isLight ? fileTypeArchiveLight : fileTypeArchiveDark,
+      FileClipKind.other =>
+        isLight ? fgSecondaryLight : fgSecondaryDark,
+    };
+  }
+
   // -- Border colors (spec §2.2) --
   /// Subtle divider — light mode.
-  static const Color borderSubtleLight = Color(0x1A000000); // rgba(0,0,0,0.10)
+  static const Color borderSubtleLight = Color(0xFFE4E8EE);
 
   /// Subtle divider — dark mode.
-  static const Color borderSubtleDark = Color(0x1AFFFFFF); // rgba(255,255,255,0.10)
+  static const Color borderSubtleDark = Color(0xFF262E38);
 
-  /// Strong border (input unfocused) — light mode.
-  static const Color borderStrongLight = Color(0x2E000000); // rgba(0,0,0,0.18)
+  /// Strong border (input unfocused, 3.4:1 on surface) — light mode.
+  static const Color borderStrongLight = Color(0xFF7D8DA1);
 
-  /// Strong border — dark mode.
-  static const Color borderStrongDark = Color(0x2EFFFFFF); // rgba(255,255,255,0.18)
+  /// Strong border (3.7:1 on surface) — dark mode.
+  static const Color borderStrongDark = Color(0xFF6B7684);
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +273,9 @@ abstract final class QCopyColors {
 // ---------------------------------------------------------------------------
 
 /// Font family names — Inter primary, JetBrains Mono for monospace contexts.
+/// Both families ship as bundled assets (pubspec `fonts:`); weight instances
+/// w400/w500(/w600/w700 for Inter) are declared, anything beyond falls back
+/// to the nearest declared instance.
 abstract final class QCopyTypography {
   /// Primary sans-serif family (Inter), with platform fallbacks.
   static const String fontFamily = 'Inter';
@@ -243,7 +374,7 @@ abstract final class QCopyRadius {
   /// 12px — cards, popups, settings sections, modals.
   static const double lg = 12.0;
 
-  /// 16px — large empty-state containers.
+  /// 16px — large empty-state containers, bottom sheets.
   static const double xl = 16.0;
 
   /// 9999px — status dots, search fields, switch tracks.
@@ -371,38 +502,118 @@ abstract final class QCopyCompactDimens {
 
   /// Bottom-sheet drag handle height.
   static const double sheetHandleHeight = 4;
+
+  /// Chat bubble maximum width (2026-10 chat redesign — keeps long clips
+  /// from spanning the whole stream).
+  static const double bubbleMaxWidth = 280;
+
+  /// Chat image-bubble thumbnail width.
+  static const double bubbleImageWidth = 120;
+
+  /// Chat image-bubble thumbnail height.
+  static const double bubbleImageHeight = 90;
 }
 
 // ---------------------------------------------------------------------------
-// ThemeData builder — Clay Trust light & dark themes (mobile density)
+// ThemeData builder — Neutral Transit light & dark themes
 // ---------------------------------------------------------------------------
 
-/// Builds the Clay Trust [ThemeData] for the QCopy mobile shell.
+/// Builds the [ThemeData] for the QCopy shell (mobile density).
 ///
-/// Every color and text style flows from [QCopyColors] and
-/// [QCopyTypographyCompact] — no hardcoded HEX values escape this class.
+/// Every M3 ColorScheme role the widgets consume is explicitly wired to a
+/// [QCopyColors] token. This is load-bearing: unset roles resolve to their
+/// *sibling role* in Flutter (e.g. `primaryContainer → primary`,
+/// `onSurfaceVariant → onSurface`), which is what previously rendered
+/// this-device bubbles as solid brand blocks and erased the text hierarchy.
 abstract final class QCopyTheme {
-  /// Light-mode Clay Trust theme.
+  /// Light-mode theme.
   static ThemeData get lightTheme => _buildTheme(Brightness.light);
 
-  /// Dark-mode Clay Trust theme.
+  /// Dark-mode theme.
   static ThemeData get darkTheme => _buildTheme(Brightness.dark);
 
   static ThemeData _buildTheme(Brightness brightness) {
     final isLight = brightness == Brightness.light;
 
+    final fgPrimary =
+        isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark;
+    final fgSecondary =
+        isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark;
+    final fgTertiary =
+        isLight ? QCopyColors.fgTertiaryLight : QCopyColors.fgTertiaryDark;
+    final brand = isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
+    final surface =
+        isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark;
+    final elevated = isLight
+        ? QCopyColors.bgSurfaceElevatedLight
+        : QCopyColors.bgSurfaceElevatedDark;
+    final borderSubtle =
+        isLight ? QCopyColors.borderSubtleLight : QCopyColors.borderSubtleDark;
+    final borderStrong =
+        isLight ? QCopyColors.borderStrongLight : QCopyColors.borderStrongDark;
+    final brandContainer = isLight
+        ? QCopyColors.brandContainerLight
+        : QCopyColors.brandContainerDark;
+    final onBrandContainer = isLight
+        ? QCopyColors.onBrandContainerLight
+        : QCopyColors.onBrandContainerDark;
+    final containerHigh = isLight
+        ? QCopyColors.surfaceContainerHighLight
+        : QCopyColors.surfaceContainerHighDark;
+    final containerHighest = isLight
+        ? QCopyColors.surfaceContainerHighestLight
+        : QCopyColors.surfaceContainerHighestDark;
+    final danger = isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark;
+
     final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
+      primary: brand,
       onPrimary: Colors.white,
-      secondary: isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
+      primaryContainer: brandContainer,
+      onPrimaryContainer: onBrandContainer,
+      secondary: brand,
       onSecondary: Colors.white,
-      error: isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark,
-      onError: Colors.white,
-      surface: isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
-      onSurface:
-          isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
+      secondaryContainer: containerHigh,
+      onSecondaryContainer: fgPrimary,
+      error: danger,
+      onError: isLight ? Colors.white : QCopyColors.onErrorDark,
+      errorContainer: isLight
+          ? QCopyColors.dangerContainerLight
+          : QCopyColors.dangerContainerDark,
+      onErrorContainer: isLight
+          ? QCopyColors.onErrorContainerLight
+          : QCopyColors.onErrorContainerDark,
+      surface: surface,
+      onSurface: fgPrimary,
+      surfaceContainerLowest: isLight
+          ? QCopyColors.surfaceContainerLowestLight
+          : QCopyColors.surfaceContainerLowestDark,
+      surfaceContainerLow: isLight
+          ? QCopyColors.surfaceContainerLowLight
+          : QCopyColors.surfaceContainerLowDark,
+      surfaceContainer: isLight
+          ? QCopyColors.surfaceContainerLight
+          : QCopyColors.surfaceContainerDark,
+      surfaceContainerHigh: containerHigh,
+      surfaceContainerHighest: containerHighest,
+      onSurfaceVariant: fgSecondary,
+      outline: borderStrong,
+      outlineVariant: borderSubtle,
+      shadow: Colors.black,
+      scrim: Colors.black,
+      inverseSurface:
+          isLight ? QCopyColors.inverseSurfaceLight : QCopyColors.inverseSurfaceDark,
+      onInverseSurface: isLight
+          ? QCopyColors.onInverseSurfaceLight
+          : QCopyColors.onInverseSurfaceDark,
+      inversePrimary:
+          isLight ? QCopyColors.inversePrimaryLight : QCopyColors.inversePrimaryDark,
+      // Keep elevated surfaces neutral: the M3 default tint is `primary`,
+      // which would wash every raised component blue.
+      surfaceTint: Colors.transparent,
     );
+
+    final textTheme = _buildTextTheme(isLight);
 
     return ThemeData(
       useMaterial3: true,
@@ -412,69 +623,78 @@ abstract final class QCopyTheme {
           isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark,
       canvasColor:
           isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark,
-      dividerColor:
-          isLight ? QCopyColors.borderSubtleLight : QCopyColors.borderSubtleDark,
+      dividerColor: borderSubtle,
       fontFamily: QCopyTypography.fontFamily,
-      textTheme: _buildTextTheme(isLight),
+      textTheme: textTheme,
+      iconTheme: IconThemeData(color: fgSecondary),
       appBarTheme: AppBarTheme(
-        backgroundColor:
-            isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
-        foregroundColor:
-            isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
+        backgroundColor: surface,
+        foregroundColor: fgPrimary,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        // Same reason as surfaceTint: no blue wash when content scrolls under.
+        surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        titleTextStyle: _buildTextTheme(isLight).titleLarge,
+        titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: CardThemeData(
-        color:
-            isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
+        color: surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.lg),
-          side: BorderSide(
-            color: isLight
-                ? QCopyColors.borderSubtleLight
-                : QCopyColors.borderSubtleDark,
-          ),
+          side: BorderSide(color: borderSubtle),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor:
-            isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
+        fillColor: surface,
+        hintStyle: TextStyle(color: fgTertiary),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          borderSide: BorderSide(
-            color: isLight
-                ? QCopyColors.borderSubtleLight
-                : QCopyColors.borderSubtleDark,
-          ),
+          borderSide: BorderSide(color: borderSubtle),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          borderSide: BorderSide(
-            color: isLight
-                ? QCopyColors.borderStrongLight
-                : QCopyColors.borderStrongDark,
-          ),
+          borderSide: BorderSide(color: borderStrong),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          borderSide: BorderSide(
-            color: isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
-            width: 2,
-          ),
+          borderSide: BorderSide(color: brand, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          borderSide: BorderSide(color: danger),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          borderSide: BorderSide(color: danger, width: 2),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor:
-              isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
+          backgroundColor: brand,
           foregroundColor: Colors.white,
+          disabledBackgroundColor: containerHigh,
+          disabledForegroundColor: fgTertiary,
           // Primary buttons are 48dp tall on mobile (spec §7.2) to meet the
           // touch-target-min token.
           minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: brand,
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: fgPrimary,
+          side: BorderSide(color: borderStrong),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
           ),
@@ -487,8 +707,67 @@ abstract final class QCopyTheme {
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
-      snackBarTheme: const SnackBarThemeData(
+      listTileTheme: ListTileThemeData(
+        iconColor: fgSecondary,
+        selectedColor: onBrandContainer,
+        selectedTileColor: brandContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(QCopyRadius.md),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        backgroundColor:
+            isLight ? QCopyColors.inverseSurfaceLight : QCopyColors.inverseSurfaceDark,
+        contentTextStyle: TextStyle(
+          color: isLight
+              ? QCopyColors.onInverseSurfaceLight
+              : QCopyColors.onInverseSurfaceDark,
+          fontSize: QCopyTypographyCompact.bodySm,
+        ),
+        actionTextColor:
+            isLight ? QCopyColors.inversePrimaryLight : QCopyColors.inversePrimaryDark,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: elevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(QCopyRadius.lg),
+        ),
+        titleTextStyle: textTheme.titleLarge,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        showDragHandle: true,
+        dragHandleColor: Color(0x33808080),
+        dragHandleSize: Size(QCopyCompactDimens.sheetHandleWidth,
+            QCopyCompactDimens.sheetHandleHeight),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(QCopyRadius.xl)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: elevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(QCopyRadius.lg),
+          side: BorderSide(color: borderSubtle),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: brand,
+        linearTrackColor: containerHigh,
+        circularTrackColor: containerHigh,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color:
+              isLight ? QCopyColors.inverseSurfaceLight : QCopyColors.inverseSurfaceDark,
+          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+        ),
+        textStyle: TextStyle(
+          color: isLight
+              ? QCopyColors.onInverseSurfaceLight
+              : QCopyColors.onInverseSurfaceDark,
+          fontSize: QCopyTypographyCompact.caption,
+        ),
       ),
     );
   }
@@ -531,6 +810,13 @@ abstract final class QCopyTheme {
         height: 1.4,
         color: fgPrimary,
       ),
+      // body-lg: 17 / w400 — long-form reading default
+      bodyLarge: TextStyle(
+        fontSize: QCopyTypographyCompact.titleMd,
+        fontWeight: FontWeight.w400,
+        height: 1.5,
+        color: fgPrimary,
+      ),
       // body-md: 16 / w400, line height 1.5 (spec §11 mobile)
       bodyMedium: TextStyle(
         fontSize: QCopyTypographyCompact.bodyMd,
@@ -551,6 +837,13 @@ abstract final class QCopyTheme {
         fontWeight: FontWeight.w400,
         height: 1.4,
         color: fgTertiary,
+      ),
+      // button: 14 / w600 — CTA labels
+      labelLarge: TextStyle(
+        fontSize: QCopyTypographyCompact.bodySm + 1,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+        color: fgPrimary,
       ),
     );
   }

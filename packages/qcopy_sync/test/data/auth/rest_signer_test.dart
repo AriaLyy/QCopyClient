@@ -30,8 +30,8 @@ void main() {
       signer = RestSigner(deviceId: 'device-007');
     });
 
-    test('AC-T07-1: canonical_str orders method/path/ts/nonce/bodySha, '
-        'method uppercased, path keeps query string', () async {
+    test('AC-T07-1: canonical orders method/path/query/ts/nonce/bodySha '
+        '(hub BR-P07: sorted query line, method uppercased)', () async {
       final headers = await signer.sign(
         // Deliberately lowercase to prove the signer uppercases it.
         method: 'post',
@@ -41,11 +41,12 @@ void main() {
       );
 
       // Reconstruct the expected canonical string from the emitted headers,
-      // then compare to what the keystore was asked to sign.
+      // then compare to what the keystore was asked to sign. The query line
+      // carries the raw pairs sorted by key (baz < foo).
       final ts = headers['X-QCopy-Ts']!;
       final nonce = headers['X-QCopy-Nonce']!;
       final expectedCanonical =
-          'POST\n/api/files/upload?foo=bar&baz=qux\n$ts\n$nonce\nabc123def456';
+          'POST\n/api/files/upload\nbaz=qux&foo=bar\n$ts\n$nonce\nabc123def456';
 
       expect(keystore.capturedChallenge, isNotNull);
       final captured = utf8.decode(keystore.capturedChallenge!);
@@ -84,7 +85,7 @@ void main() {
       final captured = utf8.decode(keystore.capturedChallenge!);
       expect(
         captured,
-        'GET\n/api/files/abc/download\n$ts\n$nonce\n0',
+        'GET\n/api/files/abc/download\n\n$ts\n$nonce\n0',
       );
     });
 
@@ -117,9 +118,12 @@ void main() {
       expect(nonce.length, 32);
       expect(RegExp(r'^[0-9a-f]{32}$').hasMatch(nonce), isTrue);
 
-      // X-QCopy-Sig: valid base64 (decodes without throwing).
+      // X-QCopy-Sig: the algorithm-tagged form the hub parses
+      // (`ed25519:` prefix + standard base64).
       final sig = headers['X-QCopy-Sig']!;
-      expect(() => base64Decode(sig), returnsNormally);
+      expect(sig.startsWith('ed25519:'), isTrue);
+      expect(() => base64Decode(sig.substring('ed25519:'.length)),
+          returnsNormally);
     });
 
     test('AC-T07-2: X-QCopy-Sig equals the keystore.sign() return value',
@@ -130,7 +134,7 @@ void main() {
         bodySha256Hex: 'x',
         keystore: keystore,
       );
-      expect(headers['X-QCopy-Sig'], 'dGVzdA==');
+      expect(headers['X-QCopy-Sig'], 'ed25519:dGVzdA==');
     });
 
     test('AC-T07-2: nonce is unique across successive calls', () async {

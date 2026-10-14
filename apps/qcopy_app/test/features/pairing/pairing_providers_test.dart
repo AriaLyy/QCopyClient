@@ -105,6 +105,8 @@ class _InMemoryBackend implements SecureStorageBackend {
 /// the notifier submit path into the fingerprint step.
 class _HelloOnlyTransport implements PairingTransport {
   @override
+  void setEndpoint(String host, int port) {}
+  @override
   Future<PairingHelloResponse> hello(PairingHelloRequest request) async =>
       const PairingHelloResponse(
         serverId: 'srv',
@@ -122,7 +124,8 @@ class _HelloOnlyTransport implements PairingTransport {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _StaticSession();
+  Spake2Session start({required String password, required String pairingId}) =>
+      _StaticSession();
 }
 
 class _StaticSession implements Spake2Session {
@@ -244,6 +247,7 @@ void main() {
 
       final notifier = container.read(manualPairingProvider.notifier);
       notifier.setHostPort('192.168.1.10:8443');
+      notifier.setPairingCode('ABCD2345');
       notifier.pasteTotp('123456');
       await notifier.submit();
 

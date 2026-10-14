@@ -1,21 +1,37 @@
-// T-24 (UI §7.6.2): File list item tile with download lifecycle UI.
+// T-24 (UI §7.6.2): File list item tile — redesigned 2026-10 to the
+// system-file-manager / WeChat file-row language.
 //
-// Layout: [file icon 28x28] [body two lines] [status badge + action buttons]
-// Height: 64px (file-view density, UI §7.6.2).
+// Layout (64px row, UI §7.6.2 density):
+//   [40 type badge] [name + meta] [size column] [one primary action] [⋮]
 //
-// Animations (UI §7.6.7):
-//   - Progress bar: TweenAnimationBuilder 300ms ease-out smoothing.
-//   - Status badge: AnimatedSwitcher 200ms cross-fade.
-//   - "Open" button: spring scale-in on downloaded.
-// All animations respect reduce-motion.
+// What changed and why:
+//   - The row used to render `payload` through a metadata decoder nothing ever
+//     wrote, so every row said "file" with no size and one grey glyph. The
+//     shared FileMetadata codec now carries the real name/size/kind.
+//   - The status pill duplicated what the action glyph already said, and three
+//     always-visible buttons per row made the list unreadable. One primary
+//     action plus an overflow menu now carries the same commands.
+//   - Transient status (排队中 / 下载中 47% / 失败原因) lives in the meta line,
+//     which is where the eye already is; the progress bar rides the row's
+//     bottom edge instead of adding a second line.
+// Animations respect reduce-motion; the size column is monospaced so the
+// numbers form a scannable column and never jitter while downloading.
 library;
+
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/widgets/file_status_badge.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+
+/// Row height (UI §7.6.2 file-view density).
+const double kFileListRowHeight = 64;
 
 /// A single file row in the file list (UI §7.6.2).
 class FileListTile extends StatelessWidget {
@@ -25,9 +41,11 @@ class FileListTile extends StatelessWidget {
     required this.item,
     required this.downloadState,
     this.selected = false,
+    this.previewBytes,
     this.onDownload,
     this.onCancel,
     this.onOpen,
+    this.onSaveAs,
     this.onRetry,
     this.onTogglePin,
     this.onDelete,
@@ -39,8 +57,11 @@ class FileListTile extends StatelessWidget {
   /// Current download lifecycle state for this file.
   final FileDownloadState downloadState;
 
-  /// Whether this tile is selected (notification-jump highlight).
+  /// Whether this tile is selected (notification-jump / keyboard focus).
   final bool selected;
+
+  /// Thumbnail bytes for an image-kind file, when the preview landed inline.
+  final Uint8List? previewBytes;
 
   /// Callback: user clicked "Download".
   final VoidCallback? onDownload;
@@ -50,6 +71,9 @@ class FileListTile extends StatelessWidget {
 
   /// Callback: user clicked "Open".
   final VoidCallback? onOpen;
+
+  /// Callback: user picked "Save as" from the overflow menu.
+  final VoidCallback? onSaveAs;
 
   /// Callback: user clicked "Retry".
   final VoidCallback? onRetry;
@@ -65,86 +89,98 @@ class FileListTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final meta = FileMetadata.decodePayload(item.payload);
+    final meta = FileMetadata.fromItem(item);
+    final showThumb =
+        meta.kind == FileClipKind.image && previewBytes != null;
 
-    final isDownloading = downloadState.status == DownloadStatus.downloading;
+    // PRD §5: the row reads as ONE coherent screen-reader announcement —
+    // filename, size, meta line and the download-state phrase.
+    final rowLabel = [
+      meta.filename,
+      if (meta.sizeLabel != null) meta.sizeLabel!,
+      _relativeTime(item.serverTs, l10n),
+      if ((item.sourceDevice ?? '').isNotEmpty)
+        l10n.fileListFromDevice(_shortDevice(item.sourceDevice!)),
+      FileStatusBadge.semanticsLabelFor(downloadState, l10n),
+    ].join(', ');
 
-    return Container(
-      decoration: BoxDecoration(
-        color: selected
-            ? (theme.brightness == Brightness.light
-                ? QCopyColors.brandContainerLight
-                : QCopyColors.brandContainerDark)
-            : Colors.transparent,
-        border: Border(
-          left: BorderSide(
-            color: selected ? theme.colorScheme.primary : Colors.transparent,
-            width: 3,
-          ),
-        ),
-      ),
-      child: InkWell(
-        onTap: () => _onPrimaryAction(),
-        onDoubleTap: downloadState.status == DownloadStatus.downloaded
-            ? () => onOpen?.call()
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space4,
-            vertical: QCopySpacing.space2,
-          ),
-          child: Column(
-            children: [
-              // Main row.
-              Row(
+    return Semantics(
+      container: true,
+      button: true,
+      label: rowLabel,
+      onTap: _onPrimaryAction,
+      child: _HoverRow(
+        selected: selected,
+        onTap: _onPrimaryAction,
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QCopySpacing.space3,
+                vertical: QCopySpacing.space2,
+              ),
+              child: Row(
                 children: [
-                  _FileIcon(mime: meta?.mime ?? ''),
+                  _FileTypeBadge(
+                    meta: meta,
+                    thumbBytes: showThumb ? previewBytes : null,
+                  ),
                   const SizedBox(width: QCopySpacing.space3),
                   Expanded(
                     child: _FileBody(
-                      item: item,
                       meta: meta,
+                      downloadState: downloadState,
+                      pinned: item.pinned,
+                      device: item.sourceDevice,
+                      timestamp: item.serverTs,
                       l10n: l10n,
                       theme: theme,
                     ),
                   ),
                   const SizedBox(width: QCopySpacing.space2),
-                  FileStatusBadge(state: downloadState),
+                  _SizeColumn(
+                    meta: meta,
+                    downloadState: downloadState,
+                    theme: theme,
+                  ),
                   const SizedBox(width: QCopySpacing.space2),
-                  _ActionButtons(
-                    status: downloadState.status,
-                    isRetryable: downloadState.isRetryable,
+                  _PrimaryAction(
+                    key: Key('file-action-${item.dedupHash}'),
+                    downloadState: downloadState,
                     l10n: l10n,
                     reduceMotion: reduceMotion,
                     onDownload: onDownload,
                     onCancel: onCancel,
                     onOpen: onOpen,
                     onRetry: onRetry,
-                    onTogglePin: onTogglePin,
-                    onDelete: onDelete,
+                  ),
+                  _OverflowMenu(
+                    l10n: l10n,
                     pinned: item.pinned,
+                    canSaveAs: downloadState.status == DownloadStatus.downloaded,
+                    onTogglePin: onTogglePin,
+                    onSaveAs: onSaveAs,
+                    onDelete: onDelete,
                   ),
                 ],
               ),
-              // Progress bar (downloading only).
-              if (isDownloading) ...[
-                const SizedBox(height: QCopySpacing.space1),
-                _SmoothProgressBar(
-                  progress: downloadState.progress,
+            ),
+            if (downloadState.status == DownloadStatus.downloading ||
+                downloadState.status == DownloadStatus.queued)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _RowProgress(
+                  progress: downloadState.status == DownloadStatus.downloading
+                      ? downloadState.progress
+                      : 0,
+                  indeterminate:
+                      downloadState.status == DownloadStatus.queued,
                   reduceMotion: reduceMotion,
                 ),
-              ],
-              // Error reason (failed only).
-              if (downloadState.status == DownloadStatus.failed) ...[
-                const SizedBox(height: QCopySpacing.space1),
-                _ErrorReason(
-                  errorCode: downloadState.errorCode,
-                  l10n: l10n,
-                  theme: theme,
-                ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -153,14 +189,10 @@ class FileListTile extends StatelessWidget {
   void _onPrimaryAction() {
     switch (downloadState.status) {
       case DownloadStatus.notDownloaded:
+        onDownload?.call();
+        break;
       case DownloadStatus.failed:
-        if (downloadState.isRetryable ||
-            downloadState.status == DownloadStatus.notDownloaded) {
-          onDownload?.call();
-        } else if (downloadState.status == DownloadStatus.failed &&
-            downloadState.isRetryable) {
-          onRetry?.call();
-        }
+        if (downloadState.isRetryable) onRetry?.call();
         break;
       case DownloadStatus.downloaded:
         onOpen?.call();
@@ -176,439 +208,558 @@ class FileListTile extends StatelessWidget {
 // Sub-widgets
 // ---------------------------------------------------------------------------
 
-/// File type icon (28x28) colored by mime category.
-class _FileIcon extends StatelessWidget {
-  const _FileIcon({required this.mime});
+/// Coarse relative age, localized (the row used to hardcode English "2 hr
+/// ago" into a Chinese UI).
+String _relativeTime(int ts, AppLocalizations l10n) {
+  final diff = DateTime.now().millisecondsSinceEpoch - ts;
+  if (diff < 60000) return l10n.fileListTimeJustNow;
+  if (diff < 3600000) return l10n.fileListTimeMinutesAgo(diff ~/ 60000);
+  if (diff < 86400000) return l10n.fileListTimeHoursAgo(diff ~/ 3600000);
+  return l10n.fileListTimeDaysAgo(diff ~/ 86400000);
+}
 
-  final String mime;
+/// Device ids arrive as uuids; the first 8 chars disambiguate at a glance and
+/// keep the meta line short enough to survive a narrow window.
+String _shortDevice(String device) {
+  final cleaned = device.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  if (cleaned.length <= 8) return device;
+  return device.substring(0, 8);
+}
+
+/// Row chrome: hover tint (desktop pointer) and the keyboard/jump selection
+/// treatment — a tone fill plus a short leading bar, instead of the previous
+/// full-width brand band that made every selection look like an error.
+class _HoverRow extends StatefulWidget {
+  const _HoverRow({
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool selected;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<_HoverRow> createState() => _HoverRowState();
+}
+
+class _HoverRowState extends State<_HoverRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: SystemMouseCursors.click,
+      child: InkWell(
+        onTap: widget.onTap,
+        child: Container(
+          height: kFileListRowHeight,
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? scheme.surfaceContainerHighest
+                : (_hover ? scheme.surfaceContainerHigh : null),
+            borderRadius: BorderRadius.circular(QCopyRadius.md),
+          ),
+          child: Stack(
+            children: [
+              widget.child,
+              if (widget.selected)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: const BorderRadius.horizontal(
+                        left: Radius.circular(QCopyRadius.md),
+                      ),
+                    ),
+                    child: const SizedBox(width: 3),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 40x40 kind badge: a real thumbnail for images, otherwise the kind glyph on
+/// a tinted block; unknown types show their extension instead of a glyph so
+/// two unrelated files never look identical.
+class _FileTypeBadge extends StatelessWidget {
+  const _FileTypeBadge({required this.meta, this.thumbBytes});
+
+  final FileMetadata meta;
+  final Uint8List? thumbBytes;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
-    final category = FileMetadata.mimeToCategory(mime);
+    final size = kFileListRowHeight - QCopySpacing.space2 * 2 - 8;
 
-    final (iconData, color) = switch (category) {
-      FileFilterType.document => (
-          Icons.description,
-          isLight ? const Color(0xFFDC2626) : const Color(0xFFF87171),
+    if (thumbBytes != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(QCopyRadius.sm),
+        child: Image.memory(
+          thumbBytes!,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => _glyph(context, isLight, size),
         ),
-      FileFilterType.image => (
-          Icons.image,
-          isLight ? const Color(0xFF7C3AED) : const Color(0xFFA78BFA),
-        ),
-      FileFilterType.archive => (
-          Icons.folder_zip,
-          isLight ? const Color(0xFFD97706) : const Color(0xFFFBBF24),
-        ),
-      FileFilterType.other => (
-          Icons.insert_drive_file,
-          isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark,
-        ),
-      FileFilterType.all => (
-          Icons.insert_drive_file,
-          isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark,
-        ),
+      );
+    }
+    return _glyph(context, isLight, size);
+  }
+
+  Widget _glyph(BuildContext context, bool isLight, double size) {
+    final color = QCopyColors.fileKind(
+        Theme.of(context).brightness, meta.kind);
+    final icon = switch (meta.kind) {
+      FileClipKind.document => Icons.description_outlined,
+      FileClipKind.image => Icons.image_outlined,
+      FileClipKind.archive => Icons.folder_zip_outlined,
+      FileClipKind.other => Icons.insert_drive_file_outlined,
     };
-
-    return Icon(iconData, size: 28, color: color);
+    final ext = meta.extensionBadge;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isLight ? 0.12 : 0.2),
+        borderRadius: BorderRadius.circular(QCopyRadius.sm),
+      ),
+      alignment: Alignment.center,
+      child: meta.kind == FileClipKind.other && ext.isNotEmpty
+          ? Text(
+              ext,
+              style: TextStyle(
+                fontFamily: QCopyTypography.monoFontFamily,
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+                color: color,
+              ),
+            )
+          : Icon(icon, size: 20, color: color),
+    );
   }
 }
 
-/// Two-line file body: filename (mono-md) + metadata (body-sm fg-tertiary).
+/// Name line (+ pin marker) and the meta line, which also carries transient
+/// download status and failure reasons.
 class _FileBody extends StatelessWidget {
   const _FileBody({
-    required this.item,
     required this.meta,
+    required this.downloadState,
+    required this.pinned,
+    required this.device,
+    required this.timestamp,
     required this.l10n,
     required this.theme,
   });
 
-  final RecentItem item;
-  final FileMetadata? meta;
+  final FileMetadata meta;
+  final FileDownloadState downloadState;
+  final bool pinned;
+  final String? device;
+  final int timestamp;
   final AppLocalizations l10n;
   final ThemeData theme;
 
   @override
   Widget build(BuildContext context) {
-    final filename = meta?.filename ?? 'file';
-    final sizeStr = _formatSize(meta?.size);
-    final mimeStr = meta?.mime ?? '';
-    final device = item.sourceDevice;
-    final time = _relativeTime(item.serverTs, l10n);
-
-    final parts = <String>[
-      if (sizeStr != null) sizeStr,
-      if (mimeStr.isNotEmpty) mimeStr.toUpperCase(),
-      time,
-    ];
-    if (device != null && device.isNotEmpty) {
-      parts.add(l10n.fileListFromDevice(device));
-    }
+    final status = downloadState.status;
+    final metaText = switch (status) {
+      DownloadStatus.failed => _errorText(l10n),
+      DownloadStatus.queued => l10n.fileListStatusQueued,
+      DownloadStatus.downloading => l10n.fileListStatusDownloading(
+          (downloadState.progress * 100).round()),
+      _ => [
+          _relativeTime(timestamp, l10n),
+          if ((device ?? '').isNotEmpty)
+            l10n.fileListFromDevice(_shortDevice(device!)),
+        ].join(' · '),
+    };
+    final metaColor = switch (status) {
+      DownloadStatus.failed => theme.colorScheme.error,
+      DownloadStatus.queued ||
+      DownloadStatus.downloading =>
+        theme.colorScheme.primary,
+      _ => theme.colorScheme.onSurfaceVariant,
+    };
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          filename,
-          style: TextStyle(
-            fontSize: QCopyTypography.monoMd,
-            fontWeight: FontWeight.w500,
-            color: theme.colorScheme.onSurface,
-            fontFamily: QCopyTypography.monoFontFamily,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        Row(
+          children: [
+            if (pinned) ...[
+              Icon(
+                Icons.push_pin,
+                size: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: QCopySpacing.space1),
+            ],
+            Expanded(
+              child: Text(
+                meta.filename,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: QCopyTypography.bodyMd,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         Text(
-          parts.join(' · '),
-          style: TextStyle(
-            fontSize: QCopyTypography.bodySm,
-            color: theme.brightness == Brightness.light
-                ? QCopyColors.fgTertiaryLight
-                : QCopyColors.fgTertiaryDark,
-          ),
+          metaText,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: QCopyTypography.bodySm,
+            color: metaColor,
+          ),
         ),
       ],
     );
   }
 
-  String? _formatSize(int? bytes) {
-    if (bytes == null || bytes == 0) return null;
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    }
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-  }
-
-  String _relativeTime(int ts, AppLocalizations l10n) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final diff = now - ts;
-    if (diff < 60000) return l10n.fileListFromDevice('').isEmpty ? 'just now' : 'just now';
-    if (diff < 3600000) return '${diff ~/ 60000} min ago';
-    if (diff < 86400000) return '${diff ~/ 3600000} hr ago';
-    return '${diff ~/ 86400000} d ago';
+  String _errorText(AppLocalizations l10n) {
+    return switch (downloadState.errorCode) {
+      'NOT_FOUND' => l10n.fileListErrorNotFound,
+      'QUOTA_EXCEEDED' => l10n.fileListErrorQuota,
+      'INTEGRITY_FAIL' => l10n.fileListErrorIntegrity,
+      'TIMEOUT' => l10n.fileListErrorTimeout,
+      _ => l10n.fileListErrorNetwork,
+    };
   }
 }
 
-/// Action button cluster, varies by download status.
-class _ActionButtons extends StatelessWidget {
-  const _ActionButtons({
-    required this.status,
-    required this.isRetryable,
+/// Right-aligned size column (monospaced so the numbers line up as a column).
+class _SizeColumn extends StatelessWidget {
+  const _SizeColumn({
+    required this.meta,
+    required this.downloadState,
+    required this.theme,
+  });
+
+  final FileMetadata meta;
+  final FileDownloadState downloadState;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (downloadState.status) {
+      DownloadStatus.downloading =>
+        '${(downloadState.progress * 100).round()}%',
+      _ => meta.sizeLabel ?? '—',
+    };
+    return SizedBox(
+      width: 76,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+        textAlign: TextAlign.right,
+        style: TextStyle(
+          fontFamily: QCopyTypography.monoFontFamily,
+          fontSize: QCopyTypography.bodySm,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: downloadState.status == DownloadStatus.downloading
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// The row's single inline command: download / cancel / open / retry.
+class _PrimaryAction extends StatelessWidget {
+  const _PrimaryAction({
+    super.key,
+    required this.downloadState,
     required this.l10n,
     required this.reduceMotion,
     required this.onDownload,
     required this.onCancel,
     required this.onOpen,
     required this.onRetry,
-    required this.onTogglePin,
-    required this.onDelete,
-    required this.pinned,
   });
 
-  final DownloadStatus status;
-  final bool isRetryable;
+  final FileDownloadState downloadState;
   final AppLocalizations l10n;
   final bool reduceMotion;
   final VoidCallback? onDownload;
   final VoidCallback? onCancel;
   final VoidCallback? onOpen;
   final VoidCallback? onRetry;
-  final VoidCallback? onTogglePin;
-  final VoidCallback? onDelete;
-  final bool pinned;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, label, onTap, filled) = switch (downloadState.status) {
+      DownloadStatus.queued ||
+      DownloadStatus.downloading =>
+        (Icons.close, l10n.fileListButtonCancel, onCancel, false),
+      DownloadStatus.downloaded =>
+        (Icons.open_in_new, l10n.fileListButtonOpen, onOpen, true),
+      DownloadStatus.failed =>
+        (Icons.refresh, l10n.fileListButtonRetry, onRetry, false),
+      DownloadStatus.notDownloaded =>
+        (Icons.download_outlined, l10n.fileListButtonDownload, onDownload, false),
+    };
+    final disabled = onTap == null ||
+        (downloadState.status == DownloadStatus.failed &&
+            !downloadState.isRetryable);
+
+    final button = _IconCommand(
+      icon: icon,
+      tooltip: label,
+      onTap: disabled ? null : onTap,
+      foreground: filled ? scheme.onPrimary : scheme.primary,
+      background: filled ? scheme.primary : Colors.transparent,
+    );
+
+    // Spring entrance for the "Open" command (UI §7.6.7).
+    if (downloadState.status == DownloadStatus.downloaded && !reduceMotion) {
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.9, end: 1.0),
+        duration: QCopyMotion.normal,
+        curve: QCopyMotion.easeOut,
+        builder: (context, scale, child) =>
+            Transform.scale(scale: scale, child: child),
+        child: button,
+      );
+    }
+    return button;
+  }
+}
+
+/// Pin / save-as / delete behind one overflow control.
+class _OverflowMenu extends StatelessWidget {
+  const _OverflowMenu({
+    required this.l10n,
+    required this.pinned,
+    required this.canSaveAs,
+    required this.onTogglePin,
+    required this.onSaveAs,
+    required this.onDelete,
+  });
+
+  final AppLocalizations l10n;
+  final bool pinned;
+  final bool canSaveAs;
+  final VoidCallback? onTogglePin;
+  final VoidCallback? onSaveAs;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onTogglePin == null && onDelete == null) {
+      return const SizedBox(width: kRowCommandSize);
+    }
+    return PopupMenuButton<String>(
+      tooltip: l10n.fileListMoreActions,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 160),
+      position: PopupMenuPosition.under,
+      onSelected: (value) => switch (value) {
+        'pin' => onTogglePin?.call(),
+        'save' => onSaveAs?.call(),
+        'delete' => onDelete?.call(),
+        _ => null,
+      },
+      itemBuilder: (context) => [
+        if (onTogglePin != null)
+          PopupMenuItem<String>(
+            value: 'pin',
+            child: _menuRow(
+              context,
+              pinned ? Icons.push_pin : Icons.push_pin_outlined,
+              pinned ? l10n.fileListButtonUnpin : l10n.fileListButtonPin,
+              null,
+            ),
+          ),
+        if (canSaveAs && onSaveAs != null)
+          PopupMenuItem<String>(
+            value: 'save',
+            child: _menuRow(
+              context,
+              Icons.save_alt,
+              l10n.fileListButtonSaveAs,
+              null,
+            ),
+          ),
+        if (onDelete != null)
+          PopupMenuItem<String>(
+            value: 'delete',
+            child: _menuRow(
+              context,
+              Icons.delete_outline,
+              l10n.fileListButtonDelete,
+              Theme.of(context).colorScheme.error,
+            ),
+          ),
+      ],
+      child: const SizedBox(
+        width: 28,
+        height: kRowCommandSize,
+        child: Center(child: Icon(Icons.more_horiz, size: 18)),
+      ),
+    );
+  }
+
+  Widget _menuRow(
+    BuildContext context,
+    IconData icon,
+    String label,
+    Color? color,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        _buildPrimaryButton(context),
-        const SizedBox(width: QCopySpacing.space1),
-        _iconButton(
-          context,
-          icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
-          tooltip: pinned ? l10n.fileListButtonUnpin : l10n.fileListButtonPin,
-          onTap: onTogglePin,
-        ),
-        _iconButton(
-          context,
-          icon: Icons.delete_outline,
-          tooltip: l10n.fileListButtonDelete,
-          onTap: onDelete,
+        Icon(icon, size: 18, color: color ?? scheme.onSurfaceVariant),
+        const SizedBox(width: QCopySpacing.space3),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: QCopyTypography.bodyMd,
+            color: color ?? scheme.onSurface,
+          ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildPrimaryButton(BuildContext context) {
-    final button = switch (status) {
-      DownloadStatus.notDownloaded => _ghostButton(
-          context,
-          label: l10n.fileListButtonDownload,
-          icon: Icons.download,
-          onTap: onDownload,
-        ),
-      DownloadStatus.queued => _ghostButton(
-          context,
-          label: l10n.fileListButtonCancel,
-          icon: Icons.close,
-          onTap: onCancel,
-        ),
-      DownloadStatus.downloading => _ghostButton(
-          context,
-          label: l10n.fileListButtonCancel,
-          icon: Icons.close,
-          onTap: onCancel,
-        ),
-      DownloadStatus.downloaded => _primaryButton(
-          context,
-          label: l10n.fileListButtonOpen,
-          icon: Icons.open_in_new,
-          onTap: onOpen,
-        ),
-      DownloadStatus.failed when isRetryable => _ghostButton(
-          context,
-          label: l10n.fileListButtonRetry,
-          icon: Icons.refresh,
-          onTap: onRetry,
-        ),
-      DownloadStatus.failed => SizedBox(
-          width: 0,
-          child: Text(l10n.fileListButtonRetry),
-        ),
-    };
+/// Row command icon button: 32px visual inside a 36px hit box, debounced so a
+/// double tap cannot start two transfers.
+const double kRowCommandSize = 36;
 
-    // Spring entrance for "Open" button (UI §7.6.7).
-    if (status == DownloadStatus.downloaded && !reduceMotion) {
-      return TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0.8, end: 1.0),
-        duration: const Duration(milliseconds: 300),
-        curve: const SpringDescription(
-          mass: 1,
-          stiffness: 220,
-          damping: 18,
-        ).toCurve(),
-        builder: (context, scale, child) {
-          return Transform.scale(scale: scale, child: child);
-        },
-        child: FadeTransition(
-          opacity: AlwaysStoppedAnimation(1.0),
-          child: button,
-        ),
-      );
-    }
+class _IconCommand extends StatefulWidget {
+  const _IconCommand({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    required this.foreground,
+    required this.background,
+  });
 
-    return button;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Color foreground;
+  final Color background;
+
+  @override
+  State<_IconCommand> createState() => _IconCommandState();
+}
+
+class _IconCommandState extends State<_IconCommand> {
+  Timer? _debounce;
+
+  void _handleTap() {
+    final onTap = widget.onTap;
+    if (_debounce != null || onTap == null) return;
+    onTap();
+    // Cancelled on dispose so a row that disappears mid-debounce cannot leave
+    // a pending timer behind.
+    _debounce = Timer(const Duration(milliseconds: 500), () => _debounce = null);
   }
 
-  Widget _ghostButton(
-    BuildContext context, {
-    required String label,
-    required IconData icon,
-    VoidCallback? onTap,
-  }) {
-    final theme = Theme.of(context);
-    return _DebouncedIconButton(
-      icon: icon,
-      label: label,
-      onTap: onTap,
-      foreground: theme.colorScheme.primary,
-      background: theme.colorScheme.primary.withValues(alpha: 0.08),
-    );
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
   }
 
-  Widget _primaryButton(
-    BuildContext context, {
-    required String label,
-    required IconData icon,
-    VoidCallback? onTap,
-  }) {
-    final theme = Theme.of(context);
-    return _DebouncedIconButton(
-      icon: icon,
-      label: label,
-      onTap: onTap,
-      foreground: Colors.white,
-      background: theme.colorScheme.primary,
-    );
-  }
-
-  Widget _iconButton(
-    BuildContext context, {
-    required IconData icon,
-    required String tooltip,
-    VoidCallback? onTap,
-  }) {
-    final theme = Theme.of(context);
+  @override
+  Widget build(BuildContext context) {
+    final disabled = widget.onTap == null;
     return Tooltip(
-      message: tooltip,
-      child: _DebouncedIconButton(
-        icon: icon,
-        label: tooltip,
-        onTap: onTap,
-        foreground: theme.brightness == Brightness.light
-            ? QCopyColors.fgTertiaryLight
-            : QCopyColors.fgTertiaryDark,
-        background: Colors.transparent,
-        compact: true,
+      message: widget.tooltip,
+      child: Opacity(
+        opacity: disabled ? 0.38 : 1,
+        child: InkWell(
+          onTap: disabled ? null : _handleTap,
+          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          child: Container(
+            width: kRowCommandSize,
+            height: kRowCommandSize,
+            decoration: BoxDecoration(
+              color: widget.background,
+              borderRadius: BorderRadius.circular(QCopyRadius.sm),
+            ),
+            alignment: Alignment.center,
+            child: Icon(widget.icon, size: 18, color: widget.foreground),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Smooth progress bar with TweenAnimationBuilder (UI §7.6.7).
-class _SmoothProgressBar extends StatelessWidget {
-  const _SmoothProgressBar({
+/// Progress riding the row's bottom edge (no second line, no layout shift).
+class _RowProgress extends StatelessWidget {
+  const _RowProgress({
     required this.progress,
+    required this.indeterminate,
     required this.reduceMotion,
   });
 
   final double progress;
+  final bool indeterminate;
   final bool reduceMotion;
 
+  /// The fill is painted directly: a determinate [LinearProgressIndicator]
+  /// keeps its internal controller alive, which never settles a frame loop.
+  Widget _track(double value, ColorScheme scheme) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(QCopyRadius.md),
+        ),
+        child: SizedBox(
+          height: 3,
+          child: ColoredBox(
+            color: scheme.primary.withValues(alpha: 0.14),
+            child: FractionallySizedBox(
+              widthFactor: value,
+              alignment: Alignment.centerLeft,
+              child: ColoredBox(color: scheme.primary),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (reduceMotion) {
-      return LinearProgressIndicator(
-        value: progress.clamp(0.0, 1.0),
-        minHeight: 3,
-        backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
-        valueColor: AlwaysStoppedAnimation(theme.colorScheme.primary),
-      );
-    }
-
+    final scheme = Theme.of(context).colorScheme;
+    // A queued row shows a flat track rather than an endless indeterminate
+    // animation: the wait is short, and a spinner that never settles is noise.
+    if (indeterminate) return _track(0, scheme);
+    if (reduceMotion) return _track(progress.clamp(0.0, 1.0), scheme);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: progress.clamp(0.0, 1.0)),
-      duration: const Duration(milliseconds: 300),
+      duration: QCopyMotion.fast,
       curve: QCopyMotion.easeOut,
-      builder: (context, value, _) {
-        return LinearProgressIndicator(
-          value: value,
-          minHeight: 3,
-          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
-          valueColor: AlwaysStoppedAnimation(theme.colorScheme.primary),
-        );
-      },
-    );
-  }
-}
-
-/// Error reason caption (UI §7.6.6 download failure).
-class _ErrorReason extends StatelessWidget {
-  const _ErrorReason({
-    required this.errorCode,
-    required this.l10n,
-    required this.theme,
-  });
-
-  final String? errorCode;
-  final AppLocalizations l10n;
-  final ThemeData theme;
-
-  @override
-  Widget build(BuildContext context) {
-    final message = switch (errorCode) {
-      'NOT_FOUND' => l10n.fileListErrorNotFound,
-      'QUOTA_EXCEEDED' => l10n.fileListErrorQuota,
-      'INTEGRITY_FAIL' => l10n.fileListErrorIntegrity,
-      'TIMEOUT' => l10n.fileListErrorTimeout,
-      'NETWORK_ERROR' => l10n.fileListErrorNetwork,
-      _ => l10n.fileListErrorNetwork,
-    };
-
-    return Text(
-      message,
-      style: TextStyle(
-        fontSize: QCopyTypography.caption,
-        color: theme.brightness == Brightness.light
-            ? QCopyColors.dangerLight
-            : QCopyColors.dangerDark,
-      ),
-    );
-  }
-}
-
-/// Extension to convert SpringDescription to a Curve.
-extension on SpringDescription {
-  Curve toCurve() {
-    // Approximate spring as ease-out for simplicity in non-physics contexts.
-    return QCopyMotion.easeOut;
-  }
-}
-
-/// Debounced icon+label button (flutter-dev: button debounce 500ms).
-class _DebouncedIconButton extends StatefulWidget {
-  const _DebouncedIconButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.foreground,
-    required this.background,
-    this.compact = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final Color foreground;
-  final Color background;
-  final bool compact;
-
-  @override
-  State<_DebouncedIconButton> createState() => _DebouncedIconButtonState();
-}
-
-class _DebouncedIconButtonState extends State<_DebouncedIconButton> {
-  bool _disabled = false;
-
-  void _handleTap() {
-    if (_disabled || widget.onTap == null) return;
-    setState(() => _disabled = true);
-    widget.onTap!();
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) setState(() => _disabled = false);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: _disabled ? null : _handleTap,
-      borderRadius: BorderRadius.circular(QCopyRadius.sm),
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: widget.compact ? QCopySpacing.space1 : QCopySpacing.space2,
-          vertical: QCopySpacing.space1,
-        ),
-        decoration: BoxDecoration(
-          color: widget.background,
-          borderRadius: BorderRadius.circular(QCopyRadius.sm),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(widget.icon, size: 14, color: widget.foreground),
-            if (!widget.compact) ...[
-              const SizedBox(width: QCopySpacing.space1),
-              Text(
-                widget.label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: widget.foreground,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+      builder: (context, value, _) => _track(value, scheme),
     );
   }
 }

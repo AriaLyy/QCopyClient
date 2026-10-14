@@ -2,10 +2,11 @@
 ///
 /// Mounts above the Navigator (MaterialApp.builder) and listens to the
 /// merged notification-tap stream (T-27 cold-start + foreground taps). A
-/// tap on a file receipt routes to the file assistant; the tap payload's
-/// storage key / dedup hash is the locator the assistant list (T-33) will
-/// use to highlight the item. Non-file taps (progress notifications, T-29)
-/// are ignored.
+/// tap on a file receipt routes to the file assistant AND surfaces the tap
+/// payload's storage key / dedup hash through [assistantFocusKeyProvider]
+/// — the locator the assistant list (T-33) uses to scroll + pulse the
+/// matching row (US-T06 AC2 / AC-T34-2). Non-file taps (progress
+/// notifications, T-29) are ignored.
 library;
 
 import 'dart:async';
@@ -16,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 
 /// Burst-throttle for navigation (flutter-dev 规范: 按钮防抖 — repeated taps
 /// on the same notification must not stack assistant routes).
@@ -40,6 +42,31 @@ bool isFileTap(NotificationTap tap) {
     // Fall through to the locator heuristic.
   }
   return tap.storageKey != null;
+}
+
+/// Extracts the assistant focus locator from a file tap: the payload's
+/// dedup hash (assistant row identity) with the storage key as fallback.
+///
+/// Parses [NotificationTap.rawPayload] itself — mirroring [isFileTap] —
+/// because the tap event may arrive with the raw payload alone (legacy
+/// producers bypass the adapter's pre-parse).
+@visibleForTesting
+String? focusLocator(NotificationTap tap) {
+  final raw = tap.rawPayload;
+  if (raw != null && raw.isNotEmpty) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final dedupHash = decoded['dedupHash'] as String?;
+        final storageKey = decoded['storageKey'] as String?;
+        if (dedupHash != null && dedupHash.isNotEmpty) return dedupHash;
+        if (storageKey != null && storageKey.isNotEmpty) return storageKey;
+      }
+    } on FormatException {
+      // Fall through to the pre-parsed fields.
+    }
+  }
+  return tap.dedupHash ?? tap.storageKey;
 }
 
 /// Routes file-notification taps to the assistant page.
@@ -83,6 +110,15 @@ class _NotificationTapRouterState extends ConsumerState<NotificationTapRouter> {
 
     final navigator = widget.navigatorKey.currentState;
     if (navigator == null) return;
+
+    // US-T06 AC2 / AC-T34-2 (跳文件助手并定位): the tap payload's locator
+    // must not be discarded — surface it so the assistant can scroll +
+    // pulse the matching row. Merged summaries carry no locator; the page
+    // then just lands on the list.
+    final locator = focusLocator(tap);
+    if (locator != null) {
+      ref.read(assistantFocusKeyProvider.notifier).state = locator;
+    }
     unawaited(navigator.pushNamed(Routes.assistant));
   }
 

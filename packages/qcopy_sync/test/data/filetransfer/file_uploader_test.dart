@@ -53,6 +53,29 @@ void main() {
       expect(key, 'abc123');
     });
 
+    test('upload progress is forwarded to the HTTP layer', () async {
+      final bytes = List<int>.filled(600 * 1024, 0x22);
+      http.onUpload = (report) {
+        report(256 * 1024, bytes.length);
+        report(bytes.length, bytes.length);
+      };
+      final ticks = <double>[];
+
+      await uploader.upload(
+        bytes: bytes,
+        onProgress: (sent, total) => ticks.add(sent / total),
+      );
+
+      expect(http.lastOnSendProgress, isNotNull);
+      expect(ticks, [256 * 1024 / bytes.length, 1.0]);
+    });
+
+    test('upload without onProgress leaves the HTTP callback unset', () async {
+      await uploader.upload(bytes: const [1, 2, 3]);
+
+      expect(http.lastOnSendProgress, isNull);
+    });
+
     test('signs a POST request to /api/files/upload with sha256(body)', () async {
       final bytes = List<int>.generate(256, (i) => i % 256);
       http.nextUploadResponse = const FileUploadResponse(
@@ -188,14 +211,24 @@ class FakeFileHttp implements FileHttpTransfer {
       const FileUploadResponse(storageKey: 'default', size: 0);
   Object? uploadException;
 
+  /// The progress callback the uploader handed over, if any.
+  void Function(int sent, int total)? lastOnSendProgress;
+
+  /// When set, invoked with the upload's progress callback before the canned
+  /// response resolves (simulates dio ticking per chunk).
+  void Function(void Function(int sent, int total) report)? onUpload;
+
   @override
   Future<FileUploadResponse> upload({
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     uploadCalls++;
     lastUpload = _UploadCapture(endpoint, bytes, Map.of(headers));
+    lastOnSendProgress = onSendProgress;
+    onUpload?.call(onSendProgress ?? (_, __) {});
     final e = uploadException;
     if (e != null) throw e;
     return nextUploadResponse;

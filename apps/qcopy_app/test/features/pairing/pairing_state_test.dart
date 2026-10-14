@@ -84,7 +84,7 @@ void main() {
   });
 
   group('ManualFormState submit readiness', () {
-    test('submit requires a valid host:port and a complete TOTP', () {
+    test('submit requires a valid host:port, pairing code and TOTP', () {
       const base = ManualFormState();
       expect(base.canSubmit, isFalse);
 
@@ -94,8 +94,23 @@ void main() {
       final totpOnly = base.withPastedTotp('123456');
       expect(totpOnly.canSubmit, isFalse);
 
-      final ready = hostOnly.withPastedTotp('123456');
+      final ready = hostOnly
+          .withPairingCode('abcd2345')
+          .withPastedTotp('123456');
       expect(ready.canSubmit, isTrue);
+      // Typing is Crockford-normalized on the way in.
+      expect(ready.pairingCode, 'ABCD2345');
+    });
+
+    test('an incomplete or out-of-alphabet pairing code blocks submission',
+        () {
+      final host = const ManualFormState().copyWith(hostPort: '10.0.0.5:8443');
+      final withTotp = host.withPastedTotp('123456');
+
+      expect(withTotp.withPairingCode('ABC').canSubmit, isFalse);
+      // I L O U are not in the alphabet — they are stripped, leaving 4 chars.
+      expect(withTotp.withPairingCode('ILOU1234').canSubmit, isFalse);
+      expect(withTotp.withPairingCode('ABCD2345').canSubmit, isTrue);
     });
 
     test('an invalid host:port sentinel blocks submission', () {

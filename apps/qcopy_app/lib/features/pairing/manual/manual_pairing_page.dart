@@ -34,6 +34,7 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
   static const _kCellCount = 6;
 
   late final TextEditingController _hostController;
+  late final TextEditingController _codeController;
   late final List<TextEditingController> _cellControllers;
   late final List<FocusNode> _cellNodes;
   late final FocusNode _hostNode;
@@ -45,6 +46,7 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
   void initState() {
     super.initState();
     _hostController = TextEditingController();
+    _codeController = TextEditingController();
     _hostNode = FocusNode();
     _cellControllers =
         List.generate(_kCellCount, (_) => TextEditingController());
@@ -63,6 +65,7 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
     // Countdown only runs while the manual view is alive (UI §5.7).
     _manualNotifier?.stopCountdown();
     _hostController.dispose();
+    _codeController.dispose();
     _hostNode.dispose();
     for (final c in _cellControllers) {
       c.dispose();
@@ -98,7 +101,9 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
   /// prefill lands in the shared form state (validation sentinel cleared);
   /// no validation / navigation logic is duplicated here.
   void _selectDiscovered(DiscoveredServer server) {
-    final hostPort = '${server.ip}:${server.port}';
+    // Contract v1.2.1 §6: TXT `port` is the LAN gateway; pairing REST lives on
+    // `api_port`. Prefilling the gateway address sends hello to a raw-TCP port.
+    final hostPort = '${server.ip}:${server.apiPort ?? server.port}';
     _hostController.text = hostPort;
     ref.read(manualPairingProvider.notifier).setHostPort(hostPort);
   }
@@ -213,6 +218,53 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
                   ),
                 ),
               SizedBox(height: QCopySpacing.space6),
+              // Contract v1.2.1 §3.4.1: hello requires the 8-char pairing_id.
+              Text(l10n.pairingGuidePairingCodeLabel,
+                  style: theme.textTheme.bodySmall),
+              SizedBox(height: QCopySpacing.space2),
+              TextField(
+                key: const Key('manualPairingCodeField'),
+                controller: _codeController,
+                style: TextStyle(
+                  fontFamily: QCopyTypography.monoFontFamily,
+                  fontSize: QCopyTypographyCompact.monoMd,
+                ),
+                decoration: InputDecoration(
+                  hintText: l10n.pairingGuidePairingCodeHint,
+                  errorText: null,
+                  counterText: '',
+                  enabledBorder: form.pairingCodeError
+                      ? OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+                          borderSide: BorderSide(color: danger),
+                        )
+                      : null,
+                  focusedBorder: form.pairingCodeError
+                      ? OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+                          borderSide: BorderSide(color: danger, width: 2),
+                        )
+                      : null,
+                ),
+                inputFormatters: [
+                  // The notifier Crockford-normalizes (uppercase + strips
+                  // I/L/O/U), so the field only needs a length/charset guard.
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9A-Za-z]')),
+                  LengthLimitingTextInputFormatter(8),
+                ],
+                onChanged: (value) => ref
+                    .read(manualPairingProvider.notifier)
+                    .setPairingCode(value),
+              ),
+              if (form.pairingCodeError)
+                Padding(
+                  padding: const EdgeInsets.only(top: QCopySpacing.space1),
+                  child: Text(
+                    l10n.pairingGuidePairingCodeError,
+                    style: theme.textTheme.bodySmall?.copyWith(color: danger),
+                  ),
+                ),
+              SizedBox(height: QCopySpacing.space6),
               Row(
                 children: [
                   Expanded(
@@ -224,11 +276,16 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
                   SizedBox(
                     width: 48,
                     height: 48,
-                    child: IconButton(
-                      key: const Key('pasteTotp'),
-                      tooltip: l10n.pairingManualPasteTooltip,
-                      onPressed: _pasteFromClipboard,
-                      icon: const Icon(Icons.content_paste),
+                    // PRD §5: explicit label for the icon-only paste action.
+                    child: Semantics(
+                      button: true,
+                      label: l10n.pairingManualPasteTooltip,
+                      child: IconButton(
+                        key: const Key('pasteTotp'),
+                        tooltip: l10n.pairingManualPasteTooltip,
+                        onPressed: _pasteFromClipboard,
+                        icon: const Icon(Icons.content_paste),
+                      ),
                     ),
                   ),
                 ],

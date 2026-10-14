@@ -133,6 +133,14 @@ class _FakeNotifications implements NotificationInterface {
   Future<void> cancelAll() async {}
 }
 
+class _NoopMdns implements MdnsInterface {
+  @override
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async =>
+      const [];
+}
+
 class _NoopFeedback implements ShareProgressFeedback {
   @override
   void showProgress(String title, double? fraction) {}
@@ -263,6 +271,8 @@ void main() {
         shareReceiverProvider.overrideWithValue(receiver),
         foregroundShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
         coldStartShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
+        // The REST-endpoint self-heal must not touch real mDNS in tests.
+        mdnsProvider.overrideWith((ref) => _NoopMdns()),
       ]));
 
       final reached = await _pumpUntil(
@@ -410,7 +420,9 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(backend.data['qcopy.device_id'], 'dev-0001');
-      expect(backend.data['qcopy.hub_address'], '192.168.1.10:8443');
+      // The QR carries the REST pairing port; the session dials the LAN
+      // gateway, so that is what gets persisted (contract v1.2.1 §7).
+      expect(backend.data['qcopy.hub_address'], '192.168.1.10:9443');
     });
   });
 }
@@ -427,10 +439,13 @@ class _Spake2SessionDouble implements Spake2Session {
 
 class _Spake2Double implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _Spake2SessionDouble();
+  Spake2Session start({required String password, required String pairingId}) =>
+      _Spake2SessionDouble();
 }
 
 class _PairingTransportDouble implements PairingTransport {
+  @override
+  void setEndpoint(String host, int port) {}
   @override
   Future<PairingCompleteResponse> complete(
           PairingCompleteRequest request) async =>

@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
+import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
@@ -47,9 +48,14 @@ class _ScriptedTester implements ConnectionTester {
   final ConnectionTestResult result;
   int calls = 0;
 
+  /// The address of the most recent probe (asserts testConnection probes the
+  /// NEW edited address, not the endpoint the running session still dials).
+  String? lastHostPort;
+
   @override
   Future<ConnectionTestResult> test(String hostPort) async {
     calls++;
+    lastHostPort = hostPort;
     return result;
   }
 }
@@ -57,11 +63,16 @@ class _ScriptedTester implements ConnectionTester {
 class _InMemoryBackend implements SecureStorageBackend {
   final Map<String, String> data = {};
 
+  /// Per-key write counter — asserts "unchanged address does not rewrite"
+  /// at the store seam (a same-value write is invisible in `data`).
+  final Map<String, int> writes = {};
+
   @override
   Future<String?> read(String key) async => data[key];
 
   @override
   Future<void> write(String key, String value) async {
+    writes[key] = (writes[key] ?? 0) + 1;
     data[key] = value;
   }
 
@@ -78,12 +89,19 @@ class _InMemoryBackend implements SecureStorageBackend {
 Future<SettingsNotifier> _bootNotifier(
   ProviderContainer container, {
   String? fingerprint,
+  String? hubAddress,
 }) async {
   // Seed the trust store before the notifier's build reads it.
   if (fingerprint != null) {
     await container
         .read(fingerprintStoreProvider)
         .setFingerprint(fingerprint);
+  }
+  if (hubAddress != null) {
+    await container
+        .read(secureTrustStoreProvider)
+        .hubAddressStore
+        .write(hubAddress);
   }
   final notifier = container.read(settingsNotifierProvider.notifier);
   // Let build() settle so valueOrNull is non-null for the action calls.
@@ -233,6 +251,137 @@ void main() {
       container.read(settingsNotifierProvider).valueOrNull!.testResult,
       isNull,
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // AC-T36-1 (PRD §2 配置中枢地址 / §8): hub gateway address pre-load +
+  // focus-loss persistence. The persisted record is the LAN GATEWAY
+  // `host:port` (contract v1.2.1 §6) — NOT the REST `api_port` record.
+  // -------------------------------------------------------------------------
+
+  test('AC-T36-1 build pre-loads the draft from the persisted hub gateway '
+      'address', () async {
+    final container = ProviderContainer(overrides: [
+      secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
+    ]);
+    addTearDown(container.dispose);
+
+    await _bootNotifier(container, hubAddress: '192.168.1.10:9443');
+
+    final state = container.read(settingsNotifierProvider).valueOrNull!;
+    expect(state.hostPort, '192.168.1.10:9443',
+        reason: 'the field opens showing what pairing stored');
+    expect(state.hasHostPortError, isFalse);
+  });
+
+  test('AC-T36-1 build seeds an empty draft when no address is persisted',
+      () async {
+    final container = ProviderContainer(overrides: [
+      secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
+    ]);
+    addTearDown(container.dispose);
+
+    await _bootNotifier(container);
+
+    expect(
+      container.read(settingsNotifierProvider).valueOrNull!.hostPort,
+      '',
+    );
+  });
+
+  test('AC-T36-1 commitHostPort persists a valid changed address verbatim',
+      () async {
+    final backend = _InMemoryBackend();
+    final container = ProviderContainer(overrides: [
+      secureStorageBackendProvider.overrideWithValue(backend),
+    ]);
+    addTearDown(container.dispose);
+    final notifier =
+        await _bootNotifier(container, hubAddress: '192.168.1.10:9443');
+    final hubStore = container.read(secureTrustStoreProvider).hubAddressStore;
+    // Drop the seeding write so the counter only reflects commitHostPort.
+    backend.writes.clear();
+
+    notifier.updateHostPort('10.0.0.5:8443');
+    await notifier.commitHostPort();
+    expect(await hubStore.read(), '10.0.0.5:8443');
+    expect(backend.writes[SecureHubAddressStore.hubAddressKey], 1);
+
+    // Bracketed IPv6 keeps its exact bracket-encoded form — the write path
+    // preserves what passed validation and never reformats.
+    notifier.updateHostPort('[2001:db8::1]:9000');
+    await notifier.commitHostPort();
+    expect(await hubStore.read(), '[2001:db8::1]:9000');
+  });
+
+  test('AC-T36-1 commitHostPort never persists an invalid or empty draft',
+      () async {
+    final backend = _InMemoryBackend();
+    final container = ProviderContainer(overrides: [
+      secureStorageBackendProvider.overrideWithValue(backend),
+    ]);
+    addTearDown(container.dispose);
+    final notifier =
+        await _bootNotifier(container, hubAddress: '192.168.1.10:9443');
+    final hubStore = container.read(secureTrustStoreProvider).hubAddressStore;
+    // Drop the seeding write so the counter only reflects commitHostPort.
+    backend.writes.clear();
+
+    notifier.updateHostPort('not-a-host');
+    await notifier.commitHostPort();
+    expect(await hubStore.read(), '192.168.1.10:9443',
+        reason: 'an invalid address must not clobber the persisted gateway');
+
+    notifier.updateHostPort('');
+    await notifier.commitHostPort();
+    expect(backend.writes, isEmpty,
+        reason: 'an empty draft stays neutral — nothing to persist');
+  });
+
+  test('AC-T36-1 commitHostPort does not rewrite an unchanged address',
+      () async {
+    final backend = _InMemoryBackend();
+    final container = ProviderContainer(overrides: [
+      secureStorageBackendProvider.overrideWithValue(backend),
+    ]);
+    addTearDown(container.dispose);
+    final notifier =
+        await _bootNotifier(container, hubAddress: '192.168.1.10:9443');
+    // Drop the seeding write so the counter only reflects commitHostPort.
+    backend.writes.clear();
+
+    // Focus loss without edits: no write at all.
+    await notifier.commitHostPort();
+    expect(backend.writes, isEmpty);
+
+    // Re-typing the identical address still counts as unchanged.
+    notifier.updateHostPort('192.168.1.10:9443');
+    await notifier.commitHostPort();
+    expect(backend.writes, isEmpty);
+    expect(
+      await container.read(secureTrustStoreProvider).hubAddressStore.read(),
+      '192.168.1.10:9443',
+    );
+  });
+
+  test('AC-T36-1 testConnection probes the new (edited) address', () async {
+    final tester = _ScriptedTester(
+      const ConnectionTestResult.success(latencyMs: 7),
+    );
+    final container = ProviderContainer(overrides: [
+      secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
+      connectionTesterProvider.overrideWithValue(tester),
+    ]);
+    addTearDown(container.dispose);
+    final notifier =
+        await _bootNotifier(container, hubAddress: '192.168.1.10:9443');
+
+    notifier.updateHostPort('10.0.0.5:8443');
+    await notifier.testConnection();
+
+    expect(tester.lastHostPort, '10.0.0.5:8443',
+        reason: 'the probe targets the NEW address, not the running '
+            'session endpoint');
   });
 
   test('AC-T36-2 build loads the persisted fingerprint when paired',

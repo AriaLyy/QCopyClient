@@ -675,15 +675,6 @@
   "@filterAll": {
     "description": "Filter chip: no type/pin restriction (UI §4.1)."
   },
-  "filterPinned": "已置顶 {count}",
-  "@filterPinned": {
-    "description": "Filter chip: pinned items only, with the live pin count.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "filterText": "文本",
   "@filterText": {
     "description": "Filter chip: text items only."
@@ -786,6 +777,21 @@
   "@copiedSnackbar": {
     "description": "SnackBar confirmation after a copy (US-T05 AC3)."
   },
+  "openFailedSnackbar": "无法打开该文件，可能还没下载完成",
+  "@openFailedSnackbar": {
+    "description": "SnackBar when tapping a file/image bubble and the system viewer could not be launched (A-ARCH-4: never fake success)."
+  },
+  "fileSavedTo": "已保存到「{name}」",
+  "@fileSavedTo": {
+    "description": "SnackBar after a download was copied to the user-chosen location via the system save dialog.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "fileSaveFailedSnackbar": "保存失败，文件仍在缓存中可重试",
+  "@fileSaveFailedSnackbar": {
+    "description": "SnackBar when the save dialog or the copy to the chosen location fails."
+  },
   "syncedSnackbar": "已同步",
   "@syncedSnackbar": {
     "description": "SnackBar confirmation after a successful send."
@@ -862,18 +868,72 @@
   "@inputSendQueued": {
     "description": "Bottom input bar send action while offline (queue mode)."
   },
-  "inputAttachTooltip": "选择附件文件",
-  "@inputAttachTooltip": {
-    "description": "Semantic label for the attachment (paper-clip) button."
+  "assistantSearchTooltip": "搜索历史",
+  "@assistantSearchTooltip": {
+    "description": "AppBar action toggling the search field (chat redesign)."
   },
-  "offlineQueueBanner": "离线 · 发送将进入队列（{count}），恢复后自动发出",
-  "@offlineQueueBanner": {
-    "description": "Banner above the input bar while offline, with the queue depth (UI §3.2).",
+  "assistantFilterTooltip": "筛选",
+  "@assistantFilterTooltip": {
+    "description": "AppBar action toggling the filter-chips row (chat redesign)."
+  },
+  "assistantClipboardDraftHint": "剪贴板内容已填入输入框 · 点按发送后才会同步",
+  "@assistantClipboardDraftHint": {
+    "description": "Subtle hint shown when the resume instant-read fills the composer as a draft (fill, never auto-send)."
+  },
+  "inputAttachMenuTooltip": "更多发送方式",
+  "@inputAttachMenuTooltip": {
+    "description": "Semantic label for the composer's + button opening the send-entry bottom sheet."
+  },
+  "sheetSendFile": "发送文件",
+  "@sheetSendFile": {
+    "description": "Composer + sheet entry: system multi-file pick, sent as files."
+  },
+  "sheetSendImage": "发送图片",
+  "@sheetSendImage": {
+    "description": "Composer + sheet entry: image-only pick, sent as image bytes."
+  },
+  "inputRemoveAttachment": "移除附件",
+  "@inputRemoveAttachment": {
+    "description": "Semantic label for removing a pending composer attachment chip."
+  },
+  "bubbleA11yOtherText": "来自 {device} 的文本 · 点按复制",
+  "@bubbleA11yOtherText": {
+    "description": "Screen-reader label of another device's text bubble (chat redesign, PRD §5 accessibility).",
     "placeholders": {
-      "count": {
-        "type": "int"
+      "device": {
+        "type": "String"
       }
     }
+  },
+  "bubbleA11yOtherImage": "来自 {device} 的图片",
+  "@bubbleA11yOtherImage": {
+    "description": "Screen-reader label of another device's image bubble.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "bubbleA11yOtherFile": "来自 {device} 的文件",
+  "@bubbleA11yOtherFile": {
+    "description": "Screen-reader label of another device's file bubble.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "bubbleA11yMineText": "你发送的文本 · 点按复制",
+  "@bubbleA11yMineText": {
+    "description": "Screen-reader label of this device's text bubble."
+  },
+  "bubbleA11yMineImage": "你发送的图片",
+  "@bubbleA11yMineImage": {
+    "description": "Screen-reader label of this device's image bubble."
+  },
+  "bubbleA11yMineFile": "你发送的文件",
+  "@bubbleA11yMineFile": {
+    "description": "Screen-reader label of this device's file bubble."
   },
   "statusOnline": "已连接",
   "statusReconnecting": "正在重连…",
@@ -896,6 +956,8 @@
   "trayMenuPause": "暂停同步",
   "trayMenuResume": "恢复同步",
   "trayMenuSettings": "设置…",
+  "trayMenuAssistant": "文件助手",
+  "trayMenuFiles": "文件",
   "trayMenuRepairPairing": "重新配对…",
   "trayMenuQuit": "退出 QCopy",
   "trayKickedToast": "此设备已被吊销",
@@ -922,25 +984,31 @@
   "historySyncing": "正在同步…",
   "settingsGeneralSection": "通用",
   "settingsAutostart": "登录时自动启动 QCopy",
+  "settingsAutostartHint": "登录后在后台运行，持续同步剪贴板",
+  "settingsMinimizeToTray": "关闭时最小化到托盘",
+  "settingsMinimizeToTrayHintOn": "点 × 收进托盘，双击图标找回",
+  "settingsMinimizeToTrayHintOff": "点 × 直接退出应用",
   "settingsStatusOnlineDevice": "已连接 · {device}",
   "pairingGuideTitle": "配对引导",
   "pairingGuideStepDiscovery": "发现",
   "pairingGuideStepAddress": "地址",
   "pairingGuideStepFingerprint": "指纹",
-  "pairingGuideStepCode": "配对码",
   "pairingGuideStepHandshake": "握手",
   "pairingGuideSearching": "正在搜索局域网…",
   "pairingGuideNoHubFound": "未在同一局域网发现中枢",
   "pairingGuideManualInput": "手动输入地址",
-  "pairingGuideManualInputHint": "跨网或隔离环境请手动输入地址",
+  "pairingGuideManualInputHint": "搜索不到中枢时，可手动输入同一局域网内的中枢地址",
   "pairingGuideSelectHub": "选择 QCopy 中枢",
-  "pairingGuideEnterAddress": "输入中枢地址",
+  "pairingGuideEnterAddress": "输入中枢地址与配对码",
   "pairingGuideHostHint": "192.168.1.10:8443",
-  "pairingGuidePairingIdLabel": "配对 ID",
-  "pairingGuidePairingIdHint": "从仪表板复制",
-  "pairingGuideEnsureInvite": "请确保仪表板已生成配对邀请",
+  "pairingGuidePairingCodeLabel": "配对码",
+  "pairingGuidePairingCodeHint": "中枢日志中的 8 位一次性配对码",
+  "pairingGuideTotpLabel": "TOTP 动态码",
+  "pairingGuideTotpHint": "邀请弹窗中的 6 位动态码",
+  "pairingGuideTotpError": "请输入 6 位数字",
+  "pairingGuideEnsureInvite": "配对码在启动中枢时生成，可在中枢日志中查看，5 分钟内有效",
   "pairingGuideHostError": "请输入合法的地址，如 192.168.1.10:8443",
-  "pairingGuidePairingIdError": "请输入仪表板上的配对 ID",
+  "pairingGuidePairingCodeError": "请输入 8 位配对码（数字与大写字母，不含 I L O U）",
   "pairingGuideNext": "下一步",
   "pairingGuideBack": "上一步",
   "pairingGuideHelloError": "无法连接中枢：{reason}",
@@ -952,14 +1020,8 @@
   "pairingGuideConfirmContinue": "确认一致, 继续",
   "pairingGuideFingerprintMismatchTitle": "指纹不符",
   "pairingGuideFingerprintMismatchBody": "可能存在中间人攻击，已中止配对",
-  "pairingGuideEnterTotp": "输入配对码",
-  "pairingGuideTotpLabel": "仪表板显示的 6 位配对码(每 30s 更新):",
-  "pairingGuideTotpRefreshIn": "配对码 {seconds}s 后刷新",
-  "pairingGuideTotpExpiringSoon": "即将刷新…",
-  "pairingGuideTotpRefreshed": "配对码已刷新，请重新输入",
-  "pairingGuideStartPairing": "开始配对",
   "pairingGuideHandshaking": "正在与中枢握手…",
-  "pairingGuideSpake2Status": "SPAKE2 握手 · 验证配对码与签名",
+  "pairingGuideSpake2Status": "验证设备签名与会话密钥",
   "pairingGuideDoNotClose": "此过程通常 2-3 秒, 请勿关闭窗口",
   "pairingGuideSuccess": "配对成功!",
   "pairingGuideDeviceLabel": "设备: {name}",
@@ -969,11 +1031,11 @@
   "pairingGuideFailed": "配对失败",
   "pairingGuideFailSpake2": "配对码不符或载荷被篡改, 请检查后重试",
   "pairingGuideFailSig": "签名验证错误",
-  "pairingGuideFailUsed": "邀请已用或过期, 请在仪表板重新生成",
+  "pairingGuideFailUsed": "配对码已用或过期, 请在日志重新生成后重试",
   "pairingGuideFailBlocked": "已被限流, {minutes} 分钟后解封",
   "pairingGuideFailNetwork": "网络错误, 请检查网络后重试",
   "pairingGuideFailUnknown": "未知错误: {reason}",
-  "pairingGuideRetryTotp": "返回配对码",
+  "pairingGuideRetryInput": "返回重填",
   "pairingGuideRediscover": "重新发现",
   "pairingGuideClose": "关闭",
   "fileListTitle": "文件",
@@ -996,6 +1058,7 @@
   "fileListStatusDownloaded": "已下载",
   "fileListStatusFailed": "下载失败",
   "fileListButtonDownload": "下载",
+  "fileListButtonClose": "关闭",
   "fileListButtonCancel": "取消",
   "fileListButtonOpen": "打开",
   "fileListButtonRetry": "重试",
@@ -1012,11 +1075,25 @@
   "fileListDeletedToast": "已删除",
   "fileListUndo": "撤销",
   "fileListOfflineBar": "离线模式 · 已下载文件可打开，新下载待恢复连接",
+  "fileListTimeJustNow": "刚刚",
+  "fileListTimeMinutesAgo": "{count} 分钟前",
+  "fileListTimeHoursAgo": "{count} 小时前",
+  "fileListTimeDaysAgo": "{count} 天前",
+  "fileListButtonSaveAs": "另存为…",
+  "fileListMoreActions": "更多操作",
   "fileListFromDevice": "来自 {device}",
   "fileListDownloadingCount": "下载中 {count}",
   "fileListQueuedCount": "排队 {count}",
   "pairingGuideRefresh": "重新搜索",
   "@pairingGuideRefresh": {
     "description": "Refresh button for the mDNS discovery list when no hub is found."
+  },
+  "a11yItemPinnedState": "已置顶",
+  "@a11yItemPinnedState": {
+    "description": "Screen-reader state appended to a list row whose item is pinned (PRD §5 accessibility)."
+  },
+  "fileListStatusFailedRetryable": "下载失败，可重试",
+  "@fileListStatusFailedRetryable": {
+    "description": "Screen-reader label of the file status badge when a failed download can be retried (PRD §5 accessibility)."
   }
 }

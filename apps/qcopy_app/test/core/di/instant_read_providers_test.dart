@@ -1,19 +1,19 @@
-// T-30 RED: tests for the instant-read DI wiring + the A10 staggered-
-// entrance hint state.
+// T-30 (chat-draft revision, 2026-10 assistant redesign): tests for the
+// instant-read DI wiring + the composer draft state.
 //
 // Seams under test:
 //   * resumeClipReaderProvider — assembles ResumeClipReaderImpl from the
-//     T-26 clipboard seam, the T-28 session and the kernel LocalStore
-//     (proved end-to-end with a REAL offline MobileSyncSession: reading a
-//     pushed text must park the payload in that session's queue).
-//   * appLifecycleObserverProvider — resident lifecycle observer wired to
-//     the reader, disposed with the container.
-//   * instantReadHintProvider (AC-T30-3) — the assistant-list animation
-//     flag: carries each accepted new item with a monotonic sequence;
-//     duplicates change nothing; and no Toast/SnackBar feedback is ever
-//     presented (A10: the list animation is the whole feedback).
-import 'dart:async';
-
+//     T-26 clipboard seam and the kernel LocalStore (proved end-to-end with
+//     a REAL AndroidClipboard over the mocked platform channel: reading the
+//     clipboard text must come back as a composer DRAFT, never a push).
+//   * appLifecycleObserverProvider (+ the nullable degradation wrapper) —
+//     resident lifecycle observer wired to the reader, disposed with the
+//     container.
+//   * composerDraftProvider — the chat "draft" state: carries each accepted
+//     clipboard text with a monotonic sequence so the composer can fill its
+//     text field; duplicates and empty reads change nothing; and no
+//     Toast/SnackBar feedback is ever presented (the subtle in-composer
+//     hint is the whole feedback — sending happens only on user tap).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +23,6 @@ import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
-import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// In-memory LocalStore double.
@@ -50,29 +49,8 @@ class _FakeLocalStore implements LocalStore {
   Future<void> close() async {}
 }
 
-class _FakeKeystore implements KeyStoreInterface {
-  @override
-  Future<String> generateKeyPair() async => 'pub';
-
-  @override
-  Future<String?> getPublicKey() async => null;
-
-  @override
-  Future<String> sign(List<int> challenge) async => 'sig';
-}
-
-class _FakeFingerprintStore implements FingerprintStore {
-  @override
-  Future<String?> getFingerprint() async => null;
-
-  @override
-  Future<void> setFingerprint(String fingerprint) async {}
-
-  @override
-  Future<void> close() async {}
-}
-
-/// Scriptable ResumeClipReader double.
+/// Scriptable ResumeClipReader double (the reader never pushes in the
+/// draft contract — the only method is readDraft).
 class _FakeReader implements ResumeClipReader {
   int calls = 0;
 
@@ -80,19 +58,11 @@ class _FakeReader implements ResumeClipReader {
       const ResumeReadResult(outcome: ResumeReadOutcome.emptyClipboard);
 
   @override
-  Future<ResumeReadResult> readAndPush() async {
+  Future<ResumeReadResult> readDraft() async {
     calls++;
     return result;
   }
 }
-
-const _hintItem = RecentItem(
-  dedupHash: 'hash-hint',
-  type: ClipItemType.text,
-  payload: 'animate me in',
-  serverTs: 12,
-  clientTs: 34,
-);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -114,74 +84,89 @@ void main() {
   }
 
   group('resumeClipReaderProvider', () {
-    testWidgets('assembles a working reader from the T-26/T-28 seams '
-        '(real offline session end-to-end)', (tester) async {
+    testWidgets('assembles a working reader from the T-26 clipboard seam + '
+        'the kernel LocalStore (end-to-end over the platform channel)',
+        (tester) async {
       mockClipboard('assembled by the provider graph');
-
-      final session = MobileSyncSession(
-        transportFactory: () => throw StateError('never started'),
-        keystore: _FakeKeystore(),
-        fingerprintStore: _FakeFingerprintStore(),
-        localStore: _FakeLocalStore(),
-        deviceId: 'device-di',
-        host: 'hub.local',
-        port: 8443,
-      );
-      addTearDown(session.disposeSync);
 
       final localStore = _FakeLocalStore();
       final container = ProviderContainer(
         overrides: [
           clipboardProvider.overrideWithValue(AndroidClipboard()),
-          syncSessionConfigProvider.overrideWithValue(
-            const SyncSessionConfig(
-                deviceId: 'device-di', host: 'hub.local', port: 8443),
-          ),
           syncLocalStoreProvider.overrideWithValue(localStore),
-          syncSessionProvider.overrideWithValue(session),
         ],
       );
       addTearDown(container.dispose);
 
       final result =
-          await container.read(resumeClipReaderProvider).readAndPush();
+          await container.read(resumeClipReaderProvider).readDraft();
 
-      // Push went through the real (offline) session → queued there; the
-      // clipboard read came through AndroidClipboard; the store stayed
-      // untouched (offline items are not listed locally).
-      expect(result.outcome, ResumeReadOutcome.queuedOffline);
+      // The clipboard read came through AndroidClipboard.readLatest; the
+      // text is NOT pushed anywhere — it comes back as a composer draft.
+      expect(result.outcome, ResumeReadOutcome.draftReady);
+      expect(result.draftText, 'assembled by the provider graph');
       expect(result.sha256, isNotNull);
-      expect(session.pendingQueueLength, 1);
       expect(localStore.items, isEmpty);
+    });
+
+    testWidgets('degrades to duplicate when the hub already has the text '
+        '(server latest proxied by the local most-recent item)',
+        (tester) async {
+      mockClipboard('already known');
+
+      final localStore = _FakeLocalStore();
+      final hash =
+          await const Sha256Hasher().hashBytes('already known'.codeUnits);
+      await localStore.upsert(RecentItem(
+        dedupHash: hash,
+        type: ClipItemType.text,
+        payload: 'already known',
+        serverTs: 10,
+        clientTs: 10,
+      ));
+      final container = ProviderContainer(
+        overrides: [
+          clipboardProvider.overrideWithValue(AndroidClipboard()),
+          syncLocalStoreProvider.overrideWithValue(localStore),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final result =
+          await container.read(resumeClipReaderProvider).readDraft();
+
+      expect(result.outcome, ResumeReadOutcome.duplicate);
+      expect(result.draftText, isNull);
     });
 
     test('resolves a ResumeClipReader (interface contract)', () {
       mockClipboard(null);
-      final session = MobileSyncSession(
-        transportFactory: () => throw StateError('never started'),
-        keystore: _FakeKeystore(),
-        fingerprintStore: _FakeFingerprintStore(),
-        localStore: _FakeLocalStore(),
-        deviceId: 'device-di',
-        host: 'hub.local',
-        port: 8443,
-      );
       final container = ProviderContainer(
         overrides: [
           clipboardProvider.overrideWithValue(AndroidClipboard()),
-          syncSessionConfigProvider.overrideWithValue(
-            const SyncSessionConfig(
-                deviceId: 'device-di', host: 'hub.local', port: 8443),
-          ),
           syncLocalStoreProvider.overrideWithValue(_FakeLocalStore()),
-          syncSessionProvider.overrideWithValue(session),
         ],
       );
       addTearDown(container.dispose);
-      addTearDown(session.disposeSync);
 
       expect(container.read(resumeClipReaderProvider),
           isA<ResumeClipReader>());
+    });
+
+    test('the nullable wrapper degrades to null when the reader seam '
+        'cannot resolve (store not loaded — never crashes the composer)',
+        () {
+      final container = ProviderContainer(
+        overrides: [
+          clipboardProvider.overrideWithValue(AndroidClipboard()),
+          // loadedLocalStoreProvider stays null → syncLocalStoreProvider
+          // throws → the observer cannot resolve.
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(appLifecycleObserverOrNullProvider), isNull);
+      expect(container.read(composerDraftProvider), isNull);
     });
   });
 
@@ -212,44 +197,44 @@ void main() {
     });
   });
 
-  group('AC-T30-3: instantReadHintProvider (assistant-list animation flag)',
-      () {
-    testWidgets('an accepted push flags the new item with a monotonic '
-        'sequence for the staggered entrance', (tester) async {
+  group('composerDraftProvider (the chat draft feed)', () {
+    testWidgets('a draftReady read fills the draft with a monotonic '
+        'sequence; the draft never sends by itself', (tester) async {
       final reader = _FakeReader()
         ..result = const ResumeReadResult(
-          outcome: ResumeReadOutcome.pushed,
-          newItem: _hintItem,
+          outcome: ResumeReadOutcome.draftReady,
+          sha256: 'hash-1',
+          draftText: 'fill the composer with me',
         );
       final container = ProviderContainer(
         overrides: [resumeClipReaderProvider.overrideWithValue(reader)],
       );
       addTearDown(container.dispose);
       container.read(appLifecycleObserverProvider);
-      // Activate the hint BEFORE the first read — the assistant list keeps
-      // it watched in production, and the newItems feed is a hot stream.
-      expect(container.read(instantReadHintProvider), isNull);
+      // Activate the draft BEFORE the first read — the composer keeps it
+      // watched in production, and the drafts feed is a hot stream.
+      expect(container.read(composerDraftProvider), isNull);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
-      final first = container.read(instantReadHintProvider);
+      final first = container.read(composerDraftProvider);
       expect(first, isNotNull);
-      expect(first!.item, _hintItem);
+      expect(first!.text, 'fill the composer with me');
       expect(first.sequence, 1);
 
-      // A second accepted push advances the sequence so the list can
-      // distinguish repeated equal items.
+      // A second accepted read advances the sequence so the composer can
+      // distinguish repeated equal drafts (each fill is a fresh event).
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
-      final second = container.read(instantReadHintProvider);
-      expect(second!.item, _hintItem);
+      final second = container.read(composerDraftProvider);
+      expect(second!.text, 'fill the composer with me');
       expect(second.sequence, 2);
     });
 
-    testWidgets('duplicates and empty reads leave the hint untouched',
+    testWidgets('duplicates and empty reads leave the draft untouched',
         (tester) async {
       final reader = _FakeReader()
         ..result =
@@ -259,21 +244,22 @@ void main() {
       );
       addTearDown(container.dispose);
       container.read(appLifecycleObserverProvider);
-      // Same activation ordering as production (list watches the hint).
-      expect(container.read(instantReadHintProvider), isNull);
+      // Same activation ordering as production (composer watches the draft).
+      expect(container.read(composerDraftProvider), isNull);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
-      expect(container.read(instantReadHintProvider), isNull);
+      expect(container.read(composerDraftProvider), isNull);
     });
 
-    testWidgets('AC-T30-3: no Toast/SnackBar is ever presented on a hit '
-        '(A10: the list animation is the whole feedback)', (tester) async {
+    testWidgets('no Toast/SnackBar is ever presented on a draft fill '
+        '(the subtle in-composer hint is the whole feedback)', (tester) async {
       final reader = _FakeReader()
         ..result = const ResumeReadResult(
-          outcome: ResumeReadOutcome.pushed,
-          newItem: _hintItem,
+          outcome: ResumeReadOutcome.draftReady,
+          sha256: 'hash-2',
+          draftText: 'quiet fill',
         );
 
       await tester.pumpWidget(
@@ -281,7 +267,7 @@ void main() {
           overrides: [resumeClipReaderProvider.overrideWithValue(reader)],
           child: MaterialApp(
             home: Scaffold(
-              body: const _HintProbe(),
+              body: const _DraftProbe(),
               floatingActionButton: FloatingActionButton(
                 onPressed: () {
                   // A feedback surface exists (ScaffoldMessenger mounted) —
@@ -301,28 +287,21 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
-      // The hint state did flip (the hit happened) …
-      expect(find.text('hint-1'), findsOneWidget);
+      // The draft state did flip (the fill happened) …
+      expect(find.text('draft-1'), findsOneWidget);
       // … and still no SnackBar (or any other Toast surface) was shown.
       expect(find.byType(SnackBar), findsNothing);
     });
   });
 }
 
-/// Renders a marker when the instant-read hint is set (probe widget).
-class _HintProbe extends ConsumerWidget {
-  const _HintProbe();
+/// Renders a marker when the composer draft is set (probe widget).
+class _DraftProbe extends ConsumerWidget {
+  const _DraftProbe();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hint = ref.watch(instantReadHintProvider);
-    return Text(hint == null ? 'no-hint' : 'hint-${hint.sequence}');
-  }
-}
-
-extension on MobileSyncSession {
-  /// Test-only synchronous teardown hook (stop without awaiting).
-  void disposeSync() {
-    unawaited(stop());
+    final draft = ref.watch(composerDraftProvider);
+    return Text(draft == null ? 'no-draft' : 'draft-${draft.sequence}');
   }
 }

@@ -1,79 +1,120 @@
 // T-22 (§8 / UI §6): Riverpod providers for the pairing guide window.
 //
 // This file wires the pairing guide page to its dependencies:
-//   [pairingServiceProvider]   — PairingService (T-14), override point.
-//   [pairingGuideMdnsProvider] — MdnsInterface (T-13), override point.
-//   [pairingGuideNotifierProvider] — AsyncNotifier managing the 5-step
+//   [lanPairingClientProvider]     — LanPairingClient (hub LAN gateway
+//                                    session AUTH), override point.
+//   [pairingServiceProvider]       — kernel REST SPAKE2 pairing client.
+//   [pairingGuideMdnsProvider]     — MdnsInterface (T-13), override point.
+//   [pairingGuideNotifierProvider] — Notifier managing the 4-step
 //                                    PageView state machine.
 //
 // This file imports flutter_riverpod (presentation layer dependency).
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/pairing_seams.dart' show pairingServiceProvider;
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/host_port_validator.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_app/core/di/debug_log.dart';
 
+export 'package:qcopy_app/core/di/pairing_seams.dart' show pairingServiceProvider;
+
 // ---------------------------------------------------------------------------
 // DI seams
 // ---------------------------------------------------------------------------
 
-/// Provides the [PairingService] for the pairing guide (T-14).
+/// Provides the [LanPairingClient] for the pairing guide.
 ///
-/// Production wires a real PairingService with transport + spake2 + keystore +
-/// fingerprintStore. The default throws to catch missing wiring early (the
-/// SPAKE2 FFI impl is a cross-stack TODO — see spake2_pairing.dart comments).
-final pairingServiceProvider = Provider<PairingService>((ref) {
-  throw UnimplementedError(
-    'pairingServiceProvider must be overridden with a PairingService.',
+/// Production wires the kernel LAN pairing client with the platform keystore
+/// (ed25519 identity) and the trust fingerprint store (TOFU anchor). Wire-
+/// level progress is surfaced through the pipeline logger. Tests override
+/// this provider with a fake client.
+final lanPairingClientProvider = Provider<LanPairingClient>((ref) {
+  return LanPairingClient(
+    keystore: ref.watch(keystoreProvider),
+    fingerprintStore: ref.watch(fingerprintStoreProvider),
+    onLog: (message) => logPipeline('pairing.lan', message),
   );
 });
 
-/// Provides the [MdnsInterface] for discovery (T-13).
-///
 /// Defaults to the app-wide [mdnsProvider]; tests override with a fake.
 final pairingGuideMdnsProvider = Provider<MdnsInterface>((ref) {
   return ref.watch(mdnsProvider);
 });
 
-/// TOTP step duration (BR-P02: 30s window).
-const int kTotpStepSeconds = 30;
+/// Hub address + device-id + certificate persistence (T-32 trust stores).
+///
+/// The guide is desktop-first but the stores are platform-neutral secure
+/// storage, shared with the mobile pairing flow (same keys, same bootstrap).
+final guideTrustStoreProvider = Provider<SecureTrustStore>((ref) {
+  return ref.watch(secureTrustStoreProvider);
+});
+
+/// Human-readable device name submitted with the pairing complete request.
+final deviceNameProvider = Provider<String>((ref) {
+  try {
+    final name = Platform.localHostname;
+    return name.isEmpty ? 'QCopy Desktop' : name;
+  } catch (_) {
+    return 'QCopy Desktop';
+  }
+});
+
+/// Platform string submitted with the pairing complete request.
+final platformNameProvider = Provider<String>((ref) {
+  return Platform.operatingSystem;
+});
 
 /// Discovery timeout (US-P01: 5s).
 const Duration kDiscoveryTimeout = Duration(seconds: 5);
+
+/// Crockford Base32 alphabet of the 8-char pairing code (hub gateway
+/// `CODE_ALPHABET`); I L O U excluded to avoid transcription errors.
+final RegExp pairingCodePattern = RegExp(r'^[0-9A-HJKMNP-TV-Z]{8}$');
 
 // ---------------------------------------------------------------------------
 // PairingGuideNotifier
 // ---------------------------------------------------------------------------
 
-/// Manages the 5-step pairing guide state machine (T-22).
+/// Manages the 4-step pairing guide state machine (T-22).
 ///
 /// Responsibilities:
 ///   * **startDiscovery** — queries mDNS, populates the server list.
 ///   * **selectServer** — pre-fills host:port from a discovered hub.
 ///   * **enterManually** — jumps to step 1 without a pre-filled address.
-///   * **setHostPort / setPairingId** — update the inputs (cleared errors).
+///   * **setHostPort / setPairingCode / setTotp** — update the inputs.
 ///   * **validateHostPort** — runs focus-loss validation.
-///   * **proceedToHello** — validates, calls PairingService.fetchHello.
+///   * **startPairing** — REST SPAKE2 hello, lands on the fingerprint step.
 ///   * **setFingerprintConfirm** — user confirms/rejects fingerprint.
-///   * **setTotpDigit** — per-cell TOTP input with auto-advance.
-///   * **pasteTotp** — bulk paste (6-digit string).
-///   * **startHandshake** — calls PairingService.completePairing.
-///   * **retryFromTotp / retryFromDiscovery** — failure recovery.
-///   * **tickTotpCountdown** — called by a periodic timer each second.
-class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
-  Timer? _totpTimer;
+///   * **confirmAndPair** — SPAKE2 complete + gateway session AUTH, persists
+///     the trust material.
+///   * **retryFromHostInput / retryFromDiscovery** — failure recovery.
+///
+/// A plain [Notifier], not an `AsyncNotifier`: riverpod 2.6.1 silently drops
+/// `state = AsyncData(...)` writes made after an `await` inside a notifier
+/// method, which froze the wizard mid-handshake.
+class PairingGuideNotifier extends Notifier<PairingGuideState> {
+  /// Live connection held between the challenge (step 2) and the proof
+  /// (step 3). Not view state — closed on every exit path.
+  LanPairingChallenge? _challenge;
+
+  /// Live REST pairing session values (v1.2.1 §3.4.1): the hello response is
+  /// held between step 1 (fetchHello) and step 2→3 (completePairing).
+  PairingHelloResponse? _hello;
+
+  /// Gateway port for the post-pairing session AUTH (mDNS TXT "port", or the
+  /// contract default 9443 on the manual path).
+  int? _gatewayPort;
 
   @override
-  // Synchronous on purpose: an async build opens an AsyncLoading window in
-  // which the post-frame auto-startDiscovery reads state.valueOrNull == null
-  // and silently returns — the "first entry never searches" bug.
   PairingGuideState build() {
-    ref.onDispose(() => _totpTimer?.cancel());
+    ref.onDispose(_discardChallenge);
     return const PairingGuideState();
   }
 
@@ -81,13 +122,8 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
 
   /// Starts mDNS discovery and populates [PairingGuideState.discoveredServers].
   Future<void> startDiscovery() async {
-    final current = state.valueOrNull;
-    if (current == null) return;
-
-    state = AsyncData(current.copyWith(
-      isDiscovering: true,
-      discoveredServers: const [],
-    ));
+    logPipeline('pairing.guide', 'discovery started');
+    state = state.copyWith(isDiscovering: true, discoveredServers: const []);
 
     final mdns = ref.read(pairingGuideMdnsProvider);
     List<DiscoveredServer> results;
@@ -98,112 +134,122 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
       results = const [];
     }
 
-    final latest = state.valueOrNull;
-    if (latest != null) {
-      state = AsyncData(latest.copyWith(
-        isDiscovering: false,
-        discoveredServers: results,
-      ));
-    }
+    logPipeline('pairing.guide', 'discovery done: ${results.length} hub(s)');
+    state = state.copyWith(
+      isDiscovering: false,
+      discoveredServers: results,
+    );
   }
 
   /// Pre-fills host:port from a discovered hub and advances to step 1.
   void selectServer(DiscoveredServer server) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    final hostPort = '${server.ip}:${server.port}';
-    state = AsyncData(current.copyWith(
+    // Pairing runs over REST (mDNS TXT api_port); the gateway port is kept
+    // for the post-pairing session AUTH.
+    final restPort = server.apiPort ?? server.port;
+    _gatewayPort = server.port;
+    final hostPort = '${server.ip}:$restPort';
+    state = state.copyWith(
       step: PairingStep.hostInput,
       hostPort: hostPort,
       clearHostPortError: true,
-    ));
+    );
   }
 
   /// Jumps to step 1 without a pre-filled address.
   void enterManually() {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData(current.copyWith(step: PairingStep.hostInput));
+    state = state.copyWith(step: PairingStep.hostInput);
   }
 
-  // -- Step 1: Host input --
+  // -- Step 1: Host + pairing code input --
 
   /// Updates the host:port input text (clears any prior error).
   void setHostPort(String value) {
-    final current = state.valueOrNull;
-    if (current != null) {
-      state = AsyncData(
-        current.copyWith(hostPort: value, clearHostPortError: true),
-      );
-    }
+    state = state.copyWith(hostPort: value, clearHostPortError: true);
   }
 
-  /// Updates the pairing ID input (clears any prior error).
-  void setPairingId(String value) {
-    final current = state.valueOrNull;
-    if (current != null) {
-      state = AsyncData(
-        current.copyWith(pairingId: value, clearPairingIdError: true),
-      );
-    }
+  /// Updates the pairing code input (clears any prior error).
+  void setPairingCode(String value) {
+    state = state.copyWith(pairingCode: value, clearPairingCodeError: true);
+  }
+
+  /// Updates the TOTP input (digits only; clears any prior error).
+  void setTotp(String value) {
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+    state = state.copyWith(totp: digits, clearTotpError: true);
   }
 
   /// Validates the host:port on focus loss (UI §6.2 step-1).
   void validateHostPort() {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    final value = current.hostPort;
+    final value = state.hostPort;
     final isValid = value.isEmpty || isValidHostPort(value);
-    state = AsyncData(current.copyWith(
-      hostPortError: isValid ? null : 'invalid',
-    ));
+    state = state.copyWith(hostPortError: isValid ? null : 'invalid');
   }
 
-  /// Validates inputs and calls POST /api/pairing/hello (UI §6.2 step-1→2).
-  Future<void> proceedToHello() async {
-    final current = state.valueOrNull;
-    if (current == null) return;
+  /// Step 1 → 2: dial the hub REST pairing endpoint and fetch the SPAKE2
+  /// hello (contract v1.2.1 §3.4.1).
+  ///
+  /// Transport failures (unreachable / 5xx) surface inline as
+  /// [PairingGuideState.helloError]; code rejections (not found / used /
+  /// expired / blocked) route to the failure step.
+  Future<void> startPairing() async {
+    final current = state;
 
-    // Validate host:port.
     final hostOk = isValidHostPort(current.hostPort);
-    // Validate pairing ID (non-empty).
-    final idOk = current.pairingId.trim().isNotEmpty;
+    final code = current.pairingCode.trim().toUpperCase();
+    final codeOk = pairingCodePattern.hasMatch(code);
+    final totp = current.totp.trim();
+    final totpOk = RegExp(r'^[0-9]{6}$').hasMatch(totp);
 
-    if (!hostOk || !idOk) {
-      state = AsyncData(current.copyWith(
+    if (!hostOk || !codeOk || !totpOk) {
+      logPipeline('pairing.guide',
+          'startPairing rejected: hostOk=$hostOk codeOk=$codeOk totpOk=$totpOk (code="${current.pairingCode.trim()}")');
+      state = current.copyWith(
         hostPortError: hostOk ? null : 'invalid',
-        pairingIdError: idOk ? null : 'required',
-      ));
+        pairingCodeError: codeOk ? null : 'required',
+        totpError: totpOk ? null : 'required',
+      );
       return;
     }
 
-    state = AsyncData(current.copyWith(
-      isFetchingHello: true,
-      clearHelloError: true,
-    ));
+    final parsed = _parseHostPort(current.hostPort);
+    if (parsed == null) {
+      logPipeline('pairing.guide',
+          'startPairing rejected: unparsable host:port "${current.hostPort}"');
+      state = current.copyWith(hostPortError: 'invalid');
+      return;
+    }
+
+    _discardChallenge();
+    _hello = null;
+    logPipeline('pairing.guide',
+        'startPairing host=${parsed.$1}:${parsed.$2} pairingId=$code');
+    state = current.copyWith(isConnecting: true, clearHelloError: true);
 
     try {
+      // v1.2.1 §3.4.1 step 1: REST hello against the hub api_port. The TOTP
+      // travels as the SPAKE2 password in completePairing.
       final pairing = ref.read(pairingServiceProvider);
-      final hello = await pairing.fetchHello(current.pairingId.trim());
+      pairing.setEndpoint(parsed.$1, parsed.$2);
+      final hello = await pairing.fetchHello(code);
+      _hello = hello;
 
-      final latest = state.valueOrNull;
-      if (latest != null) {
-        state = AsyncData(latest.copyWith(
-          step: PairingStep.fingerprint,
-          isFetchingHello: false,
-          helloResponse: hello,
-          fingerprintConfirm: FingerprintConfirm.none,
-        ));
-      }
+      logPipeline('pairing.guide',
+          'hello received, fingerprint=${hello.serverFingerprint}');
+      state = state.copyWith(
+        step: PairingStep.fingerprint,
+        isConnecting: false,
+        serverFingerprint: hello.serverFingerprint,
+        fingerprintConfirm: FingerprintConfirm.none,
+      );
+    } on PairingException catch (e) {
+      logPipelineError('pairing.rest', e);
+      _applyRestFailure(e, connectPhase: true);
     } catch (e, st) {
-      logPipelineError('pairing.handshake', e, st);
-      final latest = state.valueOrNull;
-      if (latest != null) {
-        state = AsyncData(latest.copyWith(
-          isFetchingHello: false,
-          helloError: e.toString(),
-        ));
-      }
+      logPipelineError('pairing.rest', e, st);
+      state = state.copyWith(
+        isConnecting: false,
+        helloError: e.toString(),
+      );
     }
   }
 
@@ -211,216 +257,215 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
 
   /// Records the user's fingerprint confirmation choice (BR-P10).
   void setFingerprintConfirm(FingerprintConfirm choice) {
-    final current = state.valueOrNull;
-    if (current != null) {
-      state = AsyncData(current.copyWith(fingerprintConfirm: choice));
-    }
+    state = state.copyWith(fingerprintConfirm: choice);
   }
 
-  /// Advances from step 2 to step 3 (TOTP) after the user confirmed match.
-  /// Starts the 30s countdown timer.
-  void proceedToTotp() {
-    final current = state.valueOrNull;
-    if (current == null) return;
+  /// Step 2 → 3: fingerprint confirmed — run SPAKE2 complete, then the
+  /// gateway session AUTH.
+  Future<void> confirmAndPair() async {
+    final current = state;
     if (current.fingerprintConfirm != FingerprintConfirm.match) return;
-
-    _startTotpTimer();
-    state = AsyncData(current.copyWith(
-      step: PairingStep.totp,
-      totp: '',
-      totpRemainingSeconds: kTotpStepSeconds,
-    ));
-  }
-
-  // -- Step 3: TOTP --
-
-  /// Sets a single TOTP digit at [index] and auto-advances focus.
-  /// Only digits are accepted; the string is padded to maintain position.
-  void setTotpDigit(int index, String digit) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    if (index < 0 || index >= 6) return;
-
-    // Only accept single digits.
-    final cleaned = digit.replaceAll(RegExp(r'[^0-9]'), '');
-    if (cleaned.isEmpty) return;
-
-    final currentTotp = current.totp;
-    String newTotp;
-    if (index < currentTotp.length) {
-      // Replace existing digit.
-      newTotp = currentTotp.substring(0, index) +
-          cleaned[0] +
-          currentTotp.substring(index + 1);
-    } else if (index == currentTotp.length) {
-      // Append (normal sequential input).
-      newTotp = currentTotp + cleaned[0];
-    } else {
-      // Gap (e.g. user jumped to a later cell) — pad with zeros.
-      newTotp =
-          currentTotp + '0' * (index - currentTotp.length) + cleaned[0];
-    }
-    if (newTotp.length > 6) newTotp = newTotp.substring(0, 6);
-
-    state = AsyncData(current.copyWith(totp: newTotp));
-  }
-
-  /// Handles bulk paste of a TOTP code (UI §6.2: paste support).
-  void pasteTotp(String pasted) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    final digits = pasted.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return;
-    final truncated = digits.length > 6 ? digits.substring(0, 6) : digits;
-    state = AsyncData(current.copyWith(totp: truncated));
-  }
-
-  /// Clears the TOTP at [index] (Backspace on an empty cell goes to previous).
-  void clearTotpDigit(int index) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    if (index < 0 || index >= 6) return;
-
-    if (index >= current.totp.length) return;
-
-    final chars = current.totp.split('');
-    chars.removeAt(index);
-    final newTotp = chars.join();
-    state = AsyncData(current.copyWith(totp: newTotp));
-  }
-
-  /// Called by a periodic timer each second to update the countdown.
-  /// When the window expires, the TOTP input is cleared and a refresh toast
-  /// is surfaced (UI §6.3: "配对码已刷新").
-  void tickTotpCountdown() {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    if (current.step != PairingStep.totp) return;
-
-    final remaining = current.totpRemainingSeconds - 1;
-    if (remaining <= 0) {
-      // Window expired: reset input and restart countdown.
-      state = AsyncData(current.copyWith(
-        totp: '',
-        totpRemainingSeconds: kTotpStepSeconds,
-      ));
-    } else {
-      state = AsyncData(current.copyWith(totpRemainingSeconds: remaining));
-    }
-  }
-
-  // -- Step 4: Handshake --
-
-  /// Initiates the SPAKE2 handshake by calling completePairing (UI §6.2).
-  Future<void> startHandshake() async {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    if (!current.isTotpComplete) return;
-    final hello = current.helloResponse;
+    final hello = _hello;
     if (hello == null) return;
 
-    _totpTimer?.cancel();
-
-    state = AsyncData(current.copyWith(
+    state = current.copyWith(
       step: PairingStep.handshake,
       isHandshaking: true,
-    ));
+    );
+    logPipeline('pairing.guide',
+        'fingerprint confirmed by user, running SPAKE2 complete');
 
     try {
+      // v1.2.1 §3.4.1 step 4: SPAKE2 + AEAD proof → device registration.
       final pairing = ref.read(pairingServiceProvider);
-      final result = await pairing.completePairing(
-        pairingId: current.pairingId.trim(),
-        totpPassword: current.totp,
+      final paired = await pairing.completePairing(
+        pairingId: current.pairingCode.trim().toUpperCase(),
+        totpPassword: current.totp.trim(),
         hello: hello,
-        deviceName: _deviceName(),
-        platform: _platform(),
+        deviceName: ref.read(deviceNameProvider),
+        platform: ref.read(platformNameProvider),
+      );
+      _hello = null;
+
+      logPipeline('pairing.guide',
+          'complete ok deviceId=${paired.deviceId}, gateway AUTH next');
+      // Session AUTH on the LAN gateway (contract v1.2 §3): the REST pairing
+      // port is not the session transport; dial the gateway (mDNS TXT port,
+      // default 9443) with the freshly-assigned device id.
+      final parsed = _parseHostPort(current.hostPort);
+      final gatewayHost = parsed?.$1 ?? current.hostPort;
+      final gatewayPort = _gatewayPort ?? 9443;
+      final client = ref.read(lanPairingClientProvider);
+      final result = await client.authenticate(
+        host: gatewayHost,
+        port: gatewayPort,
+        deviceId: paired.deviceId,
       );
 
-      final latest = state.valueOrNull;
-      if (latest != null) {
-        state = AsyncData(latest.copyWith(
-          step: PairingStep.success,
-          isHandshaking: false,
-          result: result,
-        ));
+      logPipeline('pairing.guide',
+          'AUTH_OK deviceId=${result.deviceId}, persisting trust material');
+      // Persist the pairing trust material (mirrors the mobile flow's W6/W7
+      // producers): device id + hub gateway address + certificate for TLS
+      // pinning. The kernel clients already persisted the server fingerprint.
+      final trust = ref.read(guideTrustStoreProvider);
+      await trust.deviceIdStore.write(result.deviceId);
+      await trust.hubAddressStore.write("$gatewayHost:$gatewayPort");
+      // Pairing ran against the REST endpoint (hello/complete) — file
+      // upload/download needs it kept separately from the gateway address.
+      // The scheme is recorded too: the pairing transport speaks plain HTTP
+      // to dev hubs, and the file path must hit the same endpoint shape.
+      if (parsed != null) {
+        final hostText = parsed.$1.contains(':') ? '[${parsed.$1}]' : parsed.$1;
+        await trust.restAddressStore.write('http://$hostText:${parsed.$2}');
       }
+      await trust.serverCertStore.write(result.serverCertPem);
+      logPipeline('pairing.guide',
+          'trust material persisted (device id, gateway + REST address, cert)');
+
+      state = state.copyWith(
+        step: PairingStep.success,
+        isHandshaking: false,
+        result: result,
+      );
     } on PairingException catch (e) {
-      logPipelineError('pairing.handshake', e);
-      logPipelineError('pairing.handshake', e);
-      final latest = state.valueOrNull;
-      if (latest != null) {
-        state = AsyncData(latest.copyWith(
-          step: PairingStep.failure,
-          isHandshaking: false,
-          failureCode: e.code,
-          failureReason: e.reason,
-          blockedMinutes: e.code == PairingErrorCode.blocked ? 5 : null,
-        ));
-      }
-    } catch (e) {
-      final latest = state.valueOrNull;
-      if (latest != null) {
-        state = AsyncData(latest.copyWith(
-          step: PairingStep.failure,
-          isHandshaking: false,
-          failureCode: PairingErrorCode.unknown,
-          failureReason: e.toString(),
-        ));
-      }
+      logPipelineError('pairing.rest', e);
+      _applyRestFailure(e);
+    } on LanPairingException catch (e) {
+      logPipelineError('pairing.lan', e);
+      _applyPairingFailure(e);
+    } catch (e, st) {
+      logPipelineError('pairing.guide', e, st);
+      state = state.copyWith(
+        step: PairingStep.failure,
+        isHandshaking: false,
+        failureCode: PairingErrorCode.unknown,
+        failureReason: e.toString(),
+      );
     }
   }
 
   // -- Failure recovery --
 
-  /// Returns from failure to the TOTP step (UI §6.2: "返回 TOTP 步骤").
-  void retryFromTotp() {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    _startTotpTimer();
-    state = AsyncData(current.copyWith(
-      step: PairingStep.totp,
-      totp: '',
-      totpRemainingSeconds: kTotpStepSeconds,
+  /// Clears a finished run so reopening the guide starts at discovery
+  /// instead of replaying the success screen.
+  void reset() {
+    _discardChallenge();
+    state = const PairingGuideState();
+  }
+
+  /// Returns from failure (or the fingerprint step) to step 1.
+  void retryFromHostInput() {
+    _discardChallenge();
+    state = state.copyWith(
+      step: PairingStep.hostInput,
       clearFailureCode: true,
       clearBlockedMinutes: true,
-    ));
+      serverFingerprint: null,
+      fingerprintConfirm: FingerprintConfirm.none,
+    );
   }
 
   /// Returns from failure to the discovery step (UI §6.2: "重新发现").
   void retryFromDiscovery() {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData(current.copyWith(
+    _discardChallenge();
+    state = state.copyWith(
       step: PairingStep.discovery,
       clearFailureCode: true,
       clearBlockedMinutes: true,
       discoveredServers: const [],
-    ));
+      serverFingerprint: null,
+      fingerprintConfirm: FingerprintConfirm.none,
+    );
     // Kick off discovery automatically.
     Future.microtask(() => startDiscovery());
   }
 
   // -- Internal helpers --
 
-  void _startTotpTimer() {
-    _totpTimer?.cancel();
-    _totpTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => tickTotpCountdown(),
+  void _discardChallenge() {
+    _challenge?.close();
+    _challenge = null;
+    _hello = null;
+  }
+
+  /// Routes a [LanPairingException] to the failure step, except during the
+  /// connect phase where unreachable-hub errors stay inline on step 1.
+  void _applyPairingFailure(LanPairingException e,
+      {bool connectPhase = false}) {
+    if (connectPhase && e.code == LanPairingErrorCode.network) {
+      logPipeline('pairing.guide', 'connect failed (inline): ${e.reason}');
+      state = state.copyWith(isConnecting: false, helloError: e.reason);
+      return;
+    }
+
+    final mapped = _mapErrorCode(e.code);
+    logPipeline('pairing.guide',
+        'pairing failure: wire=${e.code.name} → ui=${mapped.name}, reason=${e.reason}');
+    state = state.copyWith(
+      step: PairingStep.failure,
+      isConnecting: false,
+      isHandshaking: false,
+      failureCode: mapped,
+      failureReason: e.reason,
+      blockedMinutes: e.code == LanPairingErrorCode.blocked ? 5 : null,
     );
   }
 
-  String _deviceName() {
-    // TODO: inject device name from platform (Platform.localHostname etc).
-    return 'Mac';
+  /// Routes a REST [PairingException] (§5.2 codes) to the failure step,
+  /// except during the connect phase where unreachable-hub errors stay
+  /// inline on step 1.
+  void _applyRestFailure(PairingException e, {bool connectPhase = false}) {
+    if (connectPhase &&
+        ((e.statusCode ?? 0) == 0 || (e.statusCode ?? 0) >= 500)) {
+      logPipeline('pairing.guide', 'connect failed (inline): ${e.reason}');
+      state = state.copyWith(isConnecting: false, helloError: e.reason);
+      return;
+    }
+
+    logPipeline('pairing.guide',
+        'pairing failure: wire=${e.code.name} reason=${e.reason}');
+    state = state.copyWith(
+      step: PairingStep.failure,
+      isConnecting: false,
+      isHandshaking: false,
+      failureCode: e.code,
+      failureReason: e.reason,
+      blockedMinutes: e.code == PairingErrorCode.blocked ? 5 : null,
+    );
   }
 
-  String _platform() {
-    return 'macOS';
+  /// Maps LAN wire errors onto the failure-view message routing (UI §6.3).
+  PairingErrorCode _mapErrorCode(LanPairingErrorCode code) {
+    switch (code) {
+      case LanPairingErrorCode.invalidCode:
+        // "配对码不符" copy.
+        return PairingErrorCode.spake2Fail;
+      case LanPairingErrorCode.used:
+        return PairingErrorCode.used;
+      case LanPairingErrorCode.expired:
+        return PairingErrorCode.expired;
+      case LanPairingErrorCode.blocked:
+        return PairingErrorCode.blocked;
+      case LanPairingErrorCode.malformed:
+      case LanPairingErrorCode.protocol:
+        return PairingErrorCode.unknown;
+      case LanPairingErrorCode.network:
+        return PairingErrorCode.unknown;
+    }
+  }
+
+  /// Splits a validated `host:port` input. null = unparsable.
+  (String, int)? _parseHostPort(String hostPort) {
+    final idx = hostPort.lastIndexOf(":");
+    if (idx <= 0 || idx == hostPort.length - 1) return null;
+    final host = hostPort.substring(0, idx);
+    final port = int.tryParse(hostPort.substring(idx + 1));
+    if (host.isEmpty || port == null || port <= 0 || port > 65535) return null;
+    return (host, port);
   }
 }
 
 /// The pairing guide notifier provider consumed by [PairingGuidePage].
 final pairingGuideNotifierProvider =
-    AsyncNotifierProvider<PairingGuideNotifier, PairingGuideState>(
+    NotifierProvider<PairingGuideNotifier, PairingGuideState>(
         PairingGuideNotifier.new);

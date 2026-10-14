@@ -1,8 +1,9 @@
 // T-22 (§8 / UI §6): Immutable view-state for the pairing guide notifier.
 //
-// Holds the 5-step PageView state machine (discovery → host input →
-// fingerprint → TOTP → handshake → success/failure), the mDNS results,
-// the hello response, the TOTP digits, and the handshake outcome.
+// Holds the 4-step PageView state machine (discovery → host input →
+// fingerprint → handshake → success/failure) over the hub LAN pairing
+// protocol (PAIR_BY_CODE), the mDNS results, the server fingerprint from the
+// AUTH_CHALLENGE, and the pairing outcome.
 //
 // This file is pure Dart (zero Flutter dependency).
 library;
@@ -14,22 +15,19 @@ enum PairingStep {
   /// Step 0: mDNS discovery list + manual entry button.
   discovery,
 
-  /// Step 1: manual host:port + pairing ID input.
+  /// Step 1: manual host:port + pairing-code input.
   hostInput,
 
-  /// Step 2: fingerprint verification (BR-P10 mandatory single-select).
+  /// Step 2: fingerprint verification from the AUTH_CHALLENGE (BR-P10).
   fingerprint,
 
-  /// Step 3: 6-digit TOTP input + 30s countdown.
-  totp,
-
-  /// Step 4: SPAKE2 handshake in-flight.
+  /// Step 3: pairing handshake in-flight (AUTH_PROOF → AUTH_OK).
   handshake,
 
-  /// Step 5: success screen (checkmark + device info).
+  /// Step 4: success screen (checkmark + device info).
   success,
 
-  /// Step 4x: failure screen (error code-specific message).
+  /// Step 3x: failure screen (error code-specific message).
   failure,
 }
 
@@ -54,14 +52,14 @@ class PairingGuideState {
     this.isDiscovering = false,
     this.hostPort = '',
     this.hostPortError,
-    this.pairingId = '',
-    this.pairingIdError,
-    this.helloResponse,
-    this.isFetchingHello = false,
+    this.pairingCode = '',
+    this.pairingCodeError,
+    this.totp = '',
+    this.totpError,
+    this.serverFingerprint,
+    this.isConnecting = false,
     this.helloError,
     this.fingerprintConfirm = FingerprintConfirm.none,
-    this.totp = '',
-    this.totpRemainingSeconds = 30,
     this.isHandshaking = false,
     this.failureCode,
     this.failureReason,
@@ -84,64 +82,66 @@ class PairingGuideState {
   /// Validation error sentinel for [hostPort]. null = no error.
   final String? hostPortError;
 
-  /// The pairing ID copied from the dashboard (step 1).
-  final String pairingId;
+  /// The one-time pairing code from the hub log (step 1).
+  final String pairingCode;
 
-  /// Validation error sentinel for [pairingId]. null = no error.
-  final String? pairingIdError;
+  /// Validation error sentinel for [pairingCode]. null = no error.
+  final String? pairingCodeError;
 
-  /// Hello response from POST /api/pairing/hello (step 2).
-  final PairingHelloResponse? helloResponse;
+  /// The 6-digit TOTP read from the dashboard invite dialog (step 1).
+  /// SPAKE2 password seed per contract v1.2.1 §3.4.1.
+  final String totp;
 
-  /// Whether the hello request is in-flight (step 1 → 2 transition).
-  final bool isFetchingHello;
+  /// Validation error sentinel for [totp]. null = no error.
+  final String? totpError;
 
-  /// Hello error message (step 1 failure).
+  /// Server fingerprint = hex(sha256(server_cert_pem))[:16], from the
+  /// AUTH_CHALLENGE (contract A8). Shown at step 2 for user confirmation.
+  final String? serverFingerprint;
+
+  /// Whether the connect + PAIR_BY_CODE exchange is in-flight
+  /// (step 1 → 2 transition).
+  final bool isConnecting;
+
+  /// Connect/code error message (step 1 failure).
   final String? helloError;
 
   /// User's fingerprint confirmation state (step 2).
   final FingerprintConfirm fingerprintConfirm;
 
-  /// 6-digit TOTP code input (step 3). Empty until the user types.
-  final String totp;
-
-  /// Remaining seconds in the current TOTP window (step 3 countdown).
-  final int totpRemainingSeconds;
-
-  /// Whether the SPAKE2 handshake is in-flight (step 4).
+  /// Whether the pairing handshake is in-flight (step 3).
   final bool isHandshaking;
 
-  /// Failure error code (step 4x) for message routing.
+  /// Failure error code (step 3x) for message routing.
   final PairingErrorCode? failureCode;
 
-  /// Failure reason text (step 4x).
+  /// Failure reason text (step 3x).
   final String? failureReason;
 
-  /// Blocked minutes remaining (step 4x when BLOCKED).
+  /// Blocked minutes remaining (step 3x when BLOCKED).
   final int? blockedMinutes;
 
-  /// Pairing result on success (step 5).
-  final PairingResult? result;
+  /// Pairing result on success (step 4).
+  final LanPairingResult? result;
 
   // -- Computed helpers --
-
-  /// Whether all 6 TOTP digits are entered.
-  bool get isTotpComplete => totp.length == 6;
 
   /// Whether the fingerprint is confirmed (match selected).
   bool get isFingerprintConfirmed => fingerprintConfirm == FingerprintConfirm.match;
 
-  /// Whether the host:port and pairing ID are both valid for the Next button.
+  /// Whether the host:port and pairing code are both valid for the Next button.
   bool get canProceedFromHostInput =>
       hostPort.isNotEmpty &&
       hostPortError == null &&
-      pairingId.isNotEmpty &&
-      pairingIdError == null;
+      pairingCode.isNotEmpty &&
+      pairingCodeError == null &&
+      totp.length == 6 &&
+      totpError == null;
 
   /// The first 8 bytes (16 hex chars) of the server fingerprint, formatted as
   /// two groups of 8 hex chars separated by a space.
   String? get fingerprintDisplay {
-    final fp = helloResponse?.serverFingerprint;
+    final fp = serverFingerprint;
     if (fp == null || fp.length < 16) return null;
     return '${fp.substring(0, 8)} ${fp.substring(8, 16)}';
   }
@@ -153,21 +153,22 @@ class PairingGuideState {
     bool? isDiscovering,
     String? hostPort,
     String? hostPortError,
-    String? pairingId,
-    String? pairingIdError,
-    PairingHelloResponse? helloResponse,
-    bool? isFetchingHello,
+    String? pairingCode,
+    String? pairingCodeError,
+    String? totp,
+    String? totpError,
+    String? serverFingerprint,
+    bool? isConnecting,
     String? helloError,
     FingerprintConfirm? fingerprintConfirm,
-    String? totp,
-    int? totpRemainingSeconds,
     bool? isHandshaking,
     PairingErrorCode? failureCode,
     String? failureReason,
     int? blockedMinutes,
-    PairingResult? result,
+    LanPairingResult? result,
     bool clearHostPortError = false,
-    bool clearPairingIdError = false,
+    bool clearPairingCodeError = false,
+    bool clearTotpError = false,
     bool clearHelloError = false,
     bool clearFailureCode = false,
     bool clearBlockedMinutes = false,
@@ -179,16 +180,16 @@ class PairingGuideState {
       hostPort: hostPort ?? this.hostPort,
       hostPortError:
           clearHostPortError ? null : (hostPortError ?? this.hostPortError),
-      pairingId: pairingId ?? this.pairingId,
-      pairingIdError: clearPairingIdError
+      pairingCode: pairingCode ?? this.pairingCode,
+      pairingCodeError: clearPairingCodeError
           ? null
-          : (pairingIdError ?? this.pairingIdError),
-      helloResponse: helloResponse ?? this.helloResponse,
-      isFetchingHello: isFetchingHello ?? this.isFetchingHello,
+          : (pairingCodeError ?? this.pairingCodeError),
+      totp: totp ?? this.totp,
+      totpError: clearTotpError ? null : (totpError ?? this.totpError),
+      serverFingerprint: serverFingerprint ?? this.serverFingerprint,
+      isConnecting: isConnecting ?? this.isConnecting,
       helloError: clearHelloError ? null : (helloError ?? this.helloError),
       fingerprintConfirm: fingerprintConfirm ?? this.fingerprintConfirm,
-      totp: totp ?? this.totp,
-      totpRemainingSeconds: totpRemainingSeconds ?? this.totpRemainingSeconds,
       isHandshaking: isHandshaking ?? this.isHandshaking,
       failureCode:
           clearFailureCode ? null : (failureCode ?? this.failureCode),

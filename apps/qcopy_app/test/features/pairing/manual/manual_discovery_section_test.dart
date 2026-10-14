@@ -35,6 +35,8 @@ class _FakeScanner implements QrScannerController {
 
 class _FakeTransport implements PairingTransport {
   @override
+  void setEndpoint(String host, int port) {}
+  @override
   Future<PairingHelloResponse> hello(PairingHelloRequest request) async =>
       const PairingHelloResponse(
         serverId: 'srv-0001',
@@ -64,7 +66,8 @@ class _StaticSession implements Spake2Session {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _StaticSession();
+  Spake2Session start({required String password, required String pairingId}) =>
+      _StaticSession();
 }
 
 class _FakeKeystore implements KeyStoreInterface {
@@ -149,6 +152,9 @@ const _kHubB = DiscoveredServer(
   hostname: 'QCopy-ffff000011112222',
   ip: '10.0.0.7',
   port: 9000,
+  // Contract v1.2.1 §6: TXT `port` is the LAN gateway, `api_port` is REST —
+  // pairing has to prefill the REST one.
+  apiPort: 8443,
   serverId: 'ffff000011112222',
 );
 
@@ -236,7 +242,7 @@ void main() {
     final field = tester.widget<TextField>(
       find.byKey(const Key('manualHostField')),
     );
-    expect(field.controller!.text, '10.0.0.7:9000');
+    expect(field.controller!.text, '10.0.0.7:8443');
 
     // The prefill flows through the shared form state: a valid host:port
     // plus a pasted code must enable submit (existing T-32 logic untouched).

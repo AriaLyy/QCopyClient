@@ -5,6 +5,8 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,10 +14,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
+import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
+import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // -- Fakes -------------------------------------------------------------------
@@ -76,12 +81,21 @@ class FakeHttp implements FileHttpTransfer {
   /// indeterminate `uploading` stage deterministically.
   Completer<void>? uploadGate;
 
+  /// When set, invoked with the upload's progress callback (after the gate)
+  /// so tests can drive determinate fractions.
+  void Function(void Function(int sent, int total) report)? uploadScript;
+
   @override
   Future<FileUploadResponse> upload({
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
+    // The progress script runs BEFORE the gate: mid-upload observation needs
+    // fractions already applied while the upload is still parked.
+    final script = uploadScript;
+    if (script != null) script.call(onSendProgress ?? (_, __) {});
     final gate = uploadGate;
     if (gate != null) await gate.future;
     return FileUploadResponse(storageKey: 'key-1', size: bytes.length);
@@ -131,6 +145,7 @@ ClipSendService _sendService(
   ScriptedPush push, {
   List<int>? fileBytes,
   FakeHttp? http,
+  OutboundContentCache? contentCache,
 }) {
   return ClipSendService(
     push: push.call,
@@ -145,6 +160,7 @@ ClipSendService _sendService(
     sourceDevice: 'device-1',
     sourceApp: 'assistant',
     dedupGuard: DedupGuard(now: () => DateTime(2026, 1, 1)),
+    contentCache: contentCache,
     readFileBytes: fileBytes == null
         ? (_) async => throw UnimplementedError()
         : (_) async => fileBytes,
@@ -194,6 +210,7 @@ ProviderContainer _container({
   RecordingPinChannel? channel,
   ClipSendService? sendService,
   Future<CursorReplayResult> Function()? resync,
+  ImagePreviewStore? previews,
 }) {
   return ProviderContainer(overrides: [
     syncLocalStoreProvider.overrideWithValue(store),
@@ -201,6 +218,8 @@ ProviderContainer _container({
     if (sendService != null)
       clipSendServiceProvider.overrideWithValue(sendService),
     if (resync != null) assistantResyncProvider.overrideWithValue(resync),
+    if (previews != null)
+      imagePreviewStoreProvider.overrideWithValue(previews),
   ]);
 }
 
@@ -387,6 +406,234 @@ void main() {
       state = container.read(assistantNotifierProvider).value!;
       expect(state.sending, isEmpty);
     });
+
+    test('an accepted text send mirrors as this device\'s own item', () async {
+      final push = ScriptedPush();
+      final store = FakeLocalStore(const []);
+      final container = _container(
+        store: store,
+        sendService: _sendService(push),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      await container
+          .read(assistantNotifierProvider.notifier)
+          .sendText('hello world');
+
+      // BR-M04: the hub never echoes a clip back to its source device, so
+      // the stream only shows the send because the notifier mirrored it.
+      final state = container.read(assistantNotifierProvider).value!;
+      expect(state.items, hasLength(1));
+      final echoed = state.items.single;
+      expect(echoed.type, ClipItemType.text);
+      expect(echoed.payload, 'hello world');
+      expect(echoed.sourceDevice, 'device-1');
+      expect(echoed.sourceApp, 'assistant');
+      expect(echoed.serverTs, 42);
+      expect(echoed.dedupHash, isNotEmpty);
+      // Persisted, not just in memory (restart-safe).
+      expect(store.items.single.dedupHash, echoed.dedupHash);
+      expect(store.items.single.payload, 'hello world');
+    });
+
+    test('the mirrored echo is durable: a reload reads it back from cache',
+        () async {
+      final container = _container(
+        store: FakeLocalStore(const []),
+        sendService: _sendService(ScriptedPush()),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      await container.read(assistantNotifierProvider.notifier).sendText('kept');
+      await container.read(assistantNotifierProvider.notifier).reload();
+
+      final state = container.read(assistantNotifierProvider).value!;
+      expect(state.items.single.payload, 'kept');
+    });
+
+    test('an accepted file send mirrors as a file bubble named by filename',
+        () async {
+      final push = ScriptedPush();
+      final container = _container(
+        store: FakeLocalStore(const []),
+        sendService: _sendService(push, fileBytes: List<int>.filled(1024, 7)),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      await container.read(assistantNotifierProvider.notifier).sendFiles(const [
+        PickedFile(path: '/tmp/notes.txt', name: 'notes.txt'),
+      ]);
+
+      final echoed =
+          container.read(assistantNotifierProvider).value!.items.single;
+      expect(echoed.type, ClipItemType.fileSmall);
+      // The bubble is named by filename; the payload itself carries the full
+      // metadata the file list and the download size bound need.
+      expect(clipDisplayLabel(echoed), 'notes.txt');
+      expect(FileMetadata.decodePayload(echoed.payload)!.size, 1024);
+      expect(echoed.sourceDevice, 'device-1');
+    });
+
+    test('a rejected or offline send does not mirror (no phantom bubble)',
+        () async {
+      final push = ScriptedPush()
+        ..behavior =
+            (p) => throw const PushClipException(code: 'QUOTA_EXCEEDED');
+      final store = FakeLocalStore(const []);
+      final container = _container(
+        store: store,
+        sendService: _sendService(push),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      await container.read(assistantNotifierProvider.notifier).sendText('nope');
+
+      expect(container.read(assistantNotifierProvider).value!.items, isEmpty);
+      expect(store.items, isEmpty);
+
+      push.behavior = (p) => throw const PushClipException(code: 'OFFLINE');
+      await container
+          .read(assistantNotifierProvider.notifier)
+          .sendText('later');
+
+      final state = container.read(assistantNotifierProvider).value!;
+      expect(state.items, isEmpty);
+      // The rejected send stays as its own retryable row, the offline one as
+      // a queued row — neither becomes a phantom bubble.
+      expect(state.sending.map((e) => e.status),
+          [SendEntryStatus.failed, SendEntryStatus.queuedOffline]);
+    });
+
+    test('a deduped re-send keeps one bubble (10s loop guard, BR-T02)',
+        () async {
+      final container = _container(
+        store: FakeLocalStore(const []),
+        sendService: _sendService(ScriptedPush()),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+      final notifier = container.read(assistantNotifierProvider.notifier);
+
+      await notifier.sendText('twice');
+      final second = await notifier.sendText('twice');
+
+      expect(second.status, SendStatus.deduped);
+      expect(
+          container.read(assistantNotifierProvider).value!.items, hasLength(1));
+    });
+
+    test('upload fractions land on the live sending entry (drop progress)',
+        () async {
+      final push = ScriptedPush();
+      final gate = Completer<void>();
+      final large = List<int>.filled(600 * 1024, 1);
+      final http = FakeHttp()
+        ..uploadGate = gate
+        ..uploadScript = (report) {
+          report(large.length ~/ 2, large.length);
+        };
+      final container = _container(
+        store: FakeLocalStore(const []),
+        sendService: _sendService(push, fileBytes: large, http: http),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      final future = container
+          .read(assistantNotifierProvider.notifier)
+          .sendFiles(const [
+        PickedFile(path: '/tmp/big.bin', name: 'big.bin', size: 614400),
+      ]);
+
+      // Poll (bounded) until the upload callback has landed on the entry —
+      // the tick count depends on how many microtasks hashing + routing
+      // take, so a fixed pump count is flaky.
+      var mid = container.read(assistantNotifierProvider).value!;
+      for (var i = 0;
+          i < 20 && mid.sending.single.fraction == null;
+          i++) {
+        await Future<void>.delayed(Duration.zero);
+        mid = container.read(assistantNotifierProvider).value!;
+      }
+
+      // Mid-upload: the entry carries the determinate fraction and the size
+      // the picker reported (the card's "filename · size" line).
+      expect(mid.sending.single.stage, SendStage.uploading);
+      expect(mid.sending.single.fraction, closeTo(0.5, 0.001));
+      expect(mid.sending.single.totalBytes, 614400);
+
+      gate.complete();
+      await future;
+      expect(container.read(assistantNotifierProvider).value!.sending,
+          isEmpty);
+    });
+
+    test('a ledger clip (watcher send / received broadcast) lands live',
+        () async {
+      final store = FakeLocalStore(const []);
+      final container = ProviderContainer(overrides: [
+        syncLocalStoreProvider.overrideWithValue(store),
+        // The ledger reads the loaded-store slot; point it at the same fake
+        // so the persist path of record() is exercised too.
+        loadedLocalStoreProvider.overrideWith((ref) => store),
+      ]);
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      // The desktop watcher / broadcast pipelines record through the ledger;
+      // the open chat must show the clip without any resync.
+      await container.read(clipLedgerProvider).record(const RecentItem(
+            dedupHash: 'in1',
+            type: ClipItemType.text,
+            payload: 'received text',
+            serverTs: 900,
+            clientTs: 890,
+            sourceDevice: 'Mac-MBP',
+          ));
+      // Flush the feed's delivery microtask.
+      await Future<void>.delayed(Duration.zero);
+
+      final state = container.read(assistantNotifierProvider).value!;
+      expect(state.items.single.dedupHash, 'in1');
+      expect(state.items.single.payload, 'received text');
+      // The ledger already persisted the record before emitting it.
+      expect(store.items.single.dedupHash, 'in1');
+    });
+
+    test('an accepted image send persists its preview for the echo bubble',
+        () async {
+      final temp = await Directory.systemTemp.createTemp('qcopy_prev_test');
+      addTearDown(() => temp.delete(recursive: true));
+      final previews = ImagePreviewStore(resolveBaseDir: () async => temp);
+      final container = _container(
+        store: FakeLocalStore(const []),
+        sendService: _sendService(ScriptedPush(), contentCache: previews),
+        previews: previews,
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      final bytes = Uint8List.fromList(List<int>.generate(64, (i) => i));
+      await container
+          .read(assistantNotifierProvider.notifier)
+          .sendImageAttachments([
+        PickedFile(path: '/tmp/pic.png', name: 'pic.png', bytes: bytes),
+      ]);
+
+      final hash = container
+          .read(assistantNotifierProvider)
+          .value!
+          .items
+          .single
+          .dedupHash;
+      expect(await previews.read(hash), bytes);
+      // The sending card carries the payload size (WeChat-style file card).
+      expect(container.read(assistantNotifierProvider).value!.sending, isEmpty);
+    });
   });
 
   group('AC-T31-4 AssistantNotifier pin', () {
@@ -515,8 +762,7 @@ void main() {
       expect(visible(), isEmpty);
     });
 
-    test('the filter matrix: type chips, pinned chip and AND stacking',
-        () async {
+    test('the filter matrix: type chips and AND stacking', () async {
       final store =
           FakeLocalStore(const [textItem, imageItem, fileItem, pinnedItem]);
       final container = _container(store: store);
@@ -539,13 +785,9 @@ void main() {
       // file chip
       notifier.applyFilter(AssistantFilter.file);
       expect(read().visibleRecent.map((i) => i.dedupHash), ['f1']);
+      // Pinned items keep their conversation position under every chip.
 
-      // pinned chip: pinned section only, no recent section
-      notifier.applyFilter(AssistantFilter.pinned);
-      expect(read().visiblePinned.map((i) => i.dedupHash), ['p1']);
-      expect(read().visibleRecent, isEmpty);
-
-      // AND stacking: pinned + keyword that does not match → empty
+      // AND stacking: chip + keyword that does not match → empty
       notifier.search('nomatch');
       await Future<void>.delayed(const Duration(milliseconds: 250));
       expect(read().hasVisibleItems, isFalse);
@@ -553,7 +795,7 @@ void main() {
       // tapping the active chip again returns to All
       notifier.search('');
       await Future<void>.delayed(const Duration(milliseconds: 250));
-      notifier.applyFilter(AssistantFilter.pinned);
+      notifier.applyFilter(AssistantFilter.file);
       expect(read().filter, AssistantFilter.all);
       expect(read().hasVisibleItems, isTrue);
     });

@@ -100,6 +100,12 @@ final class SessionKeyUnavailable extends SessionEvent {
 /// the connection loop. All timing collaborators are injectable so tests can
 /// drive reconnect schedules deterministically.
 class MobileSyncSession {
+  /// Capability probe for the offline-queue persistence wiring (T-F09):
+  /// initializer lists cannot reference instance state, so the queue wiring
+  /// calls this static directly; nothing needs to retain the probe result.
+  static QueueSnapshotStore? _snapshotCapability(LocalStore store) =>
+      store is QueueSnapshotStore ? store as QueueSnapshotStore : null;
+
   /// Creates a session bound to the hub at [host]:[port].
   ///
   /// Defaults follow the protocol contract: WSS-only endpoint `/ws`
@@ -128,7 +134,18 @@ class MobileSyncSession {
         _backoff = backoff ?? ReconnectBackoff(),
         _handshaker = handshaker ?? AuthHandshaker(),
         _cursorReplay = cursorReplay ?? CursorReplay(),
-        _offlineQueue = offlineQueue ?? OfflineQueue(),
+        _offlineQueue = offlineQueue ??
+            // T-F09: when the LocalStore supports the snapshot capability
+            // (SqfliteLocalStore does), the default queue persists its
+            // backlog through it, so a killed process loses nothing queued
+            // ([start] restores before any drain). Stores without the
+            // capability keep the memory-only behaviour.
+            OfflineQueue(
+              loadSnapshot:
+                  _snapshotCapability(localStore)?.getQueueSnapshot,
+              saveSnapshot:
+                  _snapshotCapability(localStore)?.setQueueSnapshot,
+            ),
         _dedupGuard = dedupGuard ?? DedupGuard() {
     _machine.stateStream.listen((_) => _emitStatus());
   }
@@ -168,11 +185,12 @@ class MobileSyncSession {
   /// Hub host (IP or hostname from pairing / settings).
   final String host;
 
-  /// Hub port (contract default 8443).
+  /// Hub LAN-gateway port (mDNS TXT `port`, contract v1.2.1 §6 default 9443).
   final int port;
 
-  /// WSS endpoint per contract §1.1 (all WS traffic is TLS-encrypted).
-  Uri get _uri => Uri(scheme: 'wss', host: host, port: port, path: '/ws');
+  /// LAN gateway endpoint (the hub's only sync transport — it has no `/ws`;
+  /// AUTH runs inside [LanGatewayTransport.connect], 9443 default).
+  Uri get _uri => Uri(scheme: 'qcopy-lan', host: host, port: port);
 
   // -- Reactive state -------------------------------------------------------
 
@@ -235,12 +253,31 @@ class MobileSyncSession {
   /// Starts the connect loop. No-op when already running or when the machine
   /// is parked in needsPairing (the device must re-pair first).
   Future<void> start() async {
-    if (_running) return;
-    if (_machine.state == ConnectionState.needsPairing) return;
+    if (_running) {
+      logPipeline('session.start', 'already running — ignored');
+      return;
+    }
+    if (_machine.state == ConnectionState.needsPairing) {
+      logPipeline('session.start',
+          'machine parked in needsPairing — connect loop refused');
+      return;
+    }
+    logPipeline('session.start', 'starting connect loop (device=$deviceId)');
     _running = true;
     _halted = false;
     _machine.resume();
-    unawaited(_connectLoop());
+    // T-F09: rehydrate the persisted backlog, THEN dial — the first drain
+    // (right after AUTH_OK) therefore always sees the restored backlog.
+    // Fire-and-forget keeps start() synchronous so the status seed still
+    // captures the resumed state.
+    unawaited(_restoreThenLoop());
+  }
+
+  /// Restore-before-connect chain ([start] body, asynchronous part).
+  Future<void> _restoreThenLoop() async {
+    await _restoreQueueSnapshot();
+    if (!_running || _halted || _sessionActive) return;
+    await _connectLoop();
   }
 
   /// Stops the session and releases the transport (user pause → offline).
@@ -264,6 +301,8 @@ class MobileSyncSession {
     final useCase = _pushUseCase;
     if (!_sessionActive || useCase == null) {
       _offlineQueue.enqueue(payload);
+      logPipeline('session.push',
+          'offline — parked (queue=${_offlineQueue.length})');
       throw const PushClipException(code: _offlineCode);
     }
     try {
@@ -271,6 +310,10 @@ class MobileSyncSession {
     } on PushClipException catch (e) {
       if (e.code == _streamClosedCode) {
         _offlineQueue.enqueue(payload);
+        logPipeline('session.push',
+            'stream closed mid-send — parked (queue=${_offlineQueue.length})');
+      } else {
+        logPipelineError('session.push', e);
       }
       rethrow;
     }
@@ -307,6 +350,8 @@ class MobileSyncSession {
     final lastCursor = await _localStore.getCursor() ?? 0;
     final transport = _currentTransport;
     if (!_sessionActive || transport == null) {
+      logPipeline('session.resync',
+          'offline — SYNC not sent (lastCursor=$lastCursor)');
       return CursorReplayResult(
         records: const [],
         finalCursor: lastCursor,
@@ -314,10 +359,13 @@ class MobileSyncSession {
         success: false,
       );
     }
+    logPipeline('session.resync', 'SYNC from lastCursor=$lastCursor');
     final result = await _cursorReplay.replay(
       transport: transport,
       lastCursor: lastCursor,
     );
+    logPipeline('session.resync',
+        'replay success=${result.success} records=${result.records.length} finalCursor=${result.finalCursor} fullRefetch=${result.fullRefetchTriggered}');
     if (result.success) {
       await _localStore.setCursor(result.finalCursor);
     }
@@ -333,6 +381,8 @@ class MobileSyncSession {
   void recordRestUnauthorized() {
     if (_machine.state == ConnectionState.needsPairing) return;
     _restUnauthorizedStreak++;
+    logPipeline('session.rest',
+        'HTTP 401 observed streak=$_restUnauthorizedStreak/$_restUnauthorizedThreshold');
     if (_restUnauthorizedStreak >= _restUnauthorizedThreshold) {
       _haltForRevocation(
         SessionRevocationSource.restUnauthorized,
@@ -353,52 +403,84 @@ class MobileSyncSession {
       if (_sessionActive) return;
 
       final transport = _transportFactory();
+      logPipeline('session.connect', 'dialing $_uri (device=$deviceId)');
       try {
         await transport.connect(_uri);
+      } on LanAuthFailedException catch (e, st) {
+        // The LAN gateway transport performs AUTH inside connect(): the hub's
+        // verdict (REVOKED / fingerprint mismatch / TS_SKEW…) arrives typed.
+        // Route it exactly like a handshake failure above the transport.
+        logPipelineError('session.auth', e, st);
+        if (!await _handleAuthFailure(e.result, transport)) return;
+        continue;
       } catch (e, st) {
         logPipelineError('session.connect', e, st);
-        // Network-level failure (unreachable, TLS, timeout): retry later.
+        // Network-level failure (unreachable, timeout): retry later.
         await _closeQuietly(transport);
         if (!await _scheduleReconnect()) return;
         continue;
       }
+      logPipeline('session.connect', 'socket up');
 
-      final result = await _runHandshake(transport);
-      if (result == null) return; // key unavailable — halted inside
+      if (transport is! LanGatewayTransport) {
+        // Contract v1.2.1 §3.1 transports run AUTH ABOVE the stream; the LAN
+        // gateway transport already authenticated inside connect().
+        final result = await _runHandshake(transport);
+        if (result == null) return; // key unavailable — halted inside
 
-      if (result.success) {
+        if (!result.success) {
+          if (!await _handleAuthFailure(result, transport)) return;
+        } else {
+          _onAuthenticated(transport);
+          return; // established; reconnection is driven by disconnect events
+        }
+      } else {
         _onAuthenticated(transport);
         return; // established; reconnection is driven by disconnect events
       }
-
-      await _closeQuietly(transport);
-
-      if (result.fingerprintMismatch) {
-        // Refuse to connect and never retry: the precise cause travels on
-        // the event; the machine parks in needsPairing for UI routing. (The
-        // kernel machine exposes no fingerprint-specific transition, so
-        // onKicked is the needsPairing entry point — pairingReason is
-        // informational only.)
-        _halted = true;
-        _machine.onKicked();
-        _eventsController.add(
-            SessionFingerprintMismatch(detail: result.failReason));
-        return;
-      }
-
-      if (result.fatal) {
-        // AUTH_FAIL REVOKED / BLOCKED (contract §5.2): route to pairing.
-        _haltForRevocation(
-          SessionRevocationSource.authFail,
-          code: result.failCode,
-          reason: result.failReason,
-        );
-        return;
-      }
-
-      // Non-fatal AUTH_FAIL (TS_SKEW, SIG_INVALID, …): retry with backoff.
-      if (!await _scheduleReconnect()) return;
     }
+  }
+
+  /// Routes one failed AUTH to its terminal or retry outcome.
+  ///
+  /// Returns true when the loop may retry (non-fatal rejection); false when
+  /// it halted (fingerprint mismatch / revocation).
+  Future<bool> _handleAuthFailure(
+      AuthResult result, Transport transport) async {
+    await _closeQuietly(transport);
+    logPipeline('session.auth',
+        'handshake failed success=false fatal=${result.fatal} fpMismatch=${result.fingerprintMismatch} code=${result.failCode} reason=${result.failReason}');
+
+    if (result.fingerprintMismatch) {
+      // Refuse to connect and never retry: the precise cause travels on
+      // the event; the machine parks in needsPairing for UI routing. (The
+      // kernel machine exposes no fingerprint-specific transition, so
+      // onKicked is the needsPairing entry point — pairingReason is
+      // informational only.)
+      _halted = true;
+      logPipeline('session.auth',
+          'fingerprint mismatch — halting permanently, re-pairing required');
+      _machine.onKicked();
+      _eventsController.add(
+          SessionFingerprintMismatch(detail: result.failReason));
+      return false;
+    }
+
+    if (result.fatal) {
+      // AUTH_FAIL REVOKED / BLOCKED: the LAN gateway never sends KICKED —
+      // revocation only surfaces here, at the next AUTH.
+      logPipeline(
+          'session.auth', 'fatal AUTH_FAIL code=${result.failCode} — halting');
+      _haltForRevocation(
+        SessionRevocationSource.authFail,
+        code: result.failCode,
+        reason: result.failReason,
+      );
+      return false;
+    }
+
+    // Non-fatal AUTH_FAIL (TS_SKEW, SIG_INVALID, …): retry with backoff.
+    return _scheduleReconnect();
   }
 
   /// Runs the AUTH handshake, converging [KeyUnavailableException] into the
@@ -411,7 +493,8 @@ class MobileSyncSession {
         deviceId: deviceId,
         fingerprintStore: _fingerprintStore,
       );
-    } on KeyUnavailableException catch (e) {
+    } on KeyUnavailableException catch (e, st) {
+      logPipelineError('session.key', e, st);
       await _closeQuietly(transport);
       _halted = true;
       _machine.onKeyCorruption();
@@ -428,6 +511,8 @@ class MobileSyncSession {
   /// in once ten consecutive retries have failed (BR-T06).
   Future<bool> _scheduleReconnect() async {
     final delay = _backoff.nextDelay(_machine.reconnectAttempt);
+    logPipeline('session.reconnect',
+        'attempt=${_machine.reconnectAttempt} retryIn=${delay.inMilliseconds}ms');
     _machine.onReconnectAttemptFailed();
     _secondsToNextRetry = _ceilSeconds(delay);
     _emitStatus();
@@ -438,6 +523,7 @@ class MobileSyncSession {
   /// Wires everything that lives for the lifetime of one authenticated
   /// connection: push use case, inbound fan-out, heartbeat, first drain.
   void _onAuthenticated(Transport transport) {
+    logPipeline('session.auth', 'AUTH_OK — online (device=$deviceId)');
     _currentTransport = transport;
     _sessionActive = true;
     _restUnauthorizedStreak = 0;
@@ -462,16 +548,68 @@ class MobileSyncSession {
   /// Fan-out for post-auth inbound traffic.
   void _onInbound(MessageEnvelope msg) {
     switch (msg.type) {
+      case MessageType.ack:
+        // The LAN gateway does NOT echo msg_id (hub mints fresh UUIDs,
+        // messages.rs:30), so this ACK cannot be correlated to one specific
+        // push — but it is the hub's verdict on the last business frame.
+        // Before this log an accepted/rejected record was fully invisible.
+        final p = msg.payload;
+        final ack = p is AckPayload ? p : null;
+        logPipeline('session.ack',
+            'accepted=${ack?.accepted ?? '?'} code=${ack?.code ?? '-'} '
+            'storageKey=${ack?.storageKey ?? '-'} serverTs=${ack?.serverTs ?? '-'}');
+        break;
       case MessageType.pong:
         _heartbeat.onPong();
         break;
       case MessageType.kicked:
         _onKicked(msg);
         break;
+      case MessageType.error:
+        // Contract §5.1: ERROR{fatal:true} (MSG_TOO_LARGE, PROTO_MISMATCH,
+        // BLOCKED) means the channel itself is unusable — tear down and
+        // treat exactly like a dead connection (reconnect loop takes over).
+        // ERROR{fatal:false} (the only kind the LAN gateway sends today:
+        // SCHEMA_INVALID / INTERNAL on a rejected request) is logged and
+        // the session stays online; the frame still fans out below so the
+        // receive pipeline can correlate it via msg_id.
+        if (_isFatalError(msg)) {
+          logPipeline('session.error',
+              'ERROR code=${_errorCode(msg)} fatal — treating the connection '
+              'as dead');
+          _onConnectionDead();
+          return;
+        }
+        logPipeline('session.error',
+            'ERROR code=${_errorCode(msg)} non-fatal — session stays online');
+        _incomingController.add(msg);
+        break;
+      // BROADCAST_PIN / BROADCAST_DELETE are contract §2.3 S→C frames with
+      // NO dedicated client handling here — deliberately. The hub's LAN
+      // gateway is the only real transport and it never emits them: its
+      // bridge relays client PING/PUSH_CLIP/SYNC/PIN/DELETE to the core and
+      // fans BROADCAST_CLIP back out, nothing else (gateway bridge.rs:151-162;
+      // hub service/src/sync.rs:136-140). If a future hub starts sending
+      // them, add explicit pin/delete-echo handling in a change that also
+      // proves the hub behaviour — do not "fix" this switch blindly.
       default:
         _incomingController.add(msg);
         break;
     }
+  }
+
+  /// Whether [msg] carries a fatal ERROR payload (contract §5.1). A
+  /// malformed payload is treated as non-fatal — an unparseable complaint
+  /// is not proof the channel is dead.
+  bool _isFatalError(MessageEnvelope msg) {
+    final payload = msg.payload;
+    return payload is ErrorPayload && payload.fatal;
+  }
+
+  /// Best-effort ERROR code for the log line ('?' when unparseable).
+  static String _errorCode(MessageEnvelope msg) {
+    final payload = msg.payload;
+    return payload is ErrorPayload ? payload.code : '?';
   }
 
   void _onKicked(MessageEnvelope msg) {
@@ -483,6 +621,7 @@ class MobileSyncSession {
     // verification. Every KICKED currently routes to re-pairing, with the
     // raw reason attached to the event.
     _halted = true;
+    logPipeline('session.kicked', 'KICKED reason=$reason — halting, re-pairing required');
     _machine.onKicked();
     _eventsController.add(SessionRevoked(
       source: SessionRevocationSource.kicked,
@@ -495,6 +634,7 @@ class MobileSyncSession {
   /// flag reconnecting and retry after the (reset) base delay.
   void _onConnectionDead() {
     if (!_running || _halted || !_sessionActive) return;
+    logPipeline('session.conn', 'connection lost — tearing down, will retry');
     unawaited(_teardownTransport());
     _machine.onConnectionLost(); // resets the attempt counter
     unawaited(_reconnectAfterLoss());
@@ -502,6 +642,8 @@ class MobileSyncSession {
 
   Future<void> _reconnectAfterLoss() async {
     final delay = _backoff.nextDelay(_machine.reconnectAttempt);
+    logPipeline('session.reconnect',
+        'post-loss retryIn=${delay.inMilliseconds}ms attempt=${_machine.reconnectAttempt}');
     _secondsToNextRetry = _ceilSeconds(delay);
     _emitStatus();
     await Future<void>.delayed(delay);
@@ -515,6 +657,8 @@ class MobileSyncSession {
     String? code,
     String? reason,
   }) {
+    logPipeline('session.revoked',
+        'halting source=${source.name} code=$code reason=${reason ?? '-'}');
     _halted = true;
     unawaited(_teardownTransport());
     _machine.onRevoked();
@@ -537,8 +681,10 @@ class MobileSyncSession {
   Future<void> _closeQuietly(Transport? transport) async {
     try {
       await transport?.close();
-    } catch (_) {
-      // Teardown must never throw into the connect loop.
+    } catch (e) {
+      // Teardown must never throw into the connect loop, but it must not be
+      // invisible either — a stuck socket looks exactly like a dead hub.
+      logPipelineError('session.teardown', e);
     }
   }
 
@@ -551,7 +697,25 @@ class MobileSyncSession {
     if (_offlineQueue.isEmpty) return;
     final useCase = _pushUseCase;
     if (useCase == null) return;
+    logPipeline('session.queue', 'draining ${_offlineQueue.length} parked item(s)');
     await _offlineQueue.drain(push: useCase.push);
+    logPipeline('session.queue', 'drain done, ${_offlineQueue.length} still pending');
+  }
+
+  /// T-F09: loads the persisted backlog into the queue before the connect
+  /// loop can drain it. Fail-open — a missing, unreadable or corrupt
+  /// snapshot means nothing to add, never a failed startup.
+  Future<void> _restoreQueueSnapshot() async {
+    try {
+      await _offlineQueue.restore();
+    } catch (e, st) {
+      logPipelineError('session.queue', e, st);
+      return;
+    }
+    if (_offlineQueue.isNotEmpty) {
+      logPipeline('session.queue',
+          'restored ${_offlineQueue.length} queued send(s) from the local store');
+    }
   }
 
   /// Persists the ACK server_ts as the new sync cursor (fire-and-forget).

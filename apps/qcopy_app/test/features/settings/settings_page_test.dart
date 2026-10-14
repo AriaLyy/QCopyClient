@@ -145,6 +145,7 @@ Future<ProviderContainer> _pumpSettings(
   _FakeNotifications? notifications,
   StreamController<SessionEvent>? events,
   String? fingerprint,
+  String? hubAddress,
   bool disableAnimations = false,
 }) async {
   final backend = _InMemoryBackend();
@@ -153,6 +154,11 @@ Future<ProviderContainer> _pumpSettings(
     await SecureTrustStore(backend: backend)
         .fingerprintStore
         .setFingerprint(fingerprint);
+  }
+  if (hubAddress != null) {
+    // Seed the persisted LAN GATEWAY address (contract v1.2.1 §6) the
+    // settings draft pre-loads from.
+    await SecureTrustStore(backend: backend).hubAddressStore.write(hubAddress);
   }
 
   final container = ProviderContainer(overrides: [
@@ -265,6 +271,29 @@ void main() {
 
     expect(find.text(l10n.settingsTestFail('timeout')), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets(
+      'AC-T36-1 the field pre-loads the persisted hub address and focus loss '
+      'persists an edited one', (tester) async {
+    final container =
+        await _pumpSettings(tester, hubAddress: '192.168.1.10:9443');
+    await tester.pumpAndSettle();
+
+    // Pre-load (PRD §2 配置中枢地址): the draft echoes the persisted gateway.
+    expect(find.widgetWithText(TextField, '192.168.1.10:9443'), findsOneWidget);
+
+    // Edit, then drop focus (no save button — immediate effect on blur).
+    await tester.enterText(find.byType(TextField), '10.0.0.5:8443');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    expect(
+      await container.read(secureTrustStoreProvider).hubAddressStore.read(),
+      '10.0.0.5:8443',
+      reason: 'a valid changed address persists on focus loss',
+    );
   });
 
   // -------------------------------------------------------------------------

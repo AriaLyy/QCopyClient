@@ -101,23 +101,27 @@ class PairingHelloResponse {
       '$serverFingerprint, protoVersion: $protoVersion)';
 }
 
-/// `POST /api/pairing/complete` request body (contract §3.4.1).
+/// `POST /api/pairing/complete` request body (contract v1.2.1 §3.4.1).
 class PairingCompleteRequest {
   final String pairingId;
   final String clientPubkeySpake2Base64;
-  final String clientEd25519PubkeyBase64;
+
+  /// Device ed25519 public key, 64-char lowercase hex (v1.2.1: unified
+  /// DeviceTrust storage format — the gateway AUTH hex-decodes it).
+  final String clientEd25519PubkeyHex;
   final String deviceName;
   final String platform;
-  final String nonceBase64;
+
+  /// base64(nonce(12B) || ciphertext || tag) — the nonce is embedded at the
+  /// front of the payload (v1.2.1; no separate nonce field on the wire).
   final String encryptedPayloadBase64;
 
   const PairingCompleteRequest({
     required this.pairingId,
     required this.clientPubkeySpake2Base64,
-    required this.clientEd25519PubkeyBase64,
+    required this.clientEd25519PubkeyHex,
     required this.deviceName,
     required this.platform,
-    required this.nonceBase64,
     required this.encryptedPayloadBase64,
   });
 }
@@ -186,6 +190,10 @@ enum PairingErrorCode {
     switch (code) {
       case 'PAIRING_SPAKE2_FAIL':
         return PairingErrorCode.spake2Fail;
+      case 'NOT_FOUND':
+        // Unknown pairing_id — the hub's §5.2 code for a bogus/expired short
+        // code; user-facing copy is the same "配对码不符" as a SPAKE2 mismatch.
+        return PairingErrorCode.spake2Fail;
       case 'PAIRING_SIG_FAIL':
         return PairingErrorCode.sigFail;
       case 'PAIRING_USED':
@@ -240,6 +248,10 @@ class PairingException implements Exception {
 /// Implementations live where dio/TLS is configured (e.g. an app-side adapter);
 /// the qcopy_sync core depends only on this abstraction.
 abstract class PairingTransport {
+  /// Points the transport at the hub for the next hello/complete exchange
+  /// (the endpoint comes from mDNS `api_port` / the manual host:port input).
+  void setEndpoint(String host, int port);
+
   /// `POST /api/pairing/hello`.
   ///
   /// Throws [PairingHttpException] for non-2xx responses.
@@ -254,13 +266,14 @@ abstract class PairingTransport {
 /// Abstract SPAKE2 primitive (DIP seam — no Dart SPAKE2 package exists).
 ///
 /// The hub uses the RustCrypto `spake2` crate (contract A6). The concrete
-/// implementation (FFI to Rust/Swift, or a pure-Dart port) is injected by the
-/// app package. A correct implementation MUST be byte-compatible with the
-/// `spake2` crate's group + scalar encoding, validated by cross-stack
-/// integration tests against the live hub.
+/// implementation is the pure-Dart port [DartSpake2Client] (byte-compatible,
+/// pinned by test vectors); tests may inject fakes. A correct implementation
+/// MUST be byte-compatible with the `spake2` crate's group + scalar encoding,
+/// validated by cross-stack integration tests against the live hub.
 abstract class Spake2Client {
   /// Begins a SPAKE2 client session with [password] (the TOTP 6-digit value).
-  Spake2Session start({required String password});
+  /// [pairingId] binds the session identities: idA = pairing_id, idB = hub.
+  Spake2Session start({required String password, required String pairingId});
 }
 
 /// A started SPAKE2 session (DIP seam).
@@ -309,9 +322,22 @@ class PairingService {
   /// Returns the hub fingerprint + SPAKE2 pubkey for the UI to display and
   /// the user to confirm. The returned object is fed back into
   /// [completePairing].
-  Future<PairingHelloResponse> fetchHello(String pairingId) {
-    return transport.hello(PairingHelloRequest(pairingId: pairingId));
+  ///
+  /// Throws [PairingException] (typed) for any non-2xx hello response.
+  Future<PairingHelloResponse> fetchHello(String pairingId) async {
+    try {
+      return await transport.hello(PairingHelloRequest(pairingId: pairingId));
+    } on PairingHttpException catch (e) {
+      throw PairingException(
+        PairingErrorCode.fromWire(e.code, e.statusCode),
+        e.reason,
+        statusCode: e.statusCode,
+      );
+    }
   }
+
+  /// Points the transport at the hub for the next hello/complete exchange.
+  void setEndpoint(String host, int port) => transport.setEndpoint(host, port);
 
   /// Phase 2: run SPAKE2 + AEAD and POST /api/pairing/complete, then persist
   /// the fingerprint and ensure an ed25519 key pair exists.
@@ -329,7 +355,9 @@ class PairingService {
     required String platform,
   }) async {
     // SPAKE2: derive client pubkey + shared secret from the TOTP password.
-    final session = spake2.start(password: totpPassword);
+    // Identities bind the session to this invitation (idA=pairing_id,
+    // idB="qcopy-hub") — must match the hub's spake2_start_server.
+    final session = spake2.start(password: totpPassword, pairingId: pairingId);
     final clientPubkeySpake2 = session.publicKey();
     final serverPubkeySpake2 = base64Decode(hello.serverPubkeySpake2Base64);
     final sharedSecret = session.finish(serverPubkeySpake2);
@@ -344,15 +372,20 @@ class PairingService {
     }
 
     // Plaintext = signed challenge proving possession of the ed25519 key.
+    // The hub re-verifies the signature against the registered hex pubkey
+    // (contract v1.2.1 §3.4.2), so the challenge travels as lowercase hex.
     final challenge = _randomBytes(32);
     final signature = await keystore.sign(challenge);
     final plaintext = utf8.encode(
-      jsonEncode({'challenge': base64Encode(challenge), 'signature': signature}),
+      jsonEncode({
+        'challenge': _base64ToHex(base64Encode(challenge)),
+        'signature': signature,
+      }),
     );
 
-    // AEAD seal (ChaCha20-Poly1305). The Poly1305 tag is appended to the
-    // ciphertext to match the Rust hub's `ChaCha20Poly1305::seal` wire layout
-    // (ciphertext || tag, contract §3.4.1).
+    // AEAD seal (ChaCha20-Poly1305). Wire layout (v1.2.1 §3.4.1):
+    // base64( nonce(12B) || ciphertext || tag ) — the nonce is embedded at
+    // the front so the hub's `decrypt_chacha20poly1305` can split it.
     final nonce = _randomBytes(_aeadNonceLength);
     final secretBox = await Chacha20.poly1305Aead().encrypt(
       plaintext,
@@ -360,6 +393,7 @@ class PairingService {
       nonce: nonce,
     );
     final encryptedPayload = <int>[
+      ...nonce,
       ...secretBox.cipherText,
       ...secretBox.mac.bytes,
     ];
@@ -367,10 +401,9 @@ class PairingService {
     final request = PairingCompleteRequest(
       pairingId: pairingId,
       clientPubkeySpake2Base64: base64Encode(clientPubkeySpake2),
-      clientEd25519PubkeyBase64: clientPubB64,
+      clientEd25519PubkeyHex: _base64ToHex(clientPubB64),
       deviceName: deviceName,
       platform: platform,
-      nonceBase64: base64Encode(nonce),
       encryptedPayloadBase64: base64Encode(encryptedPayload),
     );
 
@@ -418,3 +451,9 @@ class PairingService {
   List<int> _randomBytes(int length) =>
       List<int>.generate(length, (_) => _random.nextInt(256));
 }
+
+/// Decodes a base64 string into lowercase hex (device pubkey / challenge
+/// conversion for the v1.2.1 hex wire format).
+String _base64ToHex(String b64) => base64Decode(b64)
+    .map((b) => b.toRadixString(16).padLeft(2, '0'))
+    .join();

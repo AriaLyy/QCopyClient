@@ -84,10 +84,14 @@ void main() {
       // ed25519 public key was generated and submitted.
       final generatedPub = await keystore.getPublicKey();
       expect(generatedPub, isNotNull);
-      expect(captured.clientEd25519PubkeyBase64, generatedPub);
-      // AEAD fields populated.
-      expect(base64Decode(captured.nonceBase64).length, 12);
-      expect(captured.encryptedPayloadBase64, isNotEmpty);
+      // v1.2.1 §3.4.1: DeviceTrust stores the pubkey as 64-char lowercase hex
+      // (the same form the LAN gateway AUTH verifies against) — no PEM.
+      expect(captured.clientEd25519PubkeyHex, matches(RegExp(r'^[0-9a-f]{64}$')));
+      // AEAD fields: the nonce is embedded as the first 12 bytes of the sealed
+      // payload (v1.2.1 — no separate nonce field on the wire), followed by
+      // ciphertext + 16-byte Poly1305 tag.
+      final sealed = base64Decode(captured.encryptedPayloadBase64);
+      expect(sealed.length, greaterThanOrEqualTo(12 + 16));
     });
   });
 
@@ -278,6 +282,15 @@ class FakePairingTransport implements PairingTransport {
   PairingHttpException? completeException;
   PairingCompleteRequest? capturedComplete;
 
+  /// Recorded by [PairingService.setEndpoint] (v1.2.1: the REST endpoint is
+  /// runtime-supplied from the QR / mDNS api_port / manual input).
+  (String host, int port)? endpoint;
+
+  @override
+  void setEndpoint(String host, int port) {
+    endpoint = (host, port);
+  }
+
   @override
   Future<PairingHelloResponse> hello(PairingHelloRequest req) async {
     return helloResponse!;
@@ -300,14 +313,17 @@ class FakeSpake2Client implements Spake2Client {
       List<int>.generate(32, (i) => 0xA0 + i);
 
   @override
-  Spake2Session start({required String password}) {
+  Spake2Session start({required String password, required String pairingId}) {
     // Record the password used (it is the TOTP — proves the SPAKE2 password
-    // binding for AC-T14-1).
+    // binding for AC-T14-1) and the pairing id (v1.2.1: idA binds the session
+    // to this invitation).
     lastPassword = password;
+    lastPairingId = pairingId;
     return _FakeSession();
   }
 
   String? lastPassword;
+  String? lastPairingId;
 }
 
 class _FakeSession implements Spake2Session {

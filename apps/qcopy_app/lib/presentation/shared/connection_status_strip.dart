@@ -1,9 +1,11 @@
-/// T-31 / M-F06: the 3-state connection status strip + detail drawer.
+/// T-31 / M-F06: the 3-state connection status strip + detail drawer, and the
+/// TitleBar dot variant the chat-style assistant uses.
 ///
 /// A 36dp strip pinned above the assistant list showing the live connection
 /// state (online / reconnecting with backoff countdown / offline incl.
 /// needsPairing) and opening a bottom drawer with connection details and
-/// the repair actions (retry / re-pair).
+/// the repair actions (retry / re-pair). [ConnectionStatusDot] is the same
+/// state and the same drawer in an AppBar-leading-sized dot.
 ///
 /// Status source: the kernel `connectionStatusStreamProvider` (overridden
 /// at app startup with the live session stream — see
@@ -45,10 +47,138 @@ final liveConnectionStatusProvider = StreamProvider<ConnectionStatus>(
   (ref) => ref.watch(connectionStatusStreamProvider),
 );
 
+/// The status label + dot colour shared by the strip and the TitleBar dot.
+(String, Color) _statusVisual(
+  AppLocalizations l10n,
+  ConnectionStatus status,
+  ConnectionDetail detail,
+) {
+  final offlineVisual = (l10n.stripOffline, QCopyColors.statusOfflineLight);
+  return switch (status.state) {
+    ConnectionState.online => (
+        l10n.stripOnline(detail.hubAddress ?? detail.deviceId ?? 'hub'),
+        QCopyColors.statusOnlineLight
+      ),
+    ConnectionState.reconnecting => (
+        l10n.stripReconnecting(
+          status.reconnectAttempt + 1,
+          status.secondsToNextRetry ?? 0,
+        ),
+        QCopyColors.statusReconnectingLight
+      ),
+    ConnectionState.offline => offlineVisual,
+    ConnectionState.needsPairing => offlineVisual,
+  };
+}
+
+/// Resolves the live snapshot the two status surfaces render.
+(ConnectionStatus, ConnectionDetail, String, Color) _statusOf(
+  WidgetRef ref,
+  AppLocalizations l10n,
+) {
+  // valueOrNull, not .value: while the session-config seam is not loaded
+  // (unpaired / bootstrap pending) the derived provider degrades to
+  // AsyncError by convention, and the status surface must render offline —
+  // not throw (US-T11 progressive degradation).
+  final status = ref.watch(liveConnectionStatusProvider).valueOrNull ??
+      const ConnectionStatus.offline();
+  final detail = ref.watch(connectionDetailProvider);
+  final (label, color) = _statusVisual(l10n, status, detail);
+  return (status, detail, label, color);
+}
+
+/// Opens the connection detail drawer (retry / re-pair live there).
+Future<void> _openDetailSheet(
+  BuildContext context,
+  ConnectionStatus status,
+  ConnectionDetail detail, {
+  required VoidCallback onRetry,
+  required VoidCallback onRepair,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => _ConnectionDetailSheet(
+      status: status,
+      detail: detail,
+      onRetry: onRetry,
+      onRepair: onRepair,
+    ),
+  );
+}
+
+/// The connection dot for an AppBar leading slot (chat redesign: the status
+/// rides the TitleBar instead of occupying its own row above the stream).
+///
+/// Same state, same live-region announcement and same detail drawer as
+/// [ConnectionStatusStrip] — only the chrome differs.
+class ConnectionStatusDot extends ConsumerWidget {
+  /// Creates the dot.
+  const ConnectionStatusDot({
+    required this.onRetry,
+    required this.onRepair,
+    super.key,
+  });
+
+  /// Invoked from the drawer's "retry now" action.
+  final VoidCallback onRetry;
+
+  /// Invoked from the drawer's "re-pair" action.
+  final VoidCallback onRepair;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final (status, detail, label, color) = _statusOf(ref, l10n);
+
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        liveRegion: true,
+        label: '${l10n.stripTooltip}, $label',
+        excludeSemantics: true,
+        child: InkWell(
+          key: const Key('connection_dot_button'),
+          customBorder: const CircleBorder(),
+          onTap: () => _openDetailSheet(
+            context,
+            status,
+            detail,
+            onRetry: onRetry,
+            onRepair: onRepair,
+          ),
+          child: SizedBox(
+            width: QCopyCompactDimens.touchTargetMin,
+            height: QCopyCompactDimens.touchTargetMin,
+            child: Align(
+              alignment: Alignment.center,
+              child: AnimatedContainer(
+                key: const Key('titlebar_status_dot'),
+                duration: const Duration(milliseconds: 200),
+                width: QCopySpacing.space3,
+                height: QCopySpacing.space3,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The 36dp status strip (UI design §2.2).
 class ConnectionStatusStrip extends ConsumerWidget {
   /// Creates the strip.
-  const ConnectionStatusStrip({required this.onRetry, required this.onRepair, super.key});
+  const ConnectionStatusStrip({
+    required this.onRetry,
+    required this.onRepair,
+    super.key,
+  });
 
   /// Invoked from the drawer's "retry now" action.
   final VoidCallback onRetry;
@@ -59,27 +189,8 @@ class ConnectionStatusStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(liveConnectionStatusProvider).value ??
-        const ConnectionStatus.offline();
-    final detail = ref.watch(connectionDetailProvider);
     final l10n = AppLocalizations.of(context)!;
-
-    final offlineVisual = (l10n.stripOffline, QCopyColors.statusOfflineLight);
-    final (label, color) = switch (status.state) {
-      ConnectionState.online => (
-          l10n.stripOnline(_peerLabel(detail)),
-          QCopyColors.statusOnlineLight
-        ),
-      ConnectionState.reconnecting => (
-          l10n.stripReconnecting(
-            status.reconnectAttempt + 1,
-            status.secondsToNextRetry ?? 0,
-          ),
-          QCopyColors.statusReconnectingLight
-        ),
-      ConnectionState.offline => offlineVisual,
-      ConnectionState.needsPairing => offlineVisual,
-    };
+    final (status, detail, label, color) = _statusOf(ref, l10n);
 
     return SizedBox(
       key: const Key('connection_strip'),
@@ -87,7 +198,13 @@ class ConnectionStatusStrip extends ConsumerWidget {
       child: Tooltip(
         message: l10n.stripTooltip,
         child: InkWell(
-          onTap: () => _openDrawer(context, status, detail),
+          onTap: () => _openDetailSheet(
+            context,
+            status,
+            detail,
+            onRetry: onRetry,
+            onRepair: onRepair,
+          ),
           child: Semantics(
             button: true,
             label: l10n.stripTooltip,
@@ -107,14 +224,22 @@ class ConnectionStatusStrip extends ConsumerWidget {
                     ),
                   ),
                   SizedBox(width: QCopySpacing.space2),
+                  // PRD §5: state changes are announced by screen readers —
+                  // the current state text is a live region (and the only
+                  // labelled node inside the tap-to-open button).
                   Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: QCopyTypographyCompact.bodySm,
-                        color: Theme.of(context).colorScheme.onSurface,
+                    child: Semantics(
+                      liveRegion: true,
+                      label: label,
+                      excludeSemantics: true,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: QCopyTypographyCompact.bodySm,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ),
@@ -127,27 +252,8 @@ class ConnectionStatusStrip extends ConsumerWidget {
       ),
     );
   }
-
-  String _peerLabel(ConnectionDetail detail) =>
-      detail.hubAddress ?? detail.deviceId ?? 'hub';
-
-  Future<void> _openDrawer(
-    BuildContext context,
-    ConnectionStatus status,
-    ConnectionDetail detail,
-  ) {
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => _ConnectionDetailSheet(
-        status: status,
-        detail: detail,
-        onRetry: onRetry,
-        onRepair: onRepair,
-      ),
-    );
-  }
 }
+
 
 class _ConnectionDetailSheet extends ConsumerWidget {
   const _ConnectionDetailSheet({

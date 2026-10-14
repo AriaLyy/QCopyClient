@@ -196,6 +196,24 @@ void main() {
       await expectLater(future, throwsA(isA<PushClipException>()));
       expect(cursorAdvances, isEmpty);
     });
+
+    test('a silent hub surfaces as ACK_TIMEOUT instead of hanging forever',
+        () async {
+      // The unbounded ACK await was the "sending a large file freezes the UI"
+      // root cause: no answer ever, so the caller's future never settled.
+      final impatient = PushClipUseCase(
+        transport: FakeTransport(),
+        dedupGuard: DedupGuard(),
+        advanceCursor: (_) {},
+        ackTimeout: const Duration(milliseconds: 40),
+      );
+
+      await expectLater(
+        impatient.push(_textPayload(dedupHash: 'sha-timeout')),
+        throwsA(isA<PushClipException>()
+            .having((e) => e.code, 'code', 'ACK_TIMEOUT')),
+      );
+    });
   });
 }
 

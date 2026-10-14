@@ -20,9 +20,17 @@
 // ⌘O open, ⌘D download, ⌘P pin, ⌘⌫ delete, Esc clear search.
 library;
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show downloadCacheStoreProvider, previewBytesProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
@@ -66,12 +74,48 @@ class _FileListPageState extends ConsumerState<FileListPage>
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
+  /// Hashes whose completion already opened the save dialog (once each).
+  final Set<String> _saveAsOffered = <String>{};
+
   late final AnimationController _enterController;
   late final Animation<double> _fadeAnimation;
 
-  int _selectedIndex = 0;
+  /// -1 until the keyboard actually moves the cursor — painting row 0 as
+  /// selected on open just looked like a stuck highlight.
+  int _selectedIndex = -1;
   bool _animationsInitialized = false;
   String? _highlightKey;
+
+  /// Offers a freshly downloaded blob through the system save dialog; a
+  /// cancel keeps the cache copy (tap-open still works).
+  Future<void> _offerSaveAs(RecentItem item) async {
+    final path =
+        await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
+    if (!mounted) return;
+    final label = clipDisplayLabel(item);
+    final name = label.isEmpty ? item.dedupHash : label;
+    try {
+      final saved = await ref
+          .read(filePickerProvider)
+          .saveFileAs(fileName: name, sourcePath: path);
+      if (saved != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.fileSavedTo(name)),
+          ),
+        );
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                AppLocalizations.of(context)!.fileSaveFailedSnackbar),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -195,7 +239,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter) {
-      if (_selectedIndex < allItems.length) {
+      if (_selectedIndex >= 0 && _selectedIndex < allItems.length) {
         final item = allItems[_selectedIndex];
         final dlState = state.downloadStateFor(item.dedupHash);
         switch (dlState.status) {
@@ -223,13 +267,13 @@ class _FileListPageState extends ConsumerState<FileListPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyP && isMeta) {
-      if (_selectedIndex < allItems.length) {
+      if (_selectedIndex >= 0 && _selectedIndex < allItems.length) {
         _togglePin(allItems[_selectedIndex]);
       }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.backspace && isMeta) {
-      if (_selectedIndex < allItems.length) {
+      if (_selectedIndex >= 0 && _selectedIndex < allItems.length) {
         _deleteItem(allItems[_selectedIndex]);
       }
       return KeyEventResult.handled;
@@ -243,7 +287,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
 
   void _scrollToSelected(int total) {
     if (!_scrollController.hasClients) return;
-    final target = _selectedIndex * 72.0;
+    final target = _selectedIndex * kFileListRowHeight;
     if (_disableAnimations) {
       _scrollController.jumpTo(
         target.clamp(0.0, _scrollController.position.maxScrollExtent),
@@ -264,6 +308,23 @@ class _FileListPageState extends ConsumerState<FileListPage>
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final asyncState = ref.watch(fileListNotifierProvider);
+
+    // 2026-10: a download reaching `done` opens the system save dialog once
+    // per item (下载 = 选保存位置). Items already done when the page opens are
+    // seeded silently — reopening the list must not spam dialogs.
+    ref.listen(fileListNotifierProvider, (previous, next) {
+      final prevStates = previous?.valueOrNull?.downloadStates;
+      final state = next.valueOrNull;
+      if (state == null || prevStates == null) return;
+      state.downloadStates.forEach((hash, download) {
+        if (download.status != DownloadStatus.downloaded) return;
+        if (prevStates[hash]?.status == DownloadStatus.downloaded) return;
+        if (!_saveAsOffered.add(hash)) return;
+        final matches = state.items.where((i) => i.dedupHash == hash);
+        if (matches.isEmpty) return;
+        unawaited(_offerSaveAs(matches.first));
+      });
+    });
 
     return Focus(
       autofocus: true,
@@ -313,7 +374,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
       leading: IconButton(
         icon: const Icon(Icons.close),
         onPressed: widget.onClose,
-        tooltip: l10n.fileListButtonCancel,
+        // Distinct from the row's Cancel command — the shared key made the
+        // window close button announce itself as "取消".
+        tooltip: l10n.fileListButtonClose,
       ),
     );
   }
@@ -459,18 +522,43 @@ class _FileListPageState extends ConsumerState<FileListPage>
     final dlState = state.downloadStateFor(item.dedupHash);
     final isSelected = absoluteIndex == _selectedIndex ||
         item.dedupHash == _highlightKey;
+    // Image-kind files show their real thumbnail; the bytes only exist for
+    // clips that arrived with an inline preview, so watch lazily by kind.
+    final preview = FileMetadata.fromItem(item).kind == FileClipKind.image
+        ? ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull
+        : null;
 
     return FileListTile(
       key: ValueKey(item.dedupHash),
       item: item,
       downloadState: dlState,
       selected: isSelected,
+      previewBytes: preview == null ? null : Uint8List.fromList(preview),
       onDownload: () => _startDownload(item.dedupHash),
       onCancel: () => _cancelDownload(item.dedupHash),
       onRetry: () => _retryDownload(item.dedupHash),
+      onOpen: () => _openItem(item),
+      onSaveAs: () => _offerSaveAs(item),
       onTogglePin: () => _togglePin(item),
       onDelete: () => _deleteItem(item),
     );
+  }
+
+  /// Opens the cached copy with the OS handler — a refused launch is reported,
+  /// never silently ignored (the row looks identical either way otherwise).
+  Future<void> _openItem(RecentItem item) async {
+    final l10n = AppLocalizations.of(context)!;
+    final path =
+        await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
+    final label = clipDisplayLabel(item);
+    final ok = await ref
+        .read(openClipProvider)
+        .openLocalFile(path, filename: label.isEmpty ? item.dedupHash : label);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.openFailedSnackbar)),
+      );
+    }
   }
 
   String _filterLabel(FileFilterType filter, AppLocalizations l10n) {
@@ -496,11 +584,18 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         QCopySpacing.space4,
-        QCopySpacing.space3,
         QCopySpacing.space4,
-        QCopySpacing.space1,
+        QCopySpacing.space4,
+        QCopySpacing.space2,
       ),
-      child: Text(label, style: theme.textTheme.labelSmall),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+        ),
+      ),
     );
   }
 }
@@ -520,6 +615,8 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Same filter language as the assistant chat: the active pill fills with
+    // the accent, inactive ones are plain text — no button chrome.
     return Padding(
       padding: const EdgeInsets.only(right: QCopySpacing.space2),
       child: GestureDetector(
@@ -527,27 +624,26 @@ class _FilterChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: QCopyMotion.fast,
           curve: QCopyMotion.easeInOut,
+          alignment: Alignment.center,
+          constraints: const BoxConstraints(
+            minHeight: QCopyCompactDimens.chipHeight,
+          ),
           padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space3,
+            horizontal: QCopySpacing.space4,
             vertical: QCopySpacing.space1,
           ),
           decoration: BoxDecoration(
-            color: selected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.surface,
+            color:
+                selected ? theme.colorScheme.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            border: Border.all(
-              color: selected
-                  ? theme.colorScheme.primary
-                  : theme.dividerColor,
-            ),
           ),
           child: Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               color: selected
-                  ? Colors.white
-                  : theme.colorScheme.onSurface,
+                  ? theme.colorScheme.onPrimary
+                  : theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),

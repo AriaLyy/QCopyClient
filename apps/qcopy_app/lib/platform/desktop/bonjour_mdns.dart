@@ -112,11 +112,19 @@ class BonjourMdns implements MdnsInterface {
       port = record.port;
     }
 
+    // v1.2.1 §6: api_port carries the REST endpoint (pairing hello/complete);
+    // fall back to the gateway port for hubs that do not advertise it.
+    final apiPortTxt = txt['api_port'];
+    int? apiPort;
+    if (apiPortTxt != null && apiPortTxt.isNotEmpty) {
+      apiPort = int.tryParse(apiPortTxt);
+    }
     return DiscoveredServer(
       hostname: record.hostname,
       ip: record.ip,
       port: port,
       serverId: serverId,
+      apiPort: apiPort ?? port,
     );
   }
 }

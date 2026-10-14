@@ -17,11 +17,14 @@ library;
 import 'dart:io' show exit, Platform;
 import 'dart:ui';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/global_hotkey.dart';
+import 'package:qcopy_app/platform/desktop/macos_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
 import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
@@ -38,6 +41,7 @@ import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/services/broadcast_handler.dart';
 import 'package:qcopy_app/services/tray_l10n.dart';
+import 'package:qcopy_app/services/window_preferences.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Whether the host OS is Windows (dispatch point for T-40 ~ T-45 arms).
@@ -85,13 +89,14 @@ final mdnsProvider = Provider<MdnsInterface>((ref) {
 /// Resolves to [PollingClipboard] which polls the pasteboard sequence number
 /// via a [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
 /// provider through the abstract [ClipboardInterface] contract (DIP).
-/// Windows arms the poller with the Win32 FFI backend (T-41); macOS keeps
-/// the NSPasteboard MethodChannel backend.
+/// Windows arms the poller with the Win32 FFI backend (T-41); macOS uses
+/// the [MacosPasteboardBackend] MethodChannel to the native
+/// `MacosPasteboardChannel` (T-17).
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
   return PollingClipboard(
     backend: kHostIsWindows
         ? const WinPasteboardBackend()
-        : const MethodChannelPasteboardBackend(),
+        : MacosPasteboardBackend(),
   );
 });
 
@@ -113,14 +118,31 @@ final notificationProvider = Provider<NotificationInterface>((ref) {
 ///
 /// Resolves to [StatusItemTray] (T-19) on macOS or the NotifyIcon
 /// [WindowsTray] (T-43, double-click summons) on Windows. Typed against
-/// [TrayInterface] (DIP) so tests override with a fake tray.
+/// [TrayInterface] (DIP) so tests override with a fake tray. The Windows arm
+/// gets the icon-extraction seams: tray_manager loads icons from a real file
+/// path, so the bundled assets are written under the app support dir first.
 final trayProvider = Provider<TrayInterface>((ref) {
-  return kHostIsWindows ? WindowsTray() : StatusItemTray();
+  return kHostIsWindows
+      ? WindowsTray(
+          bundle: rootBundle,
+          resolveBaseDir: getApplicationSupportDirectory,
+        )
+      : StatusItemTray();
 });
 
 // ---------------------------------------------------------------------------
 // T-19: tray controller wiring (connection status → tray surface)
 // ---------------------------------------------------------------------------
+
+/// Persisted desktop window behaviour, wired to the app support dir.
+///
+/// A plain singleton rather than a provider: `main.dart` must read the
+/// minimize-to-tray choice BEFORE the ProviderScope exists (the window
+/// listener is installed in `main`), and the Settings toggle has to write the
+/// very same file the boot read.
+final WindowPreferences windowPreferences = WindowPreferences(
+  resolveBaseDir: getApplicationSupportDirectory,
+);
 
 /// Resolves localized tray strings for the active platform locale.
 ///
@@ -141,7 +163,10 @@ final trayL10nProvider = FutureProvider<TrayL10n>((ref) async {
 /// navigator.
 final trayControllerProvider = FutureProvider<TrayController>((ref) async {
   final l10n = await ref.watch(trayL10nProvider.future);
-  ref.onDispose(windowIntentBus.close);
+  // windowIntentBus is an app-global singleton: disposing this provider
+  // (container teardown, Flutter hot restart) must NOT close it, or every
+  // tray/hotkey entry point goes silently dead until the process restarts.
+  // The explicit quit path (onQuit below) is the only legitimate close.
   return TrayController(
     tray: ref.watch(trayProvider),
     statusStream: ref.watch(connectionStatusStreamProvider),
@@ -150,6 +175,15 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
       windowIntentBus.emit(
         const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
       );
+    },
+    onOpenFiles: () async {
+      // Normal foreground window (like settings) — the file list is a
+      // workspace surface, not a summon popup.
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.files));
+    },
+    onOpenAssistant: () async {
+      // The 📎 chat/send surface — a normal window like files/settings.
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.assistant));
     },
     onOpenSettings: () async {
       windowIntentBus.emit(const WindowIntent(WindowRoutes.settings));
@@ -173,11 +207,20 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
   );
 });
 
+/// Global-hotkey accelerator that summons the history popup (D-F02):
+/// `ctrl+k` on Windows, `cmd+k` (⌘K) elsewhere.
+///
+/// Consumed by the startup applier (`core/di/app_startup.dart`) when it arms
+/// [hotkeyProvider]; the trigger publishes the history [WindowIntent] — the
+/// exact dispatch the tray's open-popup entry uses (window_shell.dart
+/// filters and routes it against the root navigator).
+final String kHistoryHotkeyAccelerator = kHostIsWindows ? 'ctrl+k' : 'cmd+k';
+
 /// Injects the [HotkeyInterface] implementation (T-21, D-F02).
 ///
-/// Resolves to [GlobalHotkey] backed by the `hotkey_manager` plugin; ⌘K
-/// (Ctrl+K on Windows, T-42) is registered system-wide to summon the history
-/// popup from any foreground application.
+/// Resolves to [GlobalHotkey] backed by the `hotkey_manager` plugin;
+/// [kHistoryHotkeyAccelerator] is registered system-wide by the startup
+/// applier to summon the history popup from any foreground application.
 final hotkeyProvider = Provider<HotkeyInterface>((ref) {
   return GlobalHotkey();
 });
@@ -195,6 +238,11 @@ final autostartProvider = Provider<AutostartService>((ref) {
 /// dedup → system clipboard write + notification. Same contract the mobile
 /// broadcast pipeline fulfils on Android; here the desktop arms from this
 /// file supply clipboard/notifications.
+///
+/// Construction only — the startup applier (core/di/app_startup.dart, desktop
+/// branch) calls [BroadcastHandler.start]; the desktop permission gate is a
+/// no-op (broadcast_providers.dart), so file receipts surface as system
+/// toasts instead of degrading to the in-app banner.
 final desktopBroadcastHandlerProvider = Provider<BroadcastHandler>((ref) {
   final handler = BroadcastHandler(
     incoming: ref.watch(broadcastIncomingProvider),
@@ -202,6 +250,9 @@ final desktopBroadcastHandlerProvider = Provider<BroadcastHandler>((ref) {
     notification: ref.watch(notificationProvider),
     dedupGuard: ref.watch(dedupGuardProvider),
     hasher: const Sha256Hasher(),
+    // Received clips land in the cache + live feed (assistant chat shows
+    // them in place, not only after the next resync).
+    ledger: ref.watch(clipLedgerProvider),
   );
   ref.onDispose(handler.stop);
   return handler;

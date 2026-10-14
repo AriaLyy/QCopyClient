@@ -23,6 +23,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
+import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Reads the byte size of the file at [path].
@@ -92,6 +96,8 @@ class ClipboardWatcher {
     FileHasher? hashFile,
     FileBytesReader? readFileBytes,
     OversizedCallback? onOversized,
+    ClipLedger? ledger,
+    OutboundContentCache? contentCache,
   })  : _clipboard = clipboard,
         _hasher = hasher,
         _dedupGuard = dedupGuard,
@@ -104,7 +110,9 @@ class ClipboardWatcher {
         _fileSizeOf = fileSizeOf ?? _defaultFileSizeOf,
         _hashFile = hashFile ?? _defaultHashFile,
         _readFileBytes = readFileBytes ?? _defaultReadFileBytes,
-        _onOversized = onOversized;
+        _onOversized = onOversized,
+        _ledger = ledger,
+        _contentCache = contentCache;
 
   final ClipboardInterface _clipboard;
   final Sha256Hasher _hasher;
@@ -119,6 +127,15 @@ class ClipboardWatcher {
   final FileHasher _hashFile;
   final FileBytesReader _readFileBytes;
   final OversizedCallback? _onOversized;
+
+  /// When set, an accepted push is mirrored into the local cache + live feed
+  /// (BR-M04: the hub never re-broadcasts a clip to its source device, so
+  /// without this the chat never shows what this device copied).
+  final ClipLedger? _ledger;
+
+  /// Image content is written here BEFORE the push, so a copied picture is
+  /// cached locally even when the hub never answers.
+  final OutboundContentCache? _contentCache;
 
   StreamSubscription<int>? _subscription;
   bool _running = false;
@@ -149,18 +166,32 @@ class ClipboardWatcher {
   /// (for hashing/routing errors, which are non-retryable infrastructure
   /// failures). This method never throws into the stream subscription.
   void _handleChange(int changeCount) {
+    logPipeline('clipboard.watch', 'sequence change detected ($changeCount)');
     // Fire-and-forget: process asynchronously without blocking the stream.
-    _processChange().catchError((Object _) {
+    _processChange().catchError((Object e, StackTrace st) {
       // Swallowed: hashing/routing errors are infrastructure failures that
-      // are not retryable via the offline queue. They are logged at the UI
-      // layer if needed; the watcher stays alive for the next change.
+      // are not retryable via the offline queue. They used to vanish here —
+      // now they reach the pipeline log.
+      logPipelineError('clipboard.watch', e, st);
     });
   }
 
   /// Processes the current clipboard snapshot through the full pipeline.
   Future<void> _processChange() async {
     final snapshot = _clipboard.read();
-    if (snapshot.isEmpty) return;
+    if (snapshot.isEmpty) {
+      // The sequence number moved but nothing readable came out (e.g. a
+      // non-text/image/file format, or an FFI read failure) — say so, this
+      // branch used to swallow copies silently.
+      logPipeline('clipboard.watch',
+          'change detected but snapshot is empty/unreadable — skipped');
+      return;
+    }
+    logPipeline('clipboard.watch',
+        'change detected: kind=${snapshot._kind.name} '
+        'text=${snapshot.text?.length ?? 0}ch '
+        'image=${snapshot.imageBytes?.length ?? 0}B '
+        'file=${snapshot.filePath ?? '-'}');
 
     final now = DateTime.now().millisecondsSinceEpoch;
 
@@ -184,6 +215,7 @@ class ClipboardWatcher {
           snapshot.imageBytes!,
           now,
           snapshot,
+          preview: snapshot.imageBytes,
           buildPayload: (bytes, hash) => _fileRouter.route(
             filename: _kClipboardImageFilename,
             mime: _kClipboardImageMime,
@@ -204,7 +236,8 @@ class ClipboardWatcher {
   ///
   /// [buildPayload] receives the content bytes and sha256 hash, returning the
   /// final [PushClipPayload]. For text this builds a text payload directly;
-  /// for images it delegates to [FileRouter] (inline vs upload).
+  /// for images it delegates to [FileRouter] (inline vs upload). [preview]
+  /// rides along to the ledger so the chat bubble can show the real image.
   Future<void> _processBytes(
     List<int> bytes,
     int clientTs,
@@ -213,22 +246,28 @@ class ClipboardWatcher {
       List<int> bytes,
       String hash,
     ) buildPayload,
+    List<int>? preview,
   }) async {
     final size = bytes.length;
     if (size > _maxBytes) {
+      logPipeline('clipboard.watch',
+          'oversized ${_kindName(snapshot)} ($size B > $_maxBytes) — skipped');
       _onOversized?.call(snapshot, size);
       return;
     }
 
     final hash = await _hasher.hashBytes(bytes);
-    if (_dedupGuard.shouldSkip(hash)) return;
-    // Arm the dedup window immediately so a rapid second copy of the same
-    // content is suppressed before the push ACK arrives. This is idempotent
-    // with the markSeen PushClipUseCase does after ACK (BR-T02).
+    if (_dedupGuard.shouldSkip(hash)) {
+      logPipeline('clipboard.watch',
+          'dedup skip ${_shortHash(hash)} (same content seen recently)');
+      return;
+    }
     _dedupGuard.markSeen(hash);
+    logPipeline('clipboard.watch',
+        'pushing ${_kindName(snapshot)} ${_shortHash(hash)} ($size B)');
 
     final payload = await buildPayload(bytes, hash);
-    await _tryPush(payload);
+    await _tryPush(payload, preview: preview);
   }
 
   /// Processes a file-path snapshot through the pipeline.
@@ -248,31 +287,76 @@ class ClipboardWatcher {
 
     // Streaming hash so the full file is never buffered just for dedup.
     final hash = await _hashFile(path);
-    if (_dedupGuard.shouldSkip(hash)) return;
+    if (_dedupGuard.shouldSkip(hash)) {
+      logPipeline('clipboard.watch',
+          'dedup skip file ${_shortHash(hash)} (seen recently)');
+      return;
+    }
     _dedupGuard.markSeen(hash);
+    logPipeline('clipboard.watch',
+        'pushing file ${_shortHash(hash)} ($size B) path=$path');
 
     final bytes = await _readFileBytes(path);
+    final mime = _sniffMime(path);
     final payload = await _fileRouter.route(
       filename: _basename(path),
-      mime: _sniffMime(path),
+      mime: mime,
       bytes: bytes,
       sourceDevice: _sourceDevice,
       sourceApp: _sourceApp,
       clientTs: clientTs,
     );
-    await _tryPush(payload);
+    // Image files double as their own chat preview (the store caps size).
+    await _tryPush(
+      payload,
+      preview: mime.startsWith('image/') ? bytes : null,
+    );
   }
 
   /// Attempts to push [payload]; on failure enqueues it for later replay.
-  Future<void> _tryPush(PushClipPayload payload) async {
+  Future<void> _tryPush(PushClipPayload payload, {List<int>? preview}) async {
+    final hash = payload.dedupHash;
+    // Persist-before-send: the picture is cached locally before the hub is
+    // contacted, so a failed push still leaves it visible and retryable.
+    final cache = _contentCache;
+    if (cache != null && preview != null && hash != null && hash.isNotEmpty) {
+      await cache.write(hash, preview);
+    }
     try {
-      await _push(payload);
-    } catch (_) {
+      final result = await _push(payload);
+      logPipeline('clipboard.watch',
+          'pushed ${payload.type.name} ${_shortHash(payload.dedupHash ?? '')}');
+      final ledger = _ledger;
+      if (ledger != null && hash != null && hash.isNotEmpty) {
+        await ledger.record(
+          RecentItem(
+            dedupHash: hash,
+            type: _ledgerType(payload.type),
+            payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+            serverTs: result.serverTs,
+            clientTs: payload.clientTs,
+            sourceDevice: payload.sourceDevice,
+            sourceApp: payload.sourceApp,
+          ),
+          preview: preview,
+        );
+      }
+    } catch (e, st) {
       // AC-T17-4: transport/push failure → offline queue for reconnect
       // replay. The queue preserves client_ts ascending order.
+      logPipelineError('clipboard.watch', e, st);
+      logPipeline('clipboard.watch',
+          'push failed — queued for replay (${payload.type.name})');
       _offlineQueue.enqueue(payload);
     }
   }
+
+  static ClipItemType _ledgerType(ClipType type) => switch (type) {
+        ClipType.text => ClipItemType.text,
+        ClipType.image => ClipItemType.image,
+        ClipType.fileSmall => ClipItemType.fileSmall,
+        ClipType.fileLarge => ClipItemType.fileLarge,
+      };
 
   /// Extracts the file name from a path (cross-platform basename).
   static String _basename(String path) {
@@ -320,6 +404,13 @@ const List<MapEntry<String, String>> _mimeTable = [
 
 /// Internal discriminator for clipboard content routing.
 enum _ClipKind { text, image, file, empty }
+
+/// Short kind name for pipeline logs.
+String _kindName(ClipboardSnapshot snapshot) => snapshot._kind.name;
+
+/// First 8 hex chars of a sha256 hash (log-friendly correlation id).
+String _shortHash(String hash) =>
+    hash.length <= 8 ? hash : hash.substring(0, 8);
 
 /// Extension on [ClipboardSnapshot] to resolve the routing kind.
 extension _ClipKindResolver on ClipboardSnapshot {

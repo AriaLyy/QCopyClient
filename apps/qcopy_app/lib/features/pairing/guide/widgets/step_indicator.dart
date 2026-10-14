@@ -1,4 +1,4 @@
-// T-22 (UI §6.1): Top 5-step progress bar for the pairing guide.
+// T-22 (UI §6.1): Top 4-step progress bar for the pairing guide.
 //
 // Shows the current step with filled/hollow circles connected by a line.
 // The indicator reacts to step changes with a 300ms ease-out animation.
@@ -9,7 +9,7 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-/// 5-step progress indicator at the top of the pairing guide (UI §6.1).
+/// 4-step progress indicator at the top of the pairing guide (UI §6.1).
 class PairingStepIndicator extends StatelessWidget {
   /// Creates the step indicator.
   const PairingStepIndicator({
@@ -20,7 +20,7 @@ class PairingStepIndicator extends StatelessWidget {
   /// The active step.
   final PairingStep currentStep;
 
-  /// Maps a [PairingStep] to its 0-based index in the 5-step flow.
+  /// Maps a [PairingStep] to its 0-based index in the 4-step flow.
   int get _index {
     switch (currentStep) {
       case PairingStep.discovery:
@@ -29,12 +29,10 @@ class PairingStepIndicator extends StatelessWidget {
         return 1;
       case PairingStep.fingerprint:
         return 2;
-      case PairingStep.totp:
-        return 3;
       case PairingStep.handshake:
       case PairingStep.success:
       case PairingStep.failure:
-        return 4;
+        return 3;
     }
   }
 
@@ -42,11 +40,11 @@ class PairingStepIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    const stepCount = 4;
     final labels = [
       l10n.pairingGuideStepDiscovery,
       l10n.pairingGuideStepAddress,
       l10n.pairingGuideStepFingerprint,
-      l10n.pairingGuideStepCode,
       l10n.pairingGuideStepHandshake,
     ];
 
@@ -59,7 +57,7 @@ class PairingStepIndicator extends StatelessWidget {
         children: [
           // Circles + connector lines.
           Row(
-            children: List.generate(5, (i) {
+            children: List.generate(stepCount, (i) {
               final isActive = i <= _index;
               return Expanded(
                 child: Row(
@@ -90,7 +88,7 @@ class PairingStepIndicator extends StatelessWidget {
                             fontSize: QCopyTypography.caption,
                             fontWeight: FontWeight.w600,
                             color: isActive
-                                ? Colors.white
+                                ? theme.colorScheme.onPrimary
                                 : (theme.brightness == Brightness.light
                                     ? QCopyColors.fgTertiaryLight
                                     : QCopyColors.fgTertiaryDark),
@@ -98,7 +96,7 @@ class PairingStepIndicator extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (i < 4)
+                    if (i < stepCount - 1)
                       Expanded(
                         child: AnimatedContainer(
                           duration: QCopyMotion.normal,
@@ -119,7 +117,7 @@ class PairingStepIndicator extends StatelessWidget {
           const SizedBox(height: QCopySpacing.space1),
           // Step labels.
           Row(
-            children: List.generate(5, (i) {
+            children: List.generate(stepCount, (i) {
               final isActive = i <= _index;
               return Expanded(
                 child: Text(

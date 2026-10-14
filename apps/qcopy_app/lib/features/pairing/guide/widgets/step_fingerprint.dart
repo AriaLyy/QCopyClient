@@ -22,8 +22,7 @@ class StepFingerprint extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final state = ref.watch(pairingGuideNotifierProvider).valueOrNull ??
-        const PairingGuideState();
+    final state = ref.watch(pairingGuideNotifierProvider);
     final notifier = ref.read(pairingGuideNotifierProvider.notifier);
 
     final fpDisplay = state.fingerprintDisplay ?? '-------- --------';
@@ -99,14 +98,14 @@ class StepFingerprint extends ConsumerWidget {
             children: [
               TextButton(
                 onPressed: () {
-                  // Go back to host input step.
-                  notifier.retryFromDiscovery();
+                  // Go back to the host + pairing-code step.
+                  notifier.retryFromHostInput();
                 },
                 child: Text(l10n.pairingGuideBack),
               ),
               FilledButton(
                 onPressed: state.isFingerprintConfirmed
-                    ? () => notifier.proceedToTotp()
+                    ? () => notifier.confirmAndPair()
                     : null,
                 child: Text(l10n.pairingGuideConfirmContinue),
               ),

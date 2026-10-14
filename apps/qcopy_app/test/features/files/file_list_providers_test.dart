@@ -16,7 +16,9 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -63,6 +65,21 @@ class _FakeLocalStore implements LocalStore {
   Future<void> close() async {}
 }
 
+/// Records the control envelopes (PIN / DELETE) the notifier sends; can be
+/// scripted to throw like an offline session.
+class _RecordingChannel implements PinChannel {
+  _RecordingChannel({this.failWith});
+
+  final Object? failWith;
+  final List<MessageEnvelope> sent = [];
+
+  @override
+  Future<void> send(MessageEnvelope envelope) async {
+    if (failWith != null) throw failWith!;
+    sent.add(envelope);
+  }
+}
+
 /// Fake download service: records calls and gives manual completion control.
 class _FakeDownloadService implements FileDownloadService {
   final List<_FakeDownload> calls = [];
@@ -70,6 +87,7 @@ class _FakeDownloadService implements FileDownloadService {
   @override
   Future<void> download({
     required String storageKey,
+    int? expectedBytes,
     required void Function(double progress) onProgress,
   }) async {
     final pending = _FakeDownload(storageKey);
@@ -94,11 +112,15 @@ class _FakeDownload {
 ProviderContainer _container({
   required _FakeLocalStore store,
   required _FakeDownloadService downloader,
+  PinChannel? channel,
 }) {
   return ProviderContainer(
     overrides: [
       fileListLocalStoreProvider.overrideWithValue(store),
       fileDownloadServiceProvider.overrideWithValue(downloader),
+      // Control-message seam (#8/#9); null = unwired (offline degradation).
+      if (channel != null)
+        fileListControlChannelProvider.overrideWithValue(channel),
     ],
   );
 }
@@ -445,7 +467,8 @@ void main() {
     test('togglePin flips pinned flag and persists', () async {
       final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
       final dl = _FakeDownloadService();
-      final c = _container(store: store, downloader: dl);
+      final channel = _RecordingChannel();
+      final c = _container(store: store, downloader: dl, channel: channel);
       addTearDown(c.dispose);
 
       final notifier = c.read(fileListNotifierProvider.notifier);
@@ -456,6 +479,65 @@ void main() {
       final updated = c.read(fileListNotifierProvider).requireValue;
       expect(updated.fileItems.first.pinned, isTrue);
       expect(store.items.first.pinned, isTrue);
+    });
+
+    test('togglePin sends the hub PIN envelope (#9)', () async {
+      final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
+      final dl = _FakeDownloadService();
+      final channel = _RecordingChannel();
+      final c = _container(store: store, downloader: dl, channel: channel);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      final state = await _read(c);
+
+      await notifier.togglePin(state.fileItems.first);
+
+      expect(channel.sent, hasLength(1));
+      final env = channel.sent.single;
+      expect(env.type, MessageType.pin);
+      expect(env.proto, 'v1');
+      final payload = env.payload as PinPayload;
+      expect(payload.recordId, 'f1');
+      expect(payload.pinned, isTrue);
+    });
+
+    test('togglePin with a failed channel leaves the pin untouched (#9)',
+        () async {
+      final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
+      final dl = _FakeDownloadService();
+      final channel =
+          _RecordingChannel(failWith: PushClipException(code: 'OFFLINE'));
+      final c = _container(store: store, downloader: dl, channel: channel);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      final state = await _read(c);
+
+      await notifier.togglePin(state.fileItems.first);
+
+      final updated = c.read(fileListNotifierProvider).requireValue;
+      expect(updated.fileItems.first.pinned, isFalse,
+          reason: 'hub-first: the local flag must not flip on channel failure');
+      expect(store.items.first.pinned, isFalse);
+      expect(channel.sent, isEmpty);
+    });
+
+    test('togglePin degrades to no-op while unpaired (no channel seam)',
+        () async {
+      final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
+      final dl = _FakeDownloadService();
+      final c = _container(store: store, downloader: dl);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      final state = await _read(c);
+
+      await notifier.togglePin(state.fileItems.first);
+
+      final updated = c.read(fileListNotifierProvider).requireValue;
+      expect(updated.fileItems.first.pinned, isFalse);
+      expect(store.items.first.pinned, isFalse);
     });
 
     test('delete removes item from state and store', () async {
@@ -475,6 +557,55 @@ void main() {
       final updated = c.read(fileListNotifierProvider).requireValue;
       expect(updated.fileItems.length, 1);
       expect(store.items.length, 1);
+    });
+
+    test('delete sends the hub DELETE envelope with the record id (#8)',
+        () async {
+      final store = _FakeLocalStore([
+        _fileLarge(hash: 'f1'),
+        _fileLarge(hash: 'f2'),
+      ]);
+      final dl = _FakeDownloadService();
+      final channel = _RecordingChannel();
+      final c = _container(store: store, downloader: dl, channel: channel);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      final state = await _read(c);
+
+      await notifier.delete(state.fileItems.first);
+      // The envelope send is fire-and-forget; let the microtask land.
+      await Future<void>.delayed(Duration.zero);
+
+      expect(channel.sent, hasLength(1));
+      final env = channel.sent.single;
+      expect(env.type, MessageType.delete);
+      expect(env.proto, 'v1');
+      expect((env.payload as DeletePayload).recordId, 'f1');
+      // Local deletion is unaffected by the remote send.
+      expect(store.items.map((i) => i.dedupHash), ['f2']);
+    });
+
+    test('delete with a failed channel still deletes locally (#8)', () async {
+      final store = _FakeLocalStore([
+        _fileLarge(hash: 'f1'),
+        _fileLarge(hash: 'f2'),
+      ]);
+      final dl = _FakeDownloadService();
+      final channel =
+          _RecordingChannel(failWith: PushClipException(code: 'OFFLINE'));
+      final c = _container(store: store, downloader: dl, channel: channel);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      final state = await _read(c);
+
+      await notifier.delete(state.fileItems.first);
+      await Future<void>.delayed(Duration.zero);
+
+      // Optimistic local delete stands; the remote send failed fast.
+      expect(store.items.map((i) => i.dedupHash), ['f2']);
+      expect(c.read(fileListNotifierProvider).requireValue.fileItems.length, 1);
     });
   });
 }

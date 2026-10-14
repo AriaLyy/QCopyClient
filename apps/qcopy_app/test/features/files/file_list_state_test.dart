@@ -13,6 +13,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -430,6 +431,53 @@ void main() {
       const original = FileListViewState(items: [], error: 'boom');
       final updated = original.copyWith(clearError: true);
       expect(updated.error, isNull);
+    });
+  });
+
+  // Rows written before the metadata codec carried a bare filename in
+  // `payload`. They must still name themselves and answer to the type
+  // filters — this is what made every row read "file" with a grey icon.
+  group('legacy bare-filename payloads', () {
+    RecentItem legacy(String name, String hash) => RecentItem(
+          dedupHash: hash,
+          type: ClipItemType.fileLarge,
+          payload: name,
+          serverTs: 5000,
+          clientTs: 5000,
+        );
+
+    final state = FileListViewState(items: [
+      legacy('notes.txt', 'a'),
+      legacy('holiday.jpg', 'b'),
+      legacy('backup.tar.gz', 'c'),
+    ]);
+
+    test('the extension decides the category when no mime arrived', () {
+      expect(
+        state.copyWith(filter: FileFilterType.document)
+            .filteredFileItems
+            .map((i) => i.dedupHash),
+        ['a'],
+      );
+      expect(
+        state.copyWith(filter: FileFilterType.image)
+            .filteredFileItems
+            .map((i) => i.dedupHash),
+        ['b'],
+      );
+      expect(
+        state.copyWith(filter: FileFilterType.archive)
+            .filteredFileItems
+            .map((i) => i.dedupHash),
+        ['c'],
+      );
+    });
+
+    test('search matches the legacy filename', () {
+      expect(
+        state.copyWith(query: 'holiday').filteredFileItems.single.dedupHash,
+        'b',
+      );
     });
   });
 }

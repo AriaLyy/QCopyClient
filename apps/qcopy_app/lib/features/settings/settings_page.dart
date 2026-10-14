@@ -29,6 +29,7 @@ import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
 import 'dart:io' show Platform;
 import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
+import 'package:qcopy_app/features/settings/widgets/minimize_to_tray_section.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
@@ -72,7 +73,7 @@ class SettingsPage extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     await ref.read(settingsNotifierProvider.notifier).repairPairing();
     if (!context.mounted) return;
-    await Navigator.of(context).pushNamed(Routes.pairing);
+    await Navigator.of(context).pushNamed(pairingEntryRoute());
   }
 
   @override
@@ -135,6 +136,11 @@ class SettingsPage extends ConsumerWidget {
                       SettingsSection(
                         title: l10n.settingsAutostart,
                         child: const AutostartSection(),
+                      ),
+                      SizedBox(height: QCopySpacing.space4),
+                      SettingsSection(
+                        title: l10n.settingsMinimizeToTray,
+                        child: const MinimizeToTraySection(),
                       ),
                     ],
                   ],

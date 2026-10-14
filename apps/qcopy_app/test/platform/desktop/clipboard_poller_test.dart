@@ -66,6 +66,29 @@ void main() {
       });
     });
 
+    test('listening to changeCount alone arms polling (D-F01 regression)', () {
+      fakeAsync((async) {
+        backend.changeCount = 0;
+        final clipboard = PollingClipboard(
+          backend: backend,
+          pollInterval: const Duration(milliseconds: 500),
+        );
+
+        final emitted = <int>[];
+        clipboard.changeCount.listen(emitted.add);
+        // NOTE: no clipboard.start() — subscribing must arm the timer. The
+        // production watcher only ever calls .listen(), so a copy must be
+        // detected without anyone calling start().
+        async.elapse(const Duration(milliseconds: 500));
+        expect(emitted, isEmpty, reason: 'baseline captured at listen');
+
+        backend.changeCount = 5;
+        async.elapse(const Duration(milliseconds: 500));
+        expect(emitted, [5], reason: 'plain .listen() must detect copies');
+        clipboard.stop();
+      });
+    });
+
     test('changeCount stream does NOT emit when the count is unchanged', () {
       fakeAsync((async) {
         backend.changeCount = 5;

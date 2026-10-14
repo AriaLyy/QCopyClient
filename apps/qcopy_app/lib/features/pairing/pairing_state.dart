@@ -11,7 +11,7 @@
 library;
 
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart'
-    show isValidHostPort;
+    show isValidHostPort, pairingCodePattern, normalizePairingCode;
 
 export 'package:qcopy_app/domain/usecases/pair_via_qr.dart'
     show
@@ -30,11 +30,14 @@ abstract final class TotpWindow {
   }
 }
 
-/// Immutable state of the manual host:port + TOTP form (UI §5.2 step-f1).
+/// Immutable state of the manual host:port + pairing-code + TOTP form
+/// (UI §5.2 step-f1).
 class ManualFormState {
   const ManualFormState({
     this.hostPort = '',
     this.hostPortError = false,
+    this.pairingCode = '',
+    this.pairingCodeError = false,
     this.totp = '',
     this.remainingSeconds = 30,
     this.justExpired = false,
@@ -45,6 +48,13 @@ class ManualFormState {
 
   /// Validation sentinel for [hostPort] (danger border + helper text).
   final bool hostPortError;
+
+  /// The hub's 8-char pairing code (contract v1.2.1 §3.4.1: mandatory in the
+  /// hello body — the hub does not resolve an invitation from the TOTP alone).
+  final String pairingCode;
+
+  /// Validation sentinel for [pairingCode].
+  final bool pairingCodeError;
 
   /// The six TOTP digits typed so far (may be partially filled).
   final String totp;
@@ -58,9 +68,19 @@ class ManualFormState {
 
   bool get isTotpComplete => totp.length == 6;
 
-  /// [开始配对] is enabled only when the address is valid and all six
-  /// digits are present (UI §5.3 form rules).
-  bool get canSubmit => isValidHostPort(hostPort) && isTotpComplete;
+  bool get isPairingCodeComplete => pairingCodePattern.hasMatch(pairingCode);
+
+  /// [开始配对] is enabled only when the address is valid, the pairing code is
+  /// complete and all six digits are present (UI §5.3 form rules).
+  bool get canSubmit =>
+      isValidHostPort(hostPort) && isPairingCodeComplete && isTotpComplete;
+
+  /// One character typed/pasted into the pairing-code field: uppercased and
+  /// stripped of anything outside the Crockford alphabet.
+  ManualFormState withPairingCode(String raw) => copyWith(
+        pairingCode: normalizePairingCode(raw),
+        pairingCodeError: false,
+      );
 
   /// Appends one digit (keyboard / cell input); non-digits are ignored.
   ManualFormState withDigit(String digit) {
@@ -95,6 +115,8 @@ class ManualFormState {
   ManualFormState copyWith({
     String? hostPort,
     bool? hostPortError,
+    String? pairingCode,
+    bool? pairingCodeError,
     String? totp,
     int? remainingSeconds,
     bool? justExpired,
@@ -102,6 +124,8 @@ class ManualFormState {
     return ManualFormState(
       hostPort: hostPort ?? this.hostPort,
       hostPortError: hostPortError ?? this.hostPortError,
+      pairingCode: pairingCode ?? this.pairingCode,
+      pairingCodeError: pairingCodeError ?? this.pairingCodeError,
       totp: totp ?? this.totp,
       remainingSeconds: remainingSeconds ?? this.remainingSeconds,
       justExpired: justExpired ?? this.justExpired,

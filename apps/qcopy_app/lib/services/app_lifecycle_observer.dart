@@ -1,7 +1,8 @@
-/// Foreground instant-read lifecycle trigger — T-30 / M4 (US-T04, M-F02).
+/// Foreground instant-read lifecycle trigger — T-30 / M4 (US-T04, M-F02),
+/// chat-draft revision (2026-10 assistant redesign).
 ///
 /// A resident [WidgetsBindingObserver] that starts one
-/// [ResumeClipReader.readAndPush] attempt every time the app returns to the
+/// [ResumeClipReader.readDraft] attempt every time the app returns to the
 /// foreground (`didChangeAppLifecycleState == resumed`) and nothing on any
 /// other state — Android forbids background clipboard access and the PRD
 /// forbids background reads outright (BR-T04), so `resumed` is the only
@@ -9,14 +10,14 @@
 ///
 /// Rapid `paused → resumed` toggling (notification shade pulls, split
 /// screen, fingerprint unlocks) is collapsed by an in-flight guard: while
-/// one read is running, further `resumed` events are dropped. Reads are
-/// idempotent anyway — the use case dedups by content hash — so no queue of
-/// pending reads is kept.
+/// one read is running, further `resumed` events are dropped.
 ///
 /// Results are published, never presented: [reads] exposes every outcome
-/// and [newItems] the accepted items (the assistant-list staggered-entrance
-/// feed). The observer holds no feedback surface — no SnackBar, no Toast,
-/// no notification (A10: the list animation is the whole feedback).
+/// and [drafts] the clipboard texts that should fill the composer (the chat
+/// "draft" pattern — the reader never pushes, the user sends explicitly).
+/// The observer holds no feedback surface — no SnackBar, no Toast, no
+/// notification; the composer's `assistantClipboardDraftHint` is the whole
+/// feedback.
 ///
 /// LoD: the only collaborator is the [ResumeClipReader] abstraction.
 library;
@@ -26,7 +27,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
-import 'package:qcopy_sync/qcopy_sync.dart' show RecentItem;
 
 /// Observes app-lifecycle transitions and triggers instant reads.
 class AppLifecycleObserver extends WidgetsBindingObserver {
@@ -44,7 +44,7 @@ class AppLifecycleObserver extends WidgetsBindingObserver {
   late final StreamController<ResumeReadResult> _readsController =
       StreamController<ResumeReadResult>.broadcast();
 
-  /// True while a readAndPush attempt is running; further `resumed` events
+  /// True while a readDraft attempt is running; further `resumed` events
   /// are dropped (rapid-toggle jitter guard).
   bool _readInFlight = false;
 
@@ -54,12 +54,14 @@ class AppLifecycleObserver extends WidgetsBindingObserver {
   /// and integration consumers.
   Stream<ResumeReadResult> get reads => _readsController.stream;
 
-  /// Items inserted by accepted instant reads — the feed the assistant list
-  /// animates in with a staggered entrance (A10).
-  late final Stream<RecentItem> newItems = _readsController.stream
+  /// Clipboard texts accepted as composer drafts — the feed the chat
+  /// composer fills its text field from (the draft pattern: fill, hint,
+  /// send only on explicit user action).
+  late final Stream<String> drafts = _readsController.stream
       .where((r) =>
-          r.outcome == ResumeReadOutcome.pushed && r.newItem != null)
-      .map((r) => r.newItem!);
+          r.outcome == ResumeReadOutcome.draftReady &&
+          (r.draftText ?? '').isNotEmpty)
+      .map((r) => r.draftText!);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -74,8 +76,8 @@ class AppLifecycleObserver extends WidgetsBindingObserver {
     if (_disposed || _readInFlight) return;
     _readInFlight = true;
     unawaited(
-      _reader.readAndPush().then(_publish).catchError((Object _) {
-        // The reader contract says readAndPush never throws; this is a
+      _reader.readDraft().then(_publish).catchError((Object _) {
+        // The reader contract says readDraft never throws; this is a
         // defensive containment so a broken implementation cannot take the
         // app down. Failures stay silent — the instant read is best-effort.
       }).whenComplete(() => _readInFlight = false),
