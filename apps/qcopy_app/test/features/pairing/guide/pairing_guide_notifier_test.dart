@@ -1,33 +1,28 @@
 // T-22 unit tests: PairingGuideNotifier state machine (UI §6, AC-T22-1..6).
 //
 // Seam under test: PairingGuideNotifier — the Riverpod AsyncNotifier that
-// drives the 5-step pairing PageView. Providers are overridden with
-// in-memory fakes so no real mDNS / HTTP / Keychain I/O occurs.
-import 'dart:async';
+// drives the pairing flow over the v1.2.1 REST SPAKE2 handshake (hello →
+// fingerprint confirm → complete → gateway AUTH). Providers are overridden
+// with in-memory fakes so no real mDNS / sockets / Keychain I/O occurs.
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
+import 'package:qcopy_app/platform/mobile/android_keystore.dart'
+    show SecureStorageBackend;
+import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-// ---------------------------------------------------------------------------
-// Test fakes
-// ---------------------------------------------------------------------------
-
 class _FakeMdns implements MdnsInterface {
-  _FakeMdns(this._servers, {this.delay = Duration.zero});
+  _FakeMdns(this._servers);
   final List<DiscoveredServer> _servers;
-  final Duration delay;
 
   @override
   Future<List<DiscoveredServer>> discover({
     Duration timeout = const Duration(seconds: 5),
   }) async {
-    if (delay > Duration.zero) {
-      await Future.delayed(delay);
-    }
     return List.of(_servers);
   }
 }
@@ -41,113 +36,264 @@ class _ThrowingMdns implements MdnsInterface {
   }
 }
 
-class _FakePairingService extends PairingService {
-  _FakePairingService({
-    required this.helloResponse,
-    this.completeResult,
-    this.completeError,
-  }) : super(
-          transport: _NoopTransport(),
-          spake2: _NoopSpake2(),
-          keystore: _NoopKeystore(),
-          fingerprintStore: _NoopFingerprintStore(),
-          random: Random(42),
-        );
+/// Records the gateway AUTH leg of the flow and replays a canned result.
+/// The v1.2.1 guide pairs over REST, so startPairing/confirm are unused.
+class _FakePairingClient implements LanPairingClient {
+  _FakePairingClient({
+    this.challenge,
+    this.result,
+  });
 
-  PairingHelloResponse helloResponse;
-  PairingResult? completeResult;
-  PairingException? completeError;
+  LanPairingChallenge? challenge;
+  Object? startError;
+  LanPairingResult? result;
+  Object? confirmError;
+
+  int startCalls = 0;
+  int confirmCalls = 0;
+  int authenticateCalls = 0;
+  String? lastPairCode;
+  String? lastHost;
+  int? lastPort;
+  String? lastPlatform;
+  String? lastDeviceId;
 
   @override
-  Future<PairingHelloResponse> fetchHello(String pairingId) async {
+  Future<LanPairingChallenge> startPairing({
+    required String host,
+    required int port,
+    required String pairCode,
+    required String deviceName,
+    required String platform,
+  }) async {
+    startCalls++;
+    lastHost = host;
+    lastPort = port;
+    lastPairCode = pairCode;
+    lastPlatform = platform;
+    final error = startError;
+    if (error != null) throw error;
+    return challenge!;
+  }
+
+  @override
+  Future<LanPairingResult> confirm(LanPairingChallenge challenge) async {
+    confirmCalls++;
+    final error = confirmError;
+    if (error != null) throw error;
+    return result!;
+  }
+
+  @override
+  Future<LanPairingResult> authenticate({
+    required String host,
+    required int port,
+    required String deviceId,
+  }) async {
+    authenticateCalls++;
+    lastHost = host;
+    lastPort = port;
+    lastDeviceId = deviceId;
+    final error = confirmError;
+    if (error != null) throw error;
+    return result!;
+  }
+
+  @override
+  KeyStoreInterface get keystore => throw UnimplementedError();
+
+  @override
+  FingerprintStore? get fingerprintStore => null;
+}
+
+/// Test-only challenge stand-in (never handed to the real client).
+class _TestChallenge implements LanPairingChallenge {
+  const _TestChallenge(this.fingerprint);
+
+  @override
+  final String fingerprint;
+
+  @override
+  String get serverChallengeHex => '01' * 32;
+
+  @override
+  String get serverCertPem => '-----BEGIN CERTIFICATE-----';
+
+  @override
+  String get serverEphemeralPubBase64 => '';
+
+  @override
+  void close() {}
+}
+
+class _RecordingTrustStore implements SecureTrustStore {
+  final deviceIdWrites = <String>[];
+  final hubAddressWrites = <String>[];
+  final restAddressWrites = <String>[];
+  final certWrites = <String>[];
+
+  @override
+  SecureDeviceIdStore get deviceIdStore => _DeviceIdRecorder(deviceIdWrites);
+
+  @override
+  SecureHubAddressStore get hubAddressStore =>
+      _HubAddressRecorder(hubAddressWrites);
+
+  @override
+  SecureHubAddressStore get restAddressStore =>
+      _HubAddressRecorder(restAddressWrites);
+
+  @override
+  SecureServerCertStore get serverCertStore => _CertRecorder(certWrites);
+
+  @override
+  SecureStorageBackend get backend => throw UnimplementedError();
+
+  @override
+  SecureFingerprintStore get fingerprintStore => throw UnimplementedError();
+
+  @override
+  Future<void> clearTrust() async {}
+}
+
+class _DeviceIdRecorder implements SecureDeviceIdStore {
+  _DeviceIdRecorder(this.writes);
+  final List<String> writes;
+
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String deviceId) async => writes.add(deviceId);
+}
+
+class _HubAddressRecorder implements SecureHubAddressStore {
+  _HubAddressRecorder(this.writes);
+  final List<String> writes;
+
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String hostPort) async => writes.add(hostPort);
+}
+
+class _CertRecorder implements SecureServerCertStore {
+  _CertRecorder(this.writes);
+  final List<String> writes;
+
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String pem) async => writes.add(pem);
+}
+
+/// REST pairing transport fake: replays canned hello/complete, records the
+/// endpoint + complete requests.
+class _FakeRestTransport implements PairingTransport {
+  String? host;
+  int? port;
+  final List<String> helloPairingIds = [];
+  final List<PairingCompleteRequest> completeRequests = [];
+  PairingHelloResponse helloResponse = const PairingHelloResponse(
+    serverId: 'srv-0001',
+    serverFingerprint: _kFingerprint,
+    protoVersion: 'v1',
+    serverPubkeySpake2Base64: 'AAAA',
+  );
+  PairingCompleteResponse completeResponse = const PairingCompleteResponse(
+    deviceId: 'dev-77',
+    serverCertPem: '-----BEGIN CERTIFICATE-----\nAbC\n-----END',
+    serverSignature: 'c2ln',
+    pairedAt: 1700000000000,
+  );
+  Object? helloError;
+  Object? completeError;
+
+  @override
+  void setEndpoint(String host, int port) {
+    this.host = host;
+    this.port = port;
+  }
+
+  @override
+  Future<PairingHelloResponse> hello(PairingHelloRequest request) async {
+    helloPairingIds.add(request.pairingId);
+    final error = helloError;
+    if (error != null) throw error;
     return helloResponse;
   }
 
   @override
-  Future<PairingResult> completePairing({
-    required String pairingId,
-    required String totpPassword,
-    required PairingHelloResponse hello,
-    required String deviceName,
-    required String platform,
-  }) async {
-    if (completeError != null) {
-      throw completeError!;
-    }
-    return completeResult ??=
-        PairingResult(deviceId: 'dev-123', serverCertPem: '', serverFingerprint: hello.serverFingerprint);
+  Future<PairingCompleteResponse> complete(
+      PairingCompleteRequest request) async {
+    completeRequests.add(request);
+    final error = completeError;
+    if (error != null) throw error;
+    return completeResponse;
   }
 }
 
-class _NoopTransport implements PairingTransport {
-  @override
-  Future<PairingCompleteResponse> complete(PairingCompleteRequest request) {
-    throw UnimplementedError();
-  }
+/// SPAKE2 seam fake: deterministic pub/secret without real crypto.
+class _StaticSpake2 implements Spake2Client {
+  final passwords = <String>[];
+  final pairingIds = <String>[];
 
   @override
-  Future<PairingHelloResponse> hello(PairingHelloRequest request) {
-    throw UnimplementedError();
-  }
-}
-
-class _NoopSpake2 implements Spake2Client {
-  @override
-  Spake2Session start({required String password}) {
-    throw UnimplementedError();
+  Spake2Session start({required String password, required String pairingId}) {
+    passwords.add(password);
+    pairingIds.add(pairingId);
+    return _StaticSession();
   }
 }
 
-class _NoopKeystore implements KeyStoreInterface {
+class _StaticSession implements Spake2Session {
   @override
-  Future<String?> getPublicKey() async => null;
+  List<int> publicKey() => [1, 2, 3];
 
   @override
-  Future<String> generateKeyPair() async => '';
-
-  @override
-  Future<String> sign(List<int> data) async => '';
+  List<int> finish(List<int> peerPublicKey) => List<int>.filled(32, 9);
 }
 
-class _NoopFingerprintStore implements FingerprintStore {
-  String? _fp;
+class _FakeKeyStore implements KeyStoreInterface {
+  /// base64 of bytes 00 01 .. 07 → hex 0001020304050607.
+  static const String publicKeyB64 = 'AAECAwQFBgc=';
 
   @override
-  Future<String?> getFingerprint() async => _fp;
+  Future<String> generateKeyPair() async => publicKeyB64;
 
   @override
-  Future<void> setFingerprint(String fingerprint) async {
-    _fp = fingerprint;
-  }
+  Future<String?> getPublicKey() async => publicKeyB64;
 
+  @override
+  Future<String> sign(List<int> challenge) async => 'c2ln';
+}
+
+class _MemFingerprintStore implements FingerprintStore {
+  String? _value;
   @override
   Future<void> close() async {}
+  @override
+  Future<String?> getFingerprint() async => _value;
+  @override
+  Future<void> setFingerprint(String fingerprint) async => _value = fingerprint;
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-ProviderContainer _container({
-  MdnsInterface? mdns,
-  PairingService? pairing,
-}) {
-  final container = ProviderContainer(overrides: [
-    pairingGuideMdnsProvider.overrideWithValue(mdns ?? _FakeMdns(const [])),
-    if (pairing != null) pairingServiceProvider.overrideWithValue(pairing),
-  ]);
-  addTearDown(container.dispose);
-  return container;
-}
+const _kFingerprint = 'a1b2c3d4e5f6a7b8';
 
-PairingHelloResponse _helloResponse({String fp = 'a1b2c3d4e5f6a7b8'}) {
-  return PairingHelloResponse(
-    serverId: 'srv-001',
-    serverFingerprint: fp,
-    protoVersion: 'v1',
-    serverPubkeySpake2Base64: 'AAAA',
-  );
-}
+LanPairingChallenge _challenge() => const _TestChallenge(_kFingerprint);
+
+LanPairingResult _result() => const LanPairingResult(
+      deviceId: 'dev-77',
+      serverFingerprint: _kFingerprint,
+      serverCertPem: '-----BEGIN CERTIFICATE-----\nAbC\n-----END',
+      serverTs: 1700000000000,
+    );
 
 DiscoveredServer _server({String id = 'a1b2c3d4'}) {
   return DiscoveredServer(
@@ -158,32 +304,64 @@ DiscoveredServer _server({String id = 'a1b2c3d4'}) {
   );
 }
 
-/// Reads the notifier, pumps enough microtasks for async build to settle.
+ProviderContainer _container({
+  MdnsInterface? mdns,
+  LanPairingClient? client,
+  SecureTrustStore? trust,
+  _FakeRestTransport? rest,
+  _StaticSpake2? spake2,
+  KeyStoreInterface? keystore,
+  FingerprintStore? fingerprintStore,
+}) {
+  final container = ProviderContainer(overrides: [
+    pairingGuideMdnsProvider.overrideWithValue(mdns ?? _FakeMdns(const [])),
+    lanPairingClientProvider.overrideWithValue(
+        client ?? _FakePairingClient(challenge: _challenge(), result: _result())),
+    pairingServiceProvider.overrideWithValue(
+      PairingService(
+        transport: rest ?? _FakeRestTransport(),
+        spake2: spake2 ?? _StaticSpake2(),
+        keystore: keystore ?? _FakeKeyStore(),
+        fingerprintStore: fingerprintStore ?? _MemFingerprintStore(),
+        random: Random(1),
+      ),
+    ),
+    guideTrustStoreProvider.overrideWithValue(trust ?? _RecordingTrustStore()),
+    deviceNameProvider.overrideWithValue('test-pc'),
+    platformNameProvider.overrideWithValue('windows'),
+  ]);
+  addTearDown(container.dispose);
+  return container;
+}
+
+/// Reads the notifier, pumping microtasks so the build settles.
 Future<PairingGuideNotifier> _read(ProviderContainer container) async {
-  // Trigger the AsyncNotifier build.
   container.read(pairingGuideNotifierProvider);
-  // Allow the async build() to complete.
-  await Future.microtask(() {});
-  await Future.microtask(() {});
+  await Future<void>.delayed(Duration.zero);
   return container.read(pairingGuideNotifierProvider.notifier);
 }
 
 PairingGuideState _state(ProviderContainer container) {
-  return container.read(pairingGuideNotifierProvider).requireValue;
+  return container.read(pairingGuideNotifierProvider);
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+/// Drives the flow to the fingerprint step (hello received).
+Future<void> _reachFingerprint(
+  ProviderContainer container,
+  PairingGuideNotifier notifier,
+) async {
+  notifier.setHostPort('192.168.1.10:8443');
+  notifier.setPairingCode('ABCD2345');
+  notifier.setTotp('123456');
+  await notifier.startPairing();
+  expect(_state(container).step, PairingStep.fingerprint);
+}
 
 void main() {
-  group('PairingGuideNotifier (AC-T22-1: discovery)', () {
+  group('AC-T22-1: discovery', () {
     test('initial state is discovery step with empty list', () async {
       final container = _container();
-      final notifier = await _read(container);
-      // Trigger discovery.
-      await notifier.startDiscovery();
-      await Future.microtask(() {});
+      await _read(container);
 
       final s = _state(container);
       expect(s.step, PairingStep.discovery);
@@ -192,15 +370,15 @@ void main() {
     });
 
     test('startDiscovery populates server list from mDNS', () async {
-      final servers = [_server(id: 'aabbccdd'), _server(id: '11223344')];
-      final container = _container(mdns: _FakeMdns(servers));
+      final container = _container(
+        mdns: _FakeMdns([_server(id: 'aabbccdd'), _server(id: '11223344')]),
+      );
       final notifier = await _read(container);
 
       await notifier.startDiscovery();
-      await Future.microtask(() {});
 
       final s = _state(container);
-      expect(s.discoveredServers.length, 2);
+      expect(s.discoveredServers, hasLength(2));
       expect(s.isDiscovering, isFalse);
     });
 
@@ -209,14 +387,14 @@ void main() {
       final notifier = await _read(container);
 
       await notifier.startDiscovery();
-      await Future.microtask(() {});
 
       final s = _state(container);
       expect(s.discoveredServers, isEmpty);
       expect(s.isDiscovering, isFalse);
     });
 
-    test('selectServer pre-fills host:port and advances to hostInput', () async {
+    test('selectServer pre-fills host:port and advances to hostInput',
+        () async {
       final container = _container();
       final notifier = await _read(container);
 
@@ -239,507 +417,237 @@ void main() {
     });
   });
 
-  group('PairingGuideNotifier (AC-T22-2: fingerprint gate)', () {
-    test('proceedToHello validates host:port and pairingId', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
+  group('AC-T22-2: pairing-code input → hello', () {
+    test('invalid inputs keep step 1 with error sentinels, no dial',
+        () async {
+      final rest = _FakeRestTransport();
+      final container = _container(rest: rest);
       final notifier = await _read(container);
 
-      // Move to hostInput step first.
       notifier.enterManually();
-      // Missing pairingId and invalid host.
-      notifier.setHostPort('invalid');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
+      notifier.setHostPort('not-a-host');
+      notifier.setPairingCode('XYZ');
+      await notifier.startPairing();
 
       final s = _state(container);
-      expect(s.hostPortError, 'invalid');
-      expect(s.pairingIdError, 'required');
       expect(s.step, PairingStep.hostInput);
+      expect(s.hostPortError, isNotNull);
+      expect(s.pairingCodeError, isNotNull);
+      expect(rest.helloPairingIds, isEmpty);
     });
 
-    test('proceedToHello success advances to fingerprint step', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
+    test('valid inputs call REST hello and land on the fingerprint step',
+        () async {
+      final rest = _FakeRestTransport();
+      final container = _container(rest: rest);
       final notifier = await _read(container);
 
       notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
+      notifier.setPairingCode('abcd2345');
+      notifier.setTotp('123456');
+      await notifier.startPairing();
 
       final s = _state(container);
       expect(s.step, PairingStep.fingerprint);
-      expect(s.helloResponse?.serverFingerprint, 'a1b2c3d4e5f6a7b8');
-      expect(s.fingerprintConfirm, FingerprintConfirm.none);
+      expect(s.serverFingerprint, _kFingerprint);
+      expect(s.fingerprintDisplay, 'a1b2c3d4 e5f6a7b8');
+      expect(rest.host, '192.168.1.10');
+      expect(rest.port, 8443);
+      expect(rest.helloPairingIds.single, 'ABCD2345'); // uppercased
     });
 
-    test('fingerprintDisplay formats first 8 bytes as two groups', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
+    test('connect failure stays on step 1 with the inline error', () async {
+      final rest = _FakeRestTransport();
+      rest.helloError = const PairingHttpException(
+        statusCode: 0,
+        code: null,
+        reason: 'http error: Connection refused',
+      );
+      final container = _container(rest: rest);
       final notifier = await _read(container);
 
+      notifier.enterManually();
       notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
+      notifier.setPairingCode('ABCD2345');
+      notifier.setTotp('123456');
+      await notifier.startPairing();
 
       final s = _state(container);
-      expect(s.fingerprintDisplay, 'a1b2c3d4 e5f6a7b8');
+      expect(s.step, PairingStep.hostInput);
+      expect(s.isConnecting, isFalse);
+      expect(s.helloError, contains('refused'));
     });
 
-    test('isFingerprintConfirmed is false until user selects match', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-
-      var s = _state(container);
-      expect(s.isFingerprintConfirmed, isFalse);
-
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      s = _state(container);
-      expect(s.isFingerprintConfirmed, isTrue);
-    });
-
-    test('proceedToTotp only advances when match is selected', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-
-      // Without confirming — should stay.
-      notifier.proceedToTotp();
-      expect(_state(container).step, PairingStep.fingerprint);
-
-      // After confirming match — should advance.
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      expect(_state(container).step, PairingStep.totp);
-    });
-
-    test('mismatch does not advance to TOTP', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-
-      notifier.setFingerprintConfirm(FingerprintConfirm.mismatch);
-      notifier.proceedToTotp();
-
-      expect(_state(container).step, PairingStep.fingerprint);
-    });
-  });
-
-  group('PairingGuideNotifier (AC-T22-3: TOTP)', () {
-    test('setTotpDigit accepts single digit and pads string', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      // Navigate to TOTP step.
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-
-      // Set digit at index 0.
-      notifier.setTotpDigit(0, '1');
-      expect(_state(container).totp.substring(0, 1), '1');
-
-      // Set digit at index 5.
-      notifier.setTotpDigit(5, '9');
-      expect(_state(container).totp.length, 6);
-    });
-
-    test('isTotpComplete is true when all 6 digits are entered', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-
-      expect(_state(container).isTotpComplete, isFalse);
-
-      notifier.pasteTotp('123456');
-      expect(_state(container).isTotpComplete, isTrue);
-    });
-
-    test('pasteTotp strips non-digits and truncates to 6', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-
-      notifier.pasteTotp('12-34-56-78');
-      expect(_state(container).totp, '123456');
-    });
-
-    test('tickTotpCountdown decrements remaining seconds', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-
-      final initial = _state(container).totpRemainingSeconds;
-      notifier.tickTotpCountdown();
-      expect(_state(container).totpRemainingSeconds, initial - 1);
-    });
-
-    test('countdown expiry resets TOTP input', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-
-      notifier.pasteTotp('123456');
-      expect(_state(container).isTotpComplete, isTrue);
-
-      // Tick to expiry (30 ticks: 30→29→...→1→0→reset to 30).
-      for (var i = 0; i < 30; i++) {
-        notifier.tickTotpCountdown();
-      }
-
-      expect(_state(container).totp, isEmpty);
-      expect(_state(container).totpRemainingSeconds, kTotpStepSeconds);
-    });
-  });
-
-  group('PairingGuideNotifier (AC-T22-4: failure routing)', () {
-    test('SPAKE2_FAIL routes to failure step with code', () async {
-      final pairing = _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: PairingException(
-          PairingErrorCode.spake2Fail,
-          'TOTP mismatch',
-          statusCode: 401,
-        ),
+    test('rejected invitation (NOT_FOUND) routes to the failure step',
+        () async {
+      final rest = _FakeRestTransport();
+      rest.helloError = const PairingHttpException(
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        reason: 'pairing session not found',
       );
-      final container = _container(pairing: pairing);
+      final container = _container(rest: rest);
       final notifier = await _read(container);
 
       notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-
-      await notifier.startHandshake();
-      await Future.microtask(() {});
+      notifier.setPairingCode('ZZZZZZZZ');
+      notifier.setTotp('123456');
+      await notifier.startPairing();
 
       final s = _state(container);
       expect(s.step, PairingStep.failure);
       expect(s.failureCode, PairingErrorCode.spake2Fail);
-    });
-
-    test('SIG_FAIL routes to failure step with code', () async {
-      final pairing = _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: PairingException(
-          PairingErrorCode.sigFail,
-          'Signature error',
-          statusCode: 401,
-        ),
-      );
-      final container = _container(pairing: pairing);
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-
-      await notifier.startHandshake();
-      await Future.microtask(() {});
-
-      expect(_state(container).failureCode, PairingErrorCode.sigFail);
-    });
-
-    test('USED routes to failure step with code', () async {
-      final pairing = _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: PairingException(
-          PairingErrorCode.used,
-          'Already used',
-          statusCode: 410,
-        ),
-      );
-      final container = _container(pairing: pairing);
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-
-      await notifier.startHandshake();
-      await Future.microtask(() {});
-
-      expect(_state(container).failureCode, PairingErrorCode.used);
-    });
-
-    test('BLOCKED routes to failure step with blockedMinutes', () async {
-      final pairing = _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: PairingException(
-          PairingErrorCode.blocked,
-          'Rate limited',
-          statusCode: 429,
-        ),
-      );
-      final container = _container(pairing: pairing);
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-
-      await notifier.startHandshake();
-      await Future.microtask(() {});
-
-      final s = _state(container);
-      expect(s.failureCode, PairingErrorCode.blocked);
-      expect(s.blockedMinutes, isNotNull);
-    });
-
-    test('network error routes to failure step with unknown code', () async {
-      final pairing = _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: null,
-      );
-      final container = _container(pairing: pairing);
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-
-      // Override completePairing to throw a non-PairingException.
-      pairing.completeError = null;
-      // Can't easily make _FakePairingService throw a generic Exception,
-      // so test unknown path via a custom service.
-      final container2 = _container(pairing: _NetworkErrorPairingService(
-        helloResponse: _helloResponse(),
-      ));
-      final notifier2 = await _read(container2);
-
-      notifier2.setHostPort('192.168.1.10:8443');
-      notifier2.setPairingId('pair-abc');
-      await notifier2.proceedToHello();
-      await Future.microtask(() {});
-      notifier2.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier2.proceedToTotp();
-      notifier2.pasteTotp('123456');
-
-      await notifier2.startHandshake();
-      await Future.microtask(() {});
-
-      final s = _state(container2);
-      expect(s.step, PairingStep.failure);
-      expect(s.failureCode, PairingErrorCode.unknown);
-    });
-
-    test('success routes to success step with result', () async {
-      final pairing = _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeResult: PairingResult(
-          deviceId: 'dev-999',
-          serverCertPem: 'cert',
-          serverFingerprint: 'a1b2c3d4e5f6a7b8',
-        ),
-      );
-      final container = _container(pairing: pairing);
-      final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-
-      await notifier.startHandshake();
-      await Future.microtask(() {});
-
-      final s = _state(container);
-      expect(s.step, PairingStep.success);
-      expect(s.result?.deviceId, 'dev-999');
-      expect(s.isHandshaking, isFalse);
+      expect(s.helloError, isNull);
     });
   });
 
-  group('PairingGuideNotifier (failure recovery)', () {
-    test('retryFromTotp returns to TOTP step and clears failure', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: PairingException(
-          PairingErrorCode.spake2Fail,
-          'fail',
-        ),
-      ));
+  group('AC-T22-3: fingerprint gate', () {
+    test('confirm requires an explicit match selection', () async {
+      final rest = _FakeRestTransport();
+      final client = _FakePairingClient(
+        challenge: _challenge(),
+        result: _result(),
+      );
+      final container = _container(rest: rest, client: client);
+      final notifier = await _read(container);
+      await _reachFingerprint(container, notifier);
+
+      await notifier.confirmAndPair();
+
+      final s = _state(container);
+      expect(s.step, PairingStep.fingerprint);
+      expect(rest.completeRequests, isEmpty);
+      expect(client.authenticateCalls, 0);
+    });
+
+    test('confirmed fingerprint completes pairing and persists trust',
+        () async {
+      final rest = _FakeRestTransport();
+      final client = _FakePairingClient(
+        challenge: _challenge(),
+        result: _result(),
+      );
+      final trust = _RecordingTrustStore();
+      final spake2 = _StaticSpake2();
+      final container = _container(
+          rest: rest, client: client, trust: trust, spake2: spake2);
+      final notifier = await _read(container);
+      await _reachFingerprint(container, notifier);
+
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      await notifier.confirmAndPair();
+
+      final s = _state(container);
+      expect(s.step, PairingStep.success);
+      expect(s.result?.deviceId, 'dev-77');
+      // SPAKE2 password = the TOTP; identities bind the pairing id.
+      expect(spake2.passwords.single, '123456');
+      expect(spake2.pairingIds.single, 'ABCD2345');
+      // The device pubkey travels as lowercase hex (v1.2.1).
+      expect(rest.completeRequests.single.clientEd25519PubkeyHex,
+          '0001020304050607');
+      // Gateway session AUTH ran with the assigned device id on 9443.
+      expect(client.authenticateCalls, 1);
+      expect(client.lastDeviceId, 'dev-77');
+      expect(client.lastPort, 9443);
+      // Trust material: device id + GATEWAY address + cert.
+      expect(trust.deviceIdWrites, ['dev-77']);
+      expect(trust.hubAddressWrites, ['192.168.1.10:9443']);
+      // The REST endpoint pairing ran against is stored separately — file
+      // upload/download cannot reach the raw-TCP gateway port (contract §6).
+      expect(trust.restAddressWrites, ['http://192.168.1.10:8443']);
+      expect(trust.certWrites, isNotEmpty);
+    });
+
+    test('BLOCKED at complete routes to the failure step with minutes',
+        () async {
+      final rest = _FakeRestTransport();
+      rest.completeError = const PairingHttpException(
+        statusCode: 429,
+        code: 'BLOCKED',
+        reason: 'ip blocked',
+      );
+      final container = _container(rest: rest);
+      final notifier = await _read(container);
+      await _reachFingerprint(container, notifier);
+
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      await notifier.confirmAndPair();
+
+      final s = _state(container);
+      expect(s.step, PairingStep.failure);
+      expect(s.failureCode, PairingErrorCode.blocked);
+      expect(s.blockedMinutes, 5);
+    });
+  });
+
+  group('failure recovery', () {
+    test('retryFromHostInput returns to step 1 and clears failure', () async {
+      final rest = _FakeRestTransport();
+      rest.helloError = const PairingHttpException(
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        reason: 'pairing session not found',
+      );
+      final container = _container(rest: rest);
       final notifier = await _read(container);
 
       notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-      await notifier.startHandshake();
-      await Future.microtask(() {});
-
+      notifier.setPairingCode('ZZZZZZZZ');
+      notifier.setTotp('123456');
+      await notifier.startPairing();
       expect(_state(container).step, PairingStep.failure);
 
-      notifier.retryFromTotp();
+      notifier.retryFromHostInput();
+
       final s = _state(container);
-      expect(s.step, PairingStep.totp);
+      expect(s.step, PairingStep.hostInput);
       expect(s.failureCode, isNull);
-      expect(s.totp, isEmpty);
+      expect(s.serverFingerprint, isNull);
+      expect(s.fingerprintConfirm, FingerprintConfirm.none);
     });
 
     test('retryFromDiscovery returns to discovery step', () async {
-      final container = _container(pairing: _FakePairingService(
-        helloResponse: _helloResponse(),
-        completeError: PairingException(
-          PairingErrorCode.used,
-          'used',
-        ),
-      ));
+      final container = _container();
       final notifier = await _read(container);
-
-      notifier.setHostPort('192.168.1.10:8443');
-      notifier.setPairingId('pair-abc');
-      await notifier.proceedToHello();
-      await Future.microtask(() {});
-      notifier.setFingerprintConfirm(FingerprintConfirm.match);
-      notifier.proceedToTotp();
-      notifier.pasteTotp('123456');
-      await notifier.startHandshake();
-      await Future.microtask(() {});
-
-      expect(_state(container).step, PairingStep.failure);
+      notifier.selectServer(_server());
+      expect(_state(container).step, PairingStep.hostInput);
 
       notifier.retryFromDiscovery();
-      await Future.microtask(() {});
-      await notifier.startDiscovery();
-      await Future.microtask(() {});
+      await Future<void>.delayed(Duration.zero);
 
       expect(_state(container).step, PairingStep.discovery);
-      expect(_state(container).failureCode, isNull);
     });
   });
 
   group('PairingGuideState (pure data)', () {
-    test('canProceedFromHostInput requires both fields', () {
-      const s1 = PairingGuideState(hostPort: '', pairingId: '');
+    test('canProceedFromHostInput requires host, pairing id and totp', () {
+      const s1 = PairingGuideState(hostPort: '', pairingCode: '');
       expect(s1.canProceedFromHostInput, isFalse);
 
-      const s2 = PairingGuideState(hostPort: '192.168.1.10:8443', pairingId: '');
+      const s2 =
+          PairingGuideState(hostPort: '192.168.1.10:8443', pairingCode: '');
       expect(s2.canProceedFromHostInput, isFalse);
 
       const s3 = PairingGuideState(
-          hostPort: '192.168.1.10:8443', pairingId: 'pair-abc');
-      expect(s3.canProceedFromHostInput, isTrue);
+          hostPort: '192.168.1.10:8443', pairingCode: 'ABCD2345');
+      expect(s3.canProceedFromHostInput, isFalse);
+
+      const s4 = PairingGuideState(
+          hostPort: '192.168.1.10:8443',
+          pairingCode: 'ABCD2345',
+          totp: '123456');
+      expect(s4.canProceedFromHostInput, isTrue);
     });
 
-    test('fingerprintDisplay returns null when no hello response', () {
+    test('fingerprintDisplay returns null without a fingerprint', () {
       const s = PairingGuideState();
       expect(s.fingerprintDisplay, isNull);
     });
+
+    test('fingerprintDisplay formats as two 8-char groups', () {
+      const s = PairingGuideState(serverFingerprint: _kFingerprint);
+      expect(s.fingerprintDisplay, 'a1b2c3d4 e5f6a7b8');
+    });
   });
-}
-
-/// Custom fake that throws a non-PairingException from completePairing.
-class _NetworkErrorPairingService extends PairingService {
-  _NetworkErrorPairingService({required this.helloResponse})
-      : super(
-          transport: _NoopTransport(),
-          spake2: _NoopSpake2(),
-          keystore: _NoopKeystore(),
-          fingerprintStore: _NoopFingerprintStore(),
-          random: Random(0),
-        );
-
-  final PairingHelloResponse helloResponse;
-
-  @override
-  Future<PairingHelloResponse> fetchHello(String pairingId) async =>
-      helloResponse;
-
-  @override
-  Future<PairingResult> completePairing({
-    required String pairingId,
-    required String totpPassword,
-    required PairingHelloResponse hello,
-    required String deviceName,
-    required String platform,
-  }) async {
-    throw Exception('SocketException: connection timeout');
-  }
 }

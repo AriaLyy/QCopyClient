@@ -217,4 +217,57 @@ void main() {
 
     sub.close();
   });
+
+  group('SyncSessionConfig REST endpoint (dual-port pairing record)', () {
+    test('uses the REST address pairing stored', () {
+      const config = SyncSessionConfig(
+        deviceId: 'dev-1',
+        host: '192.168.1.10',
+        port: 9443,
+        restHost: '192.168.1.10',
+        restPort: 8443,
+      );
+      // The session dials 9443 while file upload/download must use 8443.
+      expect(config.restEndpoint,
+          (scheme: 'https', host: '192.168.1.10', port: 8443));
+    });
+
+    test('a scheme-bearing record resolves the recorded scheme', () {
+      // Dev hubs serve plain HTTP; pairing persists the scheme so the file
+      // path rebuilds the same endpoint shape.
+      const config = SyncSessionConfig(
+        deviceId: 'dev-1',
+        host: '192.168.1.10',
+        port: 9443,
+        restHost: '192.168.1.10',
+        restPort: 19444,
+        restScheme: 'http',
+      );
+      expect(config.restEndpoint,
+          (scheme: 'http', host: '192.168.1.10', port: 19444));
+    });
+
+    test('falls back to the contract REST default when no record exists', () {
+      // A device paired before the REST record landed only has the gateway
+      // address — guessing the documented 8443 beats dialing the raw-TCP
+      // gateway with HTTP.
+      const config = SyncSessionConfig(
+        deviceId: 'dev-1',
+        host: '192.168.1.10',
+        port: 9443,
+      );
+      expect(config.restEndpoint,
+          (scheme: 'https', host: '192.168.1.10', port: 8443));
+    });
+
+    test('a partial record still resolves the stored port', () {
+      const config = SyncSessionConfig(
+        deviceId: 'dev-1',
+        host: 'hub.local',
+        port: 9443,
+        restPort: 8444,
+      );
+      expect(config.restEndpoint, (scheme: 'https', host: 'hub.local', port: 8444));
+    });
+  });
 }

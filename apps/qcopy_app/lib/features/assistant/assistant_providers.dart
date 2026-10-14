@@ -17,29 +17,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/platform/mobile/kernel_mobile_download_service.dart';
+import 'package:qcopy_app/core/di/debug_log.dart'
+    show logPipeline, logPipelineError;
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
+import 'package:qcopy_app/services/clip_ledger.dart' show ClipLanded;
 import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Outbound PIN-message transport.
+/// Outbound PIN/DELETE-message transport.
 ///
 /// T-37 binding: the session's raw envelope send (`sendEnvelope`). The
 /// session throws OFFLINE while no authenticated channel exists, so an
 /// offline pin toggle degrades to `channelFailed` (state unchanged).
 final pinChannelProvider = Provider<PinChannel>((ref) {
-  return _SessionPinChannel(ref.watch(syncSessionProvider));
+  return SessionPinChannel(ref.watch(syncSessionProvider));
 });
 
 /// [PinChannel] adapter over the live session's raw envelope send.
-class _SessionPinChannel implements PinChannel {
-  const _SessionPinChannel(this._session);
+///
+/// Public so the other control-message surfaces (history popup, file list —
+/// #8/#9) bind the same session seam without re-declaring it.
+class SessionPinChannel implements PinChannel {
+  const SessionPinChannel(this._session);
 
   final MobileSyncSession _session;
 
@@ -54,6 +61,12 @@ final pinItemProvider = Provider<PinItem>((ref) => PinItem(
       channel: ref.watch(pinChannelProvider),
       localStore: ref.watch(syncLocalStoreProvider),
     ));
+
+/// Hub DELETE use case (#8): sends `DELETE{record_id}` through the same
+/// seam [pinItemProvider] uses, so an offline send fails fast (never
+/// queued, never silently retried) exactly like a PIN.
+final deleteItemProvider = Provider<DeleteItem>(
+    (ref) => DeleteItem(channel: ref.watch(pinChannelProvider)));
 
 /// SYNC replay seam used by pull-to-refresh.
 ///
@@ -71,6 +84,27 @@ final assistantUndoWindowProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 3),
 );
 
+/// This device's id (chat bubble alignment input), read from the persisted
+/// session config.
+///
+/// `null` while unpaired / the T-37 bootstrap has not loaded the config —
+/// the chat UI degrades EVERY bubble to "other device" (left-aligned) then,
+/// never crashing on the not-loaded config.
+final myDeviceIdProvider = Provider<String?>(
+  (ref) => ref.watch(loadedSessionConfigProvider)?.deviceId,
+);
+
+/// Locator of the item the assistant should surface (US-T06 AC2 /
+/// AC-T34-2 跳文件助手并定位).
+///
+/// The notification-tap router writes the tapped file notification's
+/// storage key / dedup hash here right before pushing `/assistant`; the
+/// assistant page consumes it (scroll + pulse the matching row) and resets
+/// it to `null` so a later identical tap re-triggers the focus. Merged
+/// summary notifications cover several files and carry no single locator —
+/// the page then just lands on the list.
+final assistantFocusKeyProvider = StateProvider<String?>((ref) => null);
+
 /// Lazy-download service behind the file badges (task interface; T-31
 /// shipped the fake, T-35 binds the kernel-backed real implementation —
 /// the page only knows this seam).
@@ -83,10 +117,7 @@ final mobileDownloadServiceProvider = Provider<MobileDownloadService>(
   (ref) {
     final service = KernelMobileDownloadService(
       resolveDeps: () => ref.read(mobileDownloadDepsProvider),
-      cache: DownloadCacheStore(
-        resolveBaseDir: () async =>
-            await ref.read(mobileDownloadCacheBaseDirProvider)(),
-      ),
+      cache: ref.watch(downloadCacheStoreProvider),
     );
     ref.onDispose(service.dispose);
     return service;
@@ -112,11 +143,11 @@ final mobileDownloadDepsProvider = Provider<MobileDownloadDeps>((ref) {
     http: ref.watch(shareFileHttpProvider),
     signer: RestSigner(deviceId: config.deviceId),
     keystore: ref.watch(keystoreProvider),
-    baseRestUri: Uri(
-      scheme: 'https',
-      host: config.host,
-      port: config.port,
-    ),
+    // Range download is REST — the gateway does not bridge DOWNLOAD_FILE.
+    baseRestUri: () {
+      final rest = config.restEndpoint;
+      return Uri(scheme: rest.scheme, host: rest.host, port: rest.port);
+    }(),
   );
 });
 
@@ -141,6 +172,22 @@ final downloadStatesProvider =
     latest[state.key] = state;
     return Map<String, DownloadState>.unmodifiable(latest);
   });
+});
+
+/// Preview bytes for one item's chat bubble, from the persistent
+/// [ImagePreviewStore] (memory-backed after the first read).
+final previewBytesProvider =
+    FutureProvider.family<List<int>?, String>((ref, dedupHash) {
+  return ref.watch(imagePreviewStoreProvider).read(dedupHash);
+});
+
+/// Shared on-disk download cache. The open-on-tap flow resolves a completed
+/// download's path here too (content-addressed, one source of truth).
+final downloadCacheStoreProvider = Provider<DownloadCacheStore>((ref) {
+  return DownloadCacheStore(
+    resolveBaseDir: () async =>
+        await ref.read(mobileDownloadCacheBaseDirProvider)(),
+  );
 });
 
 /// The assistant page facade.
@@ -174,6 +221,12 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   @override
   Future<AssistantState> build() async {
     ref.onDispose(_disposeTimers);
+    // Live updates: clips that land on this device while the page is open
+    // (accepted watcher sends, received broadcasts) merge in place — the
+    // ledger has already persisted them, so no resync is needed.
+    final ledgerSub =
+        ref.watch(clipLedgerProvider).stream.listen(_onLedgerClip);
+    ref.onDispose(() => unawaited(ledgerSub.cancel()));
     final store = ref.watch(syncLocalStoreProvider);
     final items = await store.getRecent(kLoadLimit);
     return AssistantState(items: _sorted(items));
@@ -227,14 +280,26 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   // -- Delete / undo (UI design §3) -------------------------------------------
 
   /// Deletes locally, keeping a stash for [undoDelete] within the window.
+  ///
+  /// #8 sequencing: the hub DELETE goes out only when the undo window
+  /// EXPIRES — an undo cancels the timer, so an undone delete never reaches
+  /// the hub. A delete whose window is superseded by a newer one was not
+  /// undone; its DELETE is sent at supersede time so it cannot silently
+  /// resurface from the hub on the next SYNC replay.
   Future<void> deleteItem(RecentItem item) async {
     final current = state.valueOrNull;
     if (current == null) return;
     await ref.read(syncLocalStoreProvider).delete(item.dedupHash);
-    _undoStash = item;
+    final superseded = _undoStash;
     _undoTimer?.cancel();
+    if (superseded != null && superseded.dedupHash != item.dedupHash) {
+      unawaited(_sendRemoteDelete(superseded.dedupHash));
+    }
+    _undoStash = item;
     _undoTimer = Timer(ref.read(assistantUndoWindowProvider), () {
       _undoStash = null;
+      // Window closed — the local delete is final; now tell the hub.
+      unawaited(_sendRemoteDelete(item.dedupHash));
     });
     state = AsyncData(current.copyWith(
       items: current.items
@@ -256,6 +321,21 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
         AsyncData(current.copyWith(items: _upsertIn(current.items, stashed)));
   }
 
+  /// Fire-and-forget hub DELETE (#8): same fail-fast path as the PIN seam —
+  /// offline / unwired degrades to [DeleteOutcome.channelFailed] (the remote
+  /// record survives and will re-materialize on the next SYNC replay), the
+  /// local delete stays. Never throws into the undo-timer callback.
+  Future<void> _sendRemoteDelete(String recordId) async {
+    try {
+      final outcome =
+          await ref.read(deleteItemProvider).delete(recordId);
+      logPipeline('assistant.delete',
+          'hub DELETE record=$recordId outcome=${outcome.name}');
+    } on Object {
+      // Session offline / not paired — same degradation as the PIN seam.
+    }
+  }
+
   // -- Send pipeline (A4 / US-T06) ---------------------------------------------
 
   /// Sends input-bar text through [ClipSendService].
@@ -267,9 +347,38 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     final results = <SendResult>[];
     for (final file in files) {
       final name = file.name ?? file.path.split('/').last;
-      results.add(await _runSend(name, () async {
-        return _sendService().sendFile(file);
-      }));
+      results.add(await _runSend(
+        name,
+        () async {
+          return _sendService().sendFile(file);
+        },
+        totalBytes: file.size,
+      ));
+    }
+    return results;
+  }
+
+  /// Sends the composer's picked images as raw image bytes through
+  /// [ClipSendService.sendImageBytes] (chat composer 发送图片 — the same
+  /// byte-shaped path the desktop clipboard-image flow uses); each image
+  /// gets its own sending entry, and the bytes double as the echo bubble's
+  /// preview. Images without loaded bytes are skipped (defensive: the
+  /// image-only pick always loads bytes).
+  Future<List<SendResult>> sendImageAttachments(
+    List<PickedFile> images,
+  ) async {
+    final results = <SendResult>[];
+    for (final image in images) {
+      final bytes = image.bytes;
+      if (bytes == null || bytes.isEmpty) continue;
+      final name = image.name ?? ClipSendService.kSharedImageFilename;
+      results.add(
+        await _runSend(
+          name,
+          () => _sendService().sendImageBytes(bytes, filename: name),
+          totalBytes: bytes.length,
+        ),
+      );
     }
     return results;
   }
@@ -296,15 +405,31 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
 
   Future<SendResult> _runSend(
     String label,
-    Future<SendResult> Function() action,
-  ) async {
+    Future<SendResult> Function() action, {
+    int? totalBytes,
+  }) async {
     final id = 'send-${_entrySeq++}';
-    final entry = SendQueueEntry(id: id, label: label, status: SendEntryStatus.active);
+    final entry = SendQueueEntry(
+      id: id,
+      label: label,
+      status: SendEntryStatus.active,
+      totalBytes: totalBytes,
+    );
     // The registered action settles the entry itself so retries (which call
     // the action directly) go through the same terminal mapping.
     _retryActions[id] = () async {
-      final result = await action();
-      _settleEntry(id, result);
+      SendResult result;
+      try {
+        result = await action();
+      } on Object catch (error, stackTrace) {
+        // A thrown send (upload refused / TLS / timeout) must still settle
+        // the entry — an unsettled entry spins in the composer forever with
+        // no surface for the error (the 2026-10-11 >512KB send hang).
+        logPipeline('assistant.send', 'send "$label" threw: $error');
+        logPipelineError('assistant.send', error, stackTrace);
+        result = SendResult(status: SendStatus.failed, code: 'SEND_ERROR');
+      }
+      await _settleEntry(id, result);
       return result;
     };
     final current = state.valueOrNull;
@@ -315,11 +440,14 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   }
 
   /// Maps a terminal [SendResult] onto the entry: success-like outcomes
-  /// clear it, offline parks it, failure keeps it retryable.
-  void _settleEntry(String id, SendResult result) {
+  /// clear it (and mirror locally), offline parks it, failure keeps it
+  /// retryable.
+  Future<void> _settleEntry(String id, SendResult result) async {
     switch (result.status) {
       case SendStatus.sent:
       case SendStatus.duplicate:
+        _removeEntry(id);
+        await _mirrorSend(result);
       case SendStatus.deduped:
         _removeEntry(id);
       case SendStatus.queuedOffline:
@@ -330,6 +458,43 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     }
   }
 
+  /// Local echo of an accepted send ([_settleEntry] calls it).
+  ///
+  /// The hub deliberately does not broadcast a clip back to the device that
+  /// sent it (BR-M04), so without this mirror the chat stream only ever shows
+  /// the OTHER devices' messages. The record is written to the cache too, so
+  /// the bubble survives a restart and a later SYNC replay upserts the same
+  /// dedup hash instead of duplicating it. Image bytes are already in the
+  /// content cache — [ClipSendService] persisted them before the push.
+  Future<void> _mirrorSend(SendResult result) async {
+    final pushed = result.pushed;
+    final dedupHash = pushed?.dedupHash;
+    if (pushed == null || dedupHash == null || dedupHash.isEmpty) return;
+    final item = RecentItem(
+      dedupHash: dedupHash,
+      type: _itemType(pushed.type),
+      payload: FileMetadata.encodeClipPayload(pushed.type, pushed.body),
+      serverTs: result.serverTs ?? pushed.clientTs,
+      clientTs: pushed.clientTs,
+      sourceDevice: pushed.sourceDevice,
+      sourceApp: pushed.sourceApp,
+    );
+    try {
+      await ref.read(syncLocalStoreProvider).upsert(item);
+    } on Object catch (error) {
+      // Cache write failed — the in-memory bubble still shows the send.
+      logPipeline('assistant.echo', 'local mirror not persisted: $error');
+    }
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(items: _sorted(_upsertIn(current.items, item))),
+    );
+    logPipeline('assistant.echo',
+        'mirrored own send type=${pushed.type.wireName} hash=$dedupHash '
+        'serverTs=${item.serverTs}');
+  }
+
   void _onProgress(SendProgress tick) {
     // Single-flight attribution: the first active entry owns the tick (the
     // notifier itself sends sequentially, so at most one is in flight).
@@ -338,7 +503,12 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     final index = current.sending
         .indexWhere((e) => e.status == SendEntryStatus.active);
     if (index < 0) return;
-    _updateEntry(current.sending[index].id, (e) => e.withStage(tick.stage));
+    final entry = current.sending[index];
+    final next = entry.withStage(tick.stage, fraction: tick.fraction);
+    // A tick that changes nothing visible must not rebuild the page (the
+    // upload streams progress per chunk).
+    if (next.stage == entry.stage && next.fraction == entry.fraction) return;
+    _updateEntry(entry.id, (_) => next);
   }
 
   void _updateEntry(String id, SendQueueEntry Function(SendQueueEntry) f) {
@@ -360,6 +530,20 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   }
 
   // -- Refresh / reload (pull-to-refresh, M-F06) ------------------------------
+
+  /// Merges one ledger clip into the live list (see [build]); the ledger has
+  /// already persisted the record and any preview bytes.
+  void _onLedgerClip(ClipLanded landed) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(items: _sorted(_upsertIn(current.items, landed.item))),
+    );
+    logPipeline('assistant.ledger',
+        'landed clip type=${landed.item.type.name} '
+        'hash=${landed.item.dedupHash} '
+        'mine=${landed.item.sourceDevice == ref.read(myDeviceIdProvider)}');
+  }
 
   /// Pull-to-refresh: replays missed SYNC records into the cache, then
   /// reloads. A resync seam failure degrades to reload-only.
@@ -420,26 +604,23 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     } on Object {
       return null; // Non-clip or malformed record — ignored (T-34 pattern).
     }
-    final type = switch (parsed.type) {
-      ClipType.text => ClipItemType.text,
-      ClipType.image => ClipItemType.image,
-      ClipType.fileSmall => ClipItemType.fileSmall,
-      ClipType.fileLarge => ClipItemType.fileLarge,
-    };
-    final payload = parsed.body.text ??
-        parsed.body.filename ??
-        parsed.body.fullStorageKey ??
-        '';
     return RecentItem(
       dedupHash: parsed.dedupHash ?? parsed.recordId,
-      type: type,
-      payload: payload,
+      type: _itemType(parsed.type),
+      payload: FileMetadata.encodeClipPayload(parsed.type, parsed.body),
       serverTs: parsed.serverTs,
       clientTs: parsed.clientTs,
       sourceDevice: parsed.sourceDevice,
       sourceApp: parsed.sourceApp,
     );
   }
+
+  ClipItemType _itemType(ClipType type) => switch (type) {
+        ClipType.text => ClipItemType.text,
+        ClipType.image => ClipItemType.image,
+        ClipType.fileSmall => ClipItemType.fileSmall,
+        ClipType.fileLarge => ClipItemType.fileLarge,
+      };
 
   // -- Helpers ------------------------------------------------------------------
 

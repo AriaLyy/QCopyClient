@@ -133,8 +133,20 @@ class BonsoirMdns implements MdnsInterface {
       hostname: record.hostname,
       ip: record.ip,
       port: port,
+      apiPort: _apiPort(txt) ?? port,
       serverId: serverId,
     );
+  }
+
+  /// TXT `api_port` — the REST endpoint pairing runs against (contract v1.2.1
+  /// §6), null when absent or out of range. Same mapping rules as the desktop
+  /// [BonjourMdns] arm, whose `?? port` fallback then covers pre-v1.2.1 hubs
+  /// where `port` itself was the REST port.
+  static int? _apiPort(Map<String, String> txt) {
+    final value = txt['api_port'];
+    if (value == null || value.isEmpty) return null;
+    final parsed = int.tryParse(value);
+    return parsed != null && parsed >= 1 && parsed <= 65535 ? parsed : null;
   }
 }
 

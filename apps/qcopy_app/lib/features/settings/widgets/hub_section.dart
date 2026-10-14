@@ -47,13 +47,16 @@ class _HubSectionState extends ConsumerState<HubSection> {
     super.dispose();
   }
 
-  /// Focus-loss re-validation (UI §6 失焦校验): re-runs the same live
-  /// validation call so a draft left mid-edit settles to its final verdict.
+  /// Focus-loss re-validation (UI §6 失焦校验) + immediate persistence
+  /// (PRD §2 配置中枢地址 / §8, AC-T36-1): a valid, changed address is
+  /// committed to the hub gateway record — no save button, the page is
+  /// immediate-effect by design. The RUNNING session keeps its current
+  /// endpoint until reconnect (see [SettingsNotifier.commitHostPort]).
   void _onFocusChange() {
     if (!_hostFocus.hasFocus) {
-      ref
-          .read(settingsNotifierProvider.notifier)
-          .updateHostPort(_hostController.text);
+      final notifier = ref.read(settingsNotifierProvider.notifier);
+      notifier.updateHostPort(_hostController.text);
+      unawaited(notifier.commitHostPort());
     }
   }
 

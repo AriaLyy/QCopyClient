@@ -11,6 +11,7 @@
 // without a widget harness.
 library;
 
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Immutable view-state for the history popup (T-20).
@@ -99,7 +100,7 @@ class ClipHistoryState {
   /// Searches across payload text, source-app, and source-device so users
   /// can find clips by content or origin (UI design §3.2 search).
   static bool _matches(RecentItem item, String q) {
-    final payload = item.payload?.toLowerCase() ?? '';
+    final payload = clipDisplayLabel(item).toLowerCase();
     if (payload.contains(q)) return true;
     final app = item.sourceApp?.toLowerCase() ?? '';
     if (app.contains(q)) return true;

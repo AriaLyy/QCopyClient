@@ -18,7 +18,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
@@ -42,7 +41,10 @@ final needsPairingProvider = FutureProvider<bool>((ref) async {
       keystore: ref.watch(keystoreProvider),
       fingerprintStore: ref.watch(fingerprintStoreProvider),
     ).needsPairing();
-    return kernelNeeds || deviceId == null;
+    final needs = kernelNeeds || deviceId == null;
+    logPipeline('startup.gate',
+        'needsPairing=$needs (keystore/fingerprint=$kernelNeeds deviceId=${deviceId == null ? '<missing>' : 'present'})');
+    return needs;
   } catch (e, st) {
     logPipelineError('startup.needsPairing', e, st);
     return true;
@@ -120,13 +122,20 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
         unawaited(ref.read(startupApplierProvider).apply(result));
       }
       // Platform-adaptive landing (T-104): desktop unpaired goes to the
-      // five-step guide (desktop arms); mobile keeps the scan page.
-      final isDesktop = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.windows ||
-         defaultTargetPlatform == TargetPlatform.macOS);
+      // wizard (its REST pairing collects the 8-char code), mobile the scan
+      // page. Paired desktop lands on the ASSISTANT (the main chat/send
+      // surface): landing on the history popup made the app look like it
+      // quits on launch, because the popup hides on blur (D-F03) — the
+      // popup stays reachable as a SUMMON surface via tray / Ctrl+K.
       final target = widget.needsPairing
-          ? (isDesktop ? Routes.pairingGuide : Routes.pairing)
-          : (isDesktop ? Routes.history : Routes.assistant);
+          ? pairingEntryRoute()
+          : Routes.assistant;
+      final creds = widget.applyResult?.credentials;
+      logPipeline(
+        'startup.gate',
+        'redirect → $target (needsPairing=${widget.needsPairing} '
+        'bootstrap=${creds == null ? 'unpaired/null' : '${creds.host}:${creds.port}'})',
+      );
       Navigator.of(context).pushReplacementNamed(target);
     });
   }

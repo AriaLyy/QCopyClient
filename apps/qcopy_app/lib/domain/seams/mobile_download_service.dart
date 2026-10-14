@@ -94,6 +94,11 @@ abstract class MobileDownloadService {
   /// (the T-31 fake) stay source-compatible.
   Future<void> retry(RecentItem item) => download(item);
 
+  /// The local cache path of a COMPLETED download, or null when the content
+  /// is not on this device yet. The chat's "open with the system" flow needs
+  /// it to hand a real file to the OS viewer.
+  Future<String?> localPath(RecentItem item);
+
   /// State snapshots for every touched item, keyed by dedup hash.
   Stream<DownloadState> get states;
 }
@@ -113,6 +118,13 @@ class FakeMobileDownloadService extends MobileDownloadService {
 
   /// Every hash passed to [cancel], in call order.
   final List<String> cancelledHashes = [];
+
+  /// Canned local paths (the fake performs no file IO).
+  final Map<String, String> localPaths = {};
+
+  @override
+  Future<String?> localPath(RecentItem item) async =>
+      localPaths[item.dedupHash];
 
   @override
   Future<void> download(RecentItem item) async {

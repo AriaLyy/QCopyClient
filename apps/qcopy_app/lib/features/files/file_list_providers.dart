@@ -3,8 +3,10 @@
 // Wires the file list page to its dependencies:
 //   [fileListLocalStoreProvider]  — LocalStore (T-15), override point. Reuses
 //                                   the same LocalStore as the history popup.
-//   [fileDownloadServiceProvider] — abstract download seam (wraps
-//                                   FileDownloader from T-12).
+//   [fileDownloadServiceProvider] — abstract download seam, bound to the
+//                                   shared REST download engine (the same
+//                                   Range/resume implementation the mobile
+//                                   assistant drives).
 //   [fileListNotifierProvider]    — AsyncNotifier managing file list state,
 //                                   download lifecycle, search/filter debounce.
 //
@@ -14,8 +16,18 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/pin_item.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show SessionPinChannel, mobileDownloadCacheBaseDirProvider,
+    mobileDownloadDepsProvider;
 import 'package:qcopy_app/features/files/download_concurrency_controller.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
+import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
+import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
+import 'package:qcopy_app/platform/shared/rest_download_engine.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Maximum number of concurrent downloads (UI §7.6.5).
@@ -37,34 +49,136 @@ const int kFileListLoadLimit = 200;
 /// the same underlying SQLite store. Declared separately so tests can override
 /// independently.
 final fileListLocalStoreProvider = Provider<LocalStore>((ref) {
-  throw UnimplementedError(
-    'fileListLocalStoreProvider must be overridden with a LocalStore.',
-  );
+  return ref.watch(localStoreProvider);
 });
+
+// ---------------------------------------------------------------------------
+// DI seams: hub PIN / DELETE control messages (#8 / #9)
+// ---------------------------------------------------------------------------
+
+/// Outbound control channel for the file list's pin/delete sends, bound to
+/// the live session's raw envelope send (same seam as the assistant page).
+///
+/// Resolving this while unpaired throws (progressive degradation) — the
+/// notifier catches and keeps the mutation local.
+final fileListControlChannelProvider = Provider<PinChannel>((ref) {
+  return SessionPinChannel(ref.watch(syncSessionProvider));
+});
+
+/// PIN/UNPIN through the hub PIN message + local mirror (#9: this list used
+/// to toggle the local flag only, so pins never synced cross-device).
+final fileListPinItemProvider = Provider<PinItem>((ref) => PinItem(
+      channel: ref.watch(fileListControlChannelProvider),
+      localStore: ref.watch(fileListLocalStoreProvider),
+    ));
+
+/// Hub DELETE envelope sender (#8: this list used to delete locally only).
+final fileListDeleteItemProvider = Provider<DeleteItem>(
+    (ref) => DeleteItem(channel: ref.watch(fileListControlChannelProvider)));
 
 /// Abstract single-file download seam.
 ///
-/// Production wraps [FileDownloader] from T-12; tests inject a fake to avoid
-/// real WS/REST I/O. Progress is reported as 0.0–1.0.
+/// Production delegates to the shared [RestDownloadEngine]; tests inject a
+/// fake to avoid real WS/REST I/O. Progress is reported as 0.0–1.0.
 abstract class FileDownloadService {
   /// Downloads the blob identified by [storageKey].
+  ///
+  /// [expectedBytes] is the size declared by the clip metadata — the
+  /// engine's independent upper bound (see [RestDownloadEngine.download]).
   ///
   /// Calls [onProgress] with values in 0.0–1.0 as chunks arrive. Throws on
   /// failure (FileNotFoundException, QuotaExceededException,
   /// FileIntegrityException, TimeoutException, etc.).
   Future<void> download({
     required String storageKey,
+    int? expectedBytes,
     required void Function(double progress) onProgress,
   });
 }
 
-/// Production wrapper that delegates to [FileDownloader].
+/// Production [FileDownloadService]: thin adapter over the SHARED REST
+/// download engine ([RestDownloadEngine]) — the same progress-bearing
+/// Range/resume implementation the mobile assistant's
+/// [KernelMobileDownloadService] drives on its REST path.
 ///
-/// Wiring (transport + REST signer + base URI) is completed at app bootstrap;
-/// until then this provider throws.
+/// Fault-isolated like the rest of the DI graph: construction touches no
+/// collaborator, so the page renders pre-pairing (AC-T35-1 — nothing runs
+/// on list load). The heavy collaborators resolve LAZILY per attempt via
+/// [mobileDownloadDepsProvider] — while offline that throws a
+/// [StateError], which [FileListNotifier._executeDownload] maps to a
+/// retryable NETWORK_ERROR failure, never a crash.
+class RestEngineFileDownloadService implements FileDownloadService {
+  /// Creates the adapter.
+  ///
+  /// [resolveDeps] / [resolveCache] are invoked once per download attempt.
+  RestEngineFileDownloadService({
+    required RestDownloadDeps Function() resolveDeps,
+    required DownloadCacheStore Function() resolveCache,
+    Sha256Hasher hasher = const Sha256Hasher(),
+    this.chunkBytes = 48 * 1024,
+  })  : _resolveDeps = resolveDeps,
+        _resolveCache = resolveCache,
+        _hasher = hasher;
+
+  final RestDownloadDeps Function() _resolveDeps;
+  final DownloadCacheStore Function() _resolveCache;
+  final Sha256Hasher _hasher;
+
+  /// Raw bytes per REST Range page (mirrors the kernel downloader default).
+  final int chunkBytes;
+
+  @override
+  Future<void> download({
+    required String storageKey,
+    int? expectedBytes,
+    required void Function(double progress) onProgress,
+  }) async {
+    // Resolved lazily — throws offline → retryable failure upstream.
+    final deps = _resolveDeps();
+    final engine = RestDownloadEngine(
+      http: deps.http,
+      signer: deps.signer,
+      keystore: deps.keystore,
+      baseRestUri: deps.baseRestUri,
+      hasher: _hasher,
+      cache: _resolveCache(),
+      chunkBytes: chunkBytes,
+    );
+    var lastEmitted = 0.0;
+    await engine.download(
+      storageKey: storageKey,
+      expectedBytes: expectedBytes,
+      // Real fractions only (received / total): ticks without a total from
+      // the first page are indeterminate and stay unreported.
+      onProgress: (received, total) {
+        if (total == null || total <= 0) return;
+        final fraction = (received / total).clamp(0.0, 1.0).toDouble();
+        if (fraction == lastEmitted) return;
+        lastEmitted = fraction;
+        onProgress(fraction);
+      },
+    );
+    // Completed (or cache hit) — always land on exactly 1.0.
+    if (lastEmitted != 1.0) onProgress(1.0);
+  }
+}
+
+/// Desktop `/files` download seam bound to the shared engine (lazy deps).
 final fileDownloadServiceProvider = Provider<FileDownloadService>((ref) {
-  throw UnimplementedError(
-    'fileDownloadServiceProvider must be overridden with a FileDownloadService.',
+  return RestEngineFileDownloadService(
+    resolveDeps: () {
+      final deps = ref.read(mobileDownloadDepsProvider);
+      return RestDownloadDeps(
+        http: deps.http,
+        signer: deps.signer,
+        keystore: deps.keystore,
+        baseRestUri: deps.baseRestUri,
+      );
+    },
+    resolveCache: () => DownloadCacheStore(
+      resolveBaseDir: () async =>
+          await ref.read(mobileDownloadCacheBaseDirProvider)(),
+    ),
   );
 });
 
@@ -110,6 +224,7 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     final store = ref.read(fileListLocalStoreProvider);
     try {
       final items = await store.getRecent(kFileListLoadLimit);
+      logPipeline('files.load', '${items.length} file item(s) from local store');
       return FileListViewState(
         items: items,
         query: prev.query,
@@ -118,7 +233,9 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
         isLoading: false,
         focusKey: prev.focusKey,
       );
-    } catch (e) {
+    } catch (e, st) {
+      // UI shows only "本地数据读取失败"; the cause must be on the log.
+      logPipelineError('files.load', e, st);
       return FileListViewState(
         items: const [],
         query: prev.query,
@@ -178,6 +295,21 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     if (item.dedupHash.isEmpty) return null;
     final meta = FileMetadata.decodePayload(item.payload);
     return meta?.storageKey ?? dedupHash;
+  }
+
+  /// The blob size declared by the clip metadata for [dedupHash], used as
+  /// the download's independent upper bound (null = payload carries no size).
+  int? _declaredSizeFor(String dedupHash) {
+    final current = state.valueOrNull;
+    if (current == null) return null;
+    for (final item in current.items) {
+      if (item.dedupHash == dedupHash) {
+        final size = FileMetadata.decodePayload(item.payload)?.size;
+        if (size != null && size > 0) return size;
+        return null;
+      }
+    }
+    return null;
   }
 
   /// Starts a download for the file identified by [dedupHash] (AC-T24-2).
@@ -249,6 +381,7 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     try {
       await service.download(
         storageKey: storageKey,
+        expectedBytes: _declaredSizeFor(dedupHash),
         onProgress: onProgress,
       );
       _updateDownloadState(dedupHash, FileDownloadState.downloaded());
@@ -351,25 +484,45 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
 
   // -- PIN / delete -------------------------------------------------------
 
-  /// Toggles the pinned flag on a file item and persists.
+  /// Toggles the pinned flag on a file item through the hub PIN message
+  /// (#9), then persists the mirrored change locally.
+  ///
+  /// Hub-first ordering: a channel failure aborts BEFORE the local write —
+  /// a pin the hub never received must not surface as pinned locally.
+  /// Unpaired / offline degrades to no-op.
   Future<void> togglePin(RecentItem item) async {
-    final store = ref.read(fileListLocalStoreProvider);
-    final updated = item.copyWith(pinned: !item.pinned);
-    await store.upsert(updated);
+    RecentItem? updated;
+    try {
+      final result = await ref.read(fileListPinItemProvider).toggle(item);
+      if (result.outcome != PinOutcome.applied) return;
+      updated = result.item;
+    } on Object {
+      // Seam not wired (unpaired) — state unchanged, as before #9.
+      return;
+    }
+    updated ??= item.copyWith(pinned: !item.pinned);
+    final next = updated;
 
     final current = state.valueOrNull;
     if (current != null) {
       final newItems = current.items.map((i) {
-        return i.dedupHash == updated.dedupHash ? updated : i;
+        return i.dedupHash == next.dedupHash ? next : i;
       }).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
     }
   }
 
-  /// Deletes a file item from store and state.
+  /// Deletes a file item from store and state, and sends the hub DELETE
+  /// envelope (#8).
+  ///
+  /// The local delete stays optimistic: the envelope is fire-and-forget and
+  /// a channel failure (offline / unpaired) keeps the local deletion while
+  /// the remote record survives — the same fail-fast semantics the PIN use
+  /// case applies to control messages.
   Future<void> delete(RecentItem item) async {
     final store = ref.read(fileListLocalStoreProvider);
     await store.delete(item.dedupHash);
+    unawaited(_sendRemoteDelete(item.dedupHash));
 
     final current = state.valueOrNull;
     if (current != null) {
@@ -377,6 +530,17 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
           .where((i) => i.dedupHash != item.dedupHash)
           .toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
+    }
+  }
+
+  Future<void> _sendRemoteDelete(String recordId) async {
+    try {
+      final outcome =
+          await ref.read(fileListDeleteItemProvider).delete(recordId);
+      logPipeline('files.delete',
+          'hub DELETE record=$recordId outcome=${outcome.name}');
+    } on Object {
+      // Offline / unpaired — remote record survives; local delete kept.
     }
   }
 }

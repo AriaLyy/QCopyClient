@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
-import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -41,8 +40,7 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final state = ref.watch(pairingGuideNotifierProvider).valueOrNull ??
-        const PairingGuideState();
+    final state = ref.watch(pairingGuideNotifierProvider);
 
     return Padding(
       padding: const EdgeInsets.all(QCopySpacing.space4),

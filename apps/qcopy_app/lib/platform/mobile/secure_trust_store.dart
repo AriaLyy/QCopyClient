@@ -52,15 +52,34 @@ class SecureDeviceIdStore implements DeviceIdStore {
 
 /// Secure-storage-backed [HubAddressStore] (mobile domain seam, T-37).
 ///
-/// Persists the `host:port` the device paired with so the startup wiring can
-/// rebuild the session config across restarts without re-pairing.
+/// Persists a hub `host:port` so the startup wiring can rebuild the session
+/// config across restarts without re-pairing. The SAME class serves two
+/// records, because pairing produces two endpoints (contract v1.2.1 §6/§7):
+///
+/// * [SecureTrustStore.hubAddressStore] — the LAN GATEWAY (`host:9443`), the
+///   sync session's transport.
+/// * [SecureTrustStore.restAddressStore] — the REST endpoint (`api_port`),
+///   which pairing hello/complete and file upload/download run against.
+///
+/// They are not interchangeable: the QR's `port` and the manual input are the
+/// REST port, while the session dials the gateway.
 class SecureHubAddressStore implements HubAddressStore {
-  SecureHubAddressStore({required SecureStorageBackend backend})
-      : _backend = backend;
+  SecureHubAddressStore({
+    required SecureStorageBackend backend,
+    String storageKey = _kHubAddressKey,
+  })  : _backend = backend,
+        _storageKey = storageKey;
 
-  static const String _storageKey = 'qcopy.hub_address';
+  static const String _kHubAddressKey = 'qcopy.hub_address';
+
+  /// Storage key of the persisted gateway address (see [SecureTrustStore]).
+  static const String hubAddressKey = _kHubAddressKey;
+
+  /// Storage key of the persisted REST address (see [SecureTrustStore]).
+  static const String restAddressKey = 'qcopy.hub_rest_address';
 
   final SecureStorageBackend _backend;
+  final String _storageKey;
 
   @override
   Future<String?> read() => _backend.read(_storageKey);
@@ -90,29 +109,39 @@ class SecureServerCertStore implements ServerCertStore {
 }
 
 /// Bundles the trust records a paired device keeps (fingerprint + device_id
-/// + hub address + server certificate) behind one backend, with a
+/// + hub addresses + server certificate) behind one backend, with a
 /// [clearTrust] used by the revoked page's "re-pair" action (UI design §5.8).
 class SecureTrustStore {
   SecureTrustStore({required this.backend})
       : fingerprintStore = SecureFingerprintStore(backend: backend),
         deviceIdStore = SecureDeviceIdStore(backend: backend),
         hubAddressStore = SecureHubAddressStore(backend: backend),
+        restAddressStore = SecureHubAddressStore(
+          backend: backend,
+          storageKey: SecureHubAddressStore.restAddressKey,
+        ),
         serverCertStore = SecureServerCertStore(backend: backend);
 
   /// The injected secure-storage sub-seam (overridable in tests).
   final SecureStorageBackend backend;
   final SecureFingerprintStore fingerprintStore;
   final SecureDeviceIdStore deviceIdStore;
+
+  /// LAN gateway address the sync session dials (contract §6 TXT `port`).
   final SecureHubAddressStore hubAddressStore;
+
+  /// REST address pairing and file transfer run against (§6 `api_port`).
+  final SecureHubAddressStore restAddressStore;
   final SecureServerCertStore serverCertStore;
 
-  /// Removes the fingerprint, device_id, hub address and server certificate
-  /// (keeps the ed25519 key pair — the kernel PairingService reuses it on
-  /// the next pairing).
+  /// Removes the fingerprint, device_id, both hub addresses and the server
+  /// certificate (keeps the ed25519 key pair — the kernel PairingService
+  /// reuses it on the next pairing).
   Future<void> clearTrust() async {
     await backend.delete(SecureFingerprintStore._storageKey);
     await backend.delete(SecureDeviceIdStore._storageKey);
-    await backend.delete(SecureHubAddressStore._storageKey);
+    await backend.delete(SecureHubAddressStore.hubAddressKey);
+    await backend.delete(SecureHubAddressStore.restAddressKey);
     await backend.delete(SecureServerCertStore._storageKey);
   }
 }

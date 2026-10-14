@@ -5,14 +5,21 @@
 //   AC-T24-7  reduce-motion rendering (badge, progress, skeleton)
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart' show filePickerProvider;
+import 'package:qcopy_app/domain/seams/file_picker.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show downloadCacheStoreProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -54,12 +61,52 @@ class _FakeLocalStore implements LocalStore {
   Future<void> close() async {}
 }
 
+/// Records the save-location requests the page makes when a transfer lands
+/// (下载 = 选保存位置) and cancels them, so no platform dialog is needed.
+class _RecordingPicker implements FilePickerService {
+  final List<String> askedFor = [];
+
+  @override
+  Future<List<PickedFile>> pickMultiple() async => const [];
+
+  @override
+  Future<List<PickedFile>> pickImages() async => const [];
+
+  @override
+  Future<String?> saveFileAs({
+    required String fileName,
+    required String sourcePath,
+  }) async {
+    askedFor.add(fileName);
+    return null;
+  }
+}
+
+/// Cache store rooted in a throwaway directory.
+DownloadCacheStore _cacheStore() {
+  final dir = Directory.systemTemp.createTempSync('qcopy_files_test');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  return DownloadCacheStore(resolveBaseDir: () async => dir);
+}
+
 class _FakeDownloadService implements FileDownloadService {
+  /// Storage keys the page asked to download, in call order.
+  final List<String> started = [];
+
+  /// When set, the transfer reports 42% and then waits — enough to pin the
+  /// row in its downloading state.
+  Completer<void>? hold;
+
   @override
   Future<void> download({
     required String storageKey,
+    int? expectedBytes,
     required void Function(double progress) onProgress,
-  }) async {}
+  }) async {
+    started.add(storageKey);
+    onProgress(0.42);
+    await hold?.future;
+  }
 }
 
 Widget _testableApp(Widget child, List<Override> overrides) {
@@ -185,6 +232,81 @@ void main() {
     expect(find.text('doc.pdf'), findsNothing);
   });
 
+  testWidgets('a downloading row settles and moves its percent into the '
+      'size column', (tester) async {
+    final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
+    final dl = _FakeDownloadService()..hold = Completer<void>();
+
+    await tester.pumpWidget(_testableApp(
+      const FileListPage(),
+      [
+        fileListLocalStoreProvider.overrideWithValue(store),
+        fileDownloadServiceProvider.overrideWithValue(dl),
+        downloadCacheStoreProvider.overrideWithValue(_cacheStore()),
+        filePickerProvider.overrideWithValue(_RecordingPicker()),
+      ],
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file-action-f1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('42%'), findsOneWidget);
+    expect(find.text('Downloading 42%'), findsOneWidget);
+    expect(find.byTooltip('Cancel'), findsOneWidget);
+
+    dl.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('42%'), findsNothing);
+  });
+
+  testWidgets('the row names the file, shows its size, and carries one '
+      'command', (tester) async {
+    final store = _FakeLocalStore([
+      _fileLarge(
+        hash: 'f1',
+        filename: 'quarterly report.pdf',
+        size: 1572864,
+      ),
+    ]);
+
+    await tester.pumpWidget(_testableApp(
+      const FileListPage(),
+      [fileListLocalStoreProvider.overrideWithValue(store)],
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('quarterly report.pdf'), findsOneWidget);
+    expect(find.text('1.5 MB'), findsOneWidget);
+    // The pre-redesign clutter: a status pill plus three labelled buttons per
+    // row. State now lives in the single command glyph.
+    expect(find.text('Not downloaded'), findsNothing);
+    expect(find.text('Download'), findsNothing);
+    expect(find.text('Pin'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
+    expect(find.byKey(const Key('file-action-f1')), findsOneWidget);
+  });
+
+  testWidgets('secondary commands live behind the overflow menu',
+      (tester) async {
+    final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
+
+    await tester.pumpWidget(_testableApp(
+      const FileListPage(),
+      [fileListLocalStoreProvider.overrideWithValue(store)],
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pin'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    // Save-as only exists once the bytes are on disk.
+    expect(find.text('Save as…'), findsNothing);
+  });
+
   testWidgets('clicking Download triggers download lifecycle', (tester) async {
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'report.pdf'),
@@ -200,11 +322,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Tap the Download button.
-    await tester.tap(find.text('Download'));
+    // Tap the row's single inline command (icon-only since the 2026-10
+    // redesign — the key is the stable test handle).
+    await tester.tap(find.byKey(const Key('file-action-f1')));
     await tester.pumpAndSettle();
 
-    // Status should change to Queued or Downloading.
+    // The transfer started and the row left its not-downloaded state.
+    expect(dl.started, ['f1']);
     expect(find.text('Not downloaded'), findsNothing);
   });
 

@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -33,6 +34,7 @@ Future<_Harness> _pumpHost(
   ConnectionDetail detail = const ConnectionDetail(),
   VoidCallback? onRetry,
   VoidCallback? onRepair,
+  bool dot = false,
 }) async {
   final controller = StreamController<ConnectionStatus>.broadcast();
   await tester.pumpWidget(
@@ -50,10 +52,15 @@ Future<_Harness> _pumpHost(
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: ConnectionStatusStrip(
-            onRetry: onRetry ?? () {},
-            onRepair: onRepair ?? () {},
-          ),
+          body: dot
+              ? ConnectionStatusDot(
+                  onRetry: onRetry ?? () {},
+                  onRepair: onRepair ?? () {},
+                )
+              : ConnectionStatusStrip(
+                  onRetry: onRetry ?? () {},
+                  onRepair: onRepair ?? () {},
+                ),
         ),
       ),
     ),
@@ -186,6 +193,80 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('—'), findsNWidgets(3));
+    });
+
+    testWidgets('AC-a11y (PRD §5): state changes are announced — '
+        'the current state is a live region', (tester) async {
+      final handle = tester.ensureSemantics();
+      final host = await _pumpHost(tester);
+      addTearDown(host.controller.close);
+
+      await host.pumpStatus(
+        const ConnectionStatus(state: ConnectionState.online),
+      );
+
+      // The state text node carries the live-region flag, so TalkBack /
+      // VoiceOver announce every online → reconnecting → offline change.
+      final stateNode = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('Connected')),
+      );
+      expect(stateNode.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+      handle.dispose();
+    });
+  });
+
+  group('ConnectionStatusDot (TitleBar variant)', () {
+    Color dotColorOf(WidgetTester tester) {
+      final box =
+          tester.widget<AnimatedContainer>(find.byKey(const Key('titlebar_status_dot')));
+      return (box.decoration! as BoxDecoration).color!;
+    }
+
+    testWidgets('renders only the dot — no label row, no strip — and the '
+        'colour tracks the state', (tester) async {
+      final host = await _pumpHost(tester, dot: true);
+      addTearDown(host.controller.close);
+
+      expect(find.byKey(const Key('connection_strip')), findsNothing);
+
+      await host.pumpStatus(
+        const ConnectionStatus(state: ConnectionState.online),
+      );
+      expect(dotColorOf(tester), QCopyColors.statusOnlineLight);
+
+      await host.pumpStatus(const ConnectionStatus.offline());
+      expect(dotColorOf(tester), QCopyColors.statusOfflineLight);
+    });
+
+    testWidgets('tap opens the same detail drawer (retry / re-pair)',
+        (tester) async {
+      final host = await _pumpHost(tester, dot: true);
+      addTearDown(host.controller.close);
+
+      await tester.tap(find.byKey(const Key('connection_dot_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connection details'), findsOneWidget);
+      expect(find.text('Retry now'), findsOneWidget);
+      expect(find.text('Re-pair'), findsOneWidget);
+    });
+
+    testWidgets('AC-a11y (PRD §5): the dot is a live region carrying the '
+        'state label', (tester) async {
+      final handle = tester.ensureSemantics();
+      final host = await _pumpHost(tester, dot: true);
+      addTearDown(host.controller.close);
+
+      await host.pumpStatus(
+        const ConnectionStatus(state: ConnectionState.online),
+      );
+
+      final node = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('Connected')),
+      );
+      expect(node.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+      expect(node.hasFlag(SemanticsFlag.isButton), isTrue);
+      handle.dispose();
     });
   });
 }

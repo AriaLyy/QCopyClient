@@ -22,6 +22,22 @@ class FileStatusBadge extends StatelessWidget {
   /// The download state to render.
   final FileDownloadState state;
 
+  /// PRD §5: the badge state spoken for screen readers — e.g. "已下载 /
+  /// 下载中 47% / 下载失败，可重试" — shared with the tile row label so the
+  /// whole row announces one coherent status.
+  static String semanticsLabelFor(FileDownloadState state, AppLocalizations l10n) {
+    return switch (state.status) {
+      DownloadStatus.notDownloaded => l10n.fileListStatusNotDownloaded,
+      DownloadStatus.queued => l10n.fileListStatusQueued,
+      DownloadStatus.downloading =>
+        l10n.fileListStatusDownloading((state.progress * 100).round()),
+      DownloadStatus.downloaded => l10n.fileListStatusDownloaded,
+      DownloadStatus.failed when state.isRetryable =>
+        l10n.fileListStatusFailedRetryable,
+      DownloadStatus.failed => l10n.fileListStatusFailed,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -33,29 +49,33 @@ class FileStatusBadge extends StatelessWidget {
       l10n,
       theme,
     );
+    final semanticsLabel = FileStatusBadge.semanticsLabelFor(state, l10n);
 
-    final badge = Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: QCopySpacing.space2,
-        vertical: QCopySpacing.space1,
-      ),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(QCopyRadius.pill),
-        border: Border.all(color: fgColor.withValues(alpha: 0.3), width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: fgColor),
-            const SizedBox(width: QCopySpacing.space1),
+    final badge = Semantics(
+      label: semanticsLabel,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: QCopySpacing.space2,
+          vertical: QCopySpacing.space1,
+        ),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(QCopyRadius.pill),
+          border: Border.all(color: fgColor.withValues(alpha: 0.3), width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 12, color: fgColor),
+              const SizedBox(width: QCopySpacing.space1),
+            ],
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(color: fgColor),
+            ),
           ],
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(color: fgColor),
-          ),
-        ],
+        ),
       ),
     );
 

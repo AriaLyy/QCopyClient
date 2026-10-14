@@ -10,9 +10,12 @@
 //   AC-T20-3  search / PIN / UNPIN / delete
 //   AC-T20-4  pinned vs recent sections
 //   AC-T20-5  offline read-only
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -63,6 +66,21 @@ class _FakeLocalStore implements LocalStore {
   Future<void> close() async {}
 }
 
+/// Records the control envelopes (PIN / DELETE) the notifier sends; can be
+/// scripted to throw like an offline session.
+class _RecordingChannel implements PinChannel {
+  _RecordingChannel({this.failWith});
+
+  final Object? failWith;
+  final List<MessageEnvelope> sent = [];
+
+  @override
+  Future<void> send(MessageEnvelope envelope) async {
+    if (failWith != null) throw failWith!;
+    sent.add(envelope);
+  }
+}
+
 /// Fake [ClipboardInterface] recording writeText calls.
 class _FakeClipboard implements ClipboardInterface {
   final List<String> writes = [];
@@ -80,6 +98,22 @@ class _FakeClipboard implements ClipboardInterface {
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
+
+/// [LocalStore] whose getRecent blocks until released — lets tests stage
+/// provider events while the notifier's load is still in flight.
+class _GatedLocalStore extends _FakeLocalStore {
+  _GatedLocalStore(super.initial);
+
+  final Completer<void> _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Future<List<RecentItem>> getRecent(int limit) async {
+    await _gate.future;
+    return super.getRecent(limit);
+  }
+}
 
 RecentItem _textItem({
   required String hash,
@@ -135,18 +169,24 @@ RecentItem _fileItem({
 ProviderContainer _container({
   required _FakeLocalStore store,
   required _FakeClipboard clipboard,
+  PinChannel? channel,
 }) {
   return ProviderContainer(
     overrides: [
       localStoreProvider.overrideWithValue(store),
       clipboardProvider.overrideWithValue(clipboard),
+      // Control-message seam (#8/#9); null = unwired (offline degradation).
+      if (channel != null)
+        historyControlChannelProvider.overrideWithValue(channel),
     ],
   );
 }
 
 /// Reads the notifier and waits for the initial async build to settle.
 Future<ClipHistoryState> _read(ProviderContainer container) async {
-  final provider = container.read(clipHistoryNotifierProvider.notifier);
+  // Read initializes the notifier (side effect); the value itself is read
+  // by the caller below.
+  container.read(clipHistoryNotifierProvider.notifier);
   // Allow the async build() future to complete.
   await Future<void>.delayed(Duration.zero);
   final asyncValue = container.read(clipHistoryNotifierProvider);
@@ -388,6 +428,7 @@ void main() {
       final container = _container(
         store: store,
         clipboard: _FakeClipboard(),
+        channel: _RecordingChannel(),
       );
       addTearDown(container.dispose);
 
@@ -405,13 +446,73 @@ void main() {
       expect(store.items.first.pinned, isTrue);
     });
 
+    test('pins through the hub PIN envelope and mirrors locally (#9)',
+        () async {
+      final store = _FakeLocalStore([
+        _textItem(hash: 'a', text: 'A', pinned: false),
+      ]);
+      final channel = _RecordingChannel();
+      final container = _container(
+        store: store,
+        clipboard: _FakeClipboard(),
+        channel: channel,
+      );
+      addTearDown(container.dispose);
+
+      final notifier =
+          container.read(clipHistoryNotifierProvider.notifier);
+      final state = await _read(container);
+
+      await notifier.togglePin(state.items.first);
+
+      // Hub message first (contract §2.3): PIN{record_id, pinned:true}.
+      expect(channel.sent, hasLength(1));
+      final env = channel.sent.single;
+      expect(env.type, MessageType.pin);
+      expect(env.proto, 'v1');
+      final payload = env.payload as PinPayload;
+      expect(payload.recordId, 'a');
+      expect(payload.pinned, isTrue);
+      // Then the local mirror.
+      expect(store.items.first.pinned, isTrue);
+    });
+
+    test('a channel failure leaves the pin untouched (#9)', () async {
+      final store = _FakeLocalStore([
+        _textItem(hash: 'a', text: 'A', pinned: false),
+      ]);
+      final channel =
+          _RecordingChannel(failWith: PushClipException(code: 'OFFLINE'));
+      final container = _container(
+        store: store,
+        clipboard: _FakeClipboard(),
+        channel: channel,
+      );
+      addTearDown(container.dispose);
+
+      final notifier =
+          container.read(clipHistoryNotifierProvider.notifier);
+      final state = await _read(container);
+
+      await notifier.togglePin(state.items.first);
+
+      final updated =
+          container.read(clipHistoryNotifierProvider).requireValue;
+      expect(updated.items.first.pinned, isFalse,
+          reason: 'hub-first: the local flag must not flip on channel failure');
+      expect(store.items.first.pinned, isFalse);
+      expect(channel.sent, isEmpty);
+    });
+
     test('unpins a pinned item', () async {
       final store = _FakeLocalStore([
         _textItem(hash: 'a', text: 'A', pinned: true),
       ]);
+      final channel = _RecordingChannel();
       final container = _container(
         store: store,
         clipboard: _FakeClipboard(),
+        channel: channel,
       );
       addTearDown(container.dispose);
 
@@ -425,6 +526,68 @@ void main() {
           container.read(clipHistoryNotifierProvider).requireValue;
       expect(updated.items.first.pinned, isFalse);
       expect(updated.pinnedItems, isEmpty);
+      expect((channel.sent.single.payload as PinPayload).pinned, isFalse);
+    });
+  });
+
+  group('ClipHistoryNotifier (#8: delete reaches the hub)', () {
+    test('delete sends the hub DELETE envelope with the record id', () async {
+      final store = _FakeLocalStore([
+        _textItem(hash: 'a', text: 'A'),
+        _textItem(hash: 'b', text: 'B'),
+      ]);
+      final channel = _RecordingChannel();
+      final container = _container(
+        store: store,
+        clipboard: _FakeClipboard(),
+        channel: channel,
+      );
+      addTearDown(container.dispose);
+
+      final notifier =
+          container.read(clipHistoryNotifierProvider.notifier);
+      final state = await _read(container);
+
+      await notifier.delete(state.items.first);
+      // The envelope send is fire-and-forget; let the microtask land.
+      await Future<void>.delayed(Duration.zero);
+
+      expect(channel.sent, hasLength(1));
+      final env = channel.sent.single;
+      expect(env.type, MessageType.delete);
+      expect(env.proto, 'v1');
+      expect((env.payload as DeletePayload).recordId, 'a');
+      // Local semantics unchanged: state + store dropped the item.
+      expect(
+          container.read(clipHistoryNotifierProvider).requireValue.items.length,
+          1);
+      expect(store.items.map((i) => i.dedupHash), ['b']);
+    });
+
+    test('delete with a failed channel still deletes locally', () async {
+      final store = _FakeLocalStore([
+        _textItem(hash: 'a', text: 'A'),
+        _textItem(hash: 'b', text: 'B'),
+      ]);
+      final channel =
+          _RecordingChannel(failWith: PushClipException(code: 'OFFLINE'));
+      final container = _container(
+        store: store,
+        clipboard: _FakeClipboard(),
+        channel: channel,
+      );
+      addTearDown(container.dispose);
+
+      final notifier =
+          container.read(clipHistoryNotifierProvider.notifier);
+      final state = await _read(container);
+
+      await notifier.delete(state.items.first);
+      await Future<void>.delayed(Duration.zero);
+
+      // Optimistic local delete stands; the remote send failed fast.
+      expect(store.items.map((i) => i.dedupHash), ['b']);
+      expect(channel.sent, isEmpty);
     });
   });
 
@@ -515,6 +678,110 @@ void main() {
       final state =
           container.read(clipHistoryNotifierProvider).requireValue;
       expect(state.filteredItems.length, 2);
+    });
+  });
+
+  group('ClipHistoryNotifier (#20: offline mirrors the session status)', () {
+    test('offline status sets isOffline; online clears it', () async {
+      final status = StreamController<ConnectionStatus>();
+      addTearDown(status.close);
+      final container = ProviderContainer(
+        overrides: [
+          localStoreProvider.overrideWithValue(
+              _FakeLocalStore([_textItem(hash: 'a', text: 'A')])),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+          connectionStatusStreamProvider.overrideWithValue(status.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await _read(container);
+      expect(
+        container.read(clipHistoryNotifierProvider).requireValue.isOffline,
+        isFalse,
+        reason: 'no status snapshot yet — the flag stays unset',
+      );
+
+      status.add(const ConnectionStatus(state: ConnectionState.offline));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(clipHistoryNotifierProvider).requireValue.isOffline,
+        isTrue,
+      );
+
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(clipHistoryNotifierProvider).requireValue.isOffline,
+        isFalse,
+      );
+    });
+
+    test('needsPairing and reconnecting count as offline', () async {
+      final status = StreamController<ConnectionStatus>();
+      addTearDown(status.close);
+      final container = ProviderContainer(
+        overrides: [
+          localStoreProvider.overrideWithValue(
+              _FakeLocalStore([_textItem(hash: 'a', text: 'A')])),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+          connectionStatusStreamProvider.overrideWithValue(status.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await _read(container);
+
+      status.add(const ConnectionStatus(state: ConnectionState.needsPairing));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(clipHistoryNotifierProvider).requireValue.isOffline,
+        isTrue,
+        reason: 'needsPairing = no authenticated channel',
+      );
+
+      status.add(const ConnectionStatus(
+        state: ConnectionState.reconnecting,
+        reconnectAttempt: 2,
+        secondsToNextRetry: 4,
+      ));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(clipHistoryNotifierProvider).requireValue.isOffline,
+        isTrue,
+        reason: 'reconnecting = no authenticated channel',
+      );
+    });
+
+    test('a snapshot landing while the store read is in flight is not lost',
+        () async {
+      final status = StreamController<ConnectionStatus>();
+      addTearDown(status.close);
+      final store = _GatedLocalStore([_textItem(hash: 'a', text: 'A')]);
+      final container = ProviderContainer(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+          connectionStatusStreamProvider.overrideWithValue(status.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Start the build — getRecent now blocks on the gate.
+      container.read(clipHistoryNotifierProvider.notifier);
+
+      // Offline lands while the load is pending (setOffline no-ops on
+      // AsyncLoading) — the build's fold must still surface it.
+      status.add(const ConnectionStatus(state: ConnectionState.offline));
+      await Future<void>.delayed(Duration.zero);
+
+      store.release();
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(clipHistoryNotifierProvider).requireValue.isOffline,
+        isTrue,
+        reason: 'the in-flight snapshot must reach the loaded state',
+      );
     });
   });
 }

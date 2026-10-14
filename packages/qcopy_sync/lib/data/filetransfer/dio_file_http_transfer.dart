@@ -5,6 +5,8 @@
 /// [FileHttpException]s. Pure Dart (no host-framework dependency).
 
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -26,11 +28,18 @@ class DioFileHttpTransfer implements FileHttpTransfer {
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     try {
       final response = await _dio.post<dynamic>(
         endpoint.toString(),
-        data: Stream<List<int>>.fromIterable(<List<int>>[bytes]),
+        // The body streams in chunks so dio's onSendProgress ticks per chunk
+        // (a single-chunk stream would report 0% → 100% in one jump).
+        // `sublistView` is a zero-COPY view — `sublist` would duplicate the
+        // whole file on the calling isolate before the upload even starts.
+        data: Stream<List<int>>.fromIterable(
+          _chunkViews(bytes, _chunkBytes),
+        ),
         options: Options(
           headers: <String, dynamic>{
             ...headers,
@@ -39,10 +48,30 @@ class DioFileHttpTransfer implements FileHttpTransfer {
           },
           responseType: ResponseType.json,
         ),
+        onSendProgress: onSendProgress,
       );
       return _parseUpload(response);
     } on DioException catch (e) {
       throw _mapDioError(e);
+    }
+  }
+
+  /// Upload body chunk size (dio ticks progress once per chunk).
+  static const int _chunkBytes = 1024 * 1024;
+
+  /// Zero-copy slices of [bytes] — `Uint8List.sublistView` shares the buffer,
+  /// where `sublist` would copy the entire file before the upload starts.
+  static Iterable<List<int>> _chunkViews(
+    List<int> bytes,
+    int chunkBytes,
+  ) sync* {
+    final view = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    for (var offset = 0; offset < view.length; offset += chunkBytes) {
+      yield Uint8List.sublistView(
+        view,
+        offset,
+        math.min(offset + chunkBytes, view.length),
+      );
     }
   }
 

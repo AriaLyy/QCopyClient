@@ -10,7 +10,7 @@ void main() {
   // FFI driver is required for pure-Dart (non-Flutter) SQLite on desktop.
   sqfliteFfiInit();
 
-  late LocalStore store;
+  late SqfliteLocalStore store;
 
   setUp(() async {
     store = await SqfliteLocalStore.open(
@@ -120,6 +120,34 @@ void main() {
       await store.delete('does-not-exist');
 
       expect(await store.getRecent(10), hasLength(1));
+    });
+  });
+
+  group('T-F09 queue snapshot slot', () {
+    test('getQueueSnapshot returns null when nothing was persisted', () async {
+      expect(await store.getQueueSnapshot(), isNull);
+    });
+
+    test('setQueueSnapshot then getQueueSnapshot round-trips the blob',
+        () async {
+      await store.setQueueSnapshot('[{"type":"text"}]');
+
+      expect(await store.getQueueSnapshot(), '[{"type":"text"}]');
+    });
+
+    test('setQueueSnapshot overwrites the previous blob', () async {
+      await store.setQueueSnapshot('[1]');
+      await store.setQueueSnapshot('[1,2]');
+
+      expect(await store.getQueueSnapshot(), '[1,2]');
+    });
+
+    test('setQueueSnapshot(null) clears the slot', () async {
+      await store.setQueueSnapshot('[1]');
+
+      await store.setQueueSnapshot(null);
+
+      expect(await store.getQueueSnapshot(), isNull);
     });
   });
 }

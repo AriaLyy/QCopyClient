@@ -114,10 +114,22 @@ class PushClipUseCase {
     required DedupGuard dedupGuard,
     required AdvanceCursor advanceCursor,
     Random? random,
+    this.ackTimeout = kDefaultAckTimeout,
   })  : _transport = transport,
         _dedupGuard = dedupGuard,
         _advanceCursor = advanceCursor,
         _random = random ?? Random.secure();
+
+  /// How long the hub may take to answer a PUSH_CLIP.
+  ///
+  /// Without this the ACK wait was an unbounded `await moveNext()`: a hub
+  /// that accepted the bytes but never answered left the caller's future
+  /// pending forever — the UI's sending row spun indefinitely (the reported
+  /// "sending a large file freezes it" symptom).
+  static const Duration kDefaultAckTimeout = Duration(seconds: 30);
+
+  /// The ACK/ERROR wait budget ([kDefaultAckTimeout] unless overridden).
+  final Duration ackTimeout;
 
   final Transport _transport;
   final DedupGuard _dedupGuard;
@@ -202,11 +214,19 @@ class PushClipUseCase {
   /// are skipped — they are consumed by their own dedicated listeners on the
   /// broadcast stream (Heartbeat, BroadcastHandler). Returns null when the
   /// stream closes before a relevant response is delivered.
+  ///
+  /// Throws [PushClipException]('ACK_TIMEOUT') when the hub stays silent for
+  /// [ackTimeout]; the caller's `finally` cancels the iterator either way.
   Future<MessageEnvelope?> _awaitResponse(
     StreamIterator<MessageEnvelope> iter,
   ) async {
     while (true) {
-      final hasMore = await iter.moveNext();
+      final bool hasMore;
+      try {
+        hasMore = await iter.moveNext().timeout(ackTimeout);
+      } on TimeoutException {
+        throw const PushClipException(code: 'ACK_TIMEOUT');
+      }
       if (!hasMore) return null;
       final msg = iter.current;
       if (msg.type == MessageType.ack || msg.type == MessageType.error) {

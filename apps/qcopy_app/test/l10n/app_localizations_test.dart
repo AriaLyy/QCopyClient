@@ -76,6 +76,9 @@ void main() {
       expect(l10n.itemFileCorruptedNotice, isNotEmpty);
       expect(l10n.itemFileFailedNotFound, isNotEmpty);
       expect(l10n.itemFileFailedQuota, isNotEmpty);
+      // PRD §5 accessibility labels (row/badge screen-reader copy).
+      expect(l10n.a11yItemPinnedState, isNotEmpty);
+      expect(l10n.fileListStatusFailedRetryable, isNotEmpty);
     }
   });
 

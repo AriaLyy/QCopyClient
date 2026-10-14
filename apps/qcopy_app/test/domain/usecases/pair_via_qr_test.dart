@@ -40,7 +40,7 @@ class _RecordingSpake2 implements Spake2Client {
   final List<String> passwords = [];
 
   @override
-  Spake2Session start({required String password}) {
+  Spake2Session start({required String password, required String pairingId}) {
     passwords.add(password);
     return _FakeSpake2Session(password);
   }
@@ -48,6 +48,15 @@ class _RecordingSpake2 implements Spake2Client {
 
 class _FakeTransport implements PairingTransport {
   _FakeTransport();
+
+  /// The last endpoint the flow pointed the transport at — the REST port from
+  /// the QR / manual input, asserted for both paths (contract v1.2.1 §6/§7).
+  (String host, int port)? endpoint;
+
+  @override
+  void setEndpoint(String host, int port) {
+    endpoint = (host, port);
+  }
 
   final List<String> helloPairingIds = [];
   final List<PairingCompleteRequest> completeRequests = [];
@@ -186,6 +195,10 @@ String _qrUri({
       '$secret&fp=$fp&ttl=$ttl&proto=$proto';
 }
 
+/// A valid 8-char Crockford pairing code for the manual fallback (contract
+/// v1.2.1 §3.4.1 — hello requires it; I L O U are excluded from the alphabet).
+const String _kPairingCode = 'ABCD2345';
+
 /// A mutable clock the tests advance deterministically.
 class _MutableClock {
   _MutableClock(this.current);
@@ -208,6 +221,7 @@ class _Harness {
   late final _FakeFingerprintStore fingerprintStore = _FakeFingerprintStore();
   late final _FakeDeviceIdStore deviceIdStore = _FakeDeviceIdStore();
   late final _FakeHubAddressStore hubAddressStore = _FakeHubAddressStore();
+  late final _FakeHubAddressStore restAddressStore = _FakeHubAddressStore();
   late final _FakeServerCertStore serverCertStore = _FakeServerCertStore();
   late final InMemorySecurityEventSink securityEvents =
       InMemorySecurityEventSink();
@@ -227,6 +241,7 @@ class _Harness {
       securityEvents: securityEvents,
       deviceIdStore: deviceIdStore,
       hubAddressStore: hubAddressStore,
+      restAddressStore: restAddressStore,
       serverCertStore: serverCertStore,
     );
   }
@@ -369,6 +384,9 @@ void main() {
       expect(s.result?.deviceId, 'dev-0001');
       expect(h.transport.helloPairingIds, ['pid-1']);
       expect(h.transport.completeRequests, hasLength(1));
+      // The flow points the transport at the QR's REST endpoint before hello
+      // (contract v1.2.1 §7) — without it the transport has no base URL.
+      expect(h.transport.endpoint, ('192.168.1.10', 8443));
     });
 
     test('reportMismatch aborts to scanning and records a security event',
@@ -404,15 +422,18 @@ void main() {
 
     test('the submitted ed25519 pubkey comes from the keystore', () async {
       final h = _Harness();
-      h.keystore.publicKey = 'existing-keystore-pubkey';
+      // v1.2.1: the pubkey travels as lowercase hex — use a valid b64 fixture.
+      // base64('dev-keystore-pubkey-bytes-32b!!') = 32 bytes.
+      h.keystore.publicKey = 'ZGV2LWtleXN0b3JlLXB1YmtleS1ieXRlcy0zMmIhIQ==';
       final flow = h.build();
 
       await flow.submitQr(_qrUri());
       await flow.confirmFingerprint();
 
       expect(
-        h.transport.completeRequests.single.clientEd25519PubkeyBase64,
-        'existing-keystore-pubkey',
+        h.transport.completeRequests.single.clientEd25519PubkeyHex,
+        // hex(base64Decode('ZGV2LWtleXN0b3JlLXB1YmtleS1ieXRlcy0zMmIhIQ=='))
+        '6465762d6b657973746f72652d707 5626b65792d62797465732d3332622121'.replaceAll(' ', ''),
       );
     });
 
@@ -451,7 +472,7 @@ void main() {
         'hub.example.com:8443',
         'tailscale-node.tailnet.ts.net:8443',
       ]) {
-        await flow.submitManual(hostPort, '287082');
+        await flow.submitManual(hostPort, '287082', _kPairingCode);
         expect(flow.currentState.step, PairingMobileStep.confirmFingerprint,
             reason: '$hostPort should be valid');
         // Reset for the next iteration of the matrix.
@@ -473,7 +494,7 @@ void main() {
         'bad host:8443', // space in host
         '[::1]', // v6 without port
       ]) {
-        await flow.submitManual(bad, '287082');
+        await flow.submitManual(bad, '287082', _kPairingCode);
         expect(flow.currentState.manualHostPortError, isTrue,
             reason: '$bad should be rejected');
         expect(flow.currentState.step, PairingMobileStep.scanning,
@@ -485,27 +506,50 @@ void main() {
       final h = _Harness();
       final flow = h.build();
 
-      await flow.submitManual('192.168.1.10:8443', '12345');
+      await flow.submitManual('192.168.1.10:8443', '12345', _kPairingCode);
       expect(flow.currentState.manualTotpError, isTrue);
       expect(flow.currentState.step, PairingMobileStep.scanning);
 
-      await flow.submitManual('192.168.1.10:8443', '12345a');
+      await flow.submitManual('192.168.1.10:8443', '12345a', _kPairingCode);
       expect(flow.currentState.manualTotpError, isTrue);
     });
 
-    test('a valid manual submit sends hello with pairing_id omitted (CS-1)',
+    test('rejects a pairing code outside the 8-char Crockford alphabet',
         () async {
       final h = _Harness();
       final flow = h.build();
 
-      await flow.submitManual('192.168.1.10:8443', '287082');
+      for (final bad in [
+        '', // empty
+        'ABC', // too short
+        'ABCD23456', // too long
+        'ILOU1234', // I L O U are not in the alphabet
+        'ABCD_234', // punctuation
+      ]) {
+        await flow.submitManual('192.168.1.10:8443', '287082', bad);
+        expect(flow.currentState.manualPairingCodeError, isTrue,
+            reason: '"$bad" should be rejected');
+        expect(flow.currentState.step, PairingMobileStep.scanning,
+            reason: '"$bad" must not advance');
+      }
+      expect(h.transport.helloPairingIds, isEmpty);
+    });
+
+    test('a valid manual submit sends hello with the typed pairing code',
+        () async {
+      final h = _Harness();
+      final flow = h.build();
+
+      await flow.submitManual('192.168.1.10:8443', '287082', 'abcd2345');
 
       final s = flow.currentState;
       expect(s.step, PairingMobileStep.confirmFingerprint);
       expect(s.manualHostPort, '192.168.1.10:8443');
-      // CS-1: the mobile form omits pairing_id; the hub resolves the most
-      // recent active invitation via the multi-candidate TOTP search.
-      expect(h.transport.helloPairingIds.single, '');
+      // Contract v1.2.1 §3.4.1: pairing_id is mandatory — the hub does not
+      // resolve an invitation from the TOTP alone (the old CS-1 assumption).
+      expect(h.transport.helloPairingIds.single, _kPairingCode);
+      // The REST endpoint comes from the typed host:port, not the gateway.
+      expect(h.transport.endpoint, ('192.168.1.10', 8443));
     });
 
     test('confirm on the manual path uses the typed TOTP as the password',
@@ -513,7 +557,7 @@ void main() {
       final h = _Harness();
       final flow = h.build();
 
-      await flow.submitManual('[2001:db8::1]:9000', '654321');
+      await flow.submitManual('[2001:db8::1]:9000', '654321', _kPairingCode);
       await flow.confirmFingerprint();
 
       expect(h.spake2.passwords, ['654321']);
@@ -530,7 +574,13 @@ void main() {
       await flow.submitQr(_qrUri());
       await flow.confirmFingerprint();
 
-      expect(h.hubAddressStore.value, '192.168.1.10:8443');
+      // The session dials the LAN gateway (contract §7 default), not the
+      // REST pairing port the QR carries.
+      expect(h.hubAddressStore.value, '192.168.1.10:9443');
+      // …and the REST port the pairing actually used is persisted alongside,
+      // because file upload/download runs there (contract §6 api_port). The
+      // pairing transport is plain HTTP, so the record carries the scheme.
+      expect(h.restAddressStore.value, 'http://192.168.1.10:8443');
       expect(h.deviceIdStore.value, 'dev-0001');
     });
 
@@ -541,17 +591,21 @@ void main() {
       await flow.submitQr(_qrUri(host: 'fe80::1'));
       await flow.confirmFingerprint();
 
-      expect(h.hubAddressStore.value, '[fe80::1]:8443');
+      expect(h.hubAddressStore.value, '[fe80::1]:9443');
     });
 
-    test('manual path stores the typed host:port as-is', () async {
+    test('manual path stores the gateway address (typed port is REST)',
+        () async {
       final h = _Harness();
       final flow = h.build();
 
-      await flow.submitManual('[2001:db8::1]:9000', '654321');
+      await flow.submitManual('[2001:db8::1]:9000', '654321', _kPairingCode);
       await flow.confirmFingerprint();
 
-      expect(h.hubAddressStore.value, '[2001:db8::1]:9000');
+      // The typed 9000 is the pairing REST endpoint; the session dials the
+      // LAN gateway on the contract default instead.
+      expect(h.hubAddressStore.value, '[2001:db8::1]:9443');
+      expect(h.restAddressStore.value, 'http://[2001:db8::1]:9000');
     });
 
     test('a failed pairing writes no hub address', () async {
@@ -564,6 +618,7 @@ void main() {
       await flow.confirmFingerprint();
 
       expect(h.hubAddressStore.value, isNull);
+      expect(h.restAddressStore.value, isNull);
       // T-32 failure routing: the failure surfaces on the result step.
       expect(flow.currentState.step, PairingMobileStep.result);
       expect(flow.currentState.failure?.kind, PairingFailureKind.spake2Fail);

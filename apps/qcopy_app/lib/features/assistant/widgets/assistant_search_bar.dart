@@ -1,4 +1,7 @@
 /// T-31 search field (UI design §3): debounced local search, clear button.
+///
+/// Hosted by [AssistantSearchDialog] (chat redesign), where it takes focus
+/// immediately via [autofocus].
 library;
 
 import 'package:flutter/material.dart';
@@ -8,10 +11,17 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 /// Search box feeding the notifier's 200ms debounce.
 class AssistantSearchBar extends StatefulWidget {
   /// Creates the search bar.
-  const AssistantSearchBar({required this.onChanged, super.key});
+  const AssistantSearchBar({
+    required this.onChanged,
+    this.autofocus = false,
+    super.key,
+  });
 
   /// Receives every keystroke (the notifier debounces).
   final ValueChanged<String> onChanged;
+
+  /// Grabs keyboard focus on mount (the popup variant).
+  final bool autofocus;
 
   @override
   State<AssistantSearchBar> createState() => _AssistantSearchBarState();
@@ -34,6 +44,7 @@ class _AssistantSearchBarState extends State<AssistantSearchBar> {
       child: TextField(
         key: const Key('assistant_search_field'),
         controller: _controller,
+        autofocus: widget.autofocus,
         onChanged: widget.onChanged,
         style: const TextStyle(fontSize: QCopyTypographyCompact.bodyMd),
         decoration: InputDecoration(
@@ -49,13 +60,18 @@ class _AssistantSearchBarState extends State<AssistantSearchBar> {
             listenable: _controller,
             builder: (context, _) => _controller.text.isEmpty
                 ? const SizedBox.shrink()
-                : IconButton(
-                    tooltip: l10n.searchClear,
-                    icon: const Icon(Icons.close),
-                    onPressed: () {
-                      _controller.clear();
-                      widget.onChanged('');
-                    },
+                : Semantics(
+                    // PRD §5: explicit label for the icon-only clear button.
+                    button: true,
+                    label: l10n.searchClear,
+                    child: IconButton(
+                      tooltip: l10n.searchClear,
+                      icon: const Icon(Icons.close),
+                      onPressed: () {
+                        _controller.clear();
+                        widget.onChanged('');
+                      },
+                    ),
                   ),
           ),
         ),

@@ -390,6 +390,7 @@ class FakeFileHttp implements FileHttpTransfer {
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     final e = uploadException;
     if (e != null) throw e;

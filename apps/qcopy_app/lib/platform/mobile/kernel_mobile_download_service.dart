@@ -10,10 +10,12 @@
 ///   a file_large blob, contract §4.3.1 content addressing).
 /// * Concurrency — at most [maxConcurrent] (2) parallel transfers, FIFO
 ///   queue, same key strictly serial, cooperative cancel between pages.
-/// * Transport — WS-primary via the kernel [FileDownloader] (it owns the
-///   stall→REST fallback), plus a mobile REST driver over [FileHttpTransfer]
-///   for the WS-unavailable path that RESUMES from the staged `.part`
-///   offset (AC-T35-5 Range 断点续传).
+/// * Transport — REST-only via the shared [RestDownloadEngine] (platform/
+///   shared), the SAME implementation the desktop /files adapter drives.
+///   The contract §2.3 WS DOWNLOAD_FILE path is dead against this hub: the
+///   gateway bridges only PING/PUSH_CLIP/SYNC/PIN/DELETE, so DOWNLOAD_FILE
+///   comes back as ERROR{SCHEMA_INVALID} and the old WS-primary strategy
+///   stalled on it.
 /// * Cache — completed downloads are sha256-verified and recorded in the
 ///   fixed sandbox cache (A13) via [DownloadCacheStore]; a cache hit
 ///   short-circuits with zero network calls (AC-T35-3).
@@ -23,9 +25,10 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
+import 'package:qcopy_app/platform/shared/rest_download_engine.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -59,12 +62,6 @@ class MobileDownloadDeps {
   final Uri baseRestUri;
 }
 
-/// Internal signal: the user cancelled the task — unwind without a terminal
-/// state emission (cancel already emitted `idle`).
-class _CancelledException implements Exception {
-  const _CancelledException();
-}
-
 /// One queued/active download.
 class _DownloadTask {
   _DownloadTask(this.key, this.item);
@@ -93,7 +90,6 @@ class KernelMobileDownloadService extends MobileDownloadService {
     Sha256Hasher hasher = const Sha256Hasher(),
     this.maxConcurrent = 2,
     this.restChunkBytes = 48 * 1024,
-    this.wsChunkTimeout = const Duration(seconds: 30),
   })  : _resolveDeps = resolveDeps,
         _cache = cache,
         _hasher = hasher;
@@ -107,9 +103,6 @@ class KernelMobileDownloadService extends MobileDownloadService {
 
   /// Raw bytes per REST Range page (mirrors the kernel downloader default).
   final int restChunkBytes;
-
-  /// Kernel WS stall guard (passed through to [FileDownloader]).
-  final Duration wsChunkTimeout;
 
   final StreamController<DownloadState> _states =
       StreamController<DownloadState>.broadcast();
@@ -128,6 +121,19 @@ class KernelMobileDownloadService extends MobileDownloadService {
 
   @override
   Stream<DownloadState> get states => _states.stream;
+
+  /// Verified cache path of a completed download (the chat's open-with-system
+  /// flow hands this to the OS); null when the content is not local — or the
+  /// sandbox is unwired — which the caller reports as an open failure.
+  @override
+  Future<String?> localPath(RecentItem item) async {
+    final key = item.dedupHash;
+    try {
+      return await _cache.has(key) ? await _cache.pathFor(key) : null;
+    } on Object {
+      return null;
+    }
+  }
 
   // -- Public API (task interface) -------------------------------------------
 
@@ -211,8 +217,10 @@ class KernelMobileDownloadService extends MobileDownloadService {
       // re-downloads from scratch (only NOT_FOUND/QUOTA are non-retryable).
       await _clearQuietly(key);
       _emitFailed(key, 'INTEGRITY_FAIL');
-    } on _CancelledException {
-      // cancel() already emitted idle; the partial stays staged for resume.
+    } on RestDownloadCancelledException {
+      // cancel() already emitted idle; the shared engine's cancel token (fed
+      // by the task flag) unwound the transfer and KEPT the staged partial
+      // for a Range resume (AC-T35-5).
     } on Object {
       // Network drop / unexpected (incl. unwired deps) — retryable, the
       // staged partial is kept so the retry resumes via Range (AC-T35-5).
@@ -228,109 +236,55 @@ class KernelMobileDownloadService extends MobileDownloadService {
 
   Future<void> _transfer(_DownloadTask task) async {
     final deps = _resolveDeps(); // throws → retryable NETWORK_ERROR
-    final path = await _cache.pathFor(task.key);
-    final part = File('$path${DownloadCacheStore.partSuffix}');
-    var offset = 0;
-    if (await part.exists()) offset = await part.length();
-
-    // Fresh transfer on a live WS session → kernel engine (WS primary with
-    // its own stall→REST fallback). Any staged partial forces the REST
-    // driver instead, because only it can resume from an offset.
-    if (offset == 0 && deps.transport.status == TransportStatus.connected) {
-      await _transferViaKernel(task, deps, part);
-      return;
-    }
-    await _transferViaRest(task, deps, part, offset);
+    await _transferViaRest(task, deps);
   }
 
-  /// WS-primary path through the kernel [FileDownloader].
+  /// REST Range driver with resume-from-partial (AC-T35-5).
   ///
-  /// The kernel verifies `sha256(bytes) == storageKey` itself; progress is
-  /// indeterminate (the kernel API has no per-chunk callback).
-  Future<void> _transferViaKernel(
+  /// Delegates to the shared [RestDownloadEngine] (the SAME implementation
+  /// the desktop /files adapter drives) — paging, signing, sha256 and the
+  /// cache record live there; this wrapper only maps progress onto the
+  /// [DownloadState] stream and closes with the done emission.
+  Future<void> _transferViaRest(
     _DownloadTask task,
     MobileDownloadDeps deps,
-    File part,
   ) async {
     final key = task.key;
-    _emit(DownloadState(key: key, status: DownloadStatus.running));
-    final downloader = FileDownloader(
-      transport: deps.transport,
+    final engine = RestDownloadEngine(
       http: deps.http,
       signer: deps.signer,
       keystore: deps.keystore,
       baseRestUri: deps.baseRestUri,
       hasher: _hasher,
-      wsChunkTimeout: wsChunkTimeout,
-      restChunkBytes: restChunkBytes,
+      cache: _cache,
+      chunkBytes: restChunkBytes,
     );
-    final result = await downloader.download(storageKey: key);
-    if (task.cancelled) return; // discard — cancel() already emitted idle
-    await part.writeAsBytes(result.bytes, flush: true);
-    if (task.cancelled) return;
-    await _cache.record(key);
+    await engine.download(
+      storageKey: key,
+      expectedBytes: _declaredSize(task.item),
+      onProgress: (received, total) => _emitRunning(key, received, total),
+      cancelToken: RestDownloadCancelToken(predicate: () => task.cancelled),
+    );
     _emit(DownloadState(key: key, status: DownloadStatus.done));
   }
 
-  /// REST Range driver with resume-from-partial (AC-T35-5).
-  Future<void> _transferViaRest(
-    _DownloadTask task,
-    MobileDownloadDeps deps,
-    File part,
-    int offset,
-  ) async {
-    final key = task.key;
-    var received = offset;
-    int? total;
-    _emitRunning(key, received, null);
-    final endpoint =
-        deps.baseRestUri.replace(path: '/api/files/$key/download');
-    while (true) {
-      _throwIfCancelled(task);
-      final headers = await _signedGetHeaders(deps, key);
-      final response = await deps.http.downloadRange(
-        endpoint: endpoint,
-        start: received,
-        end: received + restChunkBytes - 1,
-        headers: headers,
-      );
-      // Drop the page (never write) when cancelled mid-flight.
-      _throwIfCancelled(task);
-      final got = response.bytes.length;
-      if (got > 0) {
-        await part.writeAsBytes(response.bytes,
-            mode: FileMode.append, flush: true);
-        received += got;
+  /// The blob size declared by the clip metadata (`ClipBody.size` rides in
+  /// the JSON payload of received file items) — the engine's INDEPENDENT
+  /// upper bound against a server that misreports its own length. Null when
+  /// the payload carries no size (own-send mirrors store the filename).
+  static int? _declaredSize(RecentItem item) {
+    final payload = item.payload;
+    if (payload == null || !payload.startsWith('{')) return null;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map<String, dynamic>) {
+        final size = decoded['size'];
+        if (size is int && size > 0) return size;
       }
-      total = response.totalSize ?? total;
-      _emitRunning(key, received, total);
-      final reachedTotal = total != null && received >= total;
-      if (got == 0 || got < restChunkBytes || reachedTotal) break;
+    } on FormatException {
+      // Not metadata JSON — no bound available.
     }
-
-    // sha256 verification over the staged bytes (contract §4.3.1: the
-    // storage key IS the expected digest).
-    final actual = await _hasher.hashStream(part.openRead());
-    if (actual != key) {
-      throw FileIntegrityException(expected: key, actual: actual);
-    }
-    _throwIfCancelled(task);
-    await _cache.record(key);
-    _emit(DownloadState(key: key, status: DownloadStatus.done));
-  }
-
-  Future<Map<String, String>> _signedGetHeaders(
-    MobileDownloadDeps deps,
-    String key,
-  ) async {
-    // GET has no body → body hash is sha256("") (kernel contract).
-    final emptyHash = await _hasher.hashBytes(const <int>[]);
-    return deps.signer.sign(
-      method: 'GET',
-      pathWithQuery: '/api/files/$key/download',
-      bodySha256Hex: emptyHash,
-      keystore: deps.keystore,
-    );
+    return null;
   }
 
   // -- Helpers -----------------------------------------------------------------
@@ -363,9 +317,5 @@ class KernelMobileDownloadService extends MobileDownloadService {
     } on Object {
       // Sandbox unwired (pre-T-37) — the failure state still emits.
     }
-  }
-
-  void _throwIfCancelled(_DownloadTask task) {
-    if (task.cancelled) throw const _CancelledException();
   }
 }

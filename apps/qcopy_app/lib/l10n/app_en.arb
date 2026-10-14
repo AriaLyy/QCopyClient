@@ -675,15 +675,6 @@
   "@filterAll": {
     "description": "Filter chip: no type/pin restriction (UI §4.1)."
   },
-  "filterPinned": "Pinned {count}",
-  "@filterPinned": {
-    "description": "Filter chip: pinned items only, with the live pin count.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "filterText": "Text",
   "@filterText": {
     "description": "Filter chip: text items only."
@@ -786,6 +777,21 @@
   "@copiedSnackbar": {
     "description": "SnackBar confirmation after a copy (US-T05 AC3)."
   },
+  "openFailedSnackbar": "Couldn't open this file — the download may not be finished yet",
+  "@openFailedSnackbar": {
+    "description": "SnackBar when tapping a file/image bubble and the system viewer could not be launched (A-ARCH-4: never fake success)."
+  },
+  "fileSavedTo": "Saved to \"{name}\"",
+  "@fileSavedTo": {
+    "description": "SnackBar after a download was copied to the user-chosen location via the system save dialog.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "fileSaveFailedSnackbar": "Save failed — the file stays cached for a retry",
+  "@fileSaveFailedSnackbar": {
+    "description": "SnackBar when the save dialog or the copy to the chosen location fails."
+  },
   "syncedSnackbar": "Synced",
   "@syncedSnackbar": {
     "description": "SnackBar confirmation after a successful send."
@@ -862,18 +868,72 @@
   "@inputSendQueued": {
     "description": "Bottom input bar send action while offline (queue mode)."
   },
-  "inputAttachTooltip": "Attach files",
-  "@inputAttachTooltip": {
-    "description": "Semantic label for the attachment (paper-clip) button."
+  "assistantSearchTooltip": "Search history",
+  "@assistantSearchTooltip": {
+    "description": "AppBar action toggling the search field (chat redesign)."
   },
-  "offlineQueueBanner": "Offline · sends will queue ({count}) and go out when back",
-  "@offlineQueueBanner": {
-    "description": "Banner above the input bar while offline, with the queue depth (UI §3.2).",
+  "assistantFilterTooltip": "Filter",
+  "@assistantFilterTooltip": {
+    "description": "AppBar action toggling the filter-chips row (chat redesign)."
+  },
+  "assistantClipboardDraftHint": "Clipboard text filled below — it sends only when you tap send",
+  "@assistantClipboardDraftHint": {
+    "description": "Subtle hint shown when the resume instant-read fills the composer as a draft (fill, never auto-send)."
+  },
+  "inputAttachMenuTooltip": "More ways to send",
+  "@inputAttachMenuTooltip": {
+    "description": "Semantic label for the composer's + button opening the send-entry bottom sheet."
+  },
+  "sheetSendFile": "Send files",
+  "@sheetSendFile": {
+    "description": "Composer + sheet entry: system multi-file pick, sent as files."
+  },
+  "sheetSendImage": "Send images",
+  "@sheetSendImage": {
+    "description": "Composer + sheet entry: image-only pick, sent as image bytes."
+  },
+  "inputRemoveAttachment": "Remove attachment",
+  "@inputRemoveAttachment": {
+    "description": "Semantic label for removing a pending composer attachment chip."
+  },
+  "bubbleA11yOtherText": "Text from {device}, tap to copy",
+  "@bubbleA11yOtherText": {
+    "description": "Screen-reader label of another device's text bubble (chat redesign, PRD §5 accessibility).",
     "placeholders": {
-      "count": {
-        "type": "int"
+      "device": {
+        "type": "String"
       }
     }
+  },
+  "bubbleA11yOtherImage": "Image from {device}",
+  "@bubbleA11yOtherImage": {
+    "description": "Screen-reader label of another device's image bubble.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "bubbleA11yOtherFile": "File from {device}",
+  "@bubbleA11yOtherFile": {
+    "description": "Screen-reader label of another device's file bubble.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "bubbleA11yMineText": "Text you sent, tap to copy",
+  "@bubbleA11yMineText": {
+    "description": "Screen-reader label of this device's text bubble."
+  },
+  "bubbleA11yMineImage": "Image you sent",
+  "@bubbleA11yMineImage": {
+    "description": "Screen-reader label of this device's image bubble."
+  },
+  "bubbleA11yMineFile": "File you sent",
+  "@bubbleA11yMineFile": {
+    "description": "Screen-reader label of this device's file bubble."
   },
   "statusOnline": "Connected",
   "@statusOnline": {
@@ -971,6 +1031,11 @@
   "trayMenuSettings": "Settings…",
   "@trayMenuSettings": {
     "description": "Context-menu item: open the settings window (⌘,)."
+  },
+  "trayMenuAssistant": "Assistant",
+  "trayMenuFiles": "Files",
+  "@trayMenuFiles": {
+    "description": "Context-menu item: open the file list window."
   },
   "trayMenuRepairPairing": "Repair pairing…",
   "@trayMenuRepairPairing": {
@@ -1089,6 +1154,22 @@
   "@settingsAutostart": {
     "description": "Label for the auto-start toggle switch."
   },
+  "settingsAutostartHint": "Runs in the background after sign-in and keeps syncing your clipboard",
+  "@settingsAutostartHint": {
+    "description": "Row hint inside the auto-start card; the section header above already carries settingsAutostart (the label must not repeat)."
+  },
+  "settingsMinimizeToTray": "Minimize to tray on close",
+  "@settingsMinimizeToTray": {
+    "description": "Section title for the close-hides-to-tray toggle (desktop)."
+  },
+  "settingsMinimizeToTrayHintOn": "✕ hides to the tray; double-click to restore",
+  "@settingsMinimizeToTrayHintOn": {
+    "description": "Row hint while the close-to-tray switch is ON — states what the ✕ button does right now."
+  },
+  "settingsMinimizeToTrayHintOff": "✕ quits the app",
+  "@settingsMinimizeToTrayHintOff": {
+    "description": "Row hint while the close-to-tray switch is OFF — states what the ✕ button does right now."
+  },
   "settingsStatusOnlineDevice": "Connected · {device}",
   "@settingsStatusOnlineDevice": {
     "description": "Status bar text when online with a device name.",
@@ -1114,10 +1195,6 @@
   "@pairingGuideStepFingerprint": {
     "description": "Step indicator label: fingerprint verification step."
   },
-  "pairingGuideStepCode": "Code",
-  "@pairingGuideStepCode": {
-    "description": "Step indicator label: TOTP code step."
-  },
   "pairingGuideStepHandshake": "Handshake",
   "@pairingGuideStepHandshake": {
     "description": "Step indicator label: handshake step."
@@ -1134,7 +1211,7 @@
   "@pairingGuideManualInput": {
     "description": "Button to switch to manual host:port entry."
   },
-  "pairingGuideManualInputHint": "For cross-network or isolated environments, enter the address manually.",
+  "pairingGuideManualInputHint": "If discovery fails, enter the hub address on the same local network manually.",
   "@pairingGuideManualInputHint": {
     "description": "Hint text under the manual input button."
   },
@@ -1142,33 +1219,45 @@
   "@pairingGuideSelectHub": {
     "description": "Section header above the discovered hub list."
   },
-  "pairingGuideEnterAddress": "Enter hub address",
+  "pairingGuideEnterAddress": "Enter hub address and pairing code",
   "@pairingGuideEnterAddress": {
-    "description": "Section header for the host:port input step."
+    "description": "Section header for the host:port + pairing-code input step."
   },
   "pairingGuideHostHint": "192.168.1.10:8443",
   "@pairingGuideHostHint": {
     "description": "Placeholder for the hub address input."
   },
-  "pairingGuidePairingIdLabel": "Pairing ID",
-  "@pairingGuidePairingIdLabel": {
-    "description": "Label for the pairing ID input field."
+  "pairingGuidePairingCodeLabel": "Pairing code",
+  "@pairingGuidePairingCodeLabel": {
+    "description": "Label for the one-time pairing-code input field."
   },
-  "pairingGuidePairingIdHint": "Copy from the dashboard",
-  "@pairingGuidePairingIdHint": {
-    "description": "Placeholder for the pairing ID input."
+  "pairingGuidePairingCodeHint": "8-char one-time code from the hub log",
+  "@pairingGuidePairingCodeHint": {
+    "description": "Placeholder for the pairing-code input."
   },
-  "pairingGuideEnsureInvite": "Make sure the dashboard has generated a pairing invite.",
+  "pairingGuideTotpLabel": "TOTP code",
+  "@pairingGuideTotpLabel": {
+    "description": "Label for the 6-digit TOTP input field (dashboard dialog)."
+  },
+  "pairingGuideTotpHint": "6-digit code shown in the invite dialog",
+  "@pairingGuideTotpHint": {
+    "description": "Placeholder for the TOTP input."
+  },
+  "pairingGuideTotpError": "Enter a 6-digit code",
+  "@pairingGuideTotpError": {
+    "description": "Validation error for the TOTP input."
+  },
+  "pairingGuideEnsureInvite": "The pairing code is generated when the hub starts — check the hub log. Valid for 5 minutes.",
   "@pairingGuideEnsureInvite": {
-    "description": "Helper text reminding the user to generate an invite first."
+    "description": "Helper text telling the user where the pairing code comes from."
   },
   "pairingGuideHostError": "Please enter a valid address, e.g. 192.168.1.10:8443",
   "@pairingGuideHostError": {
     "description": "Validation error for an invalid hub address."
   },
-  "pairingGuidePairingIdError": "Please enter the pairing ID from the dashboard.",
-  "@pairingGuidePairingIdError": {
-    "description": "Validation error for a missing pairing ID."
+  "pairingGuidePairingCodeError": "Please enter the 8-char pairing code (digits and uppercase letters, no I/L/O/U).",
+  "@pairingGuidePairingCodeError": {
+    "description": "Validation error for a malformed pairing code."
   },
   "pairingGuideNext": "Next",
   "@pairingGuideNext": {
@@ -1219,42 +1308,13 @@
   "@pairingGuideFingerprintMismatchBody": {
     "description": "Body text of the mismatch abort dialog."
   },
-  "pairingGuideEnterTotp": "Enter pairing code",
-  "@pairingGuideEnterTotp": {
-    "description": "Section header for the TOTP input step."
-  },
-  "pairingGuideTotpLabel": "6-digit pairing code from dashboard (updates every 30s):",
-  "@pairingGuideTotpLabel": {
-    "description": "Label above the TOTP input fields."
-  },
-  "pairingGuideTotpRefreshIn": "Code refreshes in {seconds}s",
-  "@pairingGuideTotpRefreshIn": {
-    "description": "Countdown text showing when the TOTP code will refresh.",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "pairingGuideTotpExpiringSoon": "Expiring soon…",
-  "@pairingGuideTotpExpiringSoon": {
-    "description": "Warning text when less than 5 seconds remain."
-  },
-  "pairingGuideTotpRefreshed": "Pairing code refreshed, please re-enter",
-  "@pairingGuideTotpRefreshed": {
-    "description": "Toast shown when the TOTP window rotates and input is cleared."
-  },
-  "pairingGuideStartPairing": "Start pairing",
-  "@pairingGuideStartPairing": {
-    "description": "Button to begin the SPAKE2 handshake."
-  },
   "pairingGuideHandshaking": "Handshaking with hub…",
   "@pairingGuideHandshaking": {
     "description": "Title shown during the handshake step."
   },
-  "pairingGuideSpake2Status": "SPAKE2 handshake · verifying code and signature",
+  "pairingGuideSpake2Status": "Verifying device signature and session keys",
   "@pairingGuideSpake2Status": {
-    "description": "Status text during the SPAKE2 handshake."
+    "description": "Status text during the pairing handshake."
   },
   "pairingGuideDoNotClose": "This usually takes 2-3 seconds. Please don't close the window.",
   "@pairingGuideDoNotClose": {
@@ -1294,17 +1354,17 @@
   "@pairingGuideFailed": {
     "description": "Heading shown on the failure step."
   },
-  "pairingGuideFailSpake2": "TOTP mismatch or payload tampered. Check the code and try again.",
+  "pairingGuideFailSpake2": "Pairing code mismatch or payload tampered. Check the code and try again.",
   "@pairingGuideFailSpake2": {
-    "description": "Failure reason for SPAKE2 verification failure."
+    "description": "Failure reason for a rejected pairing code."
   },
   "pairingGuideFailSig": "Signature verification error.",
   "@pairingGuideFailSig": {
     "description": "Failure reason for ed25519 signature failure."
   },
-  "pairingGuideFailUsed": "Pairing invite already used or expired. Please regenerate on the dashboard.",
+  "pairingGuideFailUsed": "Pairing code already used or expired. Generate a fresh one (hub log) and retry.",
   "@pairingGuideFailUsed": {
-    "description": "Failure reason for used/expired pairing ID."
+    "description": "Failure reason for used/expired pairing code."
   },
   "pairingGuideFailBlocked": "Rate limited. Unblocks in {minutes} min.",
   "@pairingGuideFailBlocked": {
@@ -1328,9 +1388,9 @@
       }
     }
   },
-  "pairingGuideRetryTotp": "Back to pairing code",
-  "@pairingGuideRetryTotp": {
-    "description": "Button to go back to the TOTP step from failure."
+  "pairingGuideRetryInput": "Back to input",
+  "@pairingGuideRetryInput": {
+    "description": "Button to go back to the host + pairing-code step from failure."
   },
   "pairingGuideRediscover": "Rediscover",
   "@pairingGuideRediscover": {
@@ -1432,6 +1492,10 @@
     "description": "Badge: download failed."
   },
   "fileListButtonDownload": "Download",
+  "fileListButtonClose": "Close",
+  "@fileListButtonClose": {
+    "description": "Tooltip for the file window close button (not the download Cancel command)."
+  },
   "@fileListButtonDownload": {
     "description": "Button: start download."
   },
@@ -1499,6 +1563,45 @@
   "@fileListOfflineBar": {
     "description": "Bottom bar shown when offline."
   },
+  "fileListTimeJustNow": "just now",
+  "@fileListTimeJustNow": {
+    "description": "Relative age caption for a clip under a minute old."
+  },
+  "fileListTimeMinutesAgo": "{count} min ago",
+  "@fileListTimeMinutesAgo": {
+    "description": "Relative age caption in minutes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListTimeHoursAgo": "{count} hr ago",
+  "@fileListTimeHoursAgo": {
+    "description": "Relative age caption in hours.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListTimeDaysAgo": "{count} d ago",
+  "@fileListTimeDaysAgo": {
+    "description": "Relative age caption in days.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileListButtonSaveAs": "Save as…",
+  "@fileListButtonSaveAs": {
+    "description": "Overflow-menu action: copy a downloaded file elsewhere."
+  },
+  "fileListMoreActions": "More actions",
+  "@fileListMoreActions": {
+    "description": "Tooltip for the file row overflow menu."
+  },
   "fileListFromDevice": "from {device}",
   "@fileListFromDevice": {
     "description": "Caption: source device name.",
@@ -1529,5 +1632,13 @@
   "pairingGuideRefresh": "Search again",
   "@pairingGuideRefresh": {
     "description": "Refresh button for the mDNS discovery list when no hub is found."
+  },
+  "a11yItemPinnedState": "Pinned",
+  "@a11yItemPinnedState": {
+    "description": "Screen-reader state appended to a list row whose item is pinned (PRD §5 accessibility)."
+  },
+  "fileListStatusFailedRetryable": "Download failed, retry available",
+  "@fileListStatusFailedRetryable": {
+    "description": "Screen-reader label of the file status badge when a failed download can be retried (PRD §5 accessibility)."
   }
 }

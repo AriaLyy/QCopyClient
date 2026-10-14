@@ -16,9 +16,20 @@
 // in platform_providers.dart. Tests override every seam with fakes.
 library;
 
+import 'dart:io' show Platform;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
+import 'package:qcopy_app/domain/seams/file_opener.dart';
+import 'package:qcopy_app/domain/usecases/open_clip.dart';
+import 'package:qcopy_app/platform/desktop/windows_shell_opener.dart';
 import 'package:qcopy_app/platform/mobile/pinned_transport_factory.dart';
+import 'package:qcopy_app/platform/shared/open_filex_opener.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/services/app_startup.dart' show restEndpointFor;
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -28,6 +39,9 @@ class SyncSessionConfig {
     required this.deviceId,
     required this.host,
     required this.port,
+    this.restHost,
+    this.restPort,
+    this.restScheme,
   });
 
   /// Device id issued by the hub during pairing (persisted then).
@@ -36,8 +50,29 @@ class SyncSessionConfig {
   /// Hub host (IP or hostname).
   final String host;
 
-  /// Hub port (contract default 8443).
+  /// Hub LAN-gateway port (mDNS TXT `port`; default 9443 — NOT the REST
+  /// `api_port`, which pairing and file upload/download use).
   final int port;
+
+  /// REST endpoint persisted at pairing, when available. Pairing runs
+  /// `hello`/`complete` and all file upload/download there; it is a different
+  /// port from the gateway (contract v1.2.1 §6/§7).
+  final String? restHost;
+  final int? restPort;
+
+  /// REST URL scheme from the pairing record; null falls back to HTTPS.
+  final String? restScheme;
+
+  /// The REST endpoint file transfer uses, falling back to the gateway host
+  /// with the contract default REST port/scheme when pairing stored no REST
+  /// record.
+  ({String scheme, String host, int port}) get restEndpoint =>
+      restEndpointFor(
+        host: host,
+        restHost: restHost,
+        restPort: restPort,
+        restScheme: restScheme,
+      );
 }
 
 /// Connection parameters for [syncSessionProvider].
@@ -66,22 +101,29 @@ final syncSessionConfigProvider = Provider<SyncSessionConfig>((ref) {
 final loadedSessionConfigProvider =
     StateProvider<SyncSessionConfig?>((ref) => null);
 
-/// Produces one fresh kernel [WebSocketTransport] per connection attempt.
+/// Produces one fresh kernel transport per connection attempt.
 ///
 /// Transports are one-shot, so this factory — never a cached instance — is
 /// what the session's reconnect loop calls.
 ///
-/// T-37 W7: when the startup bootstrap loaded TLS pinning
-/// ([loadedTlsPinningProvider]) the transport dials through the pinned
-/// channel factory (SecurityContext holding the paired hub certificate);
-/// with no pinning (unpaired / corrupt record) the kernel's default
-/// `WebSocket.connect` chain applies — the kernel package is untouched.
+/// The hub has no `/ws`: sync runs on the LAN gateway (TCP 9443, contract
+/// v1.2.1 §6). [LanGatewayTransport] performs the AUTH + XChaCha20 session
+/// sealing inside `connect()`, so the session's own handshake step is skipped
+/// for it. TLS pinning is carried by the transport's fingerprint pin (TOFU on
+/// first session after pairing) rather than a SecurityContext — the pinned
+/// cert no longer feeds a WS channel factory.
 final syncTransportFactoryProvider = Provider<TransportFactory>((ref) {
-  final pinning = ref.watch(loadedTlsPinningProvider);
-  return () => WebSocketTransport(
-    codec: const JsonMessageCodec(),
-    channelFactory: pinning?.wsChannelFactory,
-  );
+  // The config is read at CALL time, not resolve time: the factory must stay
+  // constructible before the bootstrap loads it (progressive degradation).
+  return () {
+    final config = ref.read(syncSessionConfigProvider);
+    return LanGatewayTransport(
+      deviceId: config.deviceId,
+      keystore: ref.watch(keystoreProvider),
+      fingerprintStore: ref.watch(fingerprintStoreProvider),
+      onLog: (message) => logPipeline('session.lan', message),
+    );
+  };
 });
 
 /// Mobile [FingerprintStore] (server-fingerprint trust anchor, contract A8)
@@ -110,6 +152,46 @@ final syncLocalStoreProvider = Provider<LocalStore>((ref) {
 /// `null` = not loaded. The applier in `di/app_startup.dart` is the only
 /// writer; the disposer there closes the store with the container.
 final loadedLocalStoreProvider = StateProvider<LocalStore?>((ref) => null);
+
+/// Persistent preview bytes for image bubbles (chat list), keyed by dedup
+/// hash; files live under the platform support directory.
+final imagePreviewStoreProvider = Provider<ImagePreviewStore>((ref) {
+  return ImagePreviewStore(resolveBaseDir: getApplicationSupportDirectory);
+});
+
+/// System "open with the default application" seam.
+///
+/// Windows goes straight through `ShellExecuteW` — `open_filex` implements
+/// Windows by spawning `cmd /c start`, which mis-handles the spaced /
+/// non-ASCII filenames a clipboard app actually produces. Every other arm
+/// (Android FileProvider intent, macOS `open`, Linux) keeps the plugin.
+final fileOpenerProvider = Provider<FileOpener>((ref) {
+  return Platform.isWindows
+      ? const WindowsShellOpener()
+      : const OpenFilexOpener();
+});
+
+/// Chat file / image bubble tap: materialise under the original filename
+/// (the OS resolves the viewer by extension) and hand it to the system.
+final openClipProvider = Provider<OpenClip>((ref) {
+  return OpenClip(
+    opener: ref.watch(fileOpenerProvider),
+    resolveBaseDir: getApplicationSupportDirectory,
+    onLog: (message) => logPipeline('clip.open', message),
+  );
+});
+
+/// Live ledger of clips that landed on this device (own watcher sends,
+/// received broadcasts): cache write + in-place update for open surfaces.
+/// Pre-bootstrap it degrades to feed-only (no cache yet) instead of throwing.
+final clipLedgerProvider = Provider<ClipLedger>((ref) {
+  final ledger = ClipLedger(
+    store: ref.watch(loadedLocalStoreProvider),
+    previews: ref.watch(imagePreviewStoreProvider),
+  );
+  ref.onDispose(ledger.dispose);
+  return ledger;
+});
 
 /// TLS-pinning slot populated once by the startup bootstrap (T-37 W7).
 ///

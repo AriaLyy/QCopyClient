@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:qcopy_app/core/di/desktop_providers.dart' as desktop_di;
 import 'package:qcopy_app/core/di/platform_providers.dart' as host_di;
 import 'package:qcopy_app/core/di/share_providers.dart' show shareFileHttpProvider;
@@ -26,12 +27,16 @@ final desktopFileUploaderProvider = Provider<FileUploader>((ref) {
   if (coords == null) {
     throw StateError('desktop outbound read the config before bootstrap');
   }
-  final base = Uri(scheme: 'https', host: coords.host, port: coords.port);
+  // REST lives on the endpoint pairing recorded — the gateway port the
+  // session dials is a raw-TCP channel that can never answer HTTP.
+  final rest = coords.restEndpoint;
+  final base = Uri(scheme: rest.scheme, host: rest.host, port: rest.port);
   return FileUploader(
     baseRestUri: base,
     signer: RestSigner(deviceId: coords.deviceId),
     keystore: ref.watch(desktop_di.keystoreProvider),
     http: ref.watch(shareFileHttpProvider),
+    onLog: (message) => logPipeline('desktop.upload', message),
   );
 });
 
@@ -57,5 +62,10 @@ final desktopClipboardWatcherProvider = Provider<ClipboardWatcher>((ref) {
     offlineQueue: session.offlineQueue,
     sourceDevice: coords.deviceId,
     sourceApp: 'qcopy_app',
+    // Accepted copies land in the local cache + live feed so the assistant
+    // chat shows what this device copied without a resync (BR-M04).
+    ledger: ref.watch(clipLedgerProvider),
+    // Copied images are cached locally BEFORE the push.
+    contentCache: ref.watch(imagePreviewStoreProvider),
   );
 });

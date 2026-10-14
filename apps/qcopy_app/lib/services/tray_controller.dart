@@ -24,6 +24,12 @@ class TrayMenuAction {
   /// Open the history popup (⌘K equivalent).
   static const openPopup = 'open_popup';
 
+  /// Open the file list window.
+  static const openFiles = 'open_files';
+
+  /// Open the file-assistant window (📎 send surface).
+  static const openAssistant = 'open_assistant';
+
   /// Toggle clipboard sync pause/resume.
   static const togglePause = 'toggle_pause';
 
@@ -45,6 +51,8 @@ class TrayController {
     required this.statusStream,
     required this.l10n,
     required this.onOpenPopup,
+    required this.onOpenFiles,
+    required this.onOpenAssistant,
     required this.onOpenSettings,
     required this.onRepairPairing,
     required this.onQuit,
@@ -63,6 +71,12 @@ class TrayController {
 
   /// Invoked when the user selects "open history popup".
   final Future<void> Function() onOpenPopup;
+
+  /// Invoked when the user selects "files".
+  final Future<void> Function() onOpenFiles;
+
+  /// Invoked when the user selects "assistant" (the 📎 send surface).
+  final Future<void> Function() onOpenAssistant;
 
   /// Invoked when the user selects "settings".
   final Future<void> Function() onOpenSettings;
@@ -91,6 +105,10 @@ class TrayController {
   Future<void> start() async {
     if (_isStarted) return;
     _isStarted = true;
+    // Registers the TrayListener — without it the adapter never receives
+    // tray mouse/menu events (double-click summon, right-click menu), so
+    // the tray renders but every interaction is dead.
+    await tray.init();
     tray.setMenuActionHandler(_handleMenuActionSync);
     // Initial render before the first status event arrives.
     await _render(const ConnectionStatus.offline());
@@ -116,6 +134,10 @@ class TrayController {
     switch (action) {
       case TrayMenuAction.openPopup:
         await onOpenPopup();
+      case TrayMenuAction.openFiles:
+        await onOpenFiles();
+      case TrayMenuAction.openAssistant:
+        await onOpenAssistant();
       case TrayMenuAction.openSettings:
         await onOpenSettings();
       case TrayMenuAction.repairPairing:
@@ -201,6 +223,14 @@ class TrayController {
         action: TrayMenuAction.togglePause,
       ),
       const TrayMenuItem.separator(),
+      TrayMenuItem(
+        label: l10n.menuFiles,
+        action: TrayMenuAction.openFiles,
+      ),
+      TrayMenuItem(
+        label: l10n.menuAssistant,
+        action: TrayMenuAction.openAssistant,
+      ),
       TrayMenuItem(
         label: l10n.menuSettings,
         action: TrayMenuAction.openSettings,

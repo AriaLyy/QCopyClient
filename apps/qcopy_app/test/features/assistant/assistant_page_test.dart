@@ -1,33 +1,60 @@
-// T-31 page-level widget tests: the assistant page composition (UI design
-// §3) — list interactions, UE states, input bar, banner and the A10
-// staggered entrance flag (fake ticker via widget-test pumps).
+// T-31 (2026-10 chat redesign) page-level widget tests: the assistant page
+// composition — history items rendered as CHAT BUBBLES (this device's sends
+// right-aligned, others left), AppBar-hosted search + filter toggles, the
+// chat composer ("+" send-entry sheet, removable attachment chips, resume
+// draft fill), the A4 sending partition and the a11y semantics contract.
 library;
 
 import 'dart:async';
+import 'dart:convert' show base64Decode;
+import 'dart:ui' show SemanticsFlag;
 
-import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/seams/file_opener.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
+import 'package:qcopy_app/domain/usecases/open_clip.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
+import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/features/assistant/widgets/assistant_chat_bubble.dart';
+import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Scripted A10 hint source: null until the test assigns a hint.
-class _FakeHintNotifier extends InstantReadHintNotifier {
+/// Inert reader double: pins the instant-read graph so the page renders
+/// without the Android clipboard seam (the composer's draft chain resolves
+/// the reader at build time).
+class _InertReader implements ResumeClipReader {
   @override
-  InstantReadHint? build() => null;
+  Future<ResumeReadResult> readDraft() async =>
+      const ResumeReadResult(outcome: ResumeReadOutcome.emptyClipboard);
+}
+
+/// Scripted reader double for the draft-fill flow.
+class _ScriptedReader implements ResumeClipReader {
+  _ScriptedReader(this.result);
+
+  final ResumeReadResult result;
+  int calls = 0;
+
+  @override
+  Future<ResumeReadResult> readDraft() async {
+    calls++;
+    return result;
+  }
 }
 
 // -- Shared fakes -------------------------------------------------------------
@@ -99,15 +126,38 @@ class RecordingClipboard implements ClipboardInterface {
 }
 
 class ScriptedPicker implements FilePickerService {
-  ScriptedPicker(this.files);
+  ScriptedPicker({this.files = const [], this.images = const []});
 
   final List<PickedFile> files;
+  final List<PickedFile> images;
   int pickCalls = 0;
+  int pickImageCalls = 0;
+
+  /// Names handed to [saveFileAs] (download → save dialog); [saveResult]
+  /// is what the dialog returns (null = cancelled, the default so download
+  /// tests never depend on a dialog outcome).
+  final List<String> saveAsNames = [];
+  String? saveResult;
 
   @override
   Future<List<PickedFile>> pickMultiple() async {
     pickCalls++;
     return files;
+  }
+
+  @override
+  Future<List<PickedFile>> pickImages() async {
+    pickImageCalls++;
+    return images;
+  }
+
+  @override
+  Future<String?> saveFileAs({
+    required String fileName,
+    required String sourcePath,
+  }) async {
+    saveAsNames.add(fileName);
+    return saveResult;
   }
 }
 
@@ -148,6 +198,7 @@ class FakeHttp implements FileHttpTransfer {
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async =>
       FileUploadResponse(storageKey: 'key-1', size: bytes.length);
 
@@ -166,6 +217,46 @@ class _RecordingResync {
 
   final CursorReplayResult result;
   int calls = 0;
+}
+
+/// Opener double: records the open requests without touching the platform
+/// channel or the filesystem (real IO deadlocks the testWidgets zone).
+class _RecordingOpenClip extends OpenClip {
+  _RecordingOpenClip()
+      : super(
+          opener: const _NoopOpener(),
+          resolveBaseDir: () async =>
+              throw UnsupportedError('the recording double does no IO'),
+        );
+
+  /// Filenames handed to [openBytes] (inline / preview content).
+  final List<String> openedBytes = [];
+
+  /// `name|path` pairs handed to [openLocalFile] (downloaded content).
+  final List<String> openedLocal = [];
+
+  /// What the "system" answers (false = no viewer / launch refused).
+  bool ok = true;
+
+  @override
+  Future<bool> openBytes(List<int> bytes, {required String filename}) async {
+    openedBytes.add(filename);
+    return ok;
+  }
+
+  @override
+  Future<bool> openLocalFile(String sourcePath,
+      {required String filename}) async {
+    openedLocal.add('$filename|$sourcePath');
+    return ok;
+  }
+}
+
+class _NoopOpener implements FileOpener {
+  const _NoopOpener();
+
+  @override
+  Future<bool> open(String path) async => true;
 }
 
 ClipSendService _sendService(ScriptedPush push) {
@@ -205,13 +296,18 @@ Future<_Harness> _pump(
   List<RecentItem> items = const [],
   bool failStore = false,
   List<PickedFile> pickedFiles = const [],
+  List<PickedFile> pickedImages = const [],
+  ResumeClipReader? reader,
+  SyncSessionConfig? sessionConfig,
+  ImagePreviewStore? previews,
+  OpenClip? openClip,
   CursorReplayResult replay = const CursorReplayResult(
       records: [], finalCursor: 0, fullRefetchTriggered: false, success: true),
 }) async {
   final store = FakeLocalStore(items)..failGetRecent = failStore;
   final push = ScriptedPush();
   final downloads = FakeMobileDownloadService();
-  final picker = ScriptedPicker(pickedFiles);
+  final picker = ScriptedPicker(files: pickedFiles, images: pickedImages);
   final clipboard = RecordingClipboard();
   final pinChannel = RecordingPinChannel();
   final resync = _RecordingResync(replay);
@@ -222,7 +318,12 @@ Future<_Harness> _pump(
     filePickerProvider.overrideWithValue(picker),
     clipboardProvider.overrideWithValue(clipboard),
     pinChannelProvider.overrideWithValue(pinChannel),
-    instantReadHintProvider.overrideWith(_FakeHintNotifier.new),
+    resumeClipReaderProvider.overrideWithValue(reader ?? _InertReader()),
+    if (sessionConfig != null)
+      loadedSessionConfigProvider.overrideWith((ref) => sessionConfig),
+    if (previews != null)
+      imagePreviewStoreProvider.overrideWithValue(previews),
+    if (openClip != null) openClipProvider.overrideWithValue(openClip),
     assistantResyncProvider.overrideWithValue(() async {
       resync.calls++;
       return resync.result;
@@ -241,6 +342,10 @@ Future<_Harness> _pump(
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
+        // The assistant search popup is a SmartDialog — same host the app
+        // shell mounts.
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
         home: const AssistantPage(),
       ),
     ),
@@ -292,39 +397,224 @@ const fileItem = RecentItem(
   sourceApp: 'watcher',
 );
 
+const imageItem = RecentItem(
+  dedupHash: 'i1',
+  type: ClipItemType.image,
+  payload: 'IMG_0001.png',
+  serverTs: 150,
+  clientTs: 150,
+  sourceDevice: 'win-pc',
+  sourceApp: 'watcher',
+);
+
+const mineItem = RecentItem(
+  dedupHash: 'm1',
+  type: ClipItemType.text,
+  payload: 'sent from this phone',
+  serverTs: 500,
+  clientTs: 500,
+  sourceDevice: 'phone-9',
+  sourceApp: 'watcher',
+);
+
 void main() {
-  group('AC-T31-1 assistant page data + UE states', () {
-    testWidgets('renders section headers and cached items', (tester) async {
+  group('chat stream rendering (2026-10 redesign)', () {
+    /// Reads the chat-alignment flag of the bubble rendering [hash].
+    bool isMine(WidgetTester tester, String hash) => tester
+        .widget<AssistantChatBubble>(
+          find.ancestor(
+            of: find.byKey(Key('bubble_$hash')),
+            matching: find.byType(AssistantChatBubble),
+          ),
+        )
+        .isMine;
+
+    testWidgets('renders every history item as a chat bubble; an unloaded '
+        'session config degrades every bubble to "other device" (left)',
+        (tester) async {
       await _pump(tester, items: const [textItem, pinnedItem]);
 
-      expect(find.text('Pinned (1)'), findsOneWidget);
-      expect(find.text('Recent'), findsOneWidget);
       expect(find.text('quarterly report'), findsOneWidget);
       expect(find.text('wifi password'), findsOneWidget);
+      expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
+      expect(find.byKey(const Key('bubble_p1')), findsOneWidget);
+
+      // No session config in this harness → deviceId null → nothing is
+      // "mine" (the page never crashes on the unloaded config).
+      expect(isMine(tester, 't1'), isFalse);
+      expect(isMine(tester, 'p1'), isFalse);
     });
 
-    testWidgets('empty cache shows the empty state', (tester) async {
+    testWidgets('alignment rule: this device\'s sends align right, other '
+        'devices\' items align left', (tester) async {
+      await _pump(
+        tester,
+        items: const [textItem, mineItem],
+        sessionConfig: const SyncSessionConfig(
+            deviceId: 'phone-9', host: 'hub.local', port: 8443),
+      );
+
+      expect(isMine(tester, 'm1'), isTrue, reason: 'own sends align right');
+      expect(isMine(tester, 't1'), isFalse, reason: 'other devices align left');
+    });
+
+    testWidgets('the bubble meta line carries the time only — no device id',
+        (tester) async {
+      await _pump(tester, items: const [textItem]);
+
+      final meta =
+          tester.widget<Text>(find.byKey(const Key('bubble_meta_t1')));
+      expect(meta.data, isNot(contains('win-pc')));
+      expect(meta.data, matches(RegExp(r'^(\d{2}-\d{2} )?\d{2}:\d{2}$')));
+    });
+
+    testWidgets('image items render the persisted preview in the stream',
+        (tester) async {
+      // Memory-only store (a throwing base-dir resolver): real file IO in a
+      // testWidgets FakeAsync zone would deadlock; persistence is covered by
+      // the store unit tests.
+      final previews = ImagePreviewStore(
+        resolveBaseDir: () async =>
+            throw StateError('memory-only store in widget tests'),
+      );
+      await previews.write('i1', base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+        '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ));
+
+      await _pump(tester, items: const [imageItem], previews: previews);
+
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.image_outlined), findsNothing);
+      expect(find.text('IMG_0001.png'), findsOneWidget);
+    });
+
+    testWidgets('a successful send appears on the right at once (BR-M04 '
+        'local echo — the hub never echoes back)', (tester) async {
+      final harness = await _pump(
+        tester,
+        sessionConfig: const SyncSessionConfig(
+            deviceId: 'phone', host: 'hub.local', port: 8443),
+      );
+
+      await tester.enterText(
+          find.byKey(const Key('assistant_input_field')), 'sent by me');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pumpAndSettle();
+
+      final hash =
+          harness.container.read(assistantNotifierProvider).value!.items.single
+              .dedupHash;
+      expect(find.text('sent by me'), findsOneWidget);
+      expect(find.byKey(Key('bubble_$hash')), findsOneWidget);
+      expect(isMine(tester, hash), isTrue);
+      // Mirrored into the cache, so the bubble is still there after a restart.
+      expect(harness.store.items.single.payload, 'sent by me');
+    });
+
+    testWidgets('empty cache shows the empty state (no list chrome)',
+        (tester) async {
       await _pump(tester);
 
       expect(find.text('No clipboard history yet'), findsOneWidget);
-      // The horizontal filter-chip row keeps its own ListView; the history
-      // list itself must be gone (no rows, no pull-to-refresh).
-      expect(find.byType(Dismissible), findsNothing);
       expect(find.byType(RefreshIndicator), findsNothing);
+      expect(find.byType(Dismissible), findsNothing);
     });
 
-    testWidgets('search without a match shows the no-results state; '
-        'clear filters resets', (tester) async {
-      await _pump(tester, items: const [textItem]);
+    testWidgets('chat order: newest message sits at the bottom of the '
+        'transcript and copy never re-sorts (A3)', (tester) async {
+      final harness = await _pump(
+        tester,
+        items: const [textItem, newerTextItem],
+      );
+
+      // Reversed chat list: index 0 (the newest, t2) renders at the bottom.
+      expect(
+        tester.getTopLeft(find.byKey(const Key('bubble_t2'))).dy,
+        greaterThan(tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy),
+      );
+
+      // Copy the OLDER bubble from the meta line (the selectable text region
+      // owns in-text gestures): order must not change.
+      await tester.tap(find.byKey(const Key('bubble_meta_t1')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      expect(harness.clipboard.written, ['quarterly report']);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('bubble_t2'))).dy,
+        greaterThan(tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy),
+      );
+    });
+  });
+
+  group('AC-T31-1 assistant page data + UE states', () {
+    testWidgets('the AppBar search icon opens the SmartDialog popup; a '
+        'non-matching query filters the stream, dismissal restores it',
+        (tester) async {
+      final harness = await _pump(tester, items: const [textItem]);
+
+      // No inline field any more — the search only exists inside the popup.
+      expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+      await tester.tap(find.byKey(const Key('assistant_search_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assistant_search_field')), findsOneWidget);
 
       await tester.enterText(
           find.byKey(const Key('assistant_search_field')), 'zzz-no-match');
       await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
       expect(find.text('No matches found'), findsOneWidget);
 
-      await tester.tap(find.text('Clear filters'));
+      await tester.tap(find.byKey(const Key('assistant_search_dialog_close')));
       await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('assistant_search_field')), findsNothing);
       expect(find.text('quarterly report'), findsOneWidget);
+      // The query the dialog owned is cleared on the way out — no invisible
+      // filter left over the stream.
+      expect(
+        harness.container.read(assistantNotifierProvider).value!.activeQuery,
+        isEmpty,
+      );
+    });
+
+    testWidgets('a mask tap dismisses the search popup too (query reset)',
+        (tester) async {
+      final harness = await _pump(tester, items: const [textItem]);
+
+      await tester.tap(find.byKey(const Key('assistant_search_toggle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const Key('assistant_search_field')), 'quarterly');
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+
+      // Tap the far bottom of the page — outside the top-anchored card.
+      await tester.tapAt(const Offset(200, 560));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+      expect(
+        harness.container.read(assistantNotifierProvider).value!.activeQuery,
+        isEmpty,
+      );
+    });
+
+    testWidgets('the TitleBar carries the status dot and no wordmark',
+        (tester) async {
+      await _pump(tester, items: const [textItem]);
+
+      expect(find.byKey(const Key('titlebar_status_dot')), findsOneWidget);
+      expect(find.byKey(const Key('connection_strip')), findsNothing);
+      expect(find.text('QCopy'), findsNothing);
+
+      // The dot is the drawer entry (retry / re-pair live there).
+      await tester.tap(find.byKey(const Key('connection_dot_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Connection details'), findsOneWidget);
     });
 
     testWidgets('a store failure shows the error state; retry reloads',
@@ -344,58 +634,149 @@ void main() {
     });
   });
 
-  group('AC-T31-3/5 list interactions', () {
-    testWidgets(
-        'copy tap writes to the clipboard, pulses the tile and keeps order',
+  group('bubble interactions (copy / swipe-delete / pin / downloads)', () {
+    testWidgets('copy tap writes to the clipboard and pulses the bubble',
         (tester) async {
       final harness = await _pump(
         tester,
-        items: const [textItem, newerTextItem],
+        items: const [textItem],
       );
 
       Color highlight(String hash) {
         final box = tester.widget<AnimatedContainer>(
-          find.byKey(Key('tile_highlight_$hash')),
+          find.byKey(Key('bubble_highlight_$hash')),
         );
         return (box.decoration! as BoxDecoration).color!;
       }
 
       expect(highlight('t1'), Colors.transparent);
 
-      await tester.tap(find.text('quarterly report'));
+      // The meta line sits inside the bubble gesture but outside the
+      // SelectionArea, so the whole-bubble tap fires.
+      await tester.tap(find.byKey(const Key('bubble_meta_t1')));
       await tester.pump();
 
       expect(harness.clipboard.written, ['quarterly report']);
       expect(find.text('Copied'), findsOneWidget);
       expect(highlight('t1'), isNot(Colors.transparent));
 
-      // A3: no re-sort — the copied item keeps its position. LWW order puts
-      // the newer t2 above t1; copying t1 must not promote it.
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(highlight('t1'), Colors.transparent);
-      expect(
-        tester.getTopLeft(find.byKey(const Key('tile_t1'))).dy,
-        greaterThan(tester.getTopLeft(find.byKey(const Key('tile_t2'))).dy),
-      );
     });
 
-    testWidgets('swipe-to-delete removes the item; undo restores it',
+    testWidgets('tapping an image bubble opens it with the system viewer '
+        'from the local preview (AC-T31-2)', (tester) async {
+      final previews = ImagePreviewStore(
+        resolveBaseDir: () async =>
+            throw StateError('memory-only store in widget tests'),
+      );
+      await previews.write('i1', base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+        '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ));
+      final opener = _RecordingOpenClip();
+      final harness = await _pump(
+        tester,
+        items: const [imageItem],
+        previews: previews,
+        openClip: opener,
+      );
+
+      await tester.tap(find.text('IMG_0001.png'));
+      await tester.pump();
+      await tester.pump();
+
+      // The picture is already local → straight to the OS viewer, and the
+      // text-only clipboard is never touched.
+      expect(opener.openedBytes, ['IMG_0001.png']);
+      expect(harness.clipboard.written, isEmpty);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('tapping a file bubble downloads it first, then opens it '
+        '(one tap, no second step)', (tester) async {
+      final opener = _RecordingOpenClip();
+      final harness =
+          await _pump(tester, items: const [fileItem], openClip: opener);
+
+      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pump();
+
+      // Nothing cached → the download starts and nothing opens yet.
+      expect(harness.downloads.downloadedHashes, ['f1']);
+      expect(opener.openedLocal, isEmpty);
+
+      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
+      harness.downloads.emitDone('f1');
+      await tester.pump();
+      await tester.pump();
+
+      expect(opener.openedLocal, ['report.zip|/sandbox/qcopy_downloads/f1']);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a refused open reports honestly (never a fake success)',
+        (tester) async {
+      final opener = _RecordingOpenClip()..ok = false;
+      final harness =
+          await _pump(tester, items: const [fileItem], openClip: opener);
+      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
+
+      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(opener.openedLocal, hasLength(1));
+      expect(find.textContaining("Couldn't open this file"), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('text bubbles still copy on tap (the open route is for '
+        'image / file clips only)', (tester) async {
+      final opener = _RecordingOpenClip();
+      final harness =
+          await _pump(tester, items: const [textItem], openClip: opener);
+
+      await tester.tap(find.byKey(const Key('bubble_meta_t1')));
+      await tester.pump();
+
+      expect(harness.clipboard.written, ['quarterly report']);
+      expect(opener.openedBytes, isEmpty);
+      expect(opener.openedLocal, isEmpty);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('swipe-to-delete removes the bubble; undo restores it',
         (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
 
-      await tester.drag(
-        find.byKey(const Key('tile_t1')),
+      // A gradual swipe (timedDrag pumps between moves, like a real finger)
+      // starting from the meta line: the selectable text region OWNS
+      // in-text gestures (drag = text selection), so the swipe affordance
+      // lives on the rest of the bubble (padding, meta line, file/image
+      // content) — see AssistantChatBubble's doc.
+      await tester.timedDrag(
+        find.byKey(const Key('bubble_meta_t1')),
         const Offset(500, 0),
+        const Duration(milliseconds: 300),
       );
-      // Stepwise pumps: pumpAndSettle would run the 3s snackbar timer out
-      // before the Undo tap below. Dismissible fires onDismissed only after
-      // BOTH the dismiss move (~200ms) and the resize (~300ms) animations.
+      // Dismissible fires onDismissed only after BOTH the dismiss move
+      // (~200ms) and the resize (~300ms) animations.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
 
-      expect(find.byKey(const Key('tile_t1')), findsNothing);
+      expect(find.byKey(const Key('bubble_t1')), findsNothing);
       expect(find.text('Deleted'), findsOneWidget);
       expect(harness.store.items, isEmpty);
 
@@ -406,7 +787,7 @@ void main() {
       await tester.tap(find.text('Undo'));
       await tester.pump();
       await tester.pump();
-      expect(find.byKey(const Key('tile_t1')), findsOneWidget);
+      expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
       expect(harness.store.items, hasLength(1));
     });
 
@@ -414,7 +795,7 @@ void main() {
         'the pinned section', (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
 
-      await tester.longPress(find.byKey(const Key('tile_t1')));
+      await tester.longPress(find.byKey(const Key('bubble_meta_t1')));
       await tester.pumpAndSettle();
 
       expect(find.text('Pin'), findsOneWidget);
@@ -431,18 +812,14 @@ void main() {
           .having((p) => p.recordId, 'recordId', 't1')
           .having((p) => p.pinned, 'pinned', true));
 
-      // PIN section switching: the item now lives under the Pinned header.
-      expect(find.text('Pinned (1)'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.byKey(const Key('tile_t1'))).dy,
-        greaterThan(
-          tester.getTopLeft(find.text('Pinned (1)')).dy,
-        ),
-      );
+      // Pinned items render before the unpinned ones in the merged chat
+      // stream (pinned first in the merged list → bottom in the reversed
+      // viewport), and the PIN chip count would reflect them.
+      expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
     });
 
-    testWidgets('file badge lifecycle: download → done, failed → retry',
-        (tester) async {
+    testWidgets('file badge lifecycle: download → done (state text only, '
+        'identical to the pre-redesign tile)', (tester) async {
       final harness = await _pump(tester, items: const [fileItem]);
 
       expect(find.text('Download'), findsOneWidget);
@@ -456,7 +833,7 @@ void main() {
       expect(find.text('Downloaded'), findsOneWidget);
     });
 
-    testWidgets('pull-to-refresh replays SYNC records into the list',
+    testWidgets('pull-to-refresh replays SYNC records into the stream',
         (tester) async {
       final harness = await _pump(
         tester,
@@ -492,8 +869,9 @@ void main() {
     });
   });
 
-  group('AC-T31-3 input bar', () {
-    testWidgets('typing + send pushes the text', (tester) async {
+  group('chat composer', () {
+    testWidgets('typing + send pushes the text; the composer stays mounted '
+        'and cleared', (tester) async {
       final harness = await _pump(tester);
 
       await tester.enterText(
@@ -505,7 +883,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(harness.push.payloads.single.body.text, 'hello from phone');
-      // The composer stays mounted (and cleared) after sending.
       expect(find.byKey(const Key('assistant_input_field')), findsOneWidget);
     });
 
@@ -547,36 +924,118 @@ void main() {
       expect(find.text('later'), findsOneWidget);
     });
 
-    testWidgets('attach opens the picker and sends the files',
-        (tester) async {
+    testWidgets('the "+" sheet 发送文件 entry sends the picked file at once '
+        '(no second send tap)', (tester) async {
       final harness = await _pump(
         tester,
         pickedFiles: const [PickedFile(path: '/tmp/a.pdf', name: 'a.pdf')],
       );
 
-      await tester.tap(find.byIcon(Icons.attach_file));
+      await tester.tap(find.byKey(const Key('assistant_attach_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send files'));
       await tester.pumpAndSettle();
 
       expect(harness.picker.pickCalls, 1);
       expect(harness.push.payloads.single.body.filename, 'a.pdf');
+      // Nothing is staged above the field any more — the A4 sending row is
+      // the only in-flight surface.
+      expect(find.byKey(const Key('assistant_file_chip_0')), findsNothing);
+      // And the accepted send mirrors as this device's own bubble.
+      expect(find.text('a.pdf'), findsOneWidget);
+    });
+
+    testWidgets('the "+" sheet 发送图片 entry sends the bytes straight after '
+        'the pick', (tester) async {
+      final harness = await _pump(
+        tester,
+        pickedImages: [
+          PickedFile(
+            path: '/tmp/IMG_001.png',
+            name: 'IMG_001.png',
+            bytes: base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+              '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            ),
+          ),
+        ],
+      );
+
+      await tester.tap(find.byKey(const Key('assistant_attach_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send images'));
+      await tester.pumpAndSettle();
+
+      expect(harness.picker.pickImageCalls, 1);
+      expect(find.byKey(const Key('assistant_image_chip_0')), findsNothing);
+
+      // sendImageBytes routes through the kernel FileRouter: the wire shape
+      // is file_small whose BODY carries the image mime (the receiver maps
+      // image/* back to an image item).
+      final payload = harness.push.payloads.single;
+      expect(payload.type, ClipType.fileSmall);
+      expect(payload.body.mime, ClipSendService.kSharedImageMime);
+      expect(payload.body.text, isNull);
+    });
+
+    testWidgets('resume instant-read fills the composer as a DRAFT — the '
+        'subtle hint shows and nothing is sent until the user taps send',
+        (tester) async {
+      final harness = await _pump(
+        tester,
+        reader: _ScriptedReader(const ResumeReadResult(
+          outcome: ResumeReadOutcome.draftReady,
+          sha256: 'hash-draft',
+          draftText: 'clipboard draft text',
+        )),
+      );
+      expect(harness.push.payloads, isEmpty);
+
+      // The foreground return that triggers the instant read.
+      tester.binding
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+
+      // The draft landed in the text field with the subtle hint above it.
+      expect(find.text('clipboard draft text'), findsOneWidget);
+      expect(find.byKey(const Key('assistant_draft_hint')), findsOneWidget);
+      // And critically: NO auto-send — the payload only goes out on the
+      // explicit send tap.
+      expect(harness.push.payloads, isEmpty);
+    });
+
+    testWidgets('an inert reader leaves the composer empty (degradation '
+        'when the instant-read seam cannot resolve)', (tester) async {
+      await _pump(tester);
+
+      tester.binding
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(find.byKey(const Key('assistant_draft_hint')), findsNothing);
+      expect(find.text('clipboard draft text'), findsNothing);
     });
   });
 
-  group('AC-T31-6 filters + banner', () {
-    testWidgets('the pinned chip carries the count and filters the list',
-        (tester) async {
-      await _pump(tester, items: const [textItem, pinnedItem]);
+  group('AC-T31-6 filters (AppBar placement) + banner', () {
+    testWidgets('the filter toggle opens the dropdown; a type filter '
+        'narrows the stream', (tester) async {
+      await _pump(tester, items: const [textItem, fileItem]);
 
-      expect(find.text('Pinned 1'), findsOneWidget);
-
-      await tester.tap(find.text('All'));
-      await tester.pumpAndSettle();
-      // Tapping the active All chip stays All — nothing to assert visually;
-      // the pinned chip tap below is the real filter behavior.
-      await tester.tap(find.text('Pinned 1'));
+      // The dropdown menu is closed until the AppBar filter icon opens it.
+      expect(find.text('All'), findsNothing);
+      await tester.tap(find.byKey(const Key('assistant_filter_toggle')));
       await tester.pumpAndSettle();
 
-      expect(find.text('wifi password'), findsOneWidget);
+      expect(find.text('Files'), findsOneWidget);
+      // The 已置顶 chip is gone — pinning is a state, not a filter.
+      expect(find.textContaining('Pinned'), findsNothing);
+
+      await tester.tap(find.text('Files'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('report.zip'), findsOneWidget);
       expect(find.text('quarterly report'), findsNothing);
     });
 
@@ -601,18 +1060,19 @@ void main() {
     });
   });
 
-  group('AC-T31-A10 staggered entrance', () {
-    testWidgets('a hinted new item fades in; existing items render settled',
-        (tester) async {
+  group('entrance fade (fresh messages animate, the primed stream does not)',
+      () {
+    testWidgets('a newly arrived item fades in; existing bubbles render '
+        'settled', (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
       harness.store.upsert(newerTextItem);
 
       double opacityOf(String hash) {
-        // The entrance FadeTransition wraps the keyed row box (ancestor,
+        // The entrance FadeTransition wraps the keyed bubble (ancestor,
         // not descendant).
         final fade = tester.widget<FadeTransition>(
           find.ancestor(
-            of: find.byKey(Key('tile_$hash')),
+            of: find.byKey(Key('bubble_$hash')),
             matching: find.byType(FadeTransition),
           ),
         );
@@ -621,9 +1081,7 @@ void main() {
 
       expect(opacityOf('t1'), 1.0);
 
-      // Hint arrives for the new item, then the list reloads.
-      harness.container.read(instantReadHintProvider.notifier).state =
-          InstantReadHint(item: newerTextItem, sequence: 1);
+      // The new bubble arrives (echo / receive), then the stream reloads.
       await harness.container
           .read(assistantNotifierProvider.notifier)
           .reload();
@@ -634,6 +1092,96 @@ void main() {
       await tester.pumpAndSettle();
       expect(opacityOf('t2'), 1.0);
       expect(opacityOf('t1'), 1.0); // untouched — no re-animation (A3)
+    });
+  });
+
+  group('AC-T34-2 notification-tap focus (跳文件助手并定位)', () {
+    testWidgets('a focus key pulses the matching bubble, then fades and '
+        'resets', (tester) async {
+      final harness = await _pump(tester, items: const [textItem]);
+
+      Color highlight(String hash) {
+        final box = tester.widget<AnimatedContainer>(
+          find.byKey(Key('bubble_highlight_$hash')),
+        );
+        return (box.decoration! as BoxDecoration).color!;
+      }
+
+      expect(highlight('t1'), Colors.transparent);
+
+      // What the tap router writes for a tapped file receipt.
+      harness.container.read(assistantFocusKeyProvider.notifier).state = 't1';
+      await tester.pump();
+      await tester.pump();
+
+      expect(highlight('t1'), isNot(Colors.transparent));
+
+      // The focus window closes: the pulse fades and the key resets so a
+      // later identical tap re-triggers.
+      await tester.pump(const Duration(milliseconds: 1600));
+      expect(highlight('t1'), Colors.transparent);
+      expect(harness.container.read(assistantFocusKeyProvider), isNull);
+    });
+  });
+
+  group('AC-a11y semantics (PRD §5 / UI §2.7)', () {
+    testWidgets('a bubble reads as one coherent labelled button',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, items: const [pinnedItem, textItem]);
+
+      // Merged announcement: payload + from-device phrase + time + pin
+      // state — not a component soup of separate text nodes.
+      final rowFinder =
+          find.bySemanticsLabel(RegExp('wifi password[\\s\\S]*Pinned'));
+      expect(rowFinder, findsOneWidget);
+      final row = tester.getSemantics(rowFinder);
+      expect(row.hasFlag(SemanticsFlag.isButton), isTrue);
+
+      // Unpinned bubbles are labelled buttons too (pin state absent). The
+      // regex targets the composed bubble label — the bare payload Text
+      // node (inside SelectionArea) does not carry the trailing comma.
+      final plain = tester
+          .getSemantics(find.bySemanticsLabel(RegExp('quarterly report,')));
+      expect(plain.hasFlag(SemanticsFlag.isButton), isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('the filter dropdown exposes button + selected state on '
+        'the anchor and the menu items', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, items: const [textItem]);
+
+      // Closed anchor: a labelled button, unselected under the default
+      // filter.
+      final anchor = tester.getSemantics(find.bySemanticsLabel('Filter'));
+      expect(anchor.hasFlag(SemanticsFlag.isButton), isTrue);
+      expect(anchor.hasFlag(SemanticsFlag.isSelected), isFalse);
+
+      await tester.tap(find.byKey(const Key('assistant_filter_toggle')));
+      await tester.pumpAndSettle();
+
+      // "All" is the active filter; "Files" is not.
+      final all = tester.getSemantics(find.bySemanticsLabel('All'));
+      expect(all.hasFlag(SemanticsFlag.isButton), isTrue);
+      expect(all.hasFlag(SemanticsFlag.isSelected), isTrue);
+
+      final files = tester.getSemantics(find.bySemanticsLabel('Files'));
+      expect(files.hasFlag(SemanticsFlag.isButton), isTrue);
+      expect(files.hasFlag(SemanticsFlag.isSelected), isFalse);
+      handle.dispose();
+    });
+
+    testWidgets('composer affordances are labelled buttons', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester);
+
+      // No live connection in the harness → offline queue wording.
+      final send = tester.getSemantics(find.bySemanticsLabel('Add to queue'));
+      expect(send.hasFlag(SemanticsFlag.isButton), isTrue);
+      // The "+" send-entry menu button is labelled too.
+      expect(find.bySemanticsLabel('More ways to send'), findsOneWidget);
+      handle.dispose();
     });
   });
 }

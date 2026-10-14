@@ -21,8 +21,12 @@ class DiscoveredServer {
   /// Reachable address of the hub (IP literal or `.local` hostname).
   final String ip;
 
-  /// REST/WS port advertised in the service TXT record.
+  /// Gateway port advertised in the service TXT record ("port").
   final int port;
+
+  /// REST endpoint (hello/complete pairing) from the TXT "api_port" record;
+  /// falls back to [port] on hubs that do not advertise it.
+  final int? apiPort;
 
   /// Stable 16-hex-char hub identifier (`hex(sha256(server_key))[:16]`).
   final String serverId;
@@ -32,6 +36,7 @@ class DiscoveredServer {
     required this.ip,
     required this.port,
     required this.serverId,
+    this.apiPort,
   });
 
   @override

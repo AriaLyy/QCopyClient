@@ -159,12 +159,30 @@ abstract class LocalStore {
   Future<void> close();
 }
 
+/// Optional capability of a [LocalStore]: a raw JSON slot persisting the
+/// offline-queue snapshot (T-F09「待发消息持久化」).
+///
+/// Kept as a SEPARATE interface so existing [LocalStore] implementations
+/// (and their test fakes) stay source-compatible — the sync session
+/// capability-detects it (`store is QueueSnapshotStore`) and only then
+/// wires the [OfflineQueue] persistence seams. [SqfliteLocalStore]
+/// implements it; the blob is opaque to the store and a blob the queue
+/// cannot decode degrades to an empty backlog (fail-open).
+abstract class QueueSnapshotStore {
+  /// Returns the persisted offline-queue snapshot blob (compact JSON list),
+  /// or null when nothing is persisted.
+  Future<String?> getQueueSnapshot();
+
+  /// Persists [json] as the offline-queue snapshot; null clears the slot.
+  Future<void> setQueueSnapshot(String? json);
+}
+
 /// Desktop [LocalStore] backed by sqflite_common_ffi (pure-Dart SQLite).
 ///
 /// The database file lives in the application-support directory in production.
 /// For tests an in-memory path ([inMemoryDatabasePath]) can be supplied via
 /// [factory] + [dbPath].
-class SqfliteLocalStore implements LocalStore {
+class SqfliteLocalStore implements LocalStore, QueueSnapshotStore {
   SqfliteLocalStore._(this._db);
 
   final Database _db;
@@ -174,8 +192,14 @@ class SqfliteLocalStore implements LocalStore {
   static const _tableCursor = 'cursor';
   static const _tableRecent = 'recent_items';
 
+  /// Single-row blob slot for the offline-queue snapshot (T-F09).
+  static const _tableQueueSnapshot = 'queue_snapshot';
+
   /// Single-row id used for the cursor table (only one cursor per device).
   static const _cursorRowId = 0;
+
+  /// Single-row id used for the queue-snapshot table (one backlog per device).
+  static const _queueSnapshotRowId = 0;
 
   /// Opens (or creates) the database at [dbPath] and initialises the schema.
   ///
@@ -190,8 +214,10 @@ class SqfliteLocalStore implements LocalStore {
     final db = await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 1,
+        // v2: adds queue_snapshot (T-F09 offline-backlog persistence).
+        version: 2,
         onCreate: _createSchema,
+        onUpgrade: _upgradeSchema,
       ),
     );
     return SqfliteLocalStore._(db);
@@ -224,7 +250,30 @@ class SqfliteLocalStore implements LocalStore {
       CREATE INDEX IF NOT EXISTS idx_recent_server_ts
         ON $_tableRecent (server_ts DESC)
     ''');
+    _createQueueSnapshotTable(batch);
     await batch.commit(noResult: true);
+  }
+
+  /// v1 → v2: adds the offline-queue snapshot slot to existing databases.
+  static Future<void> _upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      final batch = db.batch();
+      _createQueueSnapshotTable(batch);
+      await batch.commit(noResult: true);
+    }
+  }
+
+  static void _createQueueSnapshotTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS $_tableQueueSnapshot (
+        id   INTEGER PRIMARY KEY,
+        json TEXT
+      )
+    ''');
   }
 
   // ---- LocalStore implementation ---------------------------------------
@@ -275,6 +324,27 @@ class SqfliteLocalStore implements LocalStore {
       _tableRecent,
       where: 'dedup_hash = ?',
       whereArgs: [dedupHash],
+    );
+  }
+
+  @override
+  Future<String?> getQueueSnapshot() async {
+    final rows = await _db.query(
+      _tableQueueSnapshot,
+      where: 'id = ?',
+      whereArgs: [_queueSnapshotRowId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['json'] as String?;
+  }
+
+  @override
+  Future<void> setQueueSnapshot(String? json) async {
+    await _db.insert(
+      _tableQueueSnapshot,
+      {'id': _queueSnapshotRowId, 'json': json},
+      conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 

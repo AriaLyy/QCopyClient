@@ -40,6 +40,8 @@ final windowIntentBus = WindowIntentBus();
 /// Canonical routes published by desktop surfaces.
 class WindowRoutes {
   static const history = '/history';
+  static const files = '/files';
+  static const assistant = '/assistant';
   static const settings = '/settings';
   static const pairingGuide = '/pairing/guide';
 }

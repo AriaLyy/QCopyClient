@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -25,6 +26,7 @@ class AssistantItemTile extends StatefulWidget {
     this.onRetryDownload,
     this.animateEntrance = false,
     this.entranceIndex = 0,
+    this.highlighted = false,
     super.key,
   });
 
@@ -54,6 +56,11 @@ class AssistantItemTile extends StatefulWidget {
 
   /// Position in the entrance stagger (delay = index * 40ms, cap 8).
   final int entranceIndex;
+
+  /// Whether the row holds the notification-tap focus highlight (AC-T34-2:
+  /// the page pulses the located row; same visual as the copy pulse, held
+  /// for the page's focus window).
+  final bool highlighted;
 
   @override
   State<AssistantItemTile> createState() => _AssistantItemTileState();
@@ -110,68 +117,84 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     final isFile = item.type == ClipItemType.fileSmall ||
         item.type == ClipItemType.fileLarge;
 
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: _entrance, curve: Curves.easeOut),
-      child: AnimatedContainer(
-        key: Key('tile_highlight_${item.dedupHash}'),
-        duration: const Duration(milliseconds: 300),
-        decoration: BoxDecoration(
-          color: _pulse
-              ? theme.colorScheme.secondaryContainer
-              : Colors.transparent,
-        ),
-        child: InkWell(
-          onTap: _handleCopy,
-          onLongPress: widget.onLongPress,
-          child: SizedBox(
-            key: Key('tile_${item.dedupHash}'),
-            height: downloading
-                ? QCopyCompactDimens.listItemHeightDownloading
-                : QCopyCompactDimens.listItemHeight,
-            child: Row(
-              children: [
-                SizedBox(width: QCopySpacing.space4),
-                _leading(l10n, theme, item),
-                SizedBox(width: QCopySpacing.space3),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (item.payload ?? '').isEmpty
-                            ? _typeLabel(l10n, item)
-                            : item.payload!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: QCopyTypographyCompact.titleMd,
-                          fontWeight: FontWeight.w600,
+    // PRD §5: the whole row reads as ONE coherent screen-reader
+    // announcement — payload (or type), source device + time, pin state
+    // and the file download state — instead of a component soup of
+    // separate text/icon nodes.
+    final rowLabel = [
+      _label.isEmpty ? _typeLabel(l10n, item) : _label,
+      '${item.sourceDevice ?? ''} · ${_formatTs(item.serverTs)}',
+      if (item.pinned) l10n.a11yItemPinnedState,
+      if (isFile) _fileStateLabel(l10n, download),
+    ].join(', ');
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: rowLabel,
+      onTap: _handleCopy,
+      onLongPress: widget.onLongPress,
+      child: FadeTransition(
+        opacity: CurvedAnimation(parent: _entrance, curve: Curves.easeOut),
+        child: AnimatedContainer(
+          key: Key('tile_highlight_${item.dedupHash}'),
+          duration: const Duration(milliseconds: 300),
+          decoration: BoxDecoration(
+            color: (_pulse || widget.highlighted)
+                ? theme.colorScheme.secondaryContainer
+                : Colors.transparent,
+          ),
+          child: InkWell(
+            onTap: _handleCopy,
+            onLongPress: widget.onLongPress,
+            child: SizedBox(
+              key: Key('tile_${item.dedupHash}'),
+              height: downloading
+                  ? QCopyCompactDimens.listItemHeightDownloading
+                  : QCopyCompactDimens.listItemHeight,
+              child: Row(
+                children: [
+                  SizedBox(width: QCopySpacing.space4),
+                  _leading(l10n, theme, item),
+                  SizedBox(width: QCopySpacing.space3),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _label.isEmpty ? _typeLabel(l10n, item) : _label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: QCopyTypographyCompact.titleMd,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: QCopySpacing.space1),
-                      Text(
-                        '${item.sourceDevice ?? ''} · '
-                        '${_formatTs(item.serverTs)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: QCopyTypographyCompact.bodySm,
-                          color: theme.colorScheme.onSurfaceVariant,
+                        SizedBox(height: QCopySpacing.space1),
+                        Text(
+                          '${item.sourceDevice ?? ''} · '
+                          '${_formatTs(item.serverTs)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: QCopyTypographyCompact.bodySm,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (item.pinned) ...[
-                  Icon(Icons.push_pin,
-                      size: QCopyTypographyCompact.titleMd,
-                      color: theme.colorScheme.primary),
-                  SizedBox(width: QCopySpacing.space2),
+                  if (item.pinned) ...[
+                    Icon(Icons.push_pin,
+                        size: QCopyTypographyCompact.titleMd,
+                        color: theme.colorScheme.primary),
+                    SizedBox(width: QCopySpacing.space2),
+                  ],
+                  if (isFile) _trailing(l10n, theme, download),
+                  SizedBox(width: QCopySpacing.space4),
                 ],
-                if (isFile) _trailing(l10n, theme, download),
-                SizedBox(width: QCopySpacing.space4),
-              ],
+              ),
             ),
           ),
         ),
@@ -197,11 +220,13 @@ class _AssistantItemTileState extends State<AssistantItemTile>
           ),
           child: Icon(Icons.image_outlined,
               size: QCopyTypographyCompact.displaySm,
-              color: theme.colorScheme.onSurfaceVariant),
+              color: theme.brightness == Brightness.light
+                  ? QCopyColors.fileTypeImageLight
+                  : QCopyColors.fileTypeImageDark),
         );
       case ClipItemType.fileSmall:
       case ClipItemType.fileLarge:
-        return Icon(Icons.description_outlined,
+        return Icon(Icons.insert_drive_file_outlined,
             size: QCopyCompactDimens.thumbSize,
             color: theme.colorScheme.onSurfaceVariant);
       case ClipItemType.text:
@@ -267,11 +292,25 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     }
   }
 
+  /// PRD §5: the file download state spoken for screen readers (file rows).
+  String _fileStateLabel(AppLocalizations l10n, DownloadState? download) {
+    return switch (download?.status ?? DownloadStatus.idle) {
+      DownloadStatus.idle => l10n.itemFileDownload,
+      DownloadStatus.queued => l10n.itemFileQueued,
+      DownloadStatus.running =>
+        l10n.itemFileDownloading(((download?.fraction ?? 0) * 100).round()),
+      DownloadStatus.done => l10n.itemFileDone,
+      DownloadStatus.failed => l10n.itemFileFailed,
+    };
+  }
+
+  /// The clip's display text — file payloads are metadata JSON, never raw.
+  String get _label => clipDisplayLabel(widget.item);
+
   String _typeLabel(AppLocalizations l10n, RecentItem item) {
     return switch (item.type) {
       ClipItemType.image => l10n.itemImageLabel,
-      ClipItemType.fileSmall || ClipItemType.fileLarge =>
-        item.payload ?? '',
+      ClipItemType.fileSmall || ClipItemType.fileLarge => _label,
       ClipItemType.text => '',
     };
   }

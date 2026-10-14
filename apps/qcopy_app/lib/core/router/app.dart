@@ -20,7 +20,15 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
+import 'package:window_manager/window_manager.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart' show sessionEventsProvider;
+import 'package:qcopy_app/services/sync_session.dart'
+    show SessionKeyUnavailable, SessionRevoked;
+import 'package:qcopy_app/core/di/share_providers.dart'
+    show scaffoldMessengerKeyProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/pairing/manual/manual_pairing_page.dart';
@@ -50,6 +58,65 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 /// through this key; tests inject their own.
 final appNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Mirrors the shell navigator's route stack non-destructively (#7).
+///
+/// The shell needs the visible route name to decide whether a session event
+/// may navigate (pairing surfaces suppress the redirect), but
+/// `NavigatorState` exposes no current-route getter, and the
+/// popUntil-with-false-predicate walk (`topRouteName` in routes.dart) actually
+/// POPS every non-matching route on this Flutter version (`NavigatorState
+/// .popUntil` calls `pop()` in its loop) — which is exactly what silenced the
+/// #7 revocation redirect: the walk emptied the navigator right before
+/// `pushNamed('/revoked')`. This observer mirrors push/pop/replace/remove
+/// instead; it is mounted via `MaterialApp.navigatorObservers` below.
+///
+/// The singleton survives across runs (same idiom as [appNavigatorKey]); a
+/// freshly mounted navigator is detected on its first push — disposed routes
+/// from a previous run carry `navigator == null` — and the stale entries are
+/// dropped before the new route is recorded.
+final shellRouteTracker = ShellRouteTracker();
+
+/// The route-stack observer behind [shellRouteTracker].
+class ShellRouteTracker extends NavigatorObserver {
+  final List<Route<dynamic>> _stack = <Route<dynamic>>[];
+
+  /// Name of the topmost route, or null while no route is mounted.
+  String? get topRouteName =>
+      _stack.isEmpty ? null : _stack.last.settings.name;
+
+  int _lastIndexOf(Route<dynamic> route) =>
+      _stack.lastIndexWhere((r) => identical(r, route));
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.removeWhere((r) => !identical(r.navigator, route.navigator));
+    _stack.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final index = _lastIndexOf(route);
+    if (index >= 0) _stack.removeAt(index);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final index = _lastIndexOf(route);
+    if (index >= 0) _stack.removeAt(index);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _lastIndexOf(oldRoute);
+    if (index < 0) return;
+    if (newRoute == null) {
+      _stack.removeAt(index);
+    } else {
+      _stack[index] = newRoute;
+    }
+  }
+}
+
 /// The top-level MaterialApp for QCopy mobile.
 class QCopyApp extends ConsumerWidget {
   /// Constructs the app. Typically wrapped in a [ProviderScope] by main().
@@ -57,8 +124,39 @@ class QCopyApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // US-T08 AC8/AC9 · BR-T08: revocation and lost-key events must land on
+    // /revoked from any surface — nothing used to navigate there. A fingerprint
+    // mismatch deliberately stays on the settings banner (UI §6.4), so only the
+    // two terminal events route. While the pairing flow is already on screen
+    // (guide / scan / revoked itself) the event is surfaced there, not stacked.
+    ref.listen(sessionEventsProvider, (previous, next) {
+      final event = next.valueOrNull;
+      if (event is! SessionRevoked && event is! SessionKeyUnavailable) return;
+      final navigator = appNavigatorKey.currentState;
+      if (navigator == null) return;
+      // #7: non-destructive visibility check — the popUntil idiom in
+      // topRouteName (routes.dart) pops the whole stack, so the tracker
+      // observer mounted on the MaterialApp below is the source of truth.
+      final current = shellRouteTracker.topRouteName;
+      const inPairingSurface = {
+        Routes.boot,
+        Routes.revoked,
+        Routes.pairing,
+        Routes.pairingManual,
+        Routes.pairingGuide,
+      };
+      if (inPairingSurface.contains(current)) return;
+      logPipeline(
+          'router.revoked', '${event.runtimeType} on $current → ${Routes.revoked}');
+      navigator.pushNamed(Routes.revoked);
+    });
+
     return MaterialApp(
       navigatorKey: appNavigatorKey,
+      // PM 决议①: foreground share feedback fires SnackBars from share-intent
+      // callbacks through this key (no BuildContext available there). The key
+      // object is stable per container, so read() in build is safe.
+      scaffoldMessengerKey: ref.read(scaffoldMessengerKeyProvider),
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       theme: QCopyTheme.lightTheme,
       darkTheme: QCopyTheme.darkTheme,
@@ -71,27 +169,42 @@ class QCopyApp extends ConsumerWidget {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       locale: ref.watch(settingsLocaleProvider),
+      // #7: the shell listener reads the visible route from this observer
+      // (see [shellRouteTracker] — topRouteName pops, so it is unusable).
+      // FlutterSmartDialog.observer lets an open popup close with the route
+      // underneath it (the assistant search dialog).
+      navigatorObservers: [shellRouteTracker, FlutterSmartDialog.observer],
       routes: {
         Routes.assistant: (_) => const AssistantPage(),
         Routes.settings: (_) => const SettingsPage(),
         Routes.pairing: (_) => const PairingPage(),
         Routes.pairingManual: (_) => const ManualPairingPage(),
         Routes.revoked: (_) => const RevokedPage(),
-        Routes.history: (_) => const HistoryPopupPage(),
+        Routes.history: (_) => HistoryPopupPage(
+              // D-F03: the popup is a summon surface — closing / copying
+              // hides the window instead of leaving a blank shell behind.
+              onClose: () => windowManager.hide(),
+            ),
         Routes.pairingGuide: (_) => const PairingGuidePage(),
         Routes.files: (_) => const FileListPage(),
       },
       home: const StartupGate(),
-      builder: (context, child) {
-        _scheduleNotificationLabelSync(context, ref);
-        return WindowIntentShell(
-          navigatorKey: appNavigatorKey,
-          child: NotificationTapRouter(
+      // The assistant search popup is a SmartDialog, which needs its host
+      // mounted above the Navigator (and below Localizations/Theme, which is
+      // exactly where MaterialApp.builder runs).
+      builder: FlutterSmartDialog.init(
+        builder: (context, child) {
+          _scheduleNotificationLabelSync(context, ref);
+          return WindowIntentShell(
             navigatorKey: appNavigatorKey,
-            child: BroadcastToastHost(child: child ?? const SizedBox.shrink()),
-          ),
-        );
-      },
+            child: NotificationTapRouter(
+              navigatorKey: appNavigatorKey,
+              child:
+                  BroadcastToastHost(child: child ?? const SizedBox.shrink()),
+            ),
+          );
+        },
+      ),
     );
   }
 

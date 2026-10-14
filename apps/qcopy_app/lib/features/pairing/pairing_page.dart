@@ -15,7 +15,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/app_startup.dart' show startupBootstrapProvider;
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/router/startup_gate.dart' show needsPairingProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/pairing_providers.dart';
 import 'package:qcopy_app/features/pairing/pairing_state.dart';
@@ -75,6 +78,26 @@ class _PairingPageState extends ConsumerState<PairingPage> {
 
   void _openManual() => Navigator.of(context).pushNamed(Routes.pairingManual);
 
+  /// Leaves the flow after a successful pair.
+  ///
+  /// Entered from settings/assistant this is an ordinary route → pop. On
+  /// first run the startup gate *replaced* the root with this page, so there
+  /// is nothing to pop: re-entering the gate is what runs the bootstrap and
+  /// arms the resident session / receive / share chain with the trust
+  /// material pairing just persisted (AC-T32-7). Pushing /assistant directly
+  /// left the whole app silent until the next process restart.
+  void _finish() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    logPipeline('pairing.page', 'done → re-entering startup gate (first-run root)');
+    ref.invalidate(needsPairingProvider);
+    ref.invalidate(startupBootstrapProvider);
+    navigator.pushNamedAndRemoveUntil(Routes.boot, (route) => false);
+  }
+
   void _toast(String message) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 
@@ -111,7 +134,7 @@ class _PairingPageState extends ConsumerState<PairingPage> {
         body = _HandshakeView(l10n: l10n);
       case PairingMobileStep.result:
         body = state.isSuccessful
-            ? _SuccessView(l10n: l10n, result: state.result!)
+            ? _SuccessView(l10n: l10n, result: state.result!, onDone: _finish)
             : _FailureView(
                 l10n: l10n,
                 failure: state.failure!,
@@ -211,25 +234,38 @@ class _PairingPageState extends ConsumerState<PairingPage> {
                   SizedBox(
                     width: 48,
                     height: 48,
-                    child: IconButton(
-                      tooltip: l10n.pairingTorchTooltip,
-                      onPressed: () =>
-                          ref.read(pairingScanProvider.notifier).toggleTorch(),
-                      icon: Icon(
-                        ref.watch(torchOnProvider)
-                            ? Icons.flash_on
-                            : Icons.flash_off,
-                        color: Colors.white,
+                    // PRD §5: labelled toggle — the on/off state is part of
+                    // the announcement (TalkBack/VoiceOver read "已开启/已关闭").
+                    child: Semantics(
+                      button: true,
+                      toggled: ref.watch(torchOnProvider),
+                      label: l10n.pairingTorchTooltip,
+                      child: IconButton(
+                        tooltip: l10n.pairingTorchTooltip,
+                        onPressed: () =>
+                            ref.read(pairingScanProvider.notifier).toggleTorch(),
+                        icon: Icon(
+                          ref.watch(torchOnProvider)
+                              ? Icons.flash_on
+                              : Icons.flash_off,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
                   const Spacer(),
-                  TextButton(
-                    onPressed: _openManual,
-                    child: Text(
-                      '${l10n.pairingManualEntry} ▸',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.white,
+                  // PRD §5: the trailing "▸" glyph is visual only — the
+                  // accessible name is the clean action label.
+                  Semantics(
+                    button: true,
+                    label: l10n.pairingManualEntry,
+                    child: TextButton(
+                      onPressed: _openManual,
+                      child: Text(
+                        '${l10n.pairingManualEntry} ▸',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -413,10 +449,15 @@ class _CloseButton extends StatelessWidget {
     return SizedBox(
       width: 48,
       height: 48,
-      child: IconButton(
-        tooltip: l10n.pairingCloseTooltip,
-        onPressed: onPressed,
-        icon: const Icon(Icons.close, color: Colors.white),
+      // PRD §5: explicit label for the icon-only close affordance.
+      child: Semantics(
+        button: true,
+        label: l10n.pairingCloseTooltip,
+        child: IconButton(
+          tooltip: l10n.pairingCloseTooltip,
+          onPressed: onPressed,
+          icon: const Icon(Icons.close, color: Colors.white),
+        ),
       ),
     );
   }
@@ -511,10 +552,17 @@ class _HandshakeView extends StatelessWidget {
 
 /// Step m4: success — trust persisted, route replaces into the assistant.
 class _SuccessView extends StatelessWidget {
-  const _SuccessView({required this.l10n, required this.result});
+  const _SuccessView({
+    required this.l10n,
+    required this.result,
+    required this.onDone,
+  });
 
   final AppLocalizations l10n;
   final PairingResult result;
+
+  /// Exits through the page's first-run-aware handler.
+  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -553,8 +601,7 @@ class _SuccessView extends StatelessWidget {
             ),
             SizedBox(height: QCopySpacing.space6),
             FilledButton(
-              onPressed: () => Navigator.of(context)
-                  .pushReplacementNamed(Routes.assistant),
+              onPressed: onDone,
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: QCopySpacing.space4),

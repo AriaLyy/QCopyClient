@@ -228,7 +228,7 @@ class FileListErrorState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.warning_amber,
+            Icons.warning_amber_rounded,
             size: 40,
             color: theme.brightness == Brightness.light
                 ? QCopyColors.dangerLight

@@ -467,7 +467,15 @@ class FakeFileUploader implements FileUploader {
   final List<UploadCall> uploadCalls = [];
 
   @override
-  Future<String> upload({required List<int> bytes, String? mime}) async {
+  void Function(String message)? get onLog => null;
+
+  @override
+  Future<String> upload({
+    required List<int> bytes,
+    String? mime,
+    void Function(int sent, int total)? onProgress,
+    String? bodySha256Hex,
+  }) async {
     final key = 'fake-key-${uploadCalls.length}';
     uploadCalls.add(UploadCall(bytes.length, mime));
     return key;

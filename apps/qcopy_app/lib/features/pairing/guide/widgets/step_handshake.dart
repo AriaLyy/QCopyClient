@@ -7,6 +7,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/core/di/app_startup.dart';
+import 'package:qcopy_app/core/di/debug_log.dart';
+import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
@@ -19,8 +23,7 @@ class StepHandshakeResult extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(pairingGuideNotifierProvider).valueOrNull ??
-        const PairingGuideState();
+    final state = ref.watch(pairingGuideNotifierProvider);
 
     switch (state.step) {
       case PairingStep.handshake:
@@ -73,12 +76,31 @@ class _HandshakingView extends StatelessWidget {
   }
 }
 
-class _SuccessView extends StatelessWidget {
+class _SuccessView extends ConsumerWidget {
   const _SuccessView({required this.state});
   final PairingGuideState state;
 
+  /// Leaves the guide after a successful pair.
+  ///
+  /// Pushed from the tray it is an ordinary route → pop. On first run the
+  /// startup gate *replaced* the root with the guide, so there is nothing to
+  /// pop; re-enter the gate instead — with the trust material just persisted
+  /// it runs the bootstrap and activates the resident session chain.
+  void _finish(BuildContext context, WidgetRef ref) {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    logPipeline(
+        'pairing.guide', 'done → re-entering startup gate (first-run root)');
+    ref.invalidate(needsPairingProvider);
+    ref.invalidate(startupBootstrapProvider);
+    navigator.pushNamedAndRemoveUntil(Routes.boot, (route) => false);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
@@ -129,7 +151,7 @@ class _SuccessView extends StatelessWidget {
                 textAlign: TextAlign.center),
             const SizedBox(height: QCopySpacing.space6),
             FilledButton(
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: () => _finish(context, ref),
               child: Text(l10n.pairingGuideDone),
             ),
           ],
@@ -195,8 +217,8 @@ class _FailureView extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 TextButton(
-                  onPressed: () => notifier.retryFromTotp(),
-                  child: Text(l10n.pairingGuideRetryTotp),
+                  onPressed: () => notifier.retryFromHostInput(),
+                  child: Text(l10n.pairingGuideRetryInput),
                 ),
                 const SizedBox(width: QCopySpacing.space3),
                 FilledButton(
@@ -228,6 +250,9 @@ class _FailureView extends ConsumerWidget {
         if (s.failureReason != null &&
             (s.failureReason!.contains('Socket') ||
                 s.failureReason!.contains('timeout') ||
+                s.failureReason!.contains('timed out') ||
+                s.failureReason!.contains('connect failed') ||
+                s.failureReason!.contains('closed the connection') ||
                 s.failureReason!.contains('Exception'))) {
           return l10n.pairingGuideFailNetwork;
         }

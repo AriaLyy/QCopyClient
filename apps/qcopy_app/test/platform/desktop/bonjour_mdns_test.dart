@@ -62,6 +62,43 @@ void main() {
       ));
       expect(s, isNull);
     });
+
+    // Contract v1.2.1 §6: TXT `port` is the LAN gateway and `api_port` is the
+    // REST endpoint pairing runs against — conflating them sends hello to a
+    // raw-TCP port.
+    test('reads the REST endpoint from the api_port TXT record', () {
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
+        hostname: 'QCopy-a1b2c3d4',
+        ip: '192.168.1.10',
+        port: 9443,
+        txt: {
+          'port': '9443',
+          'api_port': '8443',
+          'proto_version': 'v1',
+          'server_id': 'a1b2c3d4e5f6a7b8',
+        },
+      ));
+      expect(s!.port, 9443);
+      expect(s.apiPort, 8443);
+    });
+
+    test('api_port falls back to the advertised port when absent/bogus', () {
+      final absent = BonjourMdns.serverFromRecord(const BonjourRecord(
+        hostname: 'h',
+        ip: '1.1.1.1',
+        port: 8443,
+        txt: {'port': '8443', 'server_id': 'sid'},
+      ));
+      expect(absent!.apiPort, 8443);
+
+      final bogus = BonjourMdns.serverFromRecord(const BonjourRecord(
+        hostname: 'h',
+        ip: '1.1.1.1',
+        port: 8443,
+        txt: {'port': '8443', 'server_id': 'sid', 'api_port': 'http'},
+      ));
+      expect(bogus!.apiPort, 8443);
+    });
   });
 
   group('BonjourMdns.discover', () {

@@ -53,7 +53,9 @@ abstract class FileHttpTransfer {
   /// `POST /api/files/upload` with raw [bytes] (contract §4.3.1).
   ///
   /// [headers] must include the four `X-QCopy-*` signing headers plus
-  /// `Content-Type: application/octet-stream`.
+  /// `Content-Type: application/octet-stream`. [onSendProgress], when given,
+  /// receives cumulative (sent, total) byte counts while the body streams —
+  /// implementations without progress support may ignore it.
   ///
   /// Throws:
   /// - [QuotaExceededException] on HTTP 507.
@@ -63,6 +65,7 @@ abstract class FileHttpTransfer {
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   });
 
   /// `GET /api/files/:key/download` with a byte range (contract §4.3).
