@@ -1,18 +1,20 @@
-// macOS clipboard adapter — NSPasteboard changeCount polling (T-17 / D-F01).
+// Desktop clipboard adapter — OS pasteboard change-token polling (T-17 /
+// D-F01).
 //
-// Implements [ClipboardInterface] for macOS by polling
-// NSPasteboard.general.changeCount on a [Timer.periodic]. When the count
-// increases the new value is emitted on the [changeCount] stream, signaling
-// [ClipboardWatcher] that the user copied something.
+// Implements [ClipboardInterface] by polling the platform change token on a
+// [Timer.periodic]. When the count increases the new value is emitted on the
+// [changeCount] stream, signaling [ClipboardWatcher] that the user copied
+// something.
 //
-// The raw NSPasteboard access is delegated to a [PasteboardBackend] (DIP):
-// [MacosPasteboardBackend] in production, an in-memory double in
+// The raw pasteboard access is delegated to a [PasteboardBackend] (DIP):
+// [DarwinPasteboardBackend] (NSPasteboard FFI) on macOS,
+// [WinPasteboardBackend] (user32 FFI) on Windows, an in-memory double in
 // tests. This keeps the polling + stream + read-priority LOGIC fully unit
-// testable under FakeAsync without any platform channels.
+// testable under FakeAsync without any platform binding.
 //
-// Read priority: text > image > file. The macOS pasteboard can hold
-// multiple representations simultaneously (e.g. a copied file also has a
-// path string); text is the most common copy type and is checked first.
+// Read priority: text > image > file. The pasteboard can hold multiple
+// representations simultaneously (e.g. a copied file also has a path string);
+// text is the most common copy type and is checked first.
 library;
 
 import 'dart:async';
@@ -20,7 +22,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-import 'macos_pasteboard_backend.dart';
 import 'pasteboard_backend.dart';
 
 /// Default polling interval for NSPasteboard changeCount.
@@ -33,22 +34,23 @@ import 'pasteboard_backend.dart';
 @visibleForTesting
 const Duration kDefaultClipboardPollInterval = Duration(milliseconds: 500);
 
-/// macOS [ClipboardInterface] implementation backed by NSPasteboard.
+/// Desktop [ClipboardInterface] implementation backed by OS pasteboard polling.
 ///
 /// Polls [PasteboardBackend.changeCount] on a timer and emits on the
 /// [changeCount] stream only when the count increases (avoiding spurious
 /// wakes for unchanged reads). The stream is a broadcast stream controlled
 /// internally.
 class PollingClipboard implements ClipboardInterface {
-  /// Creates the macOS clipboard adapter.
+  /// Creates the desktop clipboard adapter.
   ///
-  /// [backend] provides the raw NSPasteboard access. [pollInterval]
-  /// controls the changeCount polling cadence; defaults to
+  /// [backend] provides the raw pasteboard access for the host OS — the
+  /// composition root selects it, so this class stays host-neutral.
+  /// [pollInterval] controls the changeCount polling cadence; defaults to
   /// [kDefaultClipboardPollInterval].
   PollingClipboard({
-    PasteboardBackend? backend,
+    required PasteboardBackend backend,
     Duration pollInterval = kDefaultClipboardPollInterval,
-  })  : _backend = backend ?? MacosPasteboardBackend(),
+  })  : _backend = backend,
         _pollInterval = pollInterval;
 
   final PasteboardBackend _backend;
@@ -59,6 +61,12 @@ class PollingClipboard implements ClipboardInterface {
   int _lastCount = 0;
   bool _running = false;
 
+  /// Emits the new change token on every detected pasteboard write.
+  ///
+  /// Polling is armed by the first listener rather than by an explicit
+  /// [start] call: [ClipboardWatcher.start] only subscribes here, so a poller
+  /// nobody started would silently never fire. [start] is idempotent, so extra
+  /// listeners cost nothing.
   @override
   Stream<int> get changeCount {
     _controller ??= StreamController<int>.broadcast(
@@ -76,7 +84,7 @@ class PollingClipboard implements ClipboardInterface {
   /// Whether polling is currently active.
   bool get isRunning => _running;
 
-  /// Starts polling NSPasteboard changeCount.
+  /// Starts polling the pasteboard change token.
   ///
   /// Captures the current changeCount as the baseline (so a copy that
   /// happened before [start] does not fire) and emits on [changeCount]

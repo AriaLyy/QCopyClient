@@ -1,4 +1,4 @@
 # melos_managed_dependency_overrides: qcopy_sync
 dependency_overrides:
   qcopy_sync:
-    path: ..\\..\\packages\\qcopy_sync
+    path: ../../packages/qcopy_sync

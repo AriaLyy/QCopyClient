@@ -9,9 +9,9 @@
 ///
 /// Status:
 /// * Windows / macOS — keystore ([SecureKeystore] over the
-///   [SecureStorageKeychainBackend]), clipboard ([PollingClipboard] with the
-///   Win32 FFI backend on Windows), notifications ([DesktopNotification] with
-///   local_notifier on Windows) and mDNS ([BonjourMdns]).
+///   [SecureStorageKeychainBackend]), clipboard ([PollingClipboard] over the
+///   per-host FFI pasteboard backend), notifications ([DesktopNotification]
+///   over local_notifier) and mDNS ([BonjourMdns]).
 /// * Android branch — keystore, clipboard, notifications, share receiver,
 ///   QR scanner and mDNS resolve the real adapters ([AndroidKeystore] via the
 ///   [secureStorageBackendProvider] sub-seam, [AndroidClipboard],
@@ -49,6 +49,7 @@ import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart' show DeviceIdStore;
 import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
 import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
+import 'package:qcopy_app/platform/desktop/darwin_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
 import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
 import 'package:qcopy_app/platform/desktop/local_notifier_backend.dart';
@@ -56,6 +57,7 @@ import 'package:qcopy_app/platform/desktop/macos_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
 import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart' show kHostIsWindows;
+import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Throws the reserved-iOS error shared by every non-Android branch.
@@ -79,6 +81,15 @@ TargetPlatform _hostTarget() {
   if (Platform.isMacOS) return TargetPlatform.macOS;
   return defaultTargetPlatform;
 }
+
+/// Whether the host runs one of the desktop arms (Windows / macOS).
+///
+/// Public because the mobile-only seams (the Android notification-permission
+/// gate and its tap stream) must resolve to their desktop counterparts instead
+/// of throwing when a desktop host walks the receive pipeline.
+bool get hostIsDesktopArm =>
+    _hostTarget() == TargetPlatform.windows ||
+    _hostTarget() == TargetPlatform.macOS;
 
 // ---------------------------------------------------------------------------
 // Kernel platform-interface seams
@@ -114,16 +125,16 @@ final keystoreProvider = Provider<KeyStoreInterface>((ref) {
 
 /// Injects the [ClipboardInterface] implementation (T-26 / T-41 desktop arm).
 ///
-/// Windows: [PollingClipboard] over the Win32 FFI backend. macOS:
-/// [PollingClipboard] over the [MacosPasteboardBackend] MethodChannel to the
-/// native `MacosPasteboardChannel` (T-17). Android: [AndroidClipboard] with
-/// the instant-read readLatest() extension.
+/// Windows: [PollingClipboard] over the Win32 FFI backend. macOS: the same
+/// poller over the NSPasteboard ObjC-FFI backend. Android: [AndroidClipboard]
+/// with the instant-read readLatest() extension.
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
-  if (_hostTarget() == TargetPlatform.windows) {
+  final host = _hostTarget();
+  if (host == TargetPlatform.windows) {
     return PollingClipboard(backend: const WinPasteboardBackend());
   }
-  if (Platform.isMacOS) {
-    return PollingClipboard(backend: MacosPasteboardBackend());
+  if (host == TargetPlatform.macOS) {
+    return PollingClipboard(backend: const DarwinPasteboardBackend());
   }
   if (defaultTargetPlatform == TargetPlatform.android) {
     return AndroidClipboard();
@@ -134,12 +145,24 @@ final clipboardProvider = Provider<ClipboardInterface>((ref) {
 /// Injects the [NotificationInterface] implementation (T-27 / T-45 desktop
 /// arm).
 ///
-/// Windows: [DesktopNotification] over local_notifier. Android:
+/// Windows / macOS: [DesktopNotification] over local_notifier, which drives
+/// the Toast API and the macOS user notification center from one Dart surface
+/// (so neither host needs runner-side native code). Android:
 /// [AndroidNotifications] (construction is pure — channels are touched by
 /// the first notification/permission call only).
 final notificationProvider = Provider<NotificationInterface>((ref) {
-  if (_hostTarget() == TargetPlatform.windows) {
-    return DesktopNotification(backend: LocalNotifierBackend());
+  final host = _hostTarget();
+  if (host == TargetPlatform.windows || host == TargetPlatform.macOS) {
+    final notifications = DesktopNotification(
+        backend: LocalNotifierBackend());
+    // File-receipt tap → file list (AC-T18-2). This is the desktop
+    // counterpart of Android's tap stream; the app shell consumes the intent
+    // against the root navigator.
+    notifications.onFileNotificationTap = (_) {
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.files));
+    };
+    ref.onDispose(notifications.dispose);
+    return notifications;
   }
   if (defaultTargetPlatform == TargetPlatform.android) {
     final notifications = AndroidNotifications();

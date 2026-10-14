@@ -185,8 +185,8 @@ class StartupApplier {
       // Prefer the IP literal: Dart's HttpClient has been observed stalling
       // minutes on `.local` name resolution while raw sockets resolve fine,
       // and the file path is the one HTTP client that dials this host.
-      final resolved =
-          await InternetAddress.lookup(hub.ip).catchError((_) => const []);
+      final resolved = await InternetAddress.lookup(hub.ip)
+          .catchError((_) => <InternetAddress>[]);
       final hostText = resolved.isNotEmpty ? resolved.first.address : hub.ip;
       final restText = 'http://$hostText:${hub.apiPort}';
       await _read(secureTrustStoreProvider).restAddressStore.write(restText);

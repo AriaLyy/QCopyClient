@@ -3,8 +3,8 @@
 /// [minimizeToTraySetting] notifier that `main.dart`'s resident window
 /// listener reads — ON: ✕ hides to the tray; OFF: ✕ really quits.
 ///
-/// The settings page already frames this in a titled SettingsSection card —
-/// the row carries only the hint + switch (same shape as AutostartSection).
+/// Renders as its own 「窗口」 group in the grouped settings list, mirroring
+/// AutostartSection's SettingsGroup + SettingsTile shape.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/desktop_providers.dart'
     show windowPreferences;
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/services/window_preferences.dart';
 
 /// Desktop-only minimize-to-tray toggle row.
@@ -56,23 +58,21 @@ class _MinimizeToTraySectionState extends ConsumerState<MinimizeToTraySection> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final enabled = _enabled ?? true;
-    return Row(
+    return SettingsGroup(
+      icon: Icons.vertical_align_bottom_outlined,
+      title: l10n.settingsWindowSection,
       children: [
-        Expanded(
-          // The hint states what ✕ does RIGHT NOW, so flipping the switch
+        SettingsTile(
+          // The subtitle states what ✕ does RIGHT NOW, so flipping the switch
           // answers the question again instead of repeating one sentence that
           // only fits half the states.
-          child: Text(
-            enabled
-                ? l10n.settingsMinimizeToTrayHintOn
-                : l10n.settingsMinimizeToTrayHintOff,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
-        Semantics(
-          label: l10n.settingsMinimizeToTray,
-          toggled: enabled,
-          child: Switch(
+          title: l10n.settingsMinimizeToTray,
+          subtitle: enabled
+              ? l10n.settingsMinimizeToTrayHintOn
+              : l10n.settingsMinimizeToTrayHintOff,
+          icon: Icons.close,
+          iconTone: QCopyTone.neutral,
+          trailing: Switch(
             value: enabled,
             onChanged: _toggle,
           ),

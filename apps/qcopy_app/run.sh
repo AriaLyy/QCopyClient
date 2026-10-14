@@ -13,6 +13,7 @@
 #   ./run.sh android              # build debug apk, install, launch on device
 #   ./run.sh android release      # build release apk, install, launch
 #   ./run.sh macos                # (macOS host only)
+#   ./run.sh macos release        # build release .app and pack a .dmg
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -96,7 +97,21 @@ case "$PLATFORM" in
     fi
     if [[ "$MODE" == "release" ]]; then
       flutter build macos --release
-      open "build/macos/Build/Products/Release/qcopy_app.app"
+      # 产品名来自 macos/Runner/Configs/AppInfo.xcconfig（qcopy_desktop），
+      # 用 glob 取实际产物，避免改名后脚本失效。
+      app=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+      # 打包 drag-to-install dmg（无开发者证书，不做公证；仅本机/内网分发）。
+      version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
+      dist="build/macos/dist"
+      rm -rf "$dist"
+      mkdir -p "$dist/QCopy"
+      cp -R "$app" "$dist/QCopy/"
+      ln -s /Applications "$dist/QCopy/Applications"
+      hdiutil create -volname "QCopy" -srcfolder "$dist" -ov -format UDZO \
+        "build/macos/qcopy_app-${version}-macos.dmg" >/dev/null
+      rm -rf "$dist"
+      echo ">> 产物: build/macos/qcopy_app-${version}-macos.dmg"
+      open "$app"
     else
       flutter run -d macos
     fi

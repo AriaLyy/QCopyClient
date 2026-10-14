@@ -23,7 +23,9 @@ import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
+import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/services/sync_session.dart';
@@ -97,9 +99,7 @@ void installFakeClipboard() {
         content = (call.arguments as Map?)?['text'] as String?;
         return null;
       case 'Clipboard.getData':
-        return content == null
-            ? null
-            : <String, Object?>{'text': content};
+        return content == null ? null : <String, Object?>{'text': content};
       default:
         return null;
     }
@@ -179,7 +179,6 @@ Future<ProviderContainer> _pumpSettings(
   await tester.pump();
   return container;
 }
-
 
 /// Scrolls a lazily-built ListView child into view before interacting.
 /// (Sections below the fold are not built until scrolled to.)
@@ -303,7 +302,8 @@ void main() {
   testWidgets(
       'AC-T36-2 paired state echoes the first 8 bytes with a copy action and '
       'the re-pair entry', (tester) async {
-    await _pumpSettings(tester, fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
+    await _pumpSettings(tester,
+        fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
     final l10n = _l10n(tester);
 
     expect(find.text(l10n.settingsFingerprintLabel), findsOneWidget);
@@ -314,14 +314,21 @@ void main() {
 
   testWidgets('AC-T36-2 copy action puts the display string on the clipboard',
       (tester) async {
-    await _pumpSettings(tester, fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
+    await _pumpSettings(tester,
+        fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
     final l10n = _l10n(tester);
 
-    await tester.tap(find.text(l10n.settingsCopyFingerprint));
+    final copyButton = find.byIcon(Icons.copy);
+    await _show(tester, copyButton);
+    await tester.tap(copyButton);
     await _settle(tester);
 
     final data = await Clipboard.getData('text/plain');
-    expect(data?.text, 'a1b2c3d4 e5f6a7b8');
+    expect(
+      data?.text,
+      'a1b2c3d4e5f6a7b8aabbccddeeff0011',
+      reason: 'copy hands over the full value; the chip only previews 8 bytes',
+    );
     expect(find.text(l10n.settingsFingerprintCopied), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
@@ -338,13 +345,15 @@ void main() {
     expect(find.text('a1b2c3d4 e5f6a7b8'), findsNothing);
   });
 
-  testWidgets(
-      'AC-T36-2 re-pair opens the danger dialog; cancel keeps the page',
+  testWidgets('AC-T36-2 re-pair opens the danger dialog; cancel keeps the page',
       (tester) async {
-    await _pumpSettings(tester, fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
+    await _pumpSettings(tester,
+        fingerprint: 'a1b2c3d4e5f6a7b8aabbccddeeff0011');
     final l10n = _l10n(tester);
 
-    await tester.tap(find.text(l10n.settingsRePair));
+    final repairRow = find.text(l10n.settingsRePair);
+    await _show(tester, repairRow);
+    await tester.tap(repairRow);
     await _settle(tester);
 
     expect(find.text(l10n.settingsRePairConfirmTitle), findsOneWidget);
@@ -370,10 +379,16 @@ void main() {
 
     // First tap is unambiguous (no dialog yet); the dialog confirm shares
     // the label with the section button, so it is scoped by widget type.
-    await tester.tap(find.text(l10n.settingsRePair));
+    final repairRow = find.text(l10n.settingsRePair);
+    await _show(tester, repairRow);
+    await tester.tap(repairRow);
     await _settle(tester);
     await tester.tap(
-      find.widgetWithText(FilledButton, l10n.settingsRePairConfirmButton),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching:
+            find.widgetWithText(FilledButton, l10n.settingsRePairConfirmButton),
+      ),
     );
     await _settle(tester);
 
@@ -400,6 +415,7 @@ void main() {
     );
     final l10n = _l10n(tester);
 
+    await _show(tester, find.text(l10n.settingsNotificationsLabel));
     expect(find.text(l10n.settingsNotificationsLabel), findsOneWidget);
     expect(find.text(l10n.settingsNotificationsEnabled), findsOneWidget);
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
@@ -418,6 +434,7 @@ void main() {
     );
     final l10n = _l10n(tester);
 
+    await _show(tester, find.text(l10n.settingsNotificationsLabel));
     expect(find.text(l10n.settingsNotificationsDisabled), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
     expect(find.text(l10n.settingsNotificationsEnableAction), findsOneWidget);
@@ -434,7 +451,9 @@ void main() {
     await _pumpSettings(tester, notifications: notifications);
     final l10n = _l10n(tester);
 
-    await tester.tap(find.text(l10n.settingsNotificationsEnableAction));
+    final enable = find.text(l10n.settingsNotificationsEnableAction);
+    await _show(tester, enable);
+    await tester.tap(enable);
     await _settle(tester);
 
     expect(notifications.requests, 1);
@@ -447,32 +466,30 @@ void main() {
   // -------------------------------------------------------------------------
 
   testWidgets(
-      'AC-T36-4 theme chips flip themeMode instantly (system → light → dark '
-      '→ system)', (tester) async {
+      'AC-T36-4 theme segments flip themeMode instantly (system → light → '
+      'dark → system)', (tester) async {
     final container = await _pumpSettings(tester);
     final l10n = _l10n(tester);
 
+    await _show(tester, _themeSegment(l10n.settingsThemeSystem));
     expect(container.read(themeModeProvider), ThemeMode.system);
-    await _show(tester, _themeChip(l10n.settingsThemeSystem));
-    expect(_chipSelected(tester, _themeChip(l10n.settingsThemeSystem)), isTrue);
+    expect(_selectedTheme(tester), ThemeMode.system);
 
-    await _show(tester, _themeChip(l10n.settingsThemeLight));
-    await tester.tap(_themeChip(l10n.settingsThemeLight));
+    await tester.tap(_themeSegment(l10n.settingsThemeLight));
     await tester.pump();
     expect(container.read(themeModeProvider), ThemeMode.light,
         reason: 'selection applies with no save step');
+    expect(_selectedTheme(tester), ThemeMode.light);
 
-    await _show(tester, _themeChip(l10n.settingsThemeDark));
-    await tester.tap(_themeChip(l10n.settingsThemeDark));
+    await tester.tap(_themeSegment(l10n.settingsThemeDark));
     await tester.pump();
     expect(container.read(themeModeProvider), ThemeMode.dark);
-    expect(_chipSelected(tester, _themeChip(l10n.settingsThemeDark)), isTrue);
-    expect(_chipSelected(tester, _themeChip(l10n.settingsThemeLight)), isFalse);
+    expect(_selectedTheme(tester), ThemeMode.dark);
 
-    await _show(tester, _themeChip(l10n.settingsThemeSystem));
-    await tester.tap(_themeChip(l10n.settingsThemeSystem));
+    await tester.tap(_themeSegment(l10n.settingsThemeSystem));
     await tester.pump();
     expect(container.read(themeModeProvider), ThemeMode.system);
+    expect(_selectedTheme(tester), ThemeMode.system);
   });
 
   testWidgets(
@@ -490,8 +507,8 @@ void main() {
     expect(kThemeTransitionDuration, const Duration(milliseconds: 200));
 
     final l10n = _l10n(tester);
-    await _show(tester, _themeChip(l10n.settingsThemeDark));
-    await tester.tap(_themeChip(l10n.settingsThemeDark));
+    await _show(tester, _themeSegment(l10n.settingsThemeDark));
+    await tester.tap(_themeSegment(l10n.settingsThemeDark));
     await tester.pumpAndSettle();
 
     expect(
@@ -502,7 +519,8 @@ void main() {
     );
   });
 
-  testWidgets('AC-T36-4 reduce-motion snaps the theme transition', (tester) async {
+  testWidgets('AC-T36-4 reduce-motion snaps the theme transition',
+      (tester) async {
     await _pumpSettings(tester, disableAnimations: true);
 
     final animated = tester.widget<AnimatedTheme>(
@@ -514,8 +532,7 @@ void main() {
     expect(animated.duration, Duration.zero);
   });
 
-  testWidgets(
-      'AC-T36-4 language switch refreshes all UI copy instantly',
+  testWidgets('AC-T36-4 language switch refreshes all UI copy instantly',
       (tester) async {
     final container = await _pumpSettings(tester);
 
@@ -524,20 +541,21 @@ void main() {
     expect(find.text('Hub'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
-    await _show(tester, _langChip('简体中文'));
-    await tester.tap(_langChip('简体中文'));
+    await _show(tester, _langRow('简体中文'));
+    await tester.tap(_langRow('简体中文'));
     await tester.pumpAndSettle();
 
     expect(container.read(settingsLocaleProvider), const Locale('zh'));
-    // While the language section is still on screen it re-localizes too.
-    expect(_chipSelected(tester, _langChip('简体中文')), isTrue);
+    // While the language section is still on screen it re-localizes too, and
+    // exactly one row carries the active check.
+    expect(_langCheckOn('简体中文'), findsOneWidget);
     await _scrollTop(tester);
     expect(find.text('中枢'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget,
         reason: 'the whole UI (app bar included) re-localizes');
 
-    await _show(tester, _langChip('English'));
-    await tester.tap(_langChip('English'));
+    await _show(tester, _langRow('English'));
+    await tester.tap(_langRow('English'));
     await tester.pumpAndSettle();
 
     expect(container.read(settingsLocaleProvider), const Locale('en'));
@@ -563,7 +581,8 @@ void main() {
 
   testWidgets(
     'AC-T36-5 a fingerprintMismatch event raises the top warning banner with '
-    'the re-pair entry', (tester) async {
+    'the re-pair entry',
+    (tester) async {
       final events = StreamController<SessionEvent>.broadcast();
       addTearDown(events.close);
       await _pumpSettings(tester, events: events);
@@ -586,6 +605,97 @@ void main() {
   );
 
   testWidgets(
+      'an invalid draft cannot fire a silent probe that recycles the '
+      'previous verdict', (tester) async {
+    final scripted = _ScriptedTester(
+      const ConnectionTestResult.success(latencyMs: 42),
+    );
+    await _pumpSettings(tester, connectionTester: scripted);
+    final l10n = _l10n(tester);
+
+    await tester.enterText(find.byType(TextField), '192.168.1.10:8443');
+    await tester.pump();
+    await tester.tap(find.text(l10n.settingsTestConnection));
+    await _settle(tester);
+    expect(scripted.calls, 1);
+    expect(find.text(l10n.settingsLastProbe(l10n.settingsTestSuccess(42))),
+        findsOneWidget);
+
+    // A bad draft retires the stale verdict and blocks the row.
+    await tester.enterText(find.byType(TextField), 'not-a-host');
+    await tester.pump();
+    expect(find.text(l10n.settingsLastProbe(l10n.settingsTestSuccess(42))),
+        findsNothing,
+        reason: 'editing the address invalidates the previous probe');
+
+    await tester.tap(find.text(l10n.settingsTestConnection));
+    await _settle(tester);
+    expect(scripted.calls, 1, reason: 'an invalid address never probes');
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets(
+      'the status card leads the page and degrades when the '
+      'session is not wired', (tester) async {
+    await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    expect(find.byType(ConnectionStatusCard), findsOneWidget);
+    // No connectionStatusStream override in the harness: the card must render
+    // a neutral fallback instead of throwing through the page.
+    expect(find.text(l10n.settingsStatusUnknown), findsOneWidget);
+    // Above the first group, so the "am I connected" answer comes first.
+    expect(
+      tester.getTopLeft(find.byType(ConnectionStatusCard)).dy,
+      lessThan(tester.getTopLeft(find.text(l10n.settingsHubSection)).dy),
+    );
+  });
+
+  testWidgets('every group renders exactly one card', (tester) async {
+    await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    // The list is lazy, so each group is checked while it is on screen. A
+    // section that wrapped itself in a card again would repeat its own title.
+    for (final title in [
+      l10n.settingsHubSection,
+      l10n.settingsFingerprintSection,
+      l10n.settingsNotificationsSection,
+      l10n.settingsAppearanceSection,
+      l10n.settingsLanguageSection,
+      l10n.settingsStartupSection,
+      l10n.settingsAboutSection,
+    ]) {
+      await _show(tester, find.text(title));
+      expect(find.text(title), findsOneWidget,
+          reason: 'doubled header: $title');
+    }
+    expect(find.text(l10n.settingsAutostart), findsOneWidget);
+  });
+
+  testWidgets('groups lay out without overflow from 360 to 1440 dp',
+      (tester) async {
+    for (final width in [360.0, 800.0, 1440.0]) {
+      tester.view.physicalSize = Size(width, 760);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _pumpSettings(tester);
+
+      // Walk the whole list in steps; every group builds at least once, so a
+      // row that cannot fit the width fails here instead of in review.
+      final page = tester.state<ScrollableState>(find.byType(Scrollable).first);
+      for (var offset = 0.0; offset <= 2000; offset += 200) {
+        page.position.jumpTo(offset);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull,
+            reason: 'overflow at ${width}dp near offset $offset');
+      }
+    }
+  });
+
+  testWidgets(
     'AC-T36-5 the banner re-pair entry reuses the danger-dialog policy',
     (tester) async {
       final events = StreamController<SessionEvent>.broadcast();
@@ -601,7 +711,11 @@ void main() {
       expect(find.text(l10n.settingsRePairConfirmTitle), findsOneWidget);
 
       await tester.tap(
-        find.widgetWithText(FilledButton, l10n.settingsRePairConfirmButton),
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(
+              FilledButton, l10n.settingsRePairConfirmButton),
+        ),
       );
       await _settle(tester);
 
@@ -610,27 +724,39 @@ void main() {
   );
 }
 
-/// Theme chip label scoped to the appearance section — the theme and
+/// Theme segment label, scoped to the appearance section — the theme and
 /// language groups share the "Follow system" copy, so a bare find.text(label)
 /// is ambiguous once both are built.
-Finder _themeChip(String label) => find.descendant(
+Finder _themeSegment(String label) => find.descendant(
       of: find.byType(AppearanceSection),
       matching: find.text(label),
     );
 
-/// Language chip label scoped to the language section (see [_themeChip]).
-Finder _langChip(String label) => find.descendant(
+/// The mode the segmented control renders as selected.
+ThemeMode _selectedTheme(WidgetTester tester) => tester
+    .widget<SegmentedButton<ThemeMode>>(
+      find.descendant(
+        of: find.byType(AppearanceSection),
+        matching: find.byType(SegmentedButton<ThemeMode>),
+      ),
+    )
+    .selected
+    .first;
+
+/// Language row label, scoped to the language section (see [_themeSegment]).
+Finder _langRow(String label) => find.descendant(
       of: find.byType(LanguageSection),
       matching: find.text(label),
     );
 
-/// The [ChoiceChip] that owns the (scoped) label text.
-bool _chipSelected(WidgetTester tester, Finder labelFinder) =>
-    tester
-        .widget<ChoiceChip>(
-          find.ancestor(of: labelFinder, matching: find.byType(ChoiceChip)),
-        )
-        .selected;
+/// The active-check glyph inside the given language row.
+Finder _langCheckOn(String label) => find.descendant(
+      of: find.ancestor(
+        of: find.text(label),
+        matching: find.byType(SettingsTile),
+      ),
+      matching: find.byIcon(Icons.check),
+    );
 
 /// Jumps the page's scroll view back to the top (top assertions rely on the
 /// first sections being built again).

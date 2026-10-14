@@ -97,15 +97,17 @@ void main() {
       expect(captured.headers.containsKey('X-QCopy-Sig'), isTrue);
       expect(captured.headers['X-QCopy-Device'], 'device-007');
 
-      // The signed canonical string embeds method=POST and the path, and the
-      // body hash line equals sha256(bytes).
+      // The signed canonical string follows the hub's BR-P07 form
+      // (hub/crates/api/src/auth_rest/canonical.rs):
+      // METHOD\nPATH\nSORTED_QUERY\nTS\nNONCE\nBODY_SHA256 — an empty query
+      // still emits its line.
       final bodySha = await Sha256Hasher().hashBytes(bytes);
       final ts = captured.headers['X-QCopy-Ts']!;
       final nonce = captured.headers['X-QCopy-Nonce']!;
       final signedCanonical = utf8.decode(keystore.capturedChallenge!);
       expect(
         signedCanonical,
-        'POST\n/api/files/upload\n$ts\n$nonce\n$bodySha',
+        'POST\n/api/files/upload\n\n$ts\n$nonce\n$bodySha',
       );
 
       // Raw bytes sent verbatim (no base64 wrapping at the REST layer).

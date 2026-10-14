@@ -515,6 +515,28 @@ abstract final class QCopyCompactDimens {
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Settings layout dimensions
+// ---------------------------------------------------------------------------
+
+/// Row metrics for the grouped settings list.
+abstract final class QCopySettingsDimens {
+  /// Minimum height of a settings row (above the 48dp touch floor, since rows
+  /// carry two text lines).
+  static const double rowMinHeight = 56;
+
+  /// Leading glyph size in a settings row.
+  static const double leadingIconSize = 20;
+
+  /// Left inset of a row divider: row padding + leading glyph + gap.
+  static const double rowDividerInset =
+      QCopySpacing.space4 + leadingIconSize + QCopySpacing.space3;
+
+  /// Maximum width of the settings column on desktop windows.
+  static const double maxContentWidth = 720;
+}
+
+// ---------------------------------------------------------------------------
 // ThemeData builder — Neutral Transit light & dark themes
 // ---------------------------------------------------------------------------
 
@@ -870,3 +892,53 @@ abstract final class QCopyTheme {
 
 /// Semantic enum for connection-status color resolution (spec §2.1).
 enum ConnectionStatusColor { online, reconnecting, offline }
+
+// ---------------------------------------------------------------------------
+// Semantic tone vocabulary
+// ---------------------------------------------------------------------------
+
+/// Accent tone for informational surfaces (banners, status cards, settings
+/// rows). Tone is always paired with an icon or text — never colour alone.
+enum QCopyTone { neutral, brand, info, success, warning, danger }
+
+/// Foreground colour for a [QCopyTone] in the given brightness.
+Color qcopyToneColor(QCopyTone tone, Brightness brightness) {
+  final isLight = brightness == Brightness.light;
+  switch (tone) {
+    case QCopyTone.neutral:
+      return isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark;
+    case QCopyTone.brand:
+      return isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
+    case QCopyTone.info:
+      return isLight ? QCopyColors.infoLight : QCopyColors.infoDark;
+    case QCopyTone.success:
+      return isLight ? QCopyColors.successLight : QCopyColors.successDark;
+    case QCopyTone.warning:
+      return isLight ? QCopyColors.warningLight : QCopyColors.warningDark;
+    case QCopyTone.danger:
+      return isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark;
+  }
+}
+
+/// Container colour for a [QCopyTone] — brand/danger use their dedicated
+/// containers, the rest a low-alpha tint of the accent.
+Color qcopyToneContainer(QCopyTone tone, Brightness brightness) {
+  final isLight = brightness == Brightness.light;
+  switch (tone) {
+    case QCopyTone.neutral:
+      return isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark;
+    case QCopyTone.brand:
+      return isLight
+          ? QCopyColors.brandContainerLight
+          : QCopyColors.brandContainerDark;
+    case QCopyTone.danger:
+      return isLight
+          ? QCopyColors.dangerContainerLight
+          : QCopyColors.dangerContainerDark;
+    case QCopyTone.info:
+    case QCopyTone.success:
+    case QCopyTone.warning:
+      return qcopyToneColor(tone, brightness)
+          .withValues(alpha: isLight ? 0.10 : 0.18);
+  }
+}

@@ -5,10 +5,10 @@
 /// concrete desktop implementations here, wired through Riverpod providers.
 ///
 /// Implementations are platform-neutral by name ([PollingClipboard],
-/// [GlobalHotkey], ...) and currently resolve to the macOS flavour on every
-/// host. Windows arms land per-task behind the [kHostIsWindows] dispatch:
-/// keychain (T-40), pasteboard backend (T-41), hotkey accelerator (T-42),
-/// tray (T-43), autostart (T-44), notifications (T-45).
+/// [GlobalHotkey], ...); the host-specific arm is selected behind
+/// [kHostIsWindows] — keychain, pasteboard backend, hotkey accelerator, tray,
+/// autostart and notifications all resolve to a real binding on both Windows
+/// and macOS (FFI or a plugin; no runner-side native code).
 ///
 /// AC-T16-1: ProviderScope overrides inject platform impls; tests keep using
 /// fake seams and are unaffected by host dispatch.
@@ -24,7 +24,7 @@ import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/global_hotkey.dart';
-import 'package:qcopy_app/platform/desktop/macos_pasteboard_backend.dart';
+import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
 import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
@@ -33,7 +33,7 @@ import 'package:qcopy_app/platform/desktop/status_item_tray.dart';
 import 'package:qcopy_app/platform/desktop/windows_autostart.dart';
 import 'package:qcopy_app/platform/desktop/windows_tray.dart';
 import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
-import 'package:qcopy_app/platform/desktop/pasteboard_backend.dart';
+import 'package:qcopy_app/platform/desktop/darwin_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
@@ -86,32 +86,30 @@ final mdnsProvider = Provider<MdnsInterface>((ref) {
 
 /// Injects the [ClipboardInterface] implementation (T-17).
 ///
-/// Resolves to [PollingClipboard] which polls the pasteboard sequence number
-/// via a [PasteboardBackend]. The watcher ([ClipboardWatcher]) depends on this
-/// provider through the abstract [ClipboardInterface] contract (DIP).
-/// Windows arms the poller with the Win32 FFI backend (T-41); macOS uses
-/// the [MacosPasteboardBackend] MethodChannel to the native
-/// `MacosPasteboardChannel` (T-17).
+/// Resolves to [PollingClipboard], which polls the pasteboard change token and
+/// arms its timer as soon as the [ClipboardWatcher] subscribes. The backend is
+/// the host's FFI binding — Win32 user32 on Windows (T-41), NSPasteboard via
+/// the ObjC runtime on macOS — so no MethodChannel or runner-side native code
+/// is involved. The watcher depends on this provider through the abstract
+/// [ClipboardInterface] contract (DIP).
 final clipboardProvider = Provider<ClipboardInterface>((ref) {
   return PollingClipboard(
     backend: kHostIsWindows
         ? const WinPasteboardBackend()
-        : MacosPasteboardBackend(),
+        : const DarwinPasteboardBackend(),
   );
 });
 
 /// Injection point for the system-notification adapter (T-18 / US-T06).
 ///
-/// Resolves to [DesktopNotification] wrapping a [NotificationBackend]:
-/// local_notifier Toasts on Windows (T-45), the UNUserNotificationCenter
-/// MethodChannel on macOS. Typed against [NotificationInterface] (DIP) so
-/// the [BroadcastHandler] and tests depend only on the abstraction.
+/// Resolves to [DesktopNotification] over [LocalNotifierBackend]: the
+/// local_notifier plugin drives Windows Toasts (T-45) and the macOS user
+/// notification center from one Dart API, carrying the click callback into the
+/// backend's [NotificationBackend.activations] stream. Typed against
+/// [NotificationInterface] (DIP) so the [BroadcastHandler] and tests depend
+/// only on the abstraction.
 final notificationProvider = Provider<NotificationInterface>((ref) {
-  return DesktopNotification(
-    backend: kHostIsWindows
-        ? LocalNotifierBackend()
-        : MethodChannelNotificationBackend(),
-  );
+  return DesktopNotification(backend: LocalNotifierBackend());
 });
 
 /// Injection point for the system-tray adapter.
@@ -223,6 +221,33 @@ final String kHistoryHotkeyAccelerator = kHostIsWindows ? 'ctrl+k' : 'cmd+k';
 /// applier to summon the history popup from any foreground application.
 final hotkeyProvider = Provider<HotkeyInterface>((ref) {
   return GlobalHotkey();
+});
+
+/// Mounts the system-wide desktop hotkeys (T-21, D-F02).
+///
+/// Resolving this provider performs the registrations: the popup accelerator
+/// (⌘K on macOS, Ctrl+K on Windows) summons the history popup and the settings
+/// accelerator (⌘, / Ctrl+,) opens settings, both through the [windowIntentBus]
+/// the app shell consumes. Registering while the OS already owns the
+/// combination throws [HotkeyRegistrationException] — the startup applier
+/// fault-isolates it so the rest of the resident chain still comes up.
+final hotkeyMountProvider = FutureProvider<void>((ref) async {
+  final hotkey = ref.watch(hotkeyProvider);
+  await hotkey.register(popupHotkeyAccelerator, () {
+    windowIntentBus.emit(
+      const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+    );
+  });
+  await hotkey.register(settingsHotkeyAccelerator, () {
+    windowIntentBus.emit(const WindowIntent(WindowRoutes.settings));
+  });
+  ref.onDispose(() async {
+    try {
+      await hotkey.unregisterAll();
+    } on Object {
+      // Plugin already torn down with the process.
+    }
+  });
 });
 
 /// Injects the auto-start service (T-21, D-F05).

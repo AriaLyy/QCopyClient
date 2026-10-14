@@ -112,7 +112,7 @@
   "@settingsRePairConfirmBody": {
     "description": "Danger confirmation dialog body (T-36)."
   },
-  "settingsRePairConfirmButton": "Re-pair",
+  "settingsRePairConfirmButton": "Clear trust & re-pair",
   "@settingsRePairConfirmButton": {
     "description": "Confirm button of the re-pair danger dialog (T-36)."
   },
@@ -1158,6 +1158,10 @@
   "@settingsAutostartHint": {
     "description": "Row hint inside the auto-start card; the section header above already carries settingsAutostart (the label must not repeat)."
   },
+  "settingsWindowSection": "Window",
+  "@settingsWindowSection": {
+    "description": "Group header for desktop window-behaviour toggles (close-to-tray)."
+  },
   "settingsMinimizeToTray": "Minimize to tray on close",
   "@settingsMinimizeToTray": {
     "description": "Section title for the close-hides-to-tray toggle (desktop)."
@@ -1280,9 +1284,9 @@
   "@pairingGuideVerifyFingerprint": {
     "description": "Section header for the fingerprint verification step."
   },
-  "pairingGuideServerFingerprint": "Hub fingerprint (first 8 bytes):",
+  "pairingGuideServerFingerprint": "Hub fingerprint (first 8 bytes)",
   "@pairingGuideServerFingerprint": {
-    "description": "Label above the displayed server fingerprint."
+    "description": "Title of the fingerprint verification panel."
   },
   "pairingGuideFingerprintInstruction": "Go to the dashboard Device Management and check if the first 8 bytes match.",
   "@pairingGuideFingerprintInstruction": {
@@ -1640,5 +1644,170 @@
   "fileListStatusFailedRetryable": "Download failed, retry available",
   "@fileListStatusFailedRetryable": {
     "description": "Screen-reader label of the file status badge when a failed download can be retried (PRD §5 accessibility)."
+  },
+  "pairingGuideStepAnnouncement": "Step {current} of {total}: {name}",
+  "@pairingGuideStepAnnouncement": {
+    "description": "Screen-reader announcement for the wizard progress rail.",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pairingGuideLeadDiscovery": "Pick the hub QCopy found nearby, or enter its address yourself.",
+  "@pairingGuideLeadDiscovery": {
+    "description": "Sub-heading of the discovery step."
+  },
+  "pairingGuideLeadAddress": "Type the hub address and the pairing ID shown on its dashboard.",
+  "@pairingGuideLeadAddress": {
+    "description": "Sub-heading of the address step."
+  },
+  "pairingGuideLeadFingerprint": "Compare this value with the dashboard before continuing.",
+  "@pairingGuideLeadFingerprint": {
+    "description": "Sub-heading of the fingerprint step."
+  },
+  "pairingGuideLeadCode": "Enter the 6-digit code the dashboard shows right now.",
+  "@pairingGuideLeadCode": {
+    "description": "Sub-heading of the pairing code step."
+  },
+  "pairingGuideHubCountFound": "{count} hub(s) found",
+  "@pairingGuideHubCountFound": {
+    "description": "Count line above the discovered hub list.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pairingGuideHubFromLan": "Discovered locally",
+  "@pairingGuideHubFromLan": {
+    "description": "Badge on a hub that came from mDNS discovery."
+  },
+  "pairingGuideEmptyCheckHub": "QCopy is running on the hub machine",
+  "@pairingGuideEmptyCheckHub": {
+    "description": "First troubleshooting check in the discovery empty state."
+  },
+  "pairingGuideEmptyCheckNetwork": "Both machines are on the same LAN or Wi-Fi",
+  "@pairingGuideEmptyCheckNetwork": {
+    "description": "Second troubleshooting check in the discovery empty state."
+  },
+  "pairingGuideEmptyCheckFirewall": "The firewall allows mDNS (UDP 5353)",
+  "@pairingGuideEmptyCheckFirewall": {
+    "description": "Third troubleshooting check in the discovery empty state."
+  },
+  "pairingGuideEmptyActions": "Still nothing? Connect by address instead.",
+  "@pairingGuideEmptyActions": {
+    "description": "Lead-in to the manual entry action from the empty state."
+  },
+  "pairingGuideCopyAddress": "Copy address",
+  "@pairingGuideCopyAddress": {
+    "description": "Accessibility label for the copy-address button."
+  },
+  "pairingGuideCopyFingerprint": "Copy fingerprint",
+  "@pairingGuideCopyFingerprint": {
+    "description": "Accessibility label for the copy-fingerprint button."
+  },
+  "pairingGuideCopiedToast": "Copied to clipboard",
+  "@pairingGuideCopiedToast": {
+    "description": "Toast shown after copying a value."
+  },
+  "pairingGuidePaste": "Paste",
+  "@pairingGuidePaste": {
+    "description": "Button that pastes the pairing code from the clipboard."
+  },
+  "pairingGuideHubAddressLabel": "Hub address",
+  "@pairingGuideHubAddressLabel": {
+    "description": "Label of the host:port field."
+  },
+  "pairingGuideHubAddressHelper": "IP or hostname plus port",
+  "@pairingGuideHubAddressHelper": {
+    "description": "Helper caption for the host:port field."
+  },
+  "pairingGuidePairingIdHelper": "From the pairing invite dialog",
+  "@pairingGuidePairingIdHelper": {
+    "description": "Helper caption for the pairing ID field."
+  },
+  "pairingGuideFingerprintLabel": "Fingerprint",
+  "@pairingGuideFingerprintLabel": {
+    "description": "Row label for the fingerprint value in the summary card."
+  },
+  "pairingGuideInviteDetail": "Dashboard → Device management → Pair a new device. Invites expire quickly.",
+  "@pairingGuideInviteDetail": {
+    "description": "Detail line of the invite info banner on the address step."
+  },
+  "pairingGuideFingerprintWhy": "The fingerprint is only visible on your two devices, so a match proves you are talking to your own hub.",
+  "@pairingGuideFingerprintWhy": {
+    "description": "Explanation of why fingerprint verification is required."
+  },
+  "pairingGuideTotpWhy": "Codes rotate every 30 seconds. An expired window clears what you typed.",
+  "@pairingGuideTotpWhy": {
+    "description": "Explanation below the pairing code input."
+  },
+  "pairingGuidePairedHubTitle": "Paired hub",
+  "@pairingGuidePairedHubTitle": {
+    "description": "Title of the device summary card on the success screen."
+  },
+  "pairingGuideDeviceIdFieldLabel": "Device ID",
+  "@pairingGuideDeviceIdFieldLabel": {
+    "description": "Row label for the assigned device ID in the summary card."
+  },
+  "pairingGuideErrorCodeLabel": "Error code",
+  "@pairingGuideErrorCodeLabel": {
+    "description": "Label of the machine error code chip on the failure screen."
+  },
+  "settingsStatusSection": "Connection",
+  "@settingsStatusSection": {
+    "description": "Group title for the live connection status card."
+  },
+  "settingsStatusUnknown": "Status unavailable",
+  "@settingsStatusUnknown": {
+    "description": "Fallback label when the session has not published a status yet."
+  },
+  "settingsStatusNeedsPairing": "This device must be paired again",
+  "@settingsStatusNeedsPairing": {
+    "description": "Status label when the session reports needsPairing."
+  },
+  "settingsDeviceIdLabel": "Device ID",
+  "@settingsDeviceIdLabel": {
+    "description": "Row label for the authenticated device id."
+  },
+  "settingsQueuedLabel": "Queued offline changes",
+  "@settingsQueuedLabel": {
+    "description": "Row label for the offline queue depth."
+  },
+  "settingsInstantApply": "Changes apply as you edit; there is no save button.",
+  "@settingsInstantApply": {
+    "description": "Footer under the hub address group."
+  },
+  "settingsFingerprintHint": "Compare this with the dashboard fingerprint. A mismatch means the connection was not to your own hub.",
+  "@settingsFingerprintHint": {
+    "description": "Footer under the fingerprint and trust group."
+  },
+  "settingsNotificationsHint": "Needed for clipboard and file updates pushed by the hub.",
+  "@settingsNotificationsHint": {
+    "description": "Footer under the notifications group."
+  },
+  "settingsAutostartHint": "Keeps QCopy in the tray after you sign in, so nothing has to be started by hand.",
+  "@settingsAutostartHint": {
+    "description": "Footer under the desktop auto-start row."
+  },
+  "settingsStartupSection": "Startup",
+  "@settingsStartupSection": {
+    "description": "Group title for the desktop auto-start row."
+  },
+  "settingsLastProbe": "Last probe: {result}",
+  "@settingsLastProbe": {
+    "description": "Recap of the previous connection probe under the probe row.",
+    "placeholders": {
+      "result": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -82,8 +82,10 @@ void main() {
 
     expect(find.textContaining('✕ hides to the tray'), findsOneWidget);
     expect(find.textContaining('✕ quits the app'), findsNothing);
-    // The section title lives in the card header — never repeated in the row.
-    expect(find.text('Minimize to tray on close'), findsNothing);
+    // Tile idiom: the group header reads 「窗口」, the toggle label sits once
+    // on the tile itself — never repeated inside the row.
+    expect(find.text('Minimize to tray on close'), findsOneWidget);
+    expect(find.text('Window'), findsOneWidget);
   });
 
   testWidgets('the Chinese hint stays on one line at the card width',
@@ -91,12 +93,17 @@ void main() {
     final prefs = _MemoryPrefs()..value = true;
     await pumpSection(tester, prefs, locale: const Locale('zh'));
 
-    // 开启态：一行放得下，不会挤到开关下面。
-    expect(tester.getSize(find.byType(Text)).height, lessThan(22));
+    // 开启态：副标题最多两行，不会把开关挤走位置（测试字体里 CJK 宽度失真，
+    // 单行断言没有意义，卡的是换行上限）。
+    final hint = find.text('点 × 收进托盘，双击图标找回');
+    expect(hint, findsOneWidget);
+    expect(tester.getSize(hint).height, lessThan(44));
 
     await tester.tap(find.byType(Switch));
     await tester.pump();
-    expect(tester.getSize(find.byType(Text)).height, lessThan(22));
+    final offHint = find.text('点 × 直接退出应用');
+    expect(offHint, findsOneWidget);
+    expect(tester.getSize(offHint).height, lessThan(44));
   });
 
   testWidgets('toggling the switch persists AND flips the process-wide '

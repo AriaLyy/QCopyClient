@@ -185,6 +185,9 @@ class FakeUploader implements FileUploader {
   Object? exception;
 
   @override
+  void Function(String message)? onLog;
+
+  @override
   Future<String> upload({
     required List<int> bytes,
     String? mime,

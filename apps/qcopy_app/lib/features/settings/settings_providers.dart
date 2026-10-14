@@ -294,6 +294,9 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
         hostPort: value,
         hostPortError: valid ? null : 'invalid',
         clearHostPortError: valid,
+        // A probe result belongs to the address it ran against, so editing the
+        // draft retires the previous verdict instead of recycling it.
+        clearTestResult: true,
       ),
     );
   }
@@ -360,4 +363,5 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
 
 /// The settings notifier provider consumed by [SettingsPage].
 final settingsNotifierProvider =
-    AsyncNotifierProvider<SettingsNotifier, SettingsState>(SettingsNotifier.new);
+    AsyncNotifierProvider<SettingsNotifier, SettingsState>(
+        SettingsNotifier.new);

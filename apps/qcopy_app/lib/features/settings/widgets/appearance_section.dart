@@ -1,13 +1,15 @@
 // T-36 (UI design §6): appearance section — the three-way theme choice
-// (follow system / light / dark). Writing [themeModeProvider] takes effect
-// immediately; the page-level [AnimatedTheme] renders the 200ms transition
-// (see settings_page.dart).
+// (follow system / light / dark) as one segmented control, which states
+// "exactly one of these" better than loose chips. Writing [themeModeProvider]
+// takes effect immediately; the page-level [AnimatedTheme] renders the 200ms
+// transition (see settings_page.dart).
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
+import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// The appearance section (AC-T36-4).
@@ -18,36 +20,40 @@ class AppearanceSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final mode = ref.watch(themeModeProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    void select(ThemeMode next) =>
+        ref.read(themeModeProvider.notifier).state = next;
+
+    return SettingsGroup(
+      icon: Icons.palette_outlined,
+      title: l10n.settingsAppearanceSection,
       children: [
-        Text(l10n.settingsThemeLabel, style: theme.textTheme.bodyMedium),
-        SizedBox(height: QCopySpacing.space2),
-        Wrap(
-          spacing: QCopySpacing.space2,
-          children: [
-            ChoiceChip(
-              label: Text(l10n.settingsThemeSystem),
-              selected: mode == ThemeMode.system,
-              onSelected: (_) => ref.read(themeModeProvider.notifier).state =
-                  ThemeMode.system,
-            ),
-            ChoiceChip(
-              label: Text(l10n.settingsThemeLight),
-              selected: mode == ThemeMode.light,
-              onSelected: (_) => ref.read(themeModeProvider.notifier).state =
-                  ThemeMode.light,
-            ),
-            ChoiceChip(
-              label: Text(l10n.settingsThemeDark),
-              selected: mode == ThemeMode.dark,
-              onSelected: (_) => ref.read(themeModeProvider.notifier).state =
-                  ThemeMode.dark,
-            ),
-          ],
+        SettingsTile(
+          title: l10n.settingsThemeLabel,
+          icon: Icons.brightness_6_outlined,
+          iconTone: QCopyTone.brand,
+          child: SegmentedButton<ThemeMode>(
+            selected: {mode},
+            showSelectedIcon: true,
+            segments: [
+              // Labels only: three icons plus "Follow system" truncates inside
+              // a phone-width segment.
+              ButtonSegment(
+                value: ThemeMode.system,
+                label: Text(l10n.settingsThemeSystem),
+              ),
+              ButtonSegment(
+                value: ThemeMode.light,
+                label: Text(l10n.settingsThemeLight),
+              ),
+              ButtonSegment(
+                value: ThemeMode.dark,
+                label: Text(l10n.settingsThemeDark),
+              ),
+            ],
+            onSelectionChanged: (set) => select(set.first),
+          ),
         ),
       ],
     );

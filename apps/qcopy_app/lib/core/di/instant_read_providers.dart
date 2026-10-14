@@ -26,8 +26,10 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 /// Assembles the US-T04 instant-read use case from the T-26 clipboard seam
 /// and the kernel LocalStore (server-latest proxy).
 final resumeClipReaderProvider = Provider<ResumeClipReader>((ref) {
-  // readLatest is the Android-only async extension (tech spec §5.2); on any
-  // other branch clipboardProvider has already thrown the reserved error.
+  // The cast asserts the mobile arm: readLatest is the Android-only async
+  // extension (tech spec §5.2), and on the desktop hosts the resident
+  // outbound watcher covers clipboard capture instead. A desktop resolution
+  // fails here and the startup applier degrades the observer stage.
   final clipboard = ref.watch(clipboardProvider) as AndroidClipboard;
   return ResumeClipReaderImpl(
     readLatest: clipboard.readLatest,
