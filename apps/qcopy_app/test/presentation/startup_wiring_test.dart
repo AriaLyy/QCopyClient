@@ -27,7 +27,7 @@ import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
-import 'package:qcopy_app/features/pairing/pairing_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/pairing/pairing_providers.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -284,7 +284,7 @@ void main() {
           tester, () => find.byType(AssistantPage).evaluate().isNotEmpty);
 
       expect(find.byType(AssistantPage), findsOneWidget);
-      expect(find.byType(PairingPage), findsNothing);
+      expect(find.byType(PairingGuidePage), findsNothing);
 
       final ctx = tester.element(find.byType(QCopyApp));
       final container = ProviderScope.containerOf(ctx);
@@ -294,7 +294,7 @@ void main() {
       await container.read(syncSessionProvider).stop();
     });
 
-    testWidgets('unpaired device: routes to /pairing and activates nothing',
+    testWidgets('unpaired device: routes to the pairing guide and activates nothing',
         (tester) async {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
@@ -305,13 +305,16 @@ void main() {
             .overrideWithValue(_InMemoryBackend(const {})),
         syncTransportFactoryProvider.overrideWithValue(() => hub),
         shareReceiverProvider.overrideWithValue(receiver),
+        // The guide's auto-discovery must not leave the real mDNS plugin's
+        // timeout timer pending in the test binding.
+        mdnsProvider.overrideWith((ref) => _NoopMdns()),
       ]));
       await _pumpUntil(
-          tester, () => find.byType(PairingPage).evaluate().isNotEmpty);
+          tester, () => find.byType(PairingGuidePage).evaluate().isNotEmpty);
       // Give any (wrongly started) chain a chance to show itself.
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(PairingPage), findsOneWidget);
+      expect(find.byType(PairingGuidePage), findsOneWidget);
       expect(hub.sent, isEmpty);
       expect(receiver.coldStartCalls, 0);
 

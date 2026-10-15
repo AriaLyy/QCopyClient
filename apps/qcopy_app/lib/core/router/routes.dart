@@ -1,28 +1,14 @@
 /// Route-name constants for the QCopy unified client shell (UI design §2.1).
 ///
 /// Single source of truth for the destinations so navigation call sites never
-/// inline string literals (T-25 data model: 路由名常量). Also owns the
-/// host-shape predicate: which pairing surface a device enters was decided
-/// per call site until now, which is how "re-pair" on desktop landed on the
-/// camera scan page.
+/// inline string literals (T-25 data model: 路由名常量).
 library;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show NavigatorState;
 
-/// Whether the host runs the desktop window shell (tray + guide wizard).
-///
-/// [defaultTargetPlatform] already folds in
-/// [debugDefaultTargetPlatformOverride], so widget tests on any host can pin
-/// the arm — the same rule the DI dispatch in `platform_providers.dart` uses.
-bool isDesktopHost() =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS);
-
-/// The pairing entry surface for this host: desktop drives the wizard
-/// (address + 8-char pairing code + fingerprint), mobile the camera scan page.
-String pairingEntryRoute() => isDesktopHost() ? Routes.pairingGuide : Routes.pairing;
+/// The pairing entry surface for every host: the PAIR_BY_CODE guide (the
+/// scan-first page is gone since the protocol unification).
+String pairingEntryRoute() => Routes.pairingGuide;
 
 /// Name of the topmost route, or null.
 ///
@@ -50,10 +36,11 @@ abstract final class Routes {
   /// Settings (entered from the assistant AppBar gear icon).
   static const String settings = '/settings';
 
-  /// Pairing guide (full screen, scan-first path).
+  /// Legacy scan-first pairing page (removed with the PAIR_BY_CODE
+  /// unification; no route table entry anymore).
   static const String pairing = '/pairing';
 
-  /// Manual host:port pairing fallback.
+  /// Legacy manual pairing fallback (same removal).
   static const String pairingManual = '/pairing/manual';
 
   /// Revoked-device / broken-key explanation page.

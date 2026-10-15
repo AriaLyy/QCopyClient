@@ -1227,7 +1227,7 @@
   "@pairingGuideEnterAddress": {
     "description": "Section header for the host:port + pairing-code input step."
   },
-  "pairingGuideHostHint": "192.168.1.10:8443",
+  "pairingGuideHostHint": "192.168.1.10:9443",
   "@pairingGuideHostHint": {
     "description": "Placeholder for the hub address input."
   },
@@ -1239,23 +1239,11 @@
   "@pairingGuidePairingCodeHint": {
     "description": "Placeholder for the pairing-code input."
   },
-  "pairingGuideTotpLabel": "TOTP code",
-  "@pairingGuideTotpLabel": {
-    "description": "Label for the 6-digit TOTP input field (dashboard dialog)."
-  },
-  "pairingGuideTotpHint": "6-digit code shown in the invite dialog",
-  "@pairingGuideTotpHint": {
-    "description": "Placeholder for the TOTP input."
-  },
-  "pairingGuideTotpError": "Enter a 6-digit code",
-  "@pairingGuideTotpError": {
-    "description": "Validation error for the TOTP input."
-  },
   "pairingGuideEnsureInvite": "The pairing code is generated when the hub starts — check the hub log. Valid for 5 minutes.",
   "@pairingGuideEnsureInvite": {
     "description": "Helper text telling the user where the pairing code comes from."
   },
-  "pairingGuideHostError": "Please enter a valid address, e.g. 192.168.1.10:8443",
+  "pairingGuideHostError": "Please enter a valid address, e.g. 192.168.1.10:9443",
   "@pairingGuideHostError": {
     "description": "Validation error for an invalid hub address."
   },
@@ -1744,10 +1732,6 @@
   "pairingGuideFingerprintWhy": "The fingerprint is only visible on your two devices, so a match proves you are talking to your own hub.",
   "@pairingGuideFingerprintWhy": {
     "description": "Explanation of why fingerprint verification is required."
-  },
-  "pairingGuideTotpWhy": "Codes rotate every 30 seconds. An expired window clears what you typed.",
-  "@pairingGuideTotpWhy": {
-    "description": "Explanation below the pairing code input."
   },
   "pairingGuidePairedHubTitle": "Paired hub",
   "@pairingGuidePairedHubTitle": {

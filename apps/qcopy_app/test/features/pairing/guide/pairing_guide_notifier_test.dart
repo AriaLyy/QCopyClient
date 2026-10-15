@@ -1,11 +1,9 @@
 // T-22 unit tests: PairingGuideNotifier state machine (UI §6, AC-T22-1..6).
 //
-// Seam under test: PairingGuideNotifier — the Riverpod AsyncNotifier that
-// drives the pairing flow over the v1.2.1 REST SPAKE2 handshake (hello →
-// fingerprint confirm → complete → gateway AUTH). Providers are overridden
-// with in-memory fakes so no real mDNS / sockets / Keychain I/O occurs.
-import 'dart:math';
-
+// Seam under test: PairingGuideNotifier — the Riverpod Notifier that drives
+// the LAN PAIR_BY_CODE handshake (PAIR_BY_CODE → AUTH_CHALLENGE → fingerprint
+// confirm → AUTH_PROOF → AUTH_OK). Providers are overridden with in-memory
+// fakes so no real mDNS / sockets / Keychain I/O occurs.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
@@ -36,8 +34,7 @@ class _ThrowingMdns implements MdnsInterface {
   }
 }
 
-/// Records the gateway AUTH leg of the flow and replays a canned result.
-/// The v1.2.1 guide pairs over REST, so startPairing/confirm are unused.
+/// Records the PAIR_BY_CODE exchange and replays canned outcomes.
 class _FakePairingClient implements LanPairingClient {
   _FakePairingClient({
     this.challenge,
@@ -56,7 +53,7 @@ class _FakePairingClient implements LanPairingClient {
   String? lastHost;
   int? lastPort;
   String? lastPlatform;
-  String? lastDeviceId;
+  String? lastDeviceName;
 
   @override
   Future<LanPairingChallenge> startPairing({
@@ -71,6 +68,7 @@ class _FakePairingClient implements LanPairingClient {
     lastPort = port;
     lastPairCode = pairCode;
     lastPlatform = platform;
+    lastDeviceName = deviceName;
     final error = startError;
     if (error != null) throw error;
     return challenge!;
@@ -91,12 +89,7 @@ class _FakePairingClient implements LanPairingClient {
     required String deviceId,
   }) async {
     authenticateCalls++;
-    lastHost = host;
-    lastPort = port;
-    lastDeviceId = deviceId;
-    final error = confirmError;
-    if (error != null) throw error;
-    return result!;
+    throw UnimplementedError('guide pairs via PAIR_BY_CODE, not direct AUTH');
   }
 
   @override
@@ -189,97 +182,6 @@ class _CertRecorder implements SecureServerCertStore {
   Future<void> write(String pem) async => writes.add(pem);
 }
 
-/// REST pairing transport fake: replays canned hello/complete, records the
-/// endpoint + complete requests.
-class _FakeRestTransport implements PairingTransport {
-  String? host;
-  int? port;
-  final List<String> helloPairingIds = [];
-  final List<PairingCompleteRequest> completeRequests = [];
-  PairingHelloResponse helloResponse = const PairingHelloResponse(
-    serverId: 'srv-0001',
-    serverFingerprint: _kFingerprint,
-    protoVersion: 'v1',
-    serverPubkeySpake2Base64: 'AAAA',
-  );
-  PairingCompleteResponse completeResponse = const PairingCompleteResponse(
-    deviceId: 'dev-77',
-    serverCertPem: '-----BEGIN CERTIFICATE-----\nAbC\n-----END',
-    serverSignature: 'c2ln',
-    pairedAt: 1700000000000,
-  );
-  Object? helloError;
-  Object? completeError;
-
-  @override
-  void setEndpoint(String host, int port) {
-    this.host = host;
-    this.port = port;
-  }
-
-  @override
-  Future<PairingHelloResponse> hello(PairingHelloRequest request) async {
-    helloPairingIds.add(request.pairingId);
-    final error = helloError;
-    if (error != null) throw error;
-    return helloResponse;
-  }
-
-  @override
-  Future<PairingCompleteResponse> complete(
-      PairingCompleteRequest request) async {
-    completeRequests.add(request);
-    final error = completeError;
-    if (error != null) throw error;
-    return completeResponse;
-  }
-}
-
-/// SPAKE2 seam fake: deterministic pub/secret without real crypto.
-class _StaticSpake2 implements Spake2Client {
-  final passwords = <String>[];
-  final pairingIds = <String>[];
-
-  @override
-  Spake2Session start({required String password, required String pairingId}) {
-    passwords.add(password);
-    pairingIds.add(pairingId);
-    return _StaticSession();
-  }
-}
-
-class _StaticSession implements Spake2Session {
-  @override
-  List<int> publicKey() => [1, 2, 3];
-
-  @override
-  List<int> finish(List<int> peerPublicKey) => List<int>.filled(32, 9);
-}
-
-class _FakeKeyStore implements KeyStoreInterface {
-  /// base64 of bytes 00 01 .. 07 → hex 0001020304050607.
-  static const String publicKeyB64 = 'AAECAwQFBgc=';
-
-  @override
-  Future<String> generateKeyPair() async => publicKeyB64;
-
-  @override
-  Future<String?> getPublicKey() async => publicKeyB64;
-
-  @override
-  Future<String> sign(List<int> challenge) async => 'c2ln';
-}
-
-class _MemFingerprintStore implements FingerprintStore {
-  String? _value;
-  @override
-  Future<void> close() async {}
-  @override
-  Future<String?> getFingerprint() async => _value;
-  @override
-  Future<void> setFingerprint(String fingerprint) async => _value = fingerprint;
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -295,12 +197,15 @@ LanPairingResult _result() => const LanPairingResult(
       serverTs: 1700000000000,
     );
 
+/// Mirrors the real hub mDNS TXT: `port` = LAN gateway (9443),
+/// `api_port` = REST endpoint used for file transfer after pairing.
 DiscoveredServer _server({String id = 'a1b2c3d4'}) {
   return DiscoveredServer(
     hostname: 'QCopy-$id',
     ip: '192.168.1.10',
-    port: 8443,
+    port: 9443,
     serverId: id,
+    apiPort: 19444,
   );
 }
 
@@ -308,24 +213,11 @@ ProviderContainer _container({
   MdnsInterface? mdns,
   LanPairingClient? client,
   SecureTrustStore? trust,
-  _FakeRestTransport? rest,
-  _StaticSpake2? spake2,
-  KeyStoreInterface? keystore,
-  FingerprintStore? fingerprintStore,
 }) {
   final container = ProviderContainer(overrides: [
     pairingGuideMdnsProvider.overrideWithValue(mdns ?? _FakeMdns(const [])),
     lanPairingClientProvider.overrideWithValue(
         client ?? _FakePairingClient(challenge: _challenge(), result: _result())),
-    pairingServiceProvider.overrideWithValue(
-      PairingService(
-        transport: rest ?? _FakeRestTransport(),
-        spake2: spake2 ?? _StaticSpake2(),
-        keystore: keystore ?? _FakeKeyStore(),
-        fingerprintStore: fingerprintStore ?? _MemFingerprintStore(),
-        random: Random(1),
-      ),
-    ),
     guideTrustStoreProvider.overrideWithValue(trust ?? _RecordingTrustStore()),
     deviceNameProvider.overrideWithValue('test-pc'),
     platformNameProvider.overrideWithValue('windows'),
@@ -345,14 +237,13 @@ PairingGuideState _state(ProviderContainer container) {
   return container.read(pairingGuideNotifierProvider);
 }
 
-/// Drives the flow to the fingerprint step (hello received).
+/// Drives the flow to the fingerprint step (AUTH_CHALLENGE received).
 Future<void> _reachFingerprint(
   ProviderContainer container,
   PairingGuideNotifier notifier,
 ) async {
-  notifier.setHostPort('192.168.1.10:8443');
+  notifier.setHostPort('192.168.1.10:9443');
   notifier.setPairingCode('ABCD2345');
-  notifier.setTotp('123456');
   await notifier.startPairing();
   expect(_state(container).step, PairingStep.fingerprint);
 }
@@ -393,7 +284,7 @@ void main() {
       expect(s.isDiscovering, isFalse);
     });
 
-    test('selectServer pre-fills host:port and advances to hostInput',
+    test('selectServer pre-fills the gateway address and advances to step 1',
         () async {
       final container = _container();
       final notifier = await _read(container);
@@ -402,7 +293,7 @@ void main() {
 
       final s = _state(container);
       expect(s.step, PairingStep.hostInput);
-      expect(s.hostPort, '192.168.1.10:8443');
+      expect(s.hostPort, '192.168.1.10:9443');
     });
 
     test('enterManually advances to hostInput with empty address', () async {
@@ -417,11 +308,11 @@ void main() {
     });
   });
 
-  group('AC-T22-2: pairing-code input → hello', () {
+  group('AC-T22-2: pairing-code input → PAIR_BY_CODE', () {
     test('invalid inputs keep step 1 with error sentinels, no dial',
         () async {
-      final rest = _FakeRestTransport();
-      final container = _container(rest: rest);
+      final client = _FakePairingClient();
+      final container = _container(client: client);
       final notifier = await _read(container);
 
       notifier.enterManually();
@@ -433,82 +324,97 @@ void main() {
       expect(s.step, PairingStep.hostInput);
       expect(s.hostPortError, isNotNull);
       expect(s.pairingCodeError, isNotNull);
-      expect(rest.helloPairingIds, isEmpty);
+      expect(client.startCalls, 0);
     });
 
-    test('valid inputs call REST hello and land on the fingerprint step',
-        () async {
-      final rest = _FakeRestTransport();
-      final container = _container(rest: rest);
+    test('valid inputs dial the gateway with the uppercased code and land on '
+        'the fingerprint step', () async {
+      final client = _FakePairingClient(challenge: _challenge());
+      final container = _container(client: client);
       final notifier = await _read(container);
 
-      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setHostPort('192.168.1.10:9443');
       notifier.setPairingCode('abcd2345');
-      notifier.setTotp('123456');
       await notifier.startPairing();
 
       final s = _state(container);
       expect(s.step, PairingStep.fingerprint);
       expect(s.serverFingerprint, _kFingerprint);
       expect(s.fingerprintDisplay, 'a1b2c3d4 e5f6a7b8');
-      expect(rest.host, '192.168.1.10');
-      expect(rest.port, 8443);
-      expect(rest.helloPairingIds.single, 'ABCD2345'); // uppercased
+      expect(client.startCalls, 1);
+      expect(client.lastHost, '192.168.1.10');
+      expect(client.lastPort, 9443);
+      expect(client.lastPairCode, 'ABCD2345'); // uppercased
+      expect(client.lastPlatform, 'windows');
+      expect(client.lastDeviceName, 'test-pc');
     });
 
     test('connect failure stays on step 1 with the inline error', () async {
-      final rest = _FakeRestTransport();
-      rest.helloError = const PairingHttpException(
-        statusCode: 0,
-        code: null,
-        reason: 'http error: Connection refused',
+      final client = _FakePairingClient();
+      client.startError = LanPairingException(
+        LanPairingErrorCode.network,
+        'connect failed: Connection refused',
       );
-      final container = _container(rest: rest);
+      final container = _container(client: client);
       final notifier = await _read(container);
 
       notifier.enterManually();
-      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setHostPort('192.168.1.10:9443');
       notifier.setPairingCode('ABCD2345');
-      notifier.setTotp('123456');
       await notifier.startPairing();
 
       final s = _state(container);
       expect(s.step, PairingStep.hostInput);
       expect(s.isConnecting, isFalse);
-      expect(s.helloError, contains('refused'));
+      expect(s.connectError, contains('refused'));
     });
 
-    test('rejected invitation (NOT_FOUND) routes to the failure step',
-        () async {
-      final rest = _FakeRestTransport();
-      rest.helloError = const PairingHttpException(
-        statusCode: 404,
-        code: 'NOT_FOUND',
-        reason: 'pairing session not found',
+    test('rejected code (NOT_FOUND) routes to the failure step', () async {
+      final client = _FakePairingClient();
+      client.startError = LanPairingException(
+        LanPairingErrorCode.invalidCode,
+        'invalid pairing code',
       );
-      final container = _container(rest: rest);
+      final container = _container(client: client);
       final notifier = await _read(container);
 
-      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setHostPort('192.168.1.10:9443');
       notifier.setPairingCode('ZZZZZZZZ');
-      notifier.setTotp('123456');
       await notifier.startPairing();
 
       final s = _state(container);
       expect(s.step, PairingStep.failure);
       expect(s.failureCode, PairingErrorCode.spake2Fail);
-      expect(s.helloError, isNull);
+      expect(s.connectError, isNull);
+    });
+
+    test('expired code routes to the failure step with the expired message',
+        () async {
+      final client = _FakePairingClient();
+      client.startError = LanPairingException(
+        LanPairingErrorCode.expired,
+        'pairing code expired',
+      );
+      final container = _container(client: client);
+      final notifier = await _read(container);
+
+      notifier.setHostPort('192.168.1.10:9443');
+      notifier.setPairingCode('ABCD2345');
+      await notifier.startPairing();
+
+      final s = _state(container);
+      expect(s.step, PairingStep.failure);
+      expect(s.failureCode, PairingErrorCode.expired);
     });
   });
 
   group('AC-T22-3: fingerprint gate', () {
     test('confirm requires an explicit match selection', () async {
-      final rest = _FakeRestTransport();
       final client = _FakePairingClient(
         challenge: _challenge(),
         result: _result(),
       );
-      final container = _container(rest: rest, client: client);
+      final container = _container(client: client);
       final notifier = await _read(container);
       await _reachFingerprint(container, notifier);
 
@@ -516,22 +422,21 @@ void main() {
 
       final s = _state(container);
       expect(s.step, PairingStep.fingerprint);
-      expect(rest.completeRequests, isEmpty);
-      expect(client.authenticateCalls, 0);
+      expect(client.confirmCalls, 0);
     });
 
     test('confirmed fingerprint completes pairing and persists trust',
         () async {
-      final rest = _FakeRestTransport();
       final client = _FakePairingClient(
         challenge: _challenge(),
         result: _result(),
       );
       final trust = _RecordingTrustStore();
-      final spake2 = _StaticSpake2();
-      final container = _container(
-          rest: rest, client: client, trust: trust, spake2: spake2);
+      final container = _container(client: client, trust: trust);
       final notifier = await _read(container);
+      // Discovered path: selectServer records the mDNS api_port that the
+      // REST address write below depends on.
+      notifier.selectServer(_server());
       await _reachFingerprint(container, notifier);
 
       notifier.setFingerprintConfirm(FingerprintConfirm.match);
@@ -540,34 +445,50 @@ void main() {
       final s = _state(container);
       expect(s.step, PairingStep.success);
       expect(s.result?.deviceId, 'dev-77');
-      // SPAKE2 password = the TOTP; identities bind the pairing id.
-      expect(spake2.passwords.single, '123456');
-      expect(spake2.pairingIds.single, 'ABCD2345');
-      // The device pubkey travels as lowercase hex (v1.2.1).
-      expect(rest.completeRequests.single.clientEd25519PubkeyHex,
-          '0001020304050607');
-      // Gateway session AUTH ran with the assigned device id on 9443.
-      expect(client.authenticateCalls, 1);
-      expect(client.lastDeviceId, 'dev-77');
-      expect(client.lastPort, 9443);
-      // Trust material: device id + GATEWAY address + cert.
+      // The proof leg ran once; the guide never dials the direct-AUTH path.
+      expect(client.confirmCalls, 1);
+      expect(client.authenticateCalls, 0);
+      // Trust material: device id + GATEWAY address + cert. The fingerprint
+      // itself is persisted by the real client's confirm().
       expect(trust.deviceIdWrites, ['dev-77']);
       expect(trust.hubAddressWrites, ['192.168.1.10:9443']);
-      // The REST endpoint pairing ran against is stored separately — file
-      // upload/download cannot reach the raw-TCP gateway port (contract §6).
-      expect(trust.restAddressWrites, ['http://192.168.1.10:8443']);
+      // Discovered hub: the REST endpoint comes from mDNS api_port — file
+      // upload/download cannot reach the raw-TCP gateway port.
+      expect(trust.restAddressWrites, ['http://192.168.1.10:19444']);
       expect(trust.certWrites, isNotEmpty);
     });
 
-    test('BLOCKED at complete routes to the failure step with minutes',
-        () async {
-      final rest = _FakeRestTransport();
-      rest.completeError = const PairingHttpException(
-        statusCode: 429,
-        code: 'BLOCKED',
-        reason: 'ip blocked',
+    test('manually-entered hub skips the REST address (startup self-heal '
+        'fills it later)', () async {
+      final client = _FakePairingClient(
+        challenge: _challenge(),
+        result: _result(),
       );
-      final container = _container(rest: rest);
+      final trust = _RecordingTrustStore();
+      final container = _container(client: client, trust: trust);
+      final notifier = await _read(container);
+
+      notifier.enterManually();
+      await _reachFingerprint(container, notifier);
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      await notifier.confirmAndPair();
+
+      final s = _state(container);
+      expect(s.step, PairingStep.success);
+      expect(trust.hubAddressWrites, ['192.168.1.10:9443']);
+      expect(trust.restAddressWrites, isEmpty);
+    });
+
+    test('BLOCKED at proof routes to the failure step with minutes', () async {
+      final client = _FakePairingClient(
+        challenge: _challenge(),
+        result: _result(),
+      );
+      client.confirmError = LanPairingException(
+        LanPairingErrorCode.blocked,
+        'ip blocked',
+      );
+      final container = _container(client: client);
       final notifier = await _read(container);
       await _reachFingerprint(container, notifier);
 
@@ -583,18 +504,16 @@ void main() {
 
   group('failure recovery', () {
     test('retryFromHostInput returns to step 1 and clears failure', () async {
-      final rest = _FakeRestTransport();
-      rest.helloError = const PairingHttpException(
-        statusCode: 404,
-        code: 'NOT_FOUND',
-        reason: 'pairing session not found',
+      final client = _FakePairingClient();
+      client.startError = LanPairingException(
+        LanPairingErrorCode.invalidCode,
+        'invalid pairing code',
       );
-      final container = _container(rest: rest);
+      final container = _container(client: client);
       final notifier = await _read(container);
 
-      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setHostPort('192.168.1.10:9443');
       notifier.setPairingCode('ZZZZZZZZ');
-      notifier.setTotp('123456');
       await notifier.startPairing();
       expect(_state(container).step, PairingStep.failure);
 
@@ -621,23 +540,17 @@ void main() {
   });
 
   group('PairingGuideState (pure data)', () {
-    test('canProceedFromHostInput requires host, pairing id and totp', () {
+    test('canProceedFromHostInput requires host and pairing code', () {
       const s1 = PairingGuideState(hostPort: '', pairingCode: '');
       expect(s1.canProceedFromHostInput, isFalse);
 
       const s2 =
-          PairingGuideState(hostPort: '192.168.1.10:8443', pairingCode: '');
+          PairingGuideState(hostPort: '192.168.1.10:9443', pairingCode: '');
       expect(s2.canProceedFromHostInput, isFalse);
 
       const s3 = PairingGuideState(
-          hostPort: '192.168.1.10:8443', pairingCode: 'ABCD2345');
-      expect(s3.canProceedFromHostInput, isFalse);
-
-      const s4 = PairingGuideState(
-          hostPort: '192.168.1.10:8443',
-          pairingCode: 'ABCD2345',
-          totp: '123456');
-      expect(s4.canProceedFromHostInput, isTrue);
+          hostPort: '192.168.1.10:9443', pairingCode: 'ABCD2345');
+      expect(s3.canProceedFromHostInput, isTrue);
     });
 
     test('fingerprintDisplay returns null without a fingerprint', () {

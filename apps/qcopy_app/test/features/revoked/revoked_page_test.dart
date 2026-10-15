@@ -1,6 +1,7 @@
 // T-32 (UI design §5.8): widget tests for the /revoked full-screen page —
 // the explanation copy, the non-dismissable modal (PopScope) and the
-// re-pair action that clears local trust before returning to /pairing.
+// re-pair action that clears local trust before returning to the pairing
+// guide.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,9 +10,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
-import 'package:qcopy_app/features/pairing/pairing_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_sync/qcopy_sync.dart'
+    show DiscoveredServer, MdnsInterface;
+
+/// mDNS seam double — the guide's discovery step must not leave the real
+/// plugin's timeout timer pending in the test binding.
+class _FakeMdns implements MdnsInterface {
+  @override
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    return const [];
+  }
+}
 
 class _InMemoryBackend implements SecureStorageBackend {
   final Map<String, String> data = {};
@@ -37,6 +51,7 @@ Future<_InMemoryBackend> _pumpRevoked(WidgetTester tester) async {
 
   final container = ProviderContainer(overrides: [
     secureStorageBackendProvider.overrideWithValue(backend),
+    mdnsProvider.overrideWithValue(_FakeMdns()),
   ]);
   addTearDown(container.dispose);
 
@@ -46,7 +61,7 @@ Future<_InMemoryBackend> _pumpRevoked(WidgetTester tester) async {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routes: {
-        Routes.pairing: (_) => const PairingPage(),
+        Routes.pairingGuide: (_) => const PairingGuidePage(),
       },
       home: const RevokedPage(),
     ),
@@ -79,7 +94,7 @@ void main() {
   });
 
   testWidgets(
-      're-pair clears the local trust records and replaces into /pairing',
+      're-pair clears the local trust records and replaces into the pairing guide',
       (tester) async {
     final backend = await _pumpRevoked(tester);
     final l10n = _l10n(tester);
@@ -89,7 +104,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.byType(PairingPage), findsOneWidget);
+    expect(find.byType(PairingGuidePage), findsOneWidget);
     expect(find.byType(RevokedPage), findsNothing);
     // Trust cleared (fingerprint + device_id gone) — the next pairing
     // starts from a clean slate.

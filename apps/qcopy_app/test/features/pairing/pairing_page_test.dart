@@ -277,6 +277,10 @@ Future<ProviderContainer> _pumpFirstRun(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routes: {
+        // PAIR_BY_CODE unification: the gate no longer lands on the scan
+        // page. This harness pins the scan flow's own behaviour until the
+        // cleanup slice removes it, so the new entry route renders it here.
+        Routes.pairingGuide: (_) => const PairingPage(),
         Routes.pairing: (_) => const PairingPage(),
         Routes.assistant: (_) => const AssistantPage(),
       },

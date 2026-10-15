@@ -32,9 +32,8 @@ import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
-import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
-import 'package:qcopy_app/features/pairing/pairing_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -95,17 +94,6 @@ class _FakeLocalStore implements LocalStore {
   Future<void> close() async {}
 }
 
-class _FakeScanner implements QrScannerController {
-  @override
-  Stream<String> get detections => const Stream.empty();
-
-  @override
-  Future<bool> requestCameraAccess() async => true;
-
-  @override
-  void toggleTorch(bool on) {}
-}
-
 class _FakeMdns implements MdnsInterface {
   @override
   Future<List<DiscoveredServer>> discover({
@@ -144,10 +132,10 @@ void main() {
       'production composition: connectionStatusOverrides feeds the live '
       'session stream and MaterialApp hosts the DI messenger key',
       (tester) async {
-    // Mobile arm on every host (isDesktopHost() → /pairing landing), so the
-    // gate takes the unpaired branch and activates no resident services.
-    // The DI dispatch still honours the real OS, so every Windows-reserved
-    // seam (share receiver, QR scanner) is overridden below regardless.
+    // Mobile arm on every host, so the gate takes the unpaired branch and
+    // activates no resident services. The DI dispatch still honours the real
+    // OS, so the Windows-reserved share-receiver seam is overridden below
+    // regardless.
     // Reset inside the body: the binding's foundation-var invariant check
     // runs before tearDowns.
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -181,7 +169,6 @@ void main() {
               () => throw StateError('no transport may dial in this test'),
             ),
             shareReceiverProvider.overrideWithValue(_SilentReceiver()),
-            qrScannerProvider.overrideWithValue(_FakeScanner()),
             mdnsProvider.overrideWithValue(_FakeMdns()),
           ],
           child: const QCopyApp(),
@@ -229,7 +216,6 @@ Future<void> _exerciseProductionComposition(
           () => throw StateError('no transport may dial in this test'),
         ),
         shareReceiverProvider.overrideWithValue(_SilentReceiver()),
-        qrScannerProvider.overrideWithValue(_FakeScanner()),
         mdnsProvider.overrideWithValue(_FakeMdns()),
       ],
       child: const QCopyApp(),
@@ -238,10 +224,10 @@ Future<void> _exerciseProductionComposition(
   await tester.pump(); // needsPairing resolves → redirect scheduled
   final landed = await pumpUntil(
     tester,
-    () => find.byType(PairingPage).evaluate().isNotEmpty,
+    () => find.byType(PairingGuidePage).evaluate().isNotEmpty,
   );
-  expect(landed, isTrue, reason: 'the gate never reached /pairing');
-  expect(find.byType(PairingPage), findsOneWidget,
+  expect(landed, isTrue, reason: 'the gate never reached the pairing guide');
+  expect(find.byType(PairingGuidePage), findsOneWidget,
       reason: 'the shell must actually mount through the startup gate');
 
   final ctx = tester.element(find.byType(QCopyApp));

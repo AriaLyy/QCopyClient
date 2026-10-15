@@ -1,8 +1,8 @@
-// T-22 (UI §6.1 step-1): host:port + pairing-code + TOTP input form.
+// T-22 (UI §6.1 step-1): host:port + pairing-code input form.
 //
 // Validates host:port on focus loss (reusing the settings validator), shows
-// the one-time pairing code and 6-digit TOTP (contract v1.2.1 §3.4.1), and
-// calls startPairing on submit.
+// the one-time pairing code (contract v1.2 §5), and calls startPairing on
+// submit.
 library;
 
 import 'package:flutter/material.dart';
@@ -23,7 +23,6 @@ class StepHostInput extends ConsumerStatefulWidget {
 class _StepHostInputState extends ConsumerState<StepHostInput> {
   final _hostController = TextEditingController();
   final _idController = TextEditingController();
-  final _totpController = TextEditingController();
   final _hostFocus = FocusNode();
   bool _hostInit = false;
 
@@ -31,7 +30,6 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
   void dispose() {
     _hostController.dispose();
     _idController.dispose();
-    _totpController.dispose();
     _hostFocus.dispose();
     super.dispose();
   }
@@ -52,7 +50,6 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
     if (!_hostInit) {
       _hostController.text = state.hostPort;
       _idController.text = state.pairingCode;
-      _totpController.text = state.totp;
       _hostInit = true;
       _hostFocus.addListener(_onHostFocusChange);
     }
@@ -92,32 +89,16 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
             ),
           ),
           const SizedBox(height: QCopySpacing.space3),
-          TextField(
-            controller: _totpController,
-            onChanged: ref.read(pairingGuideNotifierProvider.notifier).setTotp,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            style: TextStyle(fontFamily: QCopyTypography.monoFontFamily),
-            decoration: InputDecoration(
-              labelText: l10n.pairingGuideTotpLabel,
-              hintText: l10n.pairingGuideTotpHint,
-              errorText: state.totpError != null
-                  ? l10n.pairingGuideTotpError
-                  : null,
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: QCopySpacing.space3),
           Text(
             l10n.pairingGuideEnsureInvite,
             style: theme.textTheme.labelSmall,
           ),
           const Spacer(),
-          if (state.helloError != null)
+          if (state.connectError != null)
             Padding(
               padding: const EdgeInsets.only(bottom: QCopySpacing.space2),
               child: Text(
-                l10n.pairingGuideHelloError(state.helloError!),
+                l10n.pairingGuideHelloError(state.connectError!),
                 style: TextStyle(
                   color: theme.brightness == Brightness.light
                       ? QCopyColors.dangerLight

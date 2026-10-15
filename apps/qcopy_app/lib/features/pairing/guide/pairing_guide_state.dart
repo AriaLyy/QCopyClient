@@ -54,11 +54,9 @@ class PairingGuideState {
     this.hostPortError,
     this.pairingCode = '',
     this.pairingCodeError,
-    this.totp = '',
-    this.totpError,
     this.serverFingerprint,
     this.isConnecting = false,
-    this.helloError,
+    this.connectError,
     this.fingerprintConfirm = FingerprintConfirm.none,
     this.isHandshaking = false,
     this.failureCode,
@@ -76,7 +74,7 @@ class PairingGuideState {
   /// Whether mDNS discovery is in-flight (step 0).
   final bool isDiscovering;
 
-  /// The hub `host:port` input text (step 1).
+  /// The hub gateway `host:port` input text (step 1).
   final String hostPort;
 
   /// Validation error sentinel for [hostPort]. null = no error.
@@ -88,13 +86,6 @@ class PairingGuideState {
   /// Validation error sentinel for [pairingCode]. null = no error.
   final String? pairingCodeError;
 
-  /// The 6-digit TOTP read from the dashboard invite dialog (step 1).
-  /// SPAKE2 password seed per contract v1.2.1 §3.4.1.
-  final String totp;
-
-  /// Validation error sentinel for [totp]. null = no error.
-  final String? totpError;
-
   /// Server fingerprint = hex(sha256(server_cert_pem))[:16], from the
   /// AUTH_CHALLENGE (contract A8). Shown at step 2 for user confirmation.
   final String? serverFingerprint;
@@ -103,8 +94,9 @@ class PairingGuideState {
   /// (step 1 → 2 transition).
   final bool isConnecting;
 
-  /// Connect/code error message (step 1 failure).
-  final String? helloError;
+  /// Connect failure message (step 1 inline error). Code rejections (not
+  /// found / used / expired / blocked) route to the failure step instead.
+  final String? connectError;
 
   /// User's fingerprint confirmation state (step 2).
   final FingerprintConfirm fingerprintConfirm;
@@ -134,9 +126,7 @@ class PairingGuideState {
       hostPort.isNotEmpty &&
       hostPortError == null &&
       pairingCode.isNotEmpty &&
-      pairingCodeError == null &&
-      totp.length == 6 &&
-      totpError == null;
+      pairingCodeError == null;
 
   /// The first 8 bytes (16 hex chars) of the server fingerprint, formatted as
   /// two groups of 8 hex chars separated by a space.
@@ -155,11 +145,9 @@ class PairingGuideState {
     String? hostPortError,
     String? pairingCode,
     String? pairingCodeError,
-    String? totp,
-    String? totpError,
     String? serverFingerprint,
     bool? isConnecting,
-    String? helloError,
+    String? connectError,
     FingerprintConfirm? fingerprintConfirm,
     bool? isHandshaking,
     PairingErrorCode? failureCode,
@@ -168,8 +156,7 @@ class PairingGuideState {
     LanPairingResult? result,
     bool clearHostPortError = false,
     bool clearPairingCodeError = false,
-    bool clearTotpError = false,
-    bool clearHelloError = false,
+    bool clearConnectError = false,
     bool clearFailureCode = false,
     bool clearBlockedMinutes = false,
   }) {
@@ -184,11 +171,10 @@ class PairingGuideState {
       pairingCodeError: clearPairingCodeError
           ? null
           : (pairingCodeError ?? this.pairingCodeError),
-      totp: totp ?? this.totp,
-      totpError: clearTotpError ? null : (totpError ?? this.totpError),
       serverFingerprint: serverFingerprint ?? this.serverFingerprint,
       isConnecting: isConnecting ?? this.isConnecting,
-      helloError: clearHelloError ? null : (helloError ?? this.helloError),
+      connectError:
+          clearConnectError ? null : (connectError ?? this.connectError),
       fingerprintConfirm: fingerprintConfirm ?? this.fingerprintConfirm,
       isHandshaking: isHandshaking ?? this.isHandshaking,
       failureCode:

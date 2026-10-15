@@ -125,7 +125,8 @@ class _Harness extends ConsumerWidget {
       themeMode: ref.watch(themeModeProvider),
       locale: ref.watch(settingsLocaleProvider),
       routes: {
-        Routes.pairing: (_) => const Scaffold(key: Key('pairing-route-target')),
+        Routes.pairingGuide: (_) =>
+            const Scaffold(key: Key('pairing-route-target')),
       },
       home: disableAnimations
           ? MediaQuery(

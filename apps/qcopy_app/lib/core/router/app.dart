@@ -31,8 +31,6 @@ import 'package:qcopy_app/core/di/share_providers.dart'
     show scaffoldMessengerKeyProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
-import 'package:qcopy_app/features/pairing/manual/manual_pairing_page.dart';
-import 'package:qcopy_app/features/pairing/pairing_page.dart';
 import 'package:qcopy_app/core/router/window_shell.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
@@ -141,8 +139,6 @@ class QCopyApp extends ConsumerWidget {
       const inPairingSurface = {
         Routes.boot,
         Routes.revoked,
-        Routes.pairing,
-        Routes.pairingManual,
         Routes.pairingGuide,
       };
       if (inPairingSurface.contains(current)) return;
@@ -177,8 +173,6 @@ class QCopyApp extends ConsumerWidget {
       routes: {
         Routes.assistant: (_) => const AssistantPage(),
         Routes.settings: (_) => const SettingsPage(),
-        Routes.pairing: (_) => const PairingPage(),
-        Routes.pairingManual: (_) => const ManualPairingPage(),
         Routes.revoked: (_) => const RevokedPage(),
         Routes.history: (_) => HistoryPopupPage(
               // D-F03: the popup is a summon surface — closing / copying
