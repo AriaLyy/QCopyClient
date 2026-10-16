@@ -54,6 +54,8 @@ class PairingGuideState {
     this.hostPortError,
     this.pairingCode = '',
     this.pairingCodeError,
+    this.totp = '',
+    this.totpError,
     this.serverFingerprint,
     this.isConnecting = false,
     this.connectError,
@@ -85,6 +87,14 @@ class PairingGuideState {
 
   /// Validation error sentinel for [pairingCode]. null = no error.
   final String? pairingCodeError;
+
+  /// The dashboard's rotating 6-digit TOTP (step 1). Two-factor for
+  /// invitation-backed pairing codes; the hub ignores it for the in-memory
+  /// startup code, so the field stays optional.
+  final String totp;
+
+  /// Validation error sentinel for [totp]. null = no error.
+  final String? totpError;
 
   /// Server fingerprint = hex(sha256(server_cert_pem))[:16], from the
   /// AUTH_CHALLENGE (contract A8). Shown at step 2 for user confirmation.
@@ -142,6 +152,8 @@ class PairingGuideState {
     String? hostPortError,
     String? pairingCode,
     String? pairingCodeError,
+    String? totp,
+    String? totpError,
     String? serverFingerprint,
     bool? isConnecting,
     String? connectError,
@@ -153,6 +165,7 @@ class PairingGuideState {
     LanPairingResult? result,
     bool clearHostPortError = false,
     bool clearPairingCodeError = false,
+    bool clearTotpError = false,
     bool clearConnectError = false,
     bool clearFailureCode = false,
     bool clearBlockedMinutes = false,
@@ -168,6 +181,8 @@ class PairingGuideState {
       pairingCodeError: clearPairingCodeError
           ? null
           : (pairingCodeError ?? this.pairingCodeError),
+      totp: totp ?? this.totp,
+      totpError: clearTotpError ? null : (totpError ?? this.totpError),
       serverFingerprint: serverFingerprint ?? this.serverFingerprint,
       isConnecting: isConnecting ?? this.isConnecting,
       connectError:

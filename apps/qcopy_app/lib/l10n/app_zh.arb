@@ -172,6 +172,10 @@
   "@settingsLanguageSection": {
     "description": "Settings section header: language (T-36)."
   },
+  "settingsLanguageLabel": "界面语言",
+  "@settingsLanguageLabel": {
+    "description": "Tile label for the language segmented control."
+  },
   "settingsLanguageSystem": "随系统",
   "@settingsLanguageSystem": {
     "description": "Language choice: follow the system (T-36)."
@@ -990,6 +994,9 @@
   "settingsMinimizeToTrayHintOn": "点 × 收进托盘，双击图标找回",
   "settingsMinimizeToTrayHintOff": "点 × 直接退出应用",
   "settingsStatusOnlineDevice": "已连接 · {device}",
+  "pairingGuideTotpFieldLabel": "动态码",
+  "pairingGuideTotpFieldHint": "仪表板 6 位码 · 邀请配对必填",
+  "pairingGuideTotpFieldError": "请输入 6 位数字",
   "pairingGuideTitle": "配对引导",
   "pairingGuideStepDiscovery": "发现",
   "pairingGuideStepAddress": "地址",
@@ -1096,7 +1103,7 @@
   },
   "pairingGuideStepAnnouncement": "第 {current} 步，共 {total} 步：{name}",
   "pairingGuideLeadDiscovery": "选择附近发现的中枢，或手动输入它的地址。",
-  "pairingGuideLeadAddress": "填写中枢地址，以及仪表板上显示的配对 ID。",
+  "pairingGuideLeadAddress": "填写中枢地址，以及仪表板上显示的配对码。",
   "pairingGuideLeadFingerprint": "继续之前，请先与仪表板上的指纹核对一致。",
   "pairingGuideLeadCode": "输入仪表板当前显示的 6 位配对码。",
   "pairingGuideHubCountFound": "发现 {count} 个中枢",

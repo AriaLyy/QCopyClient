@@ -164,6 +164,14 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
     state = state.copyWith(pairingCode: value, clearPairingCodeError: true);
   }
 
+  /// Updates the dashboard's rotating 6-digit TOTP input.
+  void setTotp(String value) {
+    state = state.copyWith(
+      totp: value.replaceAll(RegExp(r'[^0-9]'), ''),
+      clearTotpError: true,
+    );
+  }
+
   /// Validates the host:port on focus loss (UI §6.2 step-1).
   void validateHostPort() {
     final value = state.hostPort;
@@ -215,6 +223,7 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
         pairCode: code,
         deviceName: ref.read(deviceNameProvider),
         platform: ref.read(platformNameProvider),
+        totp: current.totp.trim(),
       );
       _challenge = challenge;
 

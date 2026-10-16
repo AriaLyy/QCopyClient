@@ -172,6 +172,10 @@
   "@settingsLanguageSection": {
     "description": "Settings section header: language (T-36)."
   },
+  "settingsLanguageLabel": "Display language",
+  "@settingsLanguageLabel": {
+    "description": "Tile label for the language segmented control."
+  },
   "settingsLanguageSystem": "Follow system",
   "@settingsLanguageSystem": {
     "description": "Language choice: follow the system (T-36)."
@@ -1183,6 +1187,9 @@
       }
     }
   },
+  "pairingGuideTotpFieldLabel": "Dynamic code",
+  "pairingGuideTotpFieldHint": "6-digit code from the dashboard; required for invites.",
+  "pairingGuideTotpFieldError": "Enter the 6-digit code",
   "pairingGuideTitle": "Pairing Guide",
   "@pairingGuideTitle": {
     "description": "Window title for the pairing guide."
@@ -1652,7 +1659,7 @@
   "@pairingGuideLeadDiscovery": {
     "description": "Sub-heading of the discovery step."
   },
-  "pairingGuideLeadAddress": "Type the hub address and the pairing ID shown on its dashboard.",
+  "pairingGuideLeadAddress": "Type the hub address and the pairing code shown on its dashboard.",
   "@pairingGuideLeadAddress": {
     "description": "Sub-heading of the address step."
   },

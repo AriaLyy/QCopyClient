@@ -53,6 +53,7 @@ class _FakePairingClient implements LanPairingClient {
   int? lastPort;
   String? lastPlatform;
   String? lastDeviceName;
+  String? lastTotp;
 
   @override
   Future<LanPairingChallenge> startPairing({
@@ -61,6 +62,7 @@ class _FakePairingClient implements LanPairingClient {
     required String pairCode,
     required String deviceName,
     required String platform,
+    String totp = '',
   }) async {
     startCalls++;
     lastHost = host;
@@ -68,6 +70,7 @@ class _FakePairingClient implements LanPairingClient {
     lastPairCode = pairCode;
     lastPlatform = platform;
     lastDeviceName = deviceName;
+    lastTotp = totp;
     final error = startError;
     if (error != null) throw error;
     return challenge!;
@@ -334,6 +337,8 @@ void main() {
 
       notifier.setHostPort('192.168.1.10:9443');
       notifier.setPairingCode('abcd2345');
+      notifier.setTotp('12a345'); // non-digits filtered by the setter
+      expect(_state(container).totp, '12345');
       await notifier.startPairing();
 
       final s = _state(container);
@@ -346,6 +351,7 @@ void main() {
       expect(client.lastPairCode, 'ABCD2345'); // uppercased
       expect(client.lastPlatform, 'windows');
       expect(client.lastDeviceName, 'test-pc');
+      expect(client.lastTotp, '12345'); // digits-only, passed to the wire
     });
 
     test('connect failure stays on step 1 with the inline error', () async {

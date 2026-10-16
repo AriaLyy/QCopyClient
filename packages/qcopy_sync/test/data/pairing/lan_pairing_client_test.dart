@@ -89,6 +89,7 @@ void main() {
         final payload = envelope['payload'] as Map<String, dynamic>;
         expect(payload['pair_code'], 'ABCD2345'); // uppercased on the wire
         expect(payload['platform'], 'windows');
+        expect(payload['totp'], '654321'); // two-factor for invitations
         seenPairByCode = payload;
         reply(socket, 'AUTH_CHALLENGE', challengePayload());
       } else if (envelope['type'] == 'AUTH_PROOF') {
@@ -107,6 +108,7 @@ void main() {
       pairCode: 'abcd2345',
       deviceName: 'lyy-pc',
       platform: 'windows',
+      totp: '654321',
     );
 
     // fingerprint16 = hex(sha256(pem))[:16].

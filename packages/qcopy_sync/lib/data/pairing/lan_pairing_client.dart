@@ -195,6 +195,7 @@ class LanPairingClient {
     required String pairCode,
     required String deviceName,
     required String platform,
+    String totp = '',
   }) async {
     final pubkeyB64 = await keystore.getPublicKey() ??
         await keystore.generateKeyPair();
@@ -226,6 +227,9 @@ class LanPairingClient {
           'device_name': deviceName,
           'platform': platform,
           'client_ed25519_pubkey': pubkeyHex,
+          // Two-factor for dashboard invitations; ignored by the hub for
+          // in-memory startup codes and by pre-TOTP hub builds.
+          'totp': totp.trim(),
         },
       }));
       _log('PAIR_BY_CODE sent (code=$pairCode, platform=$platform)');
