@@ -24,9 +24,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:window_manager/window_manager.dart';
-import 'package:qcopy_app/core/di/platform_providers.dart'
-    show desktopDensityProvider;
-import 'package:qcopy_app/core/di/sync_providers.dart' show sessionEventsProvider;
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show sessionEventsProvider;
 import 'package:qcopy_app/services/sync_session.dart'
     show SessionKeyUnavailable, SessionRevoked;
 import 'package:qcopy_app/core/di/share_providers.dart'
@@ -46,6 +45,7 @@ import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/presentation/shared/widgets/broadcast_toast.dart';
 import 'package:qcopy_app/presentation/shared/widgets/notification_tap_router.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 // User-selected theme mode + language override live in the settings module
@@ -81,8 +81,7 @@ class ShellRouteTracker extends NavigatorObserver {
   final List<Route<dynamic>> _stack = <Route<dynamic>>[];
 
   /// Name of the topmost route, or null while no route is mounted.
-  String? get topRouteName =>
-      _stack.isEmpty ? null : _stack.last.settings.name;
+  String? get topRouteName => _stack.isEmpty ? null : _stack.last.settings.name;
 
   int _lastIndexOf(Route<dynamic> route) =>
       _stack.lastIndexWhere((r) => identical(r, route));
@@ -124,12 +123,13 @@ class QCopyApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final desktop = ref.watch(desktopDensityProvider);
     // US-T08 AC8/AC9 · BR-T08: revocation and lost-key events must land on
     // /revoked from any surface — nothing used to navigate there. A fingerprint
     // mismatch deliberately stays on the settings banner (UI §6.4), so only the
     // two terminal events route. While the pairing flow is already on screen
     // (guide / scan / revoked itself) the event is surfaced there, not stacked.
+    // Must stay in build(): LayoutBuilder's callback runs during layout, where
+    // Riverpod rejects ref.listen (debugDoingBuild assertion).
     ref.listen(sessionEventsProvider, (previous, next) {
       final event = next.valueOrNull;
       if (event is! SessionRevoked && event is! SessionKeyUnavailable) return;
@@ -145,11 +145,25 @@ class QCopyApp extends ConsumerWidget {
         Routes.pairingGuide,
       };
       if (inPairingSurface.contains(current)) return;
-      logPipeline(
-          'router.revoked', '${event.runtimeType} on $current → ${Routes.revoked}');
+      logPipeline('router.revoked',
+          '${event.runtimeType} on $current → ${Routes.revoked}');
       navigator.pushNamed(Routes.revoked);
     });
 
+    // One theme set for every platform: the *density* follows the window
+    // width (style guide §11) — a phone-shaped viewport gets the compact
+    // scale, a wide one the desktop scale. The platform never forks the look.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = constraints.maxWidth >= kQCopyWideBreakpoint;
+        return _buildApp(desktop, ref);
+      },
+    );
+  }
+
+  /// Assembles the [MaterialApp] for the resolved density. Pure widget
+  /// construction — only `ref.read` inside (no listen).
+  Widget _buildApp(bool desktop, WidgetRef ref) {
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       // PM 决议①: foreground share feedback fires SnackBars from share-intent
