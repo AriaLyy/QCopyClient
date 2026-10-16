@@ -3,17 +3,14 @@
 //
 //   * StartupGate paired branch — awaits the startup bootstrap, applies it
 //     (slots + session + broadcast + lifecycle + share entry), then routes
-//     to /assistant; unpaired routes to /pairing and activates nothing.
+//     to /assistant; unpaired routes to /pairing/guide and activates nothing.
 //   * connectionStatusOverrides() — the main shell installs it so the
 //     kernel connection-status observable mirrors the live session.
-//   * mobilePairingFlowProvider — the shared pairing flow persists the hub
-//     address through the real trust store (W6 producer).
 //
 // Widget seams are faked; the gate, bootstrap, applier and providers under
 // test are real.
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +24,6 @@ import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
-import 'package:qcopy_app/features/pairing/pairing_providers.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_sync/data/connection/connection_state_machine.dart'
@@ -250,7 +246,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('AC-T37-W StartupGate boots the resident chain before routing', () {
-    testWidgets('paired device: bootstrap applies, session AUTHs, lands on '
+    testWidgets(
+        'paired device: bootstrap applies, session AUTHs, lands on '
         '/assistant, drains the cold start once', (tester) async {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
@@ -294,7 +291,8 @@ void main() {
       await container.read(syncSessionProvider).stop();
     });
 
-    testWidgets('unpaired device: routes to the pairing guide and activates nothing',
+    testWidgets(
+        'unpaired device: routes to the pairing guide and activates nothing',
         (tester) async {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
@@ -371,9 +369,7 @@ void main() {
 
       final statuses = <ConnectionStatus>[];
       // The override exposes the LIVE session stream — subscribe directly.
-      container
-          .read(connectionStatusStreamProvider)
-          .listen(statuses.add);
+      container.read(connectionStatusStreamProvider).listen(statuses.add);
 
       await container.read(syncSessionProvider).start();
       for (var i = 0;
@@ -391,113 +387,4 @@ void main() {
       await container.read(syncSessionProvider).stop();
     });
   });
-
-  group('AC-T37-W mobilePairingFlowProvider persists the hub address', () {
-    test('the shared flow writes device id + hub address into the trust store',
-        () async {
-      final backend = _InMemoryBackend();
-      final container = ProviderContainer(overrides: [
-        secureStorageBackendProvider.overrideWithValue(backend),
-        pairingServiceProvider.overrideWithValue(
-          PairingService(
-            transport: _PairingTransportDouble(),
-            spake2: _Spake2Double(),
-            keystore: _KeystoreDouble(),
-            fingerprintStore: _FingerprintDouble(),
-            random: _RandomDouble(),
-          ),
-        ),
-        pairingClockProvider.overrideWithValue(
-          () => DateTime.utc(1970, 1, 1, 0, 0, 59),
-        ),
-      ]);
-      addTearDown(container.dispose);
-
-      final flow = container.read(mobilePairingFlowProvider);
-      await flow.submitQr(
-        'qcopy://pair?host=192.168.1.10&port=8443&pairing_id=pid-1'
-        '&totp_secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
-        '&fp=a1b2c3d4e5f6a7b8&ttl=300&proto=v1',
-      );
-      await flow.confirmFingerprint();
-      await Future<void>.delayed(Duration.zero);
-
-      expect(backend.data['qcopy.device_id'], 'dev-0001');
-      // The QR carries the REST pairing port; the session dials the LAN
-      // gateway, so that is what gets persisted (contract v1.2.1 §7).
-      expect(backend.data['qcopy.hub_address'], '192.168.1.10:9443');
-    });
-  });
-}
-
-// -- Pairing doubles (kernel contracts, no network) --------------------------
-
-class _Spake2SessionDouble implements Spake2Session {
-  @override
-  List<int> publicKey() => List<int>.filled(32, 7);
-
-  @override
-  List<int> finish(List<int> peerPublicKey) => List<int>.filled(32, 9);
-}
-
-class _Spake2Double implements Spake2Client {
-  @override
-  Spake2Session start({required String password, required String pairingId}) =>
-      _Spake2SessionDouble();
-}
-
-class _PairingTransportDouble implements PairingTransport {
-  @override
-  void setEndpoint(String host, int port) {}
-  @override
-  Future<PairingCompleteResponse> complete(
-          PairingCompleteRequest request) async =>
-      const PairingCompleteResponse(
-        deviceId: 'dev-0001',
-        serverCertPem: 'cert-pem',
-        serverSignature: 'sig',
-        pairedAt: 0,
-      );
-
-  @override
-  Future<PairingHelloResponse> hello(PairingHelloRequest request) async =>
-      const PairingHelloResponse(
-        serverId: 'srv-0001',
-        serverFingerprint: 'a1b2c3d4e5f6a7b8',
-        protoVersion: 'v1',
-        serverPubkeySpake2Base64: 'AAAA',
-      );
-}
-
-class _KeystoreDouble implements KeyStoreInterface {
-  @override
-  Future<String> generateKeyPair() async => 'generated-pubkey';
-
-  @override
-  Future<String> sign(List<int> challenge) async => 'signature';
-
-  @override
-  Future<String?> getPublicKey() async => 'generated-pubkey';
-}
-
-class _FingerprintDouble implements FingerprintStore {
-  @override
-  Future<String?> getFingerprint() async => null;
-
-  @override
-  Future<void> setFingerprint(String fingerprint) async {}
-
-  @override
-  Future<void> close() async {}
-}
-
-class _RandomDouble implements Random {
-  @override
-  int nextInt(int max) => 7;
-
-  @override
-  double nextDouble() => 0.5;
-
-  @override
-  bool nextBool() => true;
 }

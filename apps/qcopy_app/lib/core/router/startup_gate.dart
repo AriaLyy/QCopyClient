@@ -123,20 +123,18 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
         // await, so the destination route builds against a live graph.
         unawaited(ref.read(startupApplierProvider).apply(result));
       }
-      // Platform-adaptive landing (T-104): desktop unpaired goes to the
-      // wizard (its REST pairing collects the 8-char code), mobile the scan
-      // page. Paired desktop lands on the ASSISTANT (the main chat/send
-      // surface): landing on the history popup made the app look like it
-      // quits on launch, because the popup hides on blur (D-F03) — the
-      // popup stays reachable as a SUMMON surface via tray / Ctrl+K.
-      final target = widget.needsPairing
-          ? pairingEntryRoute()
-          : Routes.assistant;
+      // Unpaired lands on the wizard on every host (T-104). Paired desktop
+      // lands on the ASSISTANT (the main chat/send surface): landing on the
+      // history popup made the app look like it quits on launch, because the
+      // popup hides on blur (D-F03) — the popup stays reachable as a SUMMON
+      // surface via tray / Ctrl+K.
+      final target =
+          widget.needsPairing ? Routes.pairingGuide : Routes.assistant;
       final creds = widget.applyResult?.credentials;
       logPipeline(
         'startup.gate',
         'redirect → $target (needsPairing=${widget.needsPairing} '
-        'bootstrap=${creds == null ? 'unpaired/null' : '${creds.host}:${creds.port}'})',
+            'bootstrap=${creds == null ? 'unpaired/null' : '${creds.host}:${creds.port}'})',
       );
       Navigator.of(context).pushReplacementNamed(target);
     });

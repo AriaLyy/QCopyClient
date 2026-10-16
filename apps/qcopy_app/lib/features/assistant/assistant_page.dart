@@ -168,7 +168,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               // (T-37); pull-to-refresh below remains the manual fallback.
             },
             onRepair: () =>
-                Navigator.of(context).pushNamed(pairingEntryRoute()),
+                Navigator.of(context).pushNamed(Routes.pairingGuide),
           ),
           actions: [
             Semantics(

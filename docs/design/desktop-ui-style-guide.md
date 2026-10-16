@@ -280,13 +280,12 @@ history 弹窗、桌面 files 三套列表；移动 QR 引导与桌面 5 步引�
 1. **一个界面只有一棵 widget 树。** 同一页面在手机上和在最大化窗口里必须是同一
    份代码；差异只能来自**可用宽度**（`LayoutBuilder` 断点），不能来自
    `Platform.isX`。仓库里 UI 层允许存在的平台分支只有能力型差异：
-   移动端摄像头 QR 扫码页、桌面“开机自启/最小化到托盘”设置分组、系统托盘与
-   全局热键。
+   移动端摄像头（QR 扫码，见 §11.4 遗留③）、桌面“开机自启/最小化到托盘”设置
+   分组、系统托盘与全局热键。
 2. **风格族属于界面，不属于平台。** `QCopyStyleFamily` 只有两档，手机端同样适用：
    - `fluent`（Windows-Fluent 派生）＝聊天与列表族界面：assistant（聊天）、
      clip history、file list；
-   - `macos`（Apple 派生）＝配置与引导族界面：settings、pairing guide、
-     manual pairing、revoked。
+   - `macos`（Apple 派生）＝配置与引导族界面：settings、pairing guide、revoked。
    页面根部一次声明：`QCopyStyleScope.fluent(child: …)` /
    `QCopyStyleScope.macos(child: …)`；其内部 `LayoutBuilder` 把宽度交给档位。
 3. **组件只有一套实现，形状由档位给。** `QCopySearchField` /
@@ -314,26 +313,39 @@ history 弹窗、桌面 files 三套列表；移动 QR 引导与桌面 5 步引�
 主题层仍保留 `desktopLightTheme/desktopDarkTheme`（正文 14 vs 16、命中区
 32 vs 48）——那是**排版密度**，不是界面分叉；族内所有平台共用同一角色映射。
 
-### 11.3 两个重设计的界面族
+### 11.3 配置/引导族＝既有 macOS 版式（2026-10-16 纠偏定稿）
 
-**配置/引导族（macos）** —— 设置页为唯一实现，靠宽度变形：
+族内两个界面都**沿用 aa0c414 那一版 macOS 样式的结构**，不做新版式实验：
+
+**settings —— 一份滚动分组列表，不分侧栏。**
 
 ```
-wide（≥640 且高度容得下侧栏）          narrow
-┌──────────┬───────────────────┐      ┌───────────────────┐
-│ 源列表侧栏 │  inset-grouped 卡片 │      │ inset-grouped 卡片 │
-│ (不滚动)   │  （卡片不再重复组标题）│      │ （卡片自带组标题）  │
-│ 状态 ●     │                    │      │ ⓘ 状态            │
-│ 中枢       │  点侧栏 → 滚动定位   │      │ 卡片…             │
-└──────────┴───────────────────┘      └───────────────────┘
+┌──────────────────────────────┐
+│ ⓘ 指纹不一致警告条（自隐藏）    │
+│ ┌──────────────────────────┐ │   每张卡片 = SettingsGroup(icon, title)
+│ │ ◉ 状态                   │ │   内容宽度封顶 QCopySettingsDimens
+│ ├──────────────────────────┤ │   .maxContentWidth（宽屏居中，窄屏满幅）
+│ │ 🖥 中枢                   │ │   卡片描边 borderSubtle + elevation1
+│ │   · 指纹                 │ │   行分隔线内缩 rowDividerInset
+│ │   · 通知 / 外观 / 语言    │ │   行最小高 56
+│ │   · （桌面）自启 / 托盘    │ │
+│ │   · 关于                 │ │
+│ └──────────────────────────┘ │
+└──────────────────────────────┘
 ```
 
-- 侧栏**不是** Scrollable，也不切换页面：内容区永远是同一个 `ListView`，所有
-  分组常驻树中（点开过探针、半截输入等瞬时状态不会因换页而丢失），点侧栏只是
-  `Scrollable.ensureVisible` 定位。
-- 有侧栏时卡片自带标题由 `SettingsPaneChrome(showGroupHeaders: false)` 关掉——
-  侧栏已命名该组，标题重复打印既不像 System Settings，也会让读屏念两遍。
-- 高度不足以放下整条侧栏时自动退回窄形态，而不是把侧栏变成第二个滚动区。
+已否决并回退的两版设计：`SettingsPaneChrome` + 源列表侧栏的“macOS workspace”
+（把一页拆成换页，瞬时态会丢，也不像既有版本）、把卡片头改成折叠区。窄屏与宽屏
+是同一棵树，只有居中断点不同。
+
+**pairing guide —— `guide_frame.dart` 一套词汇表。**
+页面结构＝标题行（`_GuideTitleBar`，品牌方块＋向导名，替代通用 AppBar）→ 步进条
+→ `PageView`（discovery / hostInput / fingerprint / handshake，滑动禁用，状态机
+驱动）→ 窗口级 `GuideActionBar`（页面持有，步骤不各自画按钮，保证 CTA 位置与高度
+恒定）。步骤内容只允许用 `GuideStepBody`（标题+引导语+滚动区）、`GuidePanel`
+（带 `_PanelBadge` 的分组卡）、`GuideFactRow`、`GuideFieldLabel`；着色消息一律走
+全局 `QCopyBanner`。宽度只影响两处：内容封顶限宽与 `actionStackBreakpoint` 以下
+动作条改为整宽堆叠。
 
 **聊天/列表族（fluent）** —— assistant、history 弹窗、files 三面的搜索框、筛选
 菜单、行选中/hover、两行文本、空态四件套共用同一实现；气泡圆角等形状读
@@ -346,18 +358,28 @@ wide（≥640 且高度容得下侧栏）          narrow
 只有一份——文本预览、图片预览+降级占位、文件卡片+进度/状态；排版分 `list` 与
 `bubble(mine/other)` 两个变体；行高统一走档位，56/64 固定值退役）、搜索框、
 筛选控件（`QCopyFilterMenu`）、section 头、行选中/hover 装饰、两行文本体、
-行内动作按钮、空态四件套与骨架、横幅；裸 hex / 裸字号 / 裸动效时长 /
-裸图标尺寸在 features 与 presentation 层清零。
+行内动作按钮、空态四件套与骨架、横幅；**配对向导只剩一套**（`/pairing/guide`，
+移动端与桌面同树——被 76b66dd「两端入口合一」孤立的 scan-first 页
+`pairing_page.dart`、手动回退页 `manual_pairing_page.dart` 及其
+`pairing_state/pairing_providers/widgets/{scan_frame,fingerprint_echo,
+pairing_step_indicator}` 与对应测试已删除，`pairingEntryRoute()` 平台分叉与
+`Routes.pairing`/`Routes.pairingManual` 常量一并移除，四个调用点直接用
+`Routes.pairingGuide`）；裸 hex / 裸字号 / 裸动效时长 / 裸图标尺寸在 features 与
+presentation 层清零。
 
 仍遗留（按影响排序）：
 
-1. **窗口外壳各写一份**：history 弹窗（380×480 + 入场动画 + 阴影）与 files 窗口
+1. **移动端相机能力缺位**：统一后的向导没有扫码入口。旧 QR 载荷
+   （`qcopy://pair?…pairing_id=<uuid>&totp_secret=…`）不带 8 位 Crockford 配对码，
+   因此扫不进 `PAIR_BY_CODE` 向导；等中枢把新码放进 QR，再把相机做成向导
+   hostInput 步的能力插槽（`qrScannerProvider`/`MobileQrScanner` 平台层保留未删）。
+   同时 `domain/usecases/pair_via_qr.dart` 的 `MobilePairingFlow`（旧 QR/TOTP
+   协议）现在只有自己的单测在引用，没有 UI 接入。
+2. **窗口外壳各写一份**：history 弹窗（380×480 + 入场动画 + 阴影）与 files 窗口
    （720×560 + AppBar + 底部状态条）没有共同的“桌面浮窗/窗口骨架”组件。
-2. **局部实现未收敛**：files 行内溢出菜单虽已并入 `menuActions` 槽（渲染仍走
+3. **局部实现未收敛**：files 行内溢出菜单虽已并入 `menuActions` 槽（渲染仍走
    手写 PopupMenu）、files loading 顶部 `LinearProgressIndicator`（测试依赖）、
    `assistant_input_bar` 与 `assistant_search_dialog` 的独立实现。
-3. **两套向导**：移动端 QR 扫码向导（相机能力）与桌面配置引导向导。步骤内容与
-   按钮语义（下一步/重试/取消、指纹确认口令）应共享，只有相机取景允许独立。
 4. **相对时间未本地化**：history 用 `now/3m/2h`，files 用
    `just now / N min ago`，都没走 ARB（`fileListTime*` 键已存在但未统一使用）。
 
