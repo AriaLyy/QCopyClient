@@ -114,7 +114,8 @@ class _BannerSurface extends StatelessWidget {
         action: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _BannerAction(label: l10n.bannerMissedFilesView, onTap: onAcknowledge),
+            _BannerAction(
+                label: l10n.bannerMissedFilesView, onTap: onAcknowledge),
             _BannerAction(label: l10n.bannerMissedFilesEnable, onTap: onEnable),
           ],
         ),

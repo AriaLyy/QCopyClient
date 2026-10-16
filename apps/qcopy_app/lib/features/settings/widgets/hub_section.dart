@@ -166,7 +166,8 @@ class _HubSectionState extends ConsumerState<HubSection> {
               errorText: (state?.hasHostPortError ?? false)
                   ? l10n.settingsHostError
                   : null,
-              prefixIcon: const Icon(Icons.dns_outlined, size: QCopyIconSize.md),
+              prefixIcon:
+                  const Icon(Icons.dns_outlined, size: QCopyIconSize.md),
             ),
           ),
         ),

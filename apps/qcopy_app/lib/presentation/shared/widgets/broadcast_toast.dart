@@ -64,7 +64,8 @@ class _BroadcastToastHostState extends ConsumerState<BroadcastToastHost> {
 
     final l10n = AppLocalizations.of(context)!;
     setState(() {
-      _message = label == 'text' ? l10n.toastReceivedText : l10n.toastReceivedImage;
+      _message =
+          label == 'text' ? l10n.toastReceivedText : l10n.toastReceivedImage;
     });
     _dismissTimer?.cancel();
     _dismissTimer = Timer(kToastDuration, _hide);

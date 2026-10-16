@@ -6,7 +6,7 @@
 //   │ Files [· Downloading N]                    │  ← title bar
 //   ├───────────────────────────────────────────┤
 //   │ [search...........................]        │  ← search (debounce 200ms)
-//   │ [All] [Documents] [Images] [Archives] ...  │  ← filter chips
+//   │ [Filter ▾ All]                             │  ← filter flyout
 //   ├───────────────────────────────────────────┤
 //   │ Pinned (N)                                 │
 //   │   [file item with badge + actions]         │
@@ -36,7 +36,11 @@ import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
 import 'package:qcopy_app/features/files/widgets/file_list_tile.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_filter_menu.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Window width (UI §7.6.1: 720 x 560).
@@ -44,6 +48,9 @@ const double kFileListWindowWidth = 720;
 
 /// Window height (UI §7.6.1).
 const double kFileListWindowHeight = 560;
+
+/// How long the "Deleted · Undo" snackbar stays up (functional, not motion).
+const Duration _kDeletedToastDuration = Duration(seconds: 3);
 
 /// The file list page (T-24).
 ///
@@ -109,8 +116,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-                AppLocalizations.of(context)!.fileSaveFailedSnackbar),
+            content: Text(AppLocalizations.of(context)!.fileSaveFailedSnackbar),
           ),
         );
       }
@@ -197,7 +203,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(l10n.fileListDeletedToast),
-          duration: const Duration(seconds: 3),
+          duration: _kDeletedToastDuration,
           action: SnackBarAction(
             label: l10n.fileListUndo,
             onPressed: () async {
@@ -295,7 +301,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
     } else {
       _scrollController.animateTo(
         target.clamp(0.0, _scrollController.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 100),
+        duration: QCopyMotion.fast,
         curve: QCopyMotion.easeOut,
       );
     }
@@ -326,33 +332,38 @@ class _FileListPageState extends ConsumerState<FileListPage>
       });
     });
 
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _onKeyEvent,
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: Scaffold(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          appBar: _buildAppBar(l10n, theme, asyncState.valueOrNull),
-          body: Column(
-            children: [
-              _buildSearchAndFilters(l10n, theme),
-              Expanded(
-                child: asyncState.when(
-                  loading: () => const Column(
-                    children: [
-                      LinearProgressIndicator(),
-                      Expanded(child: FileListSkeleton()),
-                    ],
+    // The file list reads and acts like the Windows-styled surfaces: one
+    // Fluent scope for the whole window, every shared component below it
+    // picks up the same row/menu/control metrics (style guide §11).
+    return QCopyStyleScope.fluent(
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _onKeyEvent,
+        child: FadeTransition(
+          opacity: _fadeAnimation,
+          child: Scaffold(
+            backgroundColor: theme.scaffoldBackgroundColor,
+            appBar: _buildAppBar(l10n, theme, asyncState.valueOrNull),
+            body: Column(
+              children: [
+                _buildSearchAndFilters(l10n),
+                Expanded(
+                  child: asyncState.when(
+                    loading: () => const Column(
+                      children: [
+                        LinearProgressIndicator(),
+                        Expanded(child: FileListSkeleton()),
+                      ],
+                    ),
+                    error: (e, _) => FileListErrorState(
+                      onRetry: () =>
+                          ref.read(fileListNotifierProvider.notifier).refresh(),
+                    ),
+                    data: (state) => _buildBody(state, l10n, theme),
                   ),
-                  error: (e, _) => FileListErrorState(
-                    onRetry: () =>
-                        ref.read(fileListNotifierProvider.notifier).refresh(),
-                  ),
-                  data: (state) => _buildBody(state, l10n, theme),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -381,7 +392,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
     );
   }
 
-  Widget _buildSearchAndFilters(AppLocalizations l10n, ThemeData theme) {
+  Widget _buildSearchAndFilters(AppLocalizations l10n) {
     final state = ref.watch(fileListNotifierProvider).valueOrNull;
     final currentFilter = state?.filter ?? FileFilterType.all;
 
@@ -389,59 +400,32 @@ class _FileListPageState extends ConsumerState<FileListPage>
       children: [
         Padding(
           padding: const EdgeInsets.all(QCopySpacing.space3),
-          child: TextField(
+          child: QCopySearchField(
             controller: _searchController,
             focusNode: _searchFocus,
+            hintText: l10n.fileListSearchHint,
             onChanged: _onSearchChanged,
-            style: theme.textTheme.bodyMedium,
-            decoration: InputDecoration(
-              hintText: l10n.fileListSearchHint,
-              prefixIcon: const Icon(Icons.search, size: 18),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: _clearSearch,
-                    )
-                  : null,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: QCopySpacing.space3,
-                vertical: QCopySpacing.space2,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(QCopyRadius.pill),
-                borderSide: BorderSide(color: theme.dividerColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(QCopyRadius.pill),
-                borderSide: BorderSide(color: theme.dividerColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(QCopyRadius.pill),
-                borderSide: BorderSide(
-                  color: theme.colorScheme.primary,
-                  width: 2,
-                ),
-              ),
-            ),
+            onClear: _clearSearch,
+            clearTooltip: l10n.searchClear,
           ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: QCopySpacing.space3,
           ),
-          child: SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: FileFilterType.values.map((filter) {
-                final selected = filter == currentFilter;
-                return _FilterChip(
-                  label: _filterLabel(filter, l10n),
-                  selected: selected,
-                  onTap: () => _setFilter(filter),
-                );
-              }).toList(),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QCopyFilterMenu<FileFilterType>(
+              tooltip: l10n.assistantFilterTooltip,
+              selected: currentFilter,
+              onSelected: _setFilter,
+              options: [
+                for (final filter in FileFilterType.values)
+                  QCopyFilterOption<FileFilterType>(
+                    value: filter,
+                    label: _filterLabel(filter, l10n),
+                  ),
+              ],
             ),
           ),
         ),
@@ -457,8 +441,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
   ) {
     if (state.error != null) {
       return FileListErrorState(
-        onRetry: () =>
-            ref.read(fileListNotifierProvider.notifier).refresh(),
+        onRetry: () => ref.read(fileListNotifierProvider.notifier).refresh(),
       );
     }
     if (state.isEmpty) {
@@ -481,7 +464,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
             itemBuilder: (context, index) {
               // Pinned section header.
               if (index == 0 && pinned.isNotEmpty) {
-                return _SectionHeader(
+                return QCopySectionHeader(
                   label: l10n.fileListPinnedSection(pinned.length),
                 );
               }
@@ -491,10 +474,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
                 return _buildTile(item, state, l10n, theme, index - 1);
               }
               // Recent section header.
-              final recentHeaderOffset =
-                  pinned.isEmpty ? 0 : pinned.length + 1;
+              final recentHeaderOffset = pinned.isEmpty ? 0 : pinned.length + 1;
               if (index == recentHeaderOffset) {
-                return _SectionHeader(label: l10n.fileListRecentSection);
+                return QCopySectionHeader(label: l10n.fileListRecentSection);
               }
               // Recent items.
               final recentIndex = index - recentHeaderOffset - 1;
@@ -520,8 +502,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
     int absoluteIndex,
   ) {
     final dlState = state.downloadStateFor(item.dedupHash);
-    final isSelected = absoluteIndex == _selectedIndex ||
-        item.dedupHash == _highlightKey;
+    final isSelected =
+        absoluteIndex == _selectedIndex || item.dedupHash == _highlightKey;
     // Image-kind files show their real thumbnail; the bytes only exist for
     // clips that arrived with an inline preview, so watch lazily by kind.
     final preview = FileMetadata.fromItem(item).kind == FileClipKind.image
@@ -569,85 +551,5 @@ class _FileListPageState extends ConsumerState<FileListPage>
       FileFilterType.archive => l10n.fileListFilterArchive,
       FileFilterType.other => l10n.fileListFilterOther,
     };
-  }
-}
-
-/// Section header row (caption text).
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space4,
-        QCopySpacing.space4,
-        QCopySpacing.space4,
-        QCopySpacing.space2,
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.3,
-        ),
-      ),
-    );
-  }
-}
-
-/// Filter chip with selected/unselected states.
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Same filter language as the assistant chat: the active pill fills with
-    // the accent, inactive ones are plain text — no button chrome.
-    return Padding(
-      padding: const EdgeInsets.only(right: QCopySpacing.space2),
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: QCopyMotion.fast,
-          curve: QCopyMotion.easeInOut,
-          alignment: Alignment.center,
-          constraints: const BoxConstraints(
-            minHeight: QCopyCompactDimens.chipHeight,
-          ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space4,
-            vertical: QCopySpacing.space1,
-          ),
-          decoration: BoxDecoration(
-            color:
-                selected ? theme.colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(QCopyRadius.pill),
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected
-                  ? theme.colorScheme.onPrimary
-                  : theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -308,7 +308,8 @@ class QCopyErrorState extends StatelessWidget {
 /// Offline notice pinned to the bottom of a list (offline status color).
 class QCopyOfflineBar extends StatelessWidget {
   /// Creates the offline bar.
-  const QCopyOfflineBar({required this.label, this.icon = Icons.wifi_off, super.key});
+  const QCopyOfflineBar(
+      {required this.label, this.icon = Icons.wifi_off, super.key});
 
   /// Localized notice copy.
   final String label;

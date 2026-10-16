@@ -1,10 +1,11 @@
 /// Section header row for grouped list surfaces (style guide §7).
 ///
 /// Single implementation shared by the history popup, the file list and the
-/// assistant — caption-tone label pinned to the leading edge.
+/// assistant; the [QCopyStyleProfile] decides the type size and the gutter.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// Caption label above a list section (pinned / recent / …).
@@ -17,14 +18,22 @@ class QCopySectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = QCopyStyleProfile.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space4,
+      padding: EdgeInsets.fromLTRB(
+        style.gutter,
         QCopySpacing.space3,
-        QCopySpacing.space4,
+        style.gutter,
         QCopySpacing.space1,
       ),
-      child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: style.sectionHeaderSize,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

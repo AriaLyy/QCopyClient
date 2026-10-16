@@ -1,14 +1,17 @@
 /// The app's single search-field implementation (style guide §5.5).
 ///
-/// Pill-shaped, dense, with a live clear affordance. All three list surfaces
-/// (assistant / history popup / files) render through this widget; the page
-/// owns the controller and focus node and keeps the debounce in its notifier.
+/// One widget for every list surface (assistant / history popup / file list);
+/// the [QCopyStyleProfile] in force decides the shape — a pill on mobile, a
+/// 6px Fluent field on the Windows-styled surfaces, a 8px spotlight-ish field
+/// under macOS. The page owns the controller and keeps the debounce in its
+/// notifier.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-/// Debounced-search input with pill borders and a clear button.
+/// Search input with a live clear affordance, shaped by the style profile.
 class QCopySearchField extends StatelessWidget {
   /// Constructs the field.
   const QCopySearchField({
@@ -19,6 +22,7 @@ class QCopySearchField extends StatelessWidget {
     this.onChanged,
     this.onClear,
     this.clearTooltip,
+    this.autofocus = false,
   });
 
   /// The page-owned text controller.
@@ -39,55 +43,60 @@ class QCopySearchField extends StatelessWidget {
   /// Localized tooltip for the clear button.
   final String? clearTooltip;
 
+  /// Grab keyboard focus on first frame.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      onChanged: onChanged,
-      style: theme.textTheme.bodyMedium,
-      decoration: InputDecoration(
-        hintText: hintText,
-        prefixIcon:
-            const Icon(Icons.search, size: QCopyIconSize.md),
-        prefixIconColor: theme.colorScheme.onSurfaceVariant,
-        suffixIcon: ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) => controller.text.isEmpty
-              ? const SizedBox.shrink()
-              : IconButton(
-                  tooltip: clearTooltip,
-                  icon: const Icon(Icons.close, size: QCopyIconSize.md),
-                  onPressed: () {
-                    if (onClear != null) {
-                      onClear!();
-                      return;
-                    }
-                    controller.clear();
-                    onChanged?.call('');
-                  },
-                ),
-        ),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: QCopySpacing.space3,
-          vertical: QCopySpacing.space2,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QCopyRadius.pill),
-          borderSide: BorderSide(color: theme.dividerColor),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QCopyRadius.pill),
-          borderSide: BorderSide(color: theme.dividerColor),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QCopyRadius.pill),
-          borderSide: BorderSide(
-            color: theme.colorScheme.primary,
-            width: 2,
+    final style = QCopyStyleProfile.of(context);
+    final radius = BorderRadius.circular(style.searchRadius);
+
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: color, width: width),
+        );
+
+    return SizedBox(
+      height: style.controlHeight,
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        onChanged: onChanged,
+        style: theme.textTheme.bodyMedium,
+        decoration: InputDecoration(
+          hintText: hintText,
+          hintStyle: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          prefixIcon: const Icon(Icons.search, size: QCopyIconSize.md),
+          prefixIconColor: theme.colorScheme.onSurfaceVariant,
+          suffixIcon: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    tooltip: clearTooltip,
+                    icon: const Icon(Icons.close, size: QCopyIconSize.md),
+                    onPressed: () {
+                      if (onClear != null) {
+                        onClear!();
+                        return;
+                      }
+                      controller.clear();
+                      onChanged?.call('');
+                    },
+                  ),
           ),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: QCopySpacing.space3,
+            vertical: QCopySpacing.space2,
+          ),
+          border: border(theme.dividerColor),
+          enabledBorder: border(theme.dividerColor),
+          focusedBorder: border(theme.colorScheme.primary, 2),
         ),
       ),
     );

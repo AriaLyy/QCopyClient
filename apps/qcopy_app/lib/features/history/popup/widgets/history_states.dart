@@ -1,8 +1,15 @@
-// T-20: Visual state widgets for the history popup (UI design §3.3) —
-// delegates to the shared state views (style guide §5.7).
+// T-20: Visual state widgets for the history popup (UI design §3.3).
+//
+// Thin delegates onto the shared state views (style guide §5.7 / §11) — the
+// public class names stay because the popup and its tests look them up by
+// type; everything below them is the one list-state implementation the desktop
+// surfaces share. Only the row metrics are local, so the skeleton mirrors a
+// real history row (height [QCopyDesktopDimens.historyTileHeight], leading box
+// the kind block) rather than a generic one.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_state_views.dart';
 
@@ -13,7 +20,11 @@ class HistorySkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const QCopySkeletonList(rowCount: 4);
+    return const QCopySkeletonList(
+      rowCount: 4,
+      rowHeight: QCopyDesktopDimens.historyTileHeight,
+      leadingSize: QCopyDesktopDimens.fileTileIconSize,
+    );
   }
 }
 

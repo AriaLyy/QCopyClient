@@ -20,18 +20,20 @@ library;
 
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/widgets/file_status_badge.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Row height (UI §7.6.2 file-view density).
-const double kFileListRowHeight = 64;
+/// Row height (UI §7.6.2 file-view density) — the shared desktop file-row
+/// metric, so the skeleton in `file_empty_states.dart` mirrors this tile.
+const double kFileListRowHeight = QCopyDesktopDimens.fileTileHeight;
 
 /// A single file row in the file list (UI §7.6.2).
 class FileListTile extends StatelessWidget {
@@ -90,8 +92,7 @@ class FileListTile extends StatelessWidget {
     final theme = Theme.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final meta = FileMetadata.fromItem(item);
-    final showThumb =
-        meta.kind == FileClipKind.image && previewBytes != null;
+    final showThumb = meta.kind == FileClipKind.image && previewBytes != null;
 
     // PRD §5: the row reads as ONE coherent screen-reader announcement —
     // filename, size, meta line and the download-state phrase.
@@ -157,7 +158,8 @@ class FileListTile extends StatelessWidget {
                   _OverflowMenu(
                     l10n: l10n,
                     pinned: item.pinned,
-                    canSaveAs: downloadState.status == DownloadStatus.downloaded,
+                    canSaveAs:
+                        downloadState.status == DownloadStatus.downloaded,
                     onTogglePin: onTogglePin,
                     onSaveAs: onSaveAs,
                     onDelete: onDelete,
@@ -175,8 +177,7 @@ class FileListTile extends StatelessWidget {
                   progress: downloadState.status == DownloadStatus.downloading
                       ? downloadState.progress
                       : 0,
-                  indeterminate:
-                      downloadState.status == DownloadStatus.queued,
+                  indeterminate: downloadState.status == DownloadStatus.queued,
                   reduceMotion: reduceMotion,
                 ),
               ),
@@ -226,9 +227,10 @@ String _shortDevice(String device) {
   return device.substring(0, 8);
 }
 
-/// Row chrome: hover tint (desktop pointer) and the keyboard/jump selection
-/// treatment — a tone fill plus a short leading bar, instead of the previous
-/// full-width brand band that made every selection look like an error.
+/// Row chrome: hover wash (desktop pointer) and the keyboard/jump selection
+/// treatment, both rendered through the shared [qcopyTileDecoration] — the
+/// style profile in force decides the radius, the wash alphas and the
+/// leading selection indicator.
 class _HoverRow extends StatefulWidget {
   const _HoverRow({
     required this.selected,
@@ -249,41 +251,22 @@ class _HoverRowState extends State<_HoverRow> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final style = QCopyStyleProfile.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       cursor: SystemMouseCursors.click,
       child: InkWell(
         onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(style.rowRadius),
         child: Container(
           height: kFileListRowHeight,
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? scheme.surfaceContainerHighest
-                : (_hover ? scheme.surfaceContainerHigh : null),
-            borderRadius: BorderRadius.circular(QCopyRadius.md),
+          decoration: qcopyTileDecoration(
+            context,
+            selected: widget.selected,
+            hovered: _hover,
           ),
-          child: Stack(
-            children: [
-              widget.child,
-              if (widget.selected)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(QCopyRadius.md),
-                      ),
-                    ),
-                    child: const SizedBox(width: 3),
-                  ),
-                ),
-            ],
-          ),
+          child: widget.child,
         ),
       ),
     );
@@ -301,9 +284,8 @@ class _FileTypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isLight = theme.brightness == Brightness.light;
-    final size = kFileListRowHeight - QCopySpacing.space2 * 2 - 8;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    const size = QCopyDesktopDimens.historyThumbSize;
 
     if (thumbBytes != null) {
       return ClipRRect(
@@ -322,8 +304,8 @@ class _FileTypeBadge extends StatelessWidget {
   }
 
   Widget _glyph(BuildContext context, bool isLight, double size) {
-    final color = QCopyColors.fileKind(
-        Theme.of(context).brightness, meta.kind);
+    final theme = Theme.of(context);
+    final color = QCopyColors.fileKind(Theme.of(context).brightness, meta.kind);
     final icon = switch (meta.kind) {
       FileClipKind.document => Icons.description_outlined,
       FileClipKind.image => Icons.image_outlined,
@@ -335,22 +317,22 @@ class _FileTypeBadge extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isLight ? 0.12 : 0.2),
+        color: color.withValues(
+            alpha: isLight ? QCopyAlpha.faint : QCopyAlpha.soft),
         borderRadius: BorderRadius.circular(QCopyRadius.sm),
       ),
       alignment: Alignment.center,
       child: meta.kind == FileClipKind.other && ext.isNotEmpty
           ? Text(
               ext,
-              style: TextStyle(
+              style: theme.textTheme.labelSmall?.copyWith(
                 fontFamily: QCopyTypography.monoFontFamily,
-                fontSize: 9,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.2,
                 color: color,
               ),
             )
-          : Icon(icon, size: 20, color: color),
+          : Icon(icon, size: QCopyIconSize.md, color: color),
     );
   }
 }
@@ -382,8 +364,8 @@ class _FileBody extends StatelessWidget {
     final metaText = switch (status) {
       DownloadStatus.failed => _errorText(l10n),
       DownloadStatus.queued => l10n.fileListStatusQueued,
-      DownloadStatus.downloading => l10n.fileListStatusDownloading(
-          (downloadState.progress * 100).round()),
+      DownloadStatus.downloading =>
+        l10n.fileListStatusDownloading((downloadState.progress * 100).round()),
       _ => [
           _relativeTime(timestamp, l10n),
           if ((device ?? '').isNotEmpty)
@@ -398,44 +380,34 @@ class _FileBody extends StatelessWidget {
       _ => theme.colorScheme.onSurfaceVariant,
     };
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    // The two copy lines render through the shared [QCopyTileBody]. Its
+    // secondary line paints with `onSurfaceVariant`, so the status-driven
+    // colour (error red / progress accent) is carried by remapping that one
+    // role inside this subtree — the shared widget itself stays untouched.
+    final body = Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(onSurfaceVariant: metaColor),
+      ),
+      child: QCopyTileBody(
+        primary: meta.filename,
+        secondary: metaText,
+      ),
+    );
+
+    if (!pinned) return body;
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            if (pinned) ...[
-              Icon(
-                Icons.push_pin,
-                size: 12,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: QCopySpacing.space1),
-            ],
-            Expanded(
-              child: Text(
-                meta.filename,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: QCopyTypography.bodyMd,
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          metaText,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: QCopyTypography.bodySm,
-            color: metaColor,
+        Padding(
+          padding: const EdgeInsets.only(top: QCopySpacing.space1),
+          child: Icon(
+            Icons.push_pin,
+            size: QCopyIconSize.xs,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
+        const SizedBox(width: QCopySpacing.space1),
+        Expanded(child: body),
       ],
     );
   }
@@ -491,8 +463,11 @@ class _SizeColumn extends StatelessWidget {
   }
 }
 
-/// The row's single inline command: download / cancel / open / retry.
-class _PrimaryAction extends StatelessWidget {
+/// Row command icon button (download / cancel / open / retry): rendered
+/// through the shared [QCopyTileActionButton], with two local adaptations the
+/// shared part does not expose yet — the filled "Open" chip and a debounced
+/// tap so a double click cannot start two transfers.
+class _PrimaryAction extends StatefulWidget {
   const _PrimaryAction({
     super.key,
     required this.downloadState,
@@ -513,43 +488,103 @@ class _PrimaryAction extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
+  State<_PrimaryAction> createState() => _PrimaryActionState();
+}
+
+class _PrimaryActionState extends State<_PrimaryAction> {
+  /// Debounce window for row commands (functional guard, not motion).
+  static const Duration _kDebounce = Duration(milliseconds: 500);
+
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    // Cancelled on dispose so a row that disappears mid-debounce cannot
+    // leave a pending timer behind (this broke tests once before).
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _handleTap(VoidCallback? onTap) {
+    if (_debounce != null || onTap == null) return;
+    onTap();
+    _debounce = Timer(_kDebounce, () => _debounce = null);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final style = QCopyStyleProfile.of(context);
+    final downloadState = widget.downloadState;
+    final l10n = widget.l10n;
     final (icon, label, onTap, filled) = switch (downloadState.status) {
-      DownloadStatus.queued ||
-      DownloadStatus.downloading =>
-        (Icons.close, l10n.fileListButtonCancel, onCancel, false),
-      DownloadStatus.downloaded =>
-        (Icons.open_in_new, l10n.fileListButtonOpen, onOpen, true),
-      DownloadStatus.failed =>
-        (Icons.refresh, l10n.fileListButtonRetry, onRetry, false),
-      DownloadStatus.notDownloaded =>
-        (Icons.download_outlined, l10n.fileListButtonDownload, onDownload, false),
+      DownloadStatus.queued || DownloadStatus.downloading => (
+          Icons.close,
+          l10n.fileListButtonCancel,
+          widget.onCancel,
+          false
+        ),
+      DownloadStatus.downloaded => (
+          Icons.open_in_new,
+          l10n.fileListButtonOpen,
+          widget.onOpen,
+          true,
+        ),
+      DownloadStatus.failed => (
+          Icons.refresh,
+          l10n.fileListButtonRetry,
+          widget.onRetry,
+          false,
+        ),
+      DownloadStatus.notDownloaded => (
+          Icons.download_outlined,
+          l10n.fileListButtonDownload,
+          widget.onDownload,
+          false,
+        ),
     };
     final disabled = onTap == null ||
         (downloadState.status == DownloadStatus.failed &&
             !downloadState.isRetryable);
 
-    final button = _IconCommand(
+    final button = QCopyTileActionButton(
       icon: icon,
       tooltip: label,
-      onTap: disabled ? null : onTap,
-      foreground: filled ? scheme.onPrimary : scheme.primary,
-      background: filled ? scheme.primary : Colors.transparent,
+      onPressed: () => _handleTap(onTap),
+      color: filled ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
     );
 
+    // QCopyTileActionButton has no filled variant yet — the downloaded rows'
+    // primary "Open" chip keeps its accent block via a local wrapper.
+    Widget command = Container(
+      width: kRowCommandSize,
+      height: kRowCommandSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: filled ? theme.colorScheme.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(style.controlRadius),
+      ),
+      child: button,
+    );
+    if (disabled) {
+      command = IgnorePointer(
+        child: Opacity(opacity: QCopyAlpha.border, child: command),
+      );
+    }
+
     // Spring entrance for the "Open" command (UI §7.6.7).
-    if (downloadState.status == DownloadStatus.downloaded && !reduceMotion) {
+    if (downloadState.status == DownloadStatus.downloaded &&
+        !widget.reduceMotion) {
       return TweenAnimationBuilder<double>(
         tween: Tween(begin: 0.9, end: 1.0),
         duration: QCopyMotion.normal,
         curve: QCopyMotion.easeOut,
         builder: (context, scale, child) =>
             Transform.scale(scale: scale, child: child),
-        child: button,
+        child: command,
       );
     }
-    return button;
+    return command;
   }
 }
 
@@ -576,11 +611,17 @@ class _OverflowMenu extends StatelessWidget {
     if (onTogglePin == null && onDelete == null) {
       return const SizedBox(width: kRowCommandSize);
     }
+    final theme = Theme.of(context);
+    final style = QCopyStyleProfile.of(context);
     return PopupMenuButton<String>(
       tooltip: l10n.fileListMoreActions,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 160),
       position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(style.menuRadius),
+        side: BorderSide(color: theme.dividerColor),
+      ),
       onSelected: (value) => switch (value) {
         'pin' => onTogglePin?.call(),
         'save' => onSaveAs?.call(),
@@ -591,6 +632,7 @@ class _OverflowMenu extends StatelessWidget {
         if (onTogglePin != null)
           PopupMenuItem<String>(
             value: 'pin',
+            height: style.menuItemHeight,
             child: _menuRow(
               context,
               pinned ? Icons.push_pin : Icons.push_pin_outlined,
@@ -601,6 +643,7 @@ class _OverflowMenu extends StatelessWidget {
         if (canSaveAs && onSaveAs != null)
           PopupMenuItem<String>(
             value: 'save',
+            height: style.menuItemHeight,
             child: _menuRow(
               context,
               Icons.save_alt,
@@ -611,6 +654,7 @@ class _OverflowMenu extends StatelessWidget {
         if (onDelete != null)
           PopupMenuItem<String>(
             value: 'delete',
+            height: style.menuItemHeight,
             child: _menuRow(
               context,
               Icons.delete_outline,
@@ -622,7 +666,7 @@ class _OverflowMenu extends StatelessWidget {
       child: const SizedBox(
         width: 28,
         height: kRowCommandSize,
-        child: Center(child: Icon(Icons.more_horiz, size: 18)),
+        child: Center(child: Icon(Icons.more_horiz, size: QCopyIconSize.md)),
       ),
     );
   }
@@ -636,14 +680,17 @@ class _OverflowMenu extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(icon, size: 18, color: color ?? scheme.onSurfaceVariant),
+        Icon(
+          icon,
+          size: QCopyIconSize.md,
+          color: color ?? scheme.onSurfaceVariant,
+        ),
         const SizedBox(width: QCopySpacing.space3),
         Text(
           label,
-          style: TextStyle(
-            fontSize: QCopyTypography.bodyMd,
-            color: color ?? scheme.onSurface,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: color ?? scheme.onSurface,
+              ),
         ),
       ],
     );
@@ -653,69 +700,6 @@ class _OverflowMenu extends StatelessWidget {
 /// Row command icon button: 32px visual inside a 36px hit box, debounced so a
 /// double tap cannot start two transfers.
 const double kRowCommandSize = 36;
-
-class _IconCommand extends StatefulWidget {
-  const _IconCommand({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    required this.foreground,
-    required this.background,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final Color foreground;
-  final Color background;
-
-  @override
-  State<_IconCommand> createState() => _IconCommandState();
-}
-
-class _IconCommandState extends State<_IconCommand> {
-  Timer? _debounce;
-
-  void _handleTap() {
-    final onTap = widget.onTap;
-    if (_debounce != null || onTap == null) return;
-    onTap();
-    // Cancelled on dispose so a row that disappears mid-debounce cannot leave
-    // a pending timer behind.
-    _debounce = Timer(const Duration(milliseconds: 500), () => _debounce = null);
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final disabled = widget.onTap == null;
-    return Tooltip(
-      message: widget.tooltip,
-      child: Opacity(
-        opacity: disabled ? 0.38 : 1,
-        child: InkWell(
-          onTap: disabled ? null : _handleTap,
-          borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          child: Container(
-            width: kRowCommandSize,
-            height: kRowCommandSize,
-            decoration: BoxDecoration(
-              color: widget.background,
-              borderRadius: BorderRadius.circular(QCopyRadius.sm),
-            ),
-            alignment: Alignment.center,
-            child: Icon(widget.icon, size: 18, color: widget.foreground),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Progress riding the row's bottom edge (no second line, no layout shift).
 class _RowProgress extends StatelessWidget {
@@ -731,6 +715,8 @@ class _RowProgress extends StatelessWidget {
 
   /// The fill is painted directly: a determinate [LinearProgressIndicator]
   /// keeps its internal controller alive, which never settles a frame loop.
+  /// The fill is painted directly: a determinate [LinearProgressIndicator]
+  /// keeps its internal controller alive, which never settles a frame loop.
   Widget _track(double value, ColorScheme scheme) => ClipRRect(
         borderRadius: const BorderRadius.vertical(
           bottom: Radius.circular(QCopyRadius.md),
@@ -738,7 +724,7 @@ class _RowProgress extends StatelessWidget {
         child: SizedBox(
           height: 3,
           child: ColoredBox(
-            color: scheme.primary.withValues(alpha: 0.14),
+            color: scheme.primary.withValues(alpha: QCopyAlpha.soft),
             child: FractionallySizedBox(
               widthFactor: value,
               alignment: Alignment.centerLeft,

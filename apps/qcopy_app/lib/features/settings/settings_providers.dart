@@ -27,7 +27,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart'
     show NotificationPermissionStatus;
 import 'package:qcopy_app/platform/mobile/tcp_connection_tester.dart';
-import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline, logPipelineError;
+import 'package:qcopy_app/core/di/debug_log.dart'
+    show logPipeline, logPipelineError;
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';

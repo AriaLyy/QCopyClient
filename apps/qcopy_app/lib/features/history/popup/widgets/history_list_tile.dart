@@ -1,36 +1,46 @@
 // T-20: Clip list tile — renders one [RecentItem] in the history popup.
 //
-// Redesigned 2026-10 alongside the file list, keeping the 56 px row contract:
+// Converged on the shared component layer (style guide §5.2 / §11.1): the row's
+// selection + hover wash, the 3px Fluent leading indicator, the two-line body
+// and the inline actions all come from `qcopy_tile_parts`, and every metric is
+// read from the [QCopyStyleProfile] the host page declares (the history popup
+// scopes the Fluent family) or from [QCopyDesktopDimens]. Nothing here
+// hardcodes a radius, an alpha or a font size any more.
+//
+// Row contract, unchanged:
 //   [28 kind block] [title / meta] [pin][delete]
 //
-// Three things changed beyond colour:
-//   * Every text clip used to carry the same grey document glyph, so a URL, a
-//     path and a log line were visually identical. Text now classifies into
-//     url / path / code / plain, and file + image clips reuse the file list's
-//     kind ramp — one visual language across both surfaces.
-//   * The hover actions used to APPEAR inside the row, squeezing the text
-//     column every time the pointer crossed it. Their width is now reserved.
-//   * At a system text scale above ~1.2 the two text lines exceeded the fixed
-//     40 px content box and painted the yellow/black overflow stripes. The
-//     lines are now flexible inside a clipped row: the row keeps its height
-//     and the meta line yields instead of breaking the layout.
+// Two behaviours are deliberately local to this file:
+//   * Desktop hover reveals the actions (they stay invisible elsewhere), and
+//     their slot is always reserved so the text column cannot jump when the
+//     pointer crosses the row. Faded-out actions take no input — an invisible
+//     delete button must not be clickable.
+//   * The row height is a fixed contract, not a suggestion. [QCopyTileBody]
+//     does not shrink its own lines, so [_TileBody] gives it its natural
+//     height and lets the row's clip cut the meta line instead of painting the
+//     yellow/black overflow stripes (that bug shipped twice: 1 px at ~1.2
+//     scale, 10 px at ~1.5).
 //
 // All strings from AppLocalizations; all visual tokens from QCopyTokens.
 library;
 
 import 'package:flutter/material.dart';
-import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/text_clip_kind.dart';
-import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Row height (spec §7.1 — a fixed contract, not a suggestion).
-const double kHistoryRowHeight = 56;
+/// Row height (spec §7.1 — a fixed contract, not a suggestion). Two-line rows
+/// are taller than the profile's single-line height, so the desktop history
+/// dimension token is the source.
+const double kHistoryRowHeight = QCopyDesktopDimens.historyTileHeight;
 
 /// Width reserved for the pin + delete pair (always occupied, revealed on
-/// hover).
-const double kHistoryActionSlotWidth = 64;
+/// hover): one desktop action box each.
+const double kHistoryActionSlotWidth = QCopyDesktopDimens.touchTargetMin * 2;
 
 /// A single clip item row in the history popup list (spec §7.1).
 class HistoryListTile extends StatefulWidget {
@@ -70,14 +80,18 @@ class _HistoryListTileState extends State<HistoryListTile> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final style = QCopyStyleProfile.of(context);
+    final item = widget.item;
+    final isFile = item.type == ClipItemType.fileSmall ||
+        item.type == ClipItemType.fileLarge;
 
     // Faded-out actions must not swallow clicks on the empty slot.
-    final actionsVisible = _hovered || widget.item.pinned || widget.selected;
+    final actionsVisible = _hovered || item.pinned || widget.selected;
 
     final rowLabel = [
-      _primaryLabel(widget.item, l10n),
-      _secondaryLabel(widget.item, l10n),
-      if (widget.item.pinned) l10n.a11yItemPinnedState,
+      _primaryLabel(item, l10n),
+      _secondaryLabel(item, l10n),
+      if (item.pinned) l10n.a11yItemPinnedState,
     ].join(', ');
 
     return MouseRegion(
@@ -93,57 +107,52 @@ class _HistoryListTileState extends State<HistoryListTile> {
           onTap: widget.onSelect,
           child: Container(
             height: kHistoryRowHeight,
-            padding: const EdgeInsets.symmetric(
-              horizontal: QCopySpacing.space4,
+            padding: EdgeInsets.symmetric(
+              horizontal: style.gutter,
               vertical: QCopySpacing.space2,
             ),
-            decoration: BoxDecoration(
-              color: widget.selected
-                  ? scheme.surfaceContainerHighest
-                  : _hovered
-                      ? scheme.surfaceContainerHigh
-                      : null,
-              borderRadius: BorderRadius.circular(QCopyRadius.md),
+            decoration: qcopyTileDecoration(
+              context,
+              selected: widget.selected,
+              hovered: _hovered,
             ),
             clipBehavior: Clip.hardEdge,
             child: Row(
               children: [
-                _KindBlock(item: widget.item),
+                _KindBlock(item: item),
                 const SizedBox(width: QCopySpacing.space3),
                 Expanded(
-                  child: _Content(
-                    item: widget.item,
-                    l10n: l10n,
-                    selected: widget.selected,
+                  child: _TileBody(
+                    primary: _primaryLabel(item, l10n),
+                    secondary: _secondaryLabel(item, l10n),
+                    mono: isFile,
                   ),
                 ),
                 const SizedBox(width: QCopySpacing.space2),
                 // The slot is always there — only the buttons fade — so the
-                // text column cannot jump when the pointer arrives. While
-                // faded out they also take no input: an invisible delete
-                // button must not be clickable.
+                // text column cannot jump when the pointer arrives.
                 SizedBox(
                   width: kHistoryActionSlotWidth,
                   child: IgnorePointer(
                     ignoring: !actionsVisible,
                     child: AnimatedOpacity(
                       opacity: actionsVisible ? 1 : 0,
-                        duration: QCopyMotion.fast,
-                        curve: QCopyMotion.easeOut,
+                      duration: QCopyMotion.fast,
+                      curve: QCopyMotion.easeOut,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          _ActionButton(
-                            icon: widget.item.pinned
+                          _RowAction(
+                            icon: item.pinned
                                 ? Icons.push_pin
                                 : Icons.push_pin_outlined,
-                            tooltip: widget.item.pinned
+                            tooltip: item.pinned
                                 ? l10n.historyUnpinTooltip
                                 : l10n.historyPinTooltip,
-                            color: widget.item.pinned ? scheme.primary : null,
+                            color: item.pinned ? scheme.primary : null,
                             onPressed: widget.onTogglePin,
                           ),
-                          _ActionButton(
+                          _RowAction(
                             icon: Icons.delete_outline,
                             tooltip: l10n.historyDeleteTooltip,
                             color: scheme.error,
@@ -163,7 +172,11 @@ class _HistoryListTileState extends State<HistoryListTile> {
   }
 }
 
-/// 28 px kind block: what the clip IS, readable without reading its text.
+/// Kind block: what the clip IS, readable without reading its text.
+///
+/// File + image clips reuse the file list's kind ramp
+/// ([QCopyColors.fileKind]) so both surfaces colour-code the same way; text
+/// clips classify into url / path / code / plain.
 class _KindBlock extends StatelessWidget {
   const _KindBlock({required this.item});
 
@@ -173,6 +186,9 @@ class _KindBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final style = QCopyStyleProfile.of(context);
+    final isLight = theme.brightness == Brightness.light;
+
     final (IconData icon, Color color) = switch (item.type) {
       ClipItemType.image => (
           Icons.image_outlined,
@@ -183,15 +199,18 @@ class _KindBlock extends StatelessWidget {
     };
 
     return Container(
-      width: 28,
-      height: 28,
+      // Same leading glyph box as the file list's rows.
+      width: QCopyDesktopDimens.fileTileIconSize,
+      height: QCopyDesktopDimens.fileTileIconSize,
       alignment: Alignment.center,
       decoration: BoxDecoration(
+        // Tone-container ramp (tokens §5.1): lighter wash in light mode.
         color: color.withValues(
-            alpha: theme.brightness == Brightness.light ? 0.12 : 0.2),
-        borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          alpha: isLight ? QCopyAlpha.faint : QCopyAlpha.soft,
+        ),
+        borderRadius: BorderRadius.circular(style.controlRadius),
       ),
-      child: Icon(icon, size: 16, color: color),
+      child: Icon(icon, size: QCopyIconSize.sm, color: color),
     );
   }
 
@@ -219,54 +238,70 @@ class _KindBlock extends StatelessWidget {
   }
 }
 
-/// Title + meta, both single-line and both allowed to shrink: the row height
-/// is fixed, so an enlarged system font must cost a glyph, not the layout.
-class _Content extends StatelessWidget {
-  const _Content({
-    required this.item,
-    required this.l10n,
-    required this.selected,
+/// Title + meta through [QCopyTileBody], kept inside the row's fixed height.
+///
+/// The shared body lays its two lines out at their natural height and does not
+/// shrink them; giving it an unbounded max height (width stays bounded, so
+/// ellipsis still works) means its Column can never report a flex overflow. The
+/// [ClipRect] then cuts the copy at the row's content box — at a large text
+/// scaler the meta line yields while the row keeps its height, instead of
+/// painting the overflow stripes and breaking the layout.
+class _TileBody extends StatelessWidget {
+  const _TileBody({
+    required this.primary,
+    required this.secondary,
+    required this.mono,
   });
 
-  final RecentItem item;
-  final AppLocalizations l10n;
-  final bool selected;
+  final String primary;
+  final String secondary;
+  final bool mono;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isFile = item.type == ClipItemType.fileSmall ||
-        item.type == ClipItemType.fileLarge;
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        maxHeight: double.infinity,
+        child: QCopyTileBody(
+          primary: primary,
+          secondary: secondary,
+          primaryMono: mono,
+        ),
+      ),
+    );
+  }
+}
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            _primaryLabel(item, l10n),
-            style: isFile
-                ? TextStyle(
-                    fontSize: QCopyTypographyCompact.monoMd,
-                    fontWeight: FontWeight.w500,
-                    height: 1.25,
-                    color: theme.textTheme.bodyMedium?.color,
-                    fontFamily: QCopyTypography.monoFontFamily,
-                  )
-                : theme.textTheme.titleSmall?.copyWith(height: 1.25),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Flexible(
-          child: Text(
-            _secondaryLabel(item, l10n),
-            style: theme.textTheme.bodySmall?.copyWith(height: 1.2),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+/// [QCopyTileActionButton] plus this row's screen-reader contract.
+///
+/// The shared part carries the tooltip (which only contributes a `tooltip`
+/// semantic attribute, PRD §5 wants an accessible name + button role), so the
+/// [Semantics] wrapper stays here until the shared part owns it.
+class _RowAction extends StatelessWidget {
+  const _RowAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: QCopyTileActionButton(
+        icon: icon,
+        tooltip: tooltip,
+        color: color,
+        onPressed: onPressed,
+      ),
     );
   }
 }
@@ -303,44 +338,11 @@ String _secondaryLabel(RecentItem item, AppLocalizations l10n) {
 String _formatTime(int ms) {
   final now = DateTime.now().millisecondsSinceEpoch;
   final diff = now - ms;
-  if (diff < 60000) return 'now';
-  if (diff < 3600000) return '${diff ~/ 60000}m';
-  if (diff < 86400000) return '${diff ~/ 3600000}h';
-  return '${diff ~/ 86400000}d';
-}
-
-/// Hover/tap action icon button (spec §7.2 ghost button).
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.color,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        // PRD §5: explicit label for the icon-only row action.
-        button: true,
-        label: tooltip,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(QCopyRadius.xs),
-          child: Padding(
-            padding: const EdgeInsets.all(QCopySpacing.space1),
-            child: Icon(icon, size: 18, color: color ?? scheme.onSurfaceVariant),
-          ),
-        ),
-      ),
-    );
-  }
+  final oneMinute = const Duration(minutes: 1).inMilliseconds;
+  final oneHour = const Duration(hours: 1).inMilliseconds;
+  final oneDay = const Duration(days: 1).inMilliseconds;
+  if (diff < oneMinute) return 'now';
+  if (diff < oneHour) return '${diff ~/ oneMinute}m';
+  if (diff < oneDay) return '${diff ~/ oneHour}h';
+  return '${diff ~/ oneDay}d';
 }

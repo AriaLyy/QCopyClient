@@ -2,6 +2,8 @@
 //
 // Renders a compact pill chip showing the current download status:
 //   not-downloaded / queued / downloading (with %) / downloaded / failed.
+// Colour comes from the shared semantic tones (qcopyToneColor /
+// qcopyToneContainer), radius/alpha/icon size from the UI tokens.
 // Uses AnimatedSwitcher for smooth state transitions (UI §7.6.7) and
 // respects reduce-motion via MediaQuery.disableAnimationsOf.
 library;
@@ -25,7 +27,8 @@ class FileStatusBadge extends StatelessWidget {
   /// PRD §5: the badge state spoken for screen readers — e.g. "已下载 /
   /// 下载中 47% / 下载失败，可重试" — shared with the tile row label so the
   /// whole row announces one coherent status.
-  static String semanticsLabelFor(FileDownloadState state, AppLocalizations l10n) {
+  static String semanticsLabelFor(
+      FileDownloadState state, AppLocalizations l10n) {
     return switch (state.status) {
       DownloadStatus.notDownloaded => l10n.fileListStatusNotDownloaded,
       DownloadStatus.queued => l10n.fileListStatusQueued,
@@ -61,13 +64,16 @@ class FileStatusBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(QCopyRadius.pill),
-          border: Border.all(color: fgColor.withValues(alpha: 0.3), width: 1),
+          border: Border.all(
+            color: fgColor.withValues(alpha: QCopyAlpha.border),
+            width: 1,
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 12, color: fgColor),
+              Icon(icon, size: QCopyIconSize.xs, color: fgColor),
               const SizedBox(width: QCopySpacing.space1),
             ],
             Text(
@@ -97,51 +103,54 @@ class FileStatusBadge extends StatelessWidget {
   }
 
   /// Maps [state] to (label, foreground, background, icon).
+  ///
+  /// Fills go through [qcopyToneContainer] so the badge shares the banner /
+  /// status-card tone language instead of its own alphas.
   (String, Color, Color, IconData?) _resolveVisuals(
     FileDownloadState state,
     AppLocalizations l10n,
     ThemeData theme,
   ) {
-    final isLight = theme.brightness == Brightness.light;
+    final brightness = theme.brightness;
     switch (state.status) {
       case DownloadStatus.notDownloaded:
         return (
           l10n.fileListStatusNotDownloaded,
-          isLight ? QCopyColors.fgTertiaryLight : QCopyColors.fgTertiaryDark,
+          brightness == Brightness.light
+              ? QCopyColors.fgTertiaryLight
+              : QCopyColors.fgTertiaryDark,
           Colors.transparent,
           null,
         );
       case DownloadStatus.queued:
         return (
           l10n.fileListStatusQueued,
-          isLight ? QCopyColors.fgTertiaryLight : QCopyColors.fgTertiaryDark,
-          theme.colorScheme.surface,
+          brightness == Brightness.light
+              ? QCopyColors.fgTertiaryLight
+              : QCopyColors.fgTertiaryDark,
+          qcopyToneContainer(QCopyTone.neutral, brightness),
           Icons.schedule,
         );
       case DownloadStatus.downloading:
         final percent = (state.progress * 100).round();
         return (
           l10n.fileListStatusDownloading(percent),
-          isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
-          isLight ? QCopyColors.brandContainerLight : QCopyColors.brandContainerDark,
+          qcopyToneColor(QCopyTone.brand, brightness),
+          qcopyToneContainer(QCopyTone.brand, brightness),
           Icons.download,
         );
       case DownloadStatus.downloaded:
         return (
           l10n.fileListStatusDownloaded,
-          isLight ? QCopyColors.successLight : QCopyColors.successDark,
-          isLight
-              ? QCopyColors.successLight.withValues(alpha: 0.08)
-              : QCopyColors.successDark.withValues(alpha: 0.12),
+          qcopyToneColor(QCopyTone.success, brightness),
+          qcopyToneContainer(QCopyTone.success, brightness),
           Icons.check_circle_outline,
         );
       case DownloadStatus.failed:
         return (
           l10n.fileListStatusFailed,
-          isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark,
-          isLight
-              ? QCopyColors.dangerLight.withValues(alpha: 0.08)
-              : QCopyColors.dangerDark.withValues(alpha: 0.12),
+          qcopyToneColor(QCopyTone.danger, brightness),
+          qcopyToneContainer(QCopyTone.danger, brightness),
           Icons.error_outline,
         );
     }

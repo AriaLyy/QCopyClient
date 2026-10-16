@@ -1,30 +1,47 @@
 /// Shared building blocks for list tiles (style guide §5.2).
 ///
-/// The three list surfaces (history popup / files / assistant) keep their own
-/// row widgets but render selection, hover, two-line copy and inline actions
-/// through these parts so the language stays identical.
+/// The list surfaces (assistant / history popup / file list) keep their own row
+/// widgets but render selection, hover, two-line copy and inline actions
+/// through these parts. The corner radius, wash alphas and the leading
+/// selection indicator all come from the [QCopyStyleProfile] in force, so one
+/// implementation serves the Fluent and the macOS look instead of two.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-/// Selection / hover decoration for a list row: brand container fill on
-/// selection with a 3px leading bar, faint brand wash on hover (desktop).
+/// Selection / hover decoration for a list row.
+///
+/// Fluent marks the selected row with a 3px leading indicator; macOS uses a
+/// fuller accent wash and no bar — the difference is data ([QCopyStyleProfile]),
+/// not a second widget.
 BoxDecoration qcopyTileDecoration(
-  ThemeData theme, {
+  BuildContext context, {
   required bool selected,
   bool hovered = false,
-  double radius = QCopyRadius.md,
 }) {
+  final theme = Theme.of(context);
+  final style = QCopyStyleProfile.of(context);
+  final accent = theme.colorScheme.primary;
+
+  final Color? fill;
+  if (selected) {
+    fill = accent.withValues(alpha: style.rowSelectedAlpha);
+  } else if (hovered && style.hasHover) {
+    fill = accent.withValues(alpha: style.rowHoverAlpha);
+  } else {
+    fill = null;
+  }
+
+  final indicator = style.selectionIndicatorWidth;
   return BoxDecoration(
-    color: selected
-        ? theme.colorScheme.secondaryContainer
-        : hovered
-            ? theme.colorScheme.primary.withValues(alpha: QCopyAlpha.faint)
-            : null,
-    borderRadius: BorderRadius.circular(radius),
-    border: selected
-        ? Border(left: BorderSide(color: theme.colorScheme.primary, width: 3))
+    color: fill,
+    borderRadius: BorderRadius.circular(style.rowRadius),
+    border: selected && indicator > 0
+        ? Border(
+            left: BorderSide(color: accent, width: indicator),
+          )
         : null,
   );
 }
@@ -54,18 +71,24 @@ class QCopyTileActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = QCopyStyleProfile.of(context);
     return Tooltip(
       message: tooltip,
       child: SizedBox(
-        width: QCopyDesktopDimens.touchTargetMin,
-        height: QCopyDesktopDimens.touchTargetMin,
+        width: style.controlHeight <= 32
+            ? QCopyDesktopDimens.touchTargetMin
+            : QCopyCompactDimens.touchTargetMin,
+        height: style.controlHeight <= 32
+            ? QCopyDesktopDimens.touchTargetMin
+            : QCopyCompactDimens.touchTargetMin,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(QCopyRadius.xs),
+          borderRadius: BorderRadius.circular(style.controlRadius),
           child: Icon(
             icon,
             size: QCopyIconSize.md,
-            color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
+            color: color ?? theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -106,8 +129,7 @@ class QCopyTileBody extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleSmall?.copyWith(
             height: 1.2,
-            fontFamily:
-                primaryMono ? QCopyTypography.monoFontFamily : null,
+            fontFamily: primaryMono ? QCopyTypography.monoFontFamily : null,
             fontWeight: primaryMono ? FontWeight.w500 : null,
           ),
         ),

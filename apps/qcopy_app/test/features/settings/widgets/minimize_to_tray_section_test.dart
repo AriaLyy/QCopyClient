@@ -106,7 +106,8 @@ void main() {
     expect(tester.getSize(offHint).height, lessThan(44));
   });
 
-  testWidgets('toggling the switch persists AND flips the process-wide '
+  testWidgets(
+      'toggling the switch persists AND flips the process-wide '
       'notifier the window listener reads', (tester) async {
     final prefs = _MemoryPrefs()..value = true;
     await pumpSection(tester, prefs);

@@ -20,8 +20,10 @@ import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
-    show SessionPinChannel, mobileDownloadCacheBaseDirProvider,
-    mobileDownloadDepsProvider;
+    show
+        SessionPinChannel,
+        mobileDownloadCacheBaseDirProvider,
+        mobileDownloadDepsProvider;
 import 'package:qcopy_app/features/files/download_concurrency_controller.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
@@ -224,7 +226,8 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     final store = ref.read(fileListLocalStoreProvider);
     try {
       final items = await store.getRecent(kFileListLoadLimit);
-      logPipeline('files.load', '${items.length} file item(s) from local store');
+      logPipeline(
+          'files.load', '${items.length} file item(s) from local store');
       return FileListViewState(
         items: items,
         query: prev.query,
@@ -249,7 +252,8 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
   Future<void> refresh() async {
     final prev = state.valueOrNull;
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _load(prev ?? const FileListViewState(items: [])));
+    state = await AsyncValue.guard(
+        () => _load(prev ?? const FileListViewState(items: [])));
   }
 
   // -- Search / filter ----------------------------------------------------
@@ -342,7 +346,8 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     _concurrency.enqueue(
       storageKey,
       onProgress: (progress) {
-        _updateDownloadState(dedupHash, FileDownloadState.downloading(progress));
+        _updateDownloadState(
+            dedupHash, FileDownloadState.downloading(progress));
       },
     );
   }
@@ -353,8 +358,7 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     if (storageKey != null) {
       _concurrency.cancel(storageKey);
     }
-    _updateDownloadState(
-        dedupHash, FileDownloadState.notDownloaded());
+    _updateDownloadState(dedupHash, FileDownloadState.notDownloaded());
   }
 
   /// Retries a failed download if the error is retryable (AC-T24-3/4).
@@ -441,9 +445,8 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     final current = state.valueOrNull;
     if (current == null) return null;
     // dedupHash == storageKey for file_large (sha256 content addressing).
-    final direct = current.items
-        .where((i) => i.dedupHash == storageKey)
-        .firstOrNull;
+    final direct =
+        current.items.where((i) => i.dedupHash == storageKey).firstOrNull;
     if (direct != null) return direct.dedupHash;
     // Fall back to decoding payload.
     for (final item in current.items) {
@@ -526,9 +529,8 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
 
     final current = state.valueOrNull;
     if (current != null) {
-      final newItems = current.items
-          .where((i) => i.dedupHash != item.dedupHash)
-          .toList();
+      final newItems =
+          current.items.where((i) => i.dedupHash != item.dedupHash).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
     }
   }

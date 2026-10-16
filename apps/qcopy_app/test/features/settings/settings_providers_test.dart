@@ -93,9 +93,7 @@ Future<SettingsNotifier> _bootNotifier(
 }) async {
   // Seed the trust store before the notifier's build reads it.
   if (fingerprint != null) {
-    await container
-        .read(fingerprintStoreProvider)
-        .setFingerprint(fingerprint);
+    await container.read(fingerprintStoreProvider).setFingerprint(fingerprint);
   }
   if (hubAddress != null) {
     await container
@@ -231,8 +229,7 @@ void main() {
     expect((result as ConnectionTestFailure).reason, 'timeout');
   });
 
-  test('AC-T36-1 testConnection never probes an invalid address',
-      () async {
+  test('AC-T36-1 testConnection never probes an invalid address', () async {
     final tester = _ScriptedTester(
       const ConnectionTestResult.success(latencyMs: 1),
     );
@@ -259,7 +256,8 @@ void main() {
   // `host:port` (contract v1.2.1 §6) — NOT the REST `api_port` record.
   // -------------------------------------------------------------------------
 
-  test('AC-T36-1 build pre-loads the draft from the persisted hub gateway '
+  test(
+      'AC-T36-1 build pre-loads the draft from the persisted hub gateway '
       'address', () async {
     final container = ProviderContainer(overrides: [
       secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
@@ -384,11 +382,10 @@ void main() {
             'session endpoint');
   });
 
-  test('AC-T36-2 build loads the persisted fingerprint when paired',
-      () async {
+  test('AC-T36-2 build loads the persisted fingerprint when paired', () async {
     final container = ProviderContainer(overrides: [
-      fingerprintStoreProvider
-          .overrideWithValue(_FakeFingerprintStore(value: 'a1b2c3d4e5f6a7b8ff')),
+      fingerprintStoreProvider.overrideWithValue(
+          _FakeFingerprintStore(value: 'a1b2c3d4e5f6a7b8ff')),
     ]);
     addTearDown(container.dispose);
 
@@ -416,8 +413,8 @@ void main() {
   test('AC-T36-2 fingerprintDisplay formats the first 8 bytes as two groups',
       () async {
     final container = ProviderContainer(overrides: [
-      fingerprintStoreProvider
-          .overrideWithValue(_FakeFingerprintStore(value: '0011223344556677aabb')),
+      fingerprintStoreProvider.overrideWithValue(
+          _FakeFingerprintStore(value: '0011223344556677aabb')),
     ]);
     addTearDown(container.dispose);
 

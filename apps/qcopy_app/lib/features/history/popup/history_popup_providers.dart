@@ -236,9 +236,8 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
 
     final current = state.valueOrNull;
     if (current != null) {
-      final newItems = current.items
-          .where((i) => i.dedupHash != item.dedupHash)
-          .toList();
+      final newItems =
+          current.items.where((i) => i.dedupHash != item.dedupHash).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
     }
   }

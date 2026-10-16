@@ -2,10 +2,11 @@
 ///
 /// A tinted message row — always pairs an icon and text, never colour alone.
 /// Used by the pairing-guide steps, the settings warning bars and the
-/// missed-files notice.
+/// missed-files notice. Corner radius follows the [QCopyStyleProfile].
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// Toned banner: container fill + soft border + leading glyph + copy.
@@ -38,6 +39,7 @@ class QCopyBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final style = QCopyStyleProfile.of(context);
     final color = qcopyToneColor(tone, theme.brightness);
     final surface = qcopyToneContainer(tone, theme.brightness);
 
@@ -45,7 +47,7 @@ class QCopyBanner extends StatelessWidget {
       padding: const EdgeInsets.all(QCopySpacing.space3),
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(QCopyRadius.md),
+        borderRadius: BorderRadius.circular(style.rowRadius),
         border: Border.all(color: color.withValues(alpha: QCopyAlpha.border)),
       ),
       child: Row(

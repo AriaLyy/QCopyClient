@@ -671,6 +671,9 @@ void main() {
       expect(find.text(title), findsOneWidget,
           reason: 'doubled header: $title');
     }
+    // The list is lazy and the loop above ended at the last group, so bring
+    // the autostart row back on screen before counting it.
+    await _show(tester, find.text(l10n.settingsAutostart));
     expect(find.text(l10n.settingsAutostart), findsOneWidget);
   });
 
