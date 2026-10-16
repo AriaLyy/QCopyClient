@@ -1,8 +1,8 @@
-// UNVERIFIED-ON-MACOS: this file was authored on a Windows host and has NOT
-// been compiled or run against a real macOS build. A Mac user must build
-// (`flutter build macos` / `flutter run -d macos`) and work through the
-// manual checklist in apps/qcopy_app/README.md before trusting any
-// behaviour below.
+// COMPILES-ON-MACOS: authored on a Windows host; the two compile errors that
+// surfaced on the first real macOS build (FlutterViewController binaryMessenger
+// access, NSPasteboard option-key type) are fixed and `flutter build macos`
+// passes. The runtime manual checklist in apps/qcopy_app/README.md still
+// applies before trusting any behaviour below.
 //
 // T-17 / D-F01: native NSPasteboard bridge for the macOS clipboard arm.
 //
@@ -19,7 +19,7 @@
 //   writeFilePaths  : [String] -> Bool  file-URL references for the paths
 //
 // Registration (MainFlutterWindow.swift, awakeFromNib):
-//   MacosPasteboardChannel.register(with: flutterViewController.binaryMessenger)
+//   MacosPasteboardChannel.register(with: flutterViewController.engine.binaryMessenger)
 
 import Cocoa
 import FlutterMacOS
@@ -81,11 +81,15 @@ final class MacosPasteboardChannel: NSObject {
       pasteboard.clearContents()
       result(pasteboard.setData(data, forType: .png))
     case "readFilePaths":
+      // NSPasteboard.readObjects yields NSURL instances; NSPasteboard owns the
+      // option-key type (not NSURL — the struct overlay has no such member).
+      // Bridging per element (`as URL`) because [NSURL] → [URL] cannot be a
+      // single conditional cast (URL is a struct).
       let urls = pasteboard.readObjects(
         forClasses: [NSURL.self],
-        options: [NSURL.ReadingOptionKey.urlReadingFileURLsOnly: true]
-      ) as? [URL]
-      result(urls?.map { $0.path })
+        options: [NSPasteboard.ReadingOptionKey.urlReadingFileURLsOnly: true]
+      ) as? [NSURL]
+      result(urls?.map { ($0 as URL).path })
     case "writeFilePaths":
       guard let paths = call.arguments as? [String] else {
         result(FlutterError(

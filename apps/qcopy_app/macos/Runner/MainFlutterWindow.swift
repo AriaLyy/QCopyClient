@@ -1,9 +1,9 @@
 import Cocoa
 import FlutterMacOS
 
-// UNVERIFIED-ON-MACOS: the MacosPasteboardChannel registration below was
-// authored on a Windows host; compile + run the manual checklist in
-// apps/qcopy_app/README.md on a real macOS host before trusting it.
+// Compiles on macOS (the original authoring happened on a Windows host, where
+// `flutter build macos` never ran). The runtime manual checklist in
+// apps/qcopy_app/README.md still applies before trusting the bridge.
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -16,7 +16,7 @@ class MainFlutterWindow: NSWindow {
     // Dart counterpart: lib/platform/desktop/macos_pasteboard_backend.dart
     // (`com.qcopy.desktop/pasteboard`). Must be registered before/alongside
     // the generated plugins; it only touches this view controller's messenger.
-    MacosPasteboardChannel.register(with: flutterViewController.binaryMessenger)
+    MacosPasteboardChannel.register(with: flutterViewController.engine.binaryMessenger)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
