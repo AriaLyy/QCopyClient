@@ -339,13 +339,29 @@ history 弹窗、桌面 files 三套列表；移动 QR 引导与桌面 5 步引�
 是同一棵树，只有居中断点不同。
 
 **pairing guide —— `guide_frame.dart` 一套词汇表。**
-页面结构＝标题行（`_GuideTitleBar`，品牌方块＋向导名，替代通用 AppBar）→ 步进条
-→ `PageView`（discovery / hostInput / fingerprint / handshake，滑动禁用，状态机
-驱动）→ 窗口级 `GuideActionBar`（页面持有，步骤不各自画按钮，保证 CTA 位置与高度
-恒定）。步骤内容只允许用 `GuideStepBody`（标题+引导语+滚动区）、`GuidePanel`
-（带 `_PanelBadge` 的分组卡）、`GuideFactRow`、`GuideFieldLabel`；着色消息一律走
-全局 `QCopyBanner`。宽度只影响两处：内容封顶限宽与 `actionStackBreakpoint` 以下
-动作条改为整宽堆叠。
+页面结构＝标题行（`_GuideTitleBar`，品牌方块＋向导名，替代通用 AppBar）→ **命名分段
+进度轨** → `PageView`（discovery / hostInput / fingerprint / handshake，滑动禁用，
+状态机驱动）→ 窗口级 `GuideActionBar`（页面持有，步骤不各自画按钮，保证 CTA 位置与
+高度恒定）。
+
+顶部进度轨是 `PairingStepIndicator` 的**分段轨**，不是圆圈式 stepper：宽窗
+（≥`QCopyGuideDimens.railCompactBreakpoint`＝520）四段步骤名一次排开，每段
+`图标 + 标签 + 4px 下划线轨`，已完成段打勾并降透明度、当前段加粗着色、未到达段用
+fgTertiary；窄窗收成一行「图标 + 当前段名 + n/m」＋一条 `AnimatedFractionallySizedBox`
+进度线。进度不只靠颜色表达，且整条轨对外只报一条
+`pairingGuideStepAnnouncement` 朗读。
+
+步骤内容只允许用 `GuideStepBody`（标题+引导语+滚动区）、`GuidePanel`（带
+`_PanelBadge` 的分组卡，可带 `trailing` 动作）、`GuideFactRow`、`GuideFieldLabel`；
+着色消息一律走全局 `QCopyBanner`。既有版式里这些细节都属于"样式"，不得替换成简化版：
+discovery 扫描中是**骨架三行 + 呼吸动画 + 入场错峰**、命中中枢是 44px 缩略方块卡；
+hostInput 两个字段都带 `GuideFieldLabel` 提示行与**粘贴按钮**、Enter 提交、地址支持
+粘贴 URL 抽取 host:port；fingerprint 是**四个 4-hex 方块 + 复制按钮 + 分隔线 + 地址
+fact 行**，匹配/不匹配在**动作条**上（不在步骤里放单选钮）。
+
+宽度在向导里只影响三处：内容封顶 `maxContentWidth`、进度轨的
+`railCompactBreakpoint`、动作条的 `actionStackBreakpoint`（以下改整宽堆叠）——
+不存在按平台分叉的第二棵树。
 
 **聊天/列表族（fluent）** —— assistant、history 弹窗、files 三面的搜索框、筛选
 菜单、行选中/hover、两行文本、空态四件套共用同一实现；气泡圆角等形状读

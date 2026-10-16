@@ -141,7 +141,10 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
                   child: Column(
                     children: [
                       _GuideTitleBar(title: l10n.pairingGuideTitle),
-                      PairingStepIndicator(currentStep: state.step),
+                      PairingStepIndicator(
+                        currentStep: state.step,
+                        isFailure: state.step == PairingStep.failure,
+                      ),
                       Expanded(
                         child: PageView(
                           controller: _pageController,
@@ -231,6 +234,7 @@ class _GuideActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
 
     Widget? leading;
     final actions = <Widget>[];
@@ -261,11 +265,27 @@ class _GuideActions extends StatelessWidget {
       case PairingStep.fingerprint:
         leading = _BackButton(onPressed: notifier.retryFromHostInput);
         actions.add(
+          TextButton(
+            onPressed: () {
+              notifier.setFingerprintConfirm(FingerprintConfirm.mismatch);
+              showFingerprintMismatchDialog(context, l10n, notifier);
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: theme.brightness == Brightness.light
+                  ? QCopyColors.dangerLight
+                  : QCopyColors.dangerDark,
+            ),
+            child: Text(l10n.pairingGuideFingerprintMismatch),
+          ),
+        );
+        actions.add(
           FilledButton(
-            // Enabled only after the in-step match radio picks "match";
-            // a mismatch pick raises the abort dialog on the step itself.
-            onPressed:
-                state.isFingerprintConfirmed ? notifier.confirmAndPair : null,
+            // The match press is the confirmation (BR-P10) — AUTH_PROOF only
+            // goes out after it.
+            onPressed: () {
+              notifier.setFingerprintConfirm(FingerprintConfirm.match);
+              notifier.confirmAndPair();
+            },
             child: Text(l10n.pairingGuideConfirmContinue),
           ),
         );

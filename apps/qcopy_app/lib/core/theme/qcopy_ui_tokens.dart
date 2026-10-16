@@ -621,8 +621,15 @@ abstract final class QCopyGuideDimens {
   /// Maximum width of the guide content column on wide windows.
   static const double maxContentWidth = 680;
 
+  /// Window content width below which the progress rail collapses to its
+  /// compact form.
+  static const double railCompactBreakpoint = 520;
+
   /// Action bar content width below which the buttons stack full-width.
   static const double actionStackBreakpoint = 480;
+
+  /// Leading thumbnail in a discovered-hub row.
+  static const double hubThumbSize = 44;
 
   /// Height of the persistent bottom action bar (excluding safe area).
   static const double actionBarHeight = 72;

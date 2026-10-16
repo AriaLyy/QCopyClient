@@ -1,20 +1,22 @@
-// T-22 (UI §6.1 step-1): host:port + pairing-code input form.
+// T-22 (UI §6.1 step-1): hub address + pairing-code input form.
 //
-// Validates host:port on focus loss (reusing the settings validator), shows
-// the one-time pairing code (contract v1.2 §5), and the action bar calls
-// startPairing on submit. Errors stay next to the field they belong to; the
-// connection failure surfaces as a banner instead of a raw exception line.
+// Two labelled fields with persistent helper text, blur validation on the
+// address, and a paste affordance on both. Errors stay next to the field they
+// belong to; the connection failure surfaces as a banner with a retry action
+// instead of a raw exception line. CTAs live in the window action bar, and
+// Enter submits the form.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
-import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-/// Step 1: host:port + pairing ID input (AC-T22-1).
+/// Step 1: host:port + pairing code input (AC-T22-1).
 class StepHostInput extends ConsumerStatefulWidget {
   /// Creates the host input step.
   const StepHostInput({super.key});
@@ -27,33 +29,75 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
   final _hostController = TextEditingController();
   final _idController = TextEditingController();
   final _hostFocus = FocusNode();
-  bool _hostInit = false;
+  final _idFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _hostFocus.addListener(_validateHostOnBlur);
+  }
 
   @override
   void dispose() {
     _hostController.dispose();
     _idController.dispose();
     _hostFocus.dispose();
+    _idFocus.dispose();
     super.dispose();
   }
 
-  void _onHostFocusChange() {
+  void _validateHostOnBlur() {
     if (!_hostFocus.hasFocus) {
       ref.read(pairingGuideNotifierProvider.notifier).validateHostPort();
     }
+  }
+
+  Future<void> _pastePairingCode() async {
+    final text = await _clipboardText();
+    if (text == null) return;
+    _idController.text = text;
+    ref.read(pairingGuideNotifierProvider.notifier).setPairingCode(text);
+  }
+
+  Future<void> _pasteHost() async {
+    final text = await _clipboardText();
+    if (text == null) return;
+    final value = _extractAddress(text);
+    _hostController.text = value;
+    ref.read(pairingGuideNotifierProvider.notifier).setHostPort(value);
+  }
+
+  Future<String?> _clipboardText() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    return (text == null || text.isEmpty) ? null : text;
+  }
+
+  /// Accepts a pasted URL like `https://192.168.1.10:8443/` as well as a bare
+  /// `host:port`, so a copy from the browser address bar still works.
+  String _extractAddress(String raw) {
+    final uri = Uri.tryParse(raw);
+    if (uri != null && uri.hasAuthority && uri.host.isNotEmpty) {
+      final port = uri.hasPort ? ':${uri.port}' : '';
+      return '${uri.host}$port';
+    }
+    return raw;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final state = ref.watch(pairingGuideNotifierProvider);
+    final notifier = ref.read(pairingGuideNotifierProvider.notifier);
 
-    // Sync controller with state once (on first build or when step changes).
-    if (!_hostInit) {
+    // State is the source of truth: a hub picked on step 0 pre-fills the
+    // address, and this page may be built before or after that happens. Only
+    // assign when the strings differ, so typing never resets the caret.
+    if (state.hostPort != _hostController.text) {
       _hostController.text = state.hostPort;
+    }
+    if (state.pairingCode != _idController.text) {
       _idController.text = state.pairingCode;
-      _hostInit = true;
-      _hostFocus.addListener(_onHostFocusChange);
     }
 
     return GuideStepBody(
@@ -71,29 +115,58 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
               TextField(
                 controller: _hostController,
                 focusNode: _hostFocus,
-                onChanged:
-                    ref.read(pairingGuideNotifierProvider.notifier).setHostPort,
-                style: TextStyle(fontFamily: QCopyTypography.monoFontFamily),
+                onChanged: notifier.setHostPort,
+                onSubmitted: (_) => notifier.startPairing(),
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.url],
+                keyboardType: TextInputType.url,
+                style: const TextStyle(
+                  fontFamily: QCopyTypography.monoFontFamily,
+                ),
                 decoration: InputDecoration(
                   hintText: l10n.pairingGuideHostHint,
                   errorText: state.hostPortError != null
                       ? l10n.pairingGuideHostError
                       : null,
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.content_paste, size: 18),
+                    tooltip: l10n.pairingGuidePaste,
+                    onPressed: _pasteHost,
+                  ),
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: QCopyCompactDimens.touchTargetMin,
+                    minHeight: QCopyCompactDimens.touchTargetMin,
+                  ),
                 ),
               ),
               const SizedBox(height: QCopySpacing.space4),
+              GuideFieldLabel(
+                l10n.pairingGuidePairingCodeLabel,
+                hint: l10n.pairingGuidePairingIdHelper,
+              ),
               TextField(
                 controller: _idController,
-                onChanged: ref
-                    .read(pairingGuideNotifierProvider.notifier)
-                    .setPairingCode,
-                style: TextStyle(fontFamily: QCopyTypography.monoFontFamily),
+                focusNode: _idFocus,
+                onChanged: notifier.setPairingCode,
+                onSubmitted: (_) => notifier.startPairing(),
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(
+                  fontFamily: QCopyTypography.monoFontFamily,
+                ),
                 decoration: InputDecoration(
-                  labelText: l10n.pairingGuidePairingCodeLabel,
                   hintText: l10n.pairingGuidePairingCodeHint,
                   errorText: state.pairingCodeError != null
                       ? l10n.pairingGuidePairingCodeError
                       : null,
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.content_paste, size: 18),
+                    tooltip: l10n.pairingGuidePaste,
+                    onPressed: _pastePairingCode,
+                  ),
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: QCopyCompactDimens.touchTargetMin,
+                    minHeight: QCopyCompactDimens.touchTargetMin,
+                  ),
                 ),
               ),
             ],
@@ -106,6 +179,11 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
             icon: Icons.cloud_off,
             message: l10n.pairingGuideHelloError(_shorten(state.connectError!)),
             detail: l10n.pairingGuideFailNetwork,
+            action: IconButton(
+              icon: const Icon(Icons.refresh, size: 18),
+              tooltip: l10n.pairingGuideNext,
+              onPressed: state.isConnecting ? null : notifier.startPairing,
+            ),
           ),
           const SizedBox(height: QCopySpacing.space4),
         ],

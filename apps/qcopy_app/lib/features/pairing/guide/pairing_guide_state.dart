@@ -118,10 +118,6 @@ class PairingGuideState {
 
   // -- Computed helpers --
 
-  /// Whether the fingerprint is confirmed (match selected).
-  bool get isFingerprintConfirmed =>
-      fingerprintConfirm == FingerprintConfirm.match;
-
   /// Whether the host:port and pairing code are both valid for the Next button.
   bool get canProceedFromHostInput =>
       hostPort.isNotEmpty &&
