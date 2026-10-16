@@ -28,6 +28,8 @@ class TrayL10n {
     required this.menuStatusPaused,
     required this.menuPause,
     required this.menuResume,
+    required this.menuFiles,
+    required this.menuAssistant,
     required this.menuSettings,
     required this.menuRepairPairing,
     required this.menuQuit,
@@ -53,6 +55,8 @@ class TrayL10n {
       menuStatusPaused: l10n.trayMenuStatusPaused,
       menuPause: l10n.trayMenuPause,
       menuResume: l10n.trayMenuResume,
+      menuFiles: l10n.trayMenuFiles,
+      menuAssistant: l10n.trayMenuAssistant,
       menuSettings: l10n.trayMenuSettings,
       menuRepairPairing: l10n.trayMenuRepairPairing,
       menuQuit: l10n.trayMenuQuit,
@@ -76,6 +80,8 @@ class TrayL10n {
         menuStatusPaused = '● Paused',
         menuPause = 'Pause sync',
         menuResume = 'Resume sync',
+        menuFiles = 'Files',
+        menuAssistant = 'Assistant',
         menuSettings = 'Settings…',
         menuRepairPairing = 'Repair pairing…',
         menuQuit = 'Quit QCopy',
@@ -95,6 +101,8 @@ class TrayL10n {
   final String menuStatusPaused;
   final String menuPause;
   final String menuResume;
+  final String menuFiles;
+  final String menuAssistant;
   final String menuSettings;
   final String menuRepairPairing;
   final String menuQuit;

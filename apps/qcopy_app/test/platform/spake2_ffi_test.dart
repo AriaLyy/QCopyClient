@@ -8,7 +8,6 @@
 @TestOn('vm')
 library;
 
-import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/spake2_ffi.dart';
@@ -25,9 +24,10 @@ void _probe() {
   }
 }
 
-List<int> get _password => List<int>.filled(32, 0x42);
-List<int> get _idA => utf8.encode('30A2D951');
-List<int> get _idB => utf8.encode('qcopy-hub');
+// New kernel seam takes strings and derives the bytes itself
+// (deriveSpake2Password + idA=pairingId + idB=kSpake2IdB).
+const String _password = '123456';
+const String _pairingId = '30A2D951';
 
 void main() {
   _probe();
@@ -35,7 +35,7 @@ void main() {
   group('FfiSpake2Client', () {
     test('start yields a full A-side message', () {
       final session =
-          _client!.start(password: _password, idA: _idA, idB: _idB);
+          _client!.start(password: _password, pairingId: _pairingId);
       final message = session.publicKey();
 
       expect(message, hasLength(33));
@@ -44,9 +44,9 @@ void main() {
 
     test('every start draws a fresh scalar', () {
       final first =
-          _client!.start(password: _password, idA: _idA, idB: _idB).publicKey();
+          _client!.start(password: _password, pairingId: _pairingId).publicKey();
       final second =
-          _client!.start(password: _password, idA: _idA, idB: _idB).publicKey();
+          _client!.start(password: _password, pairingId: _pairingId).publicKey();
 
       expect(first, isNot(equals(second)));
     });
@@ -56,8 +56,8 @@ void main() {
       // back into an A-side session must be rejected rather than silently
       // deriving a key. Reaching that verdict proves the 33-byte peer buffer
       // really crossed the FFI boundary intact.
-      final first = _client!.start(password: _password, idA: _idA, idB: _idB);
-      final second = _client!.start(password: _password, idA: _idA, idB: _idB);
+      final first = _client!.start(password: _password, pairingId: _pairingId);
+      final second = _client!.start(password: _password, pairingId: _pairingId);
 
       expect(
         () => first.finish(second.publicKey()),
@@ -71,7 +71,7 @@ void main() {
 
     test('finish refuses a peer message that is not part of the exchange', () {
       final session =
-          _client!.start(password: _password, idA: _idA, idB: _idB);
+          _client!.start(password: _password, pairingId: _pairingId);
 
       expect(
         () => session.finish(List<int>.filled(33, 0)),
@@ -81,7 +81,7 @@ void main() {
 
     test('a session cannot be finished twice', () {
       final session =
-          _client!.start(password: _password, idA: _idA, idB: _idB);
+          _client!.start(password: _password, pairingId: _pairingId);
       final garbage = List<int>.filled(33, 0);
 
       expect(() => session.finish(garbage), throwsA(isA<Spake2ShimException>()));

@@ -6,10 +6,11 @@
 //   X-QCopy-Device : <device_id>
 //   X-QCopy-Ts     : <unix_ms>
 //   X-QCopy-Nonce  : <16-byte hex>
-//   X-QCopy-Sig    : base64(ed25519_sign(canonical_str, device_privkey))
+//   X-QCopy-Sig    : ed25519:<base64(ed25519_sign(canonical_str, device_privkey))>
 //
-// Canonical string (protocol contract §3.2):
-//   canonical_str = "${method}\n${path}\n${ts}\n${nonce}\n${body_sha256_hex}"
+// Canonical string — the hub's BR-P07 form (hub/crates/api/src/auth_rest):
+//
+//   METHOD\nPATH\nSORTED_QUERY\nTS\nNONCE\nBODY_SHA256_HEX
 //
 // - method is uppercased (GET/POST/DELETE/PUT).
 // - path includes the query string.
@@ -66,9 +67,17 @@ class RestSigner {
     final ts = DateTime.now().millisecondsSinceEpoch.toString();
     final nonce = _generateNonceHex();
 
-    // Contract §3.2: method uppercased, path carries the query string.
+    // Canonical string — the HUB's BR-P07 form, which the contract §3.2 text
+    // predates: METHOD / PATH / SORTED_QUERY / TS / NONCE / body-hash, each
+    // \n-terminated. The query line carries the raw `key=value` pairs sorted
+    // by key; an empty query renders as an EMPTY LINE (the hub always emits
+    // it — hub/crates/api/src/auth_rest/canonical.rs).
+    final upper = method.toUpperCase();
+    final q = pathWithQuery.indexOf('?');
+    final path = q >= 0 ? pathWithQuery.substring(0, q) : pathWithQuery;
+    final rawQuery = q >= 0 ? pathWithQuery.substring(q + 1) : '';
     final canonical =
-        '${method.toUpperCase()}\n$pathWithQuery\n$ts\n$nonce\n$bodySha256Hex';
+        '$upper\n$path\n${_sortedQuery(rawQuery)}\n$ts\n$nonce\n$bodySha256Hex';
 
     // Delegate signing to the platform keystore (private key never leaves it).
     final signature =
@@ -78,8 +87,25 @@ class RestSigner {
       'X-QCopy-Device': _deviceId,
       'X-QCopy-Ts': ts,
       'X-QCopy-Nonce': nonce,
-      'X-QCopy-Sig': signature,
+      // The hub requires the algorithm-tagged form (SIG_PREFIX "ed25519:"),
+      // hub/crates/api/src/auth_rest/mod.rs — a bare base64 value fails
+      // header parsing with 401 INVALID_FORMAT.
+      'X-QCopy-Sig': 'ed25519:$signature',
     };
+  }
+
+  /// Renders the raw query string the way the hub's canonical builder does:
+  /// raw (no percent-decoding) `key=value` pairs sorted ascending by key and
+  /// joined by `&`; an empty query is an empty string.
+  String _sortedQuery(String rawQuery) {
+    if (rawQuery.isEmpty) return '';
+    final pairs = rawQuery.split('&').where((p) => p.isNotEmpty).toList();
+    pairs.sort((a, b) {
+      final ak = a.split('=').first;
+      final bk = b.split('=').first;
+      return ak.compareTo(bk);
+    });
+    return pairs.join('&');
   }
 
   /// Generates a fresh [_nonceByteLength]-byte lowercase hex nonce.

@@ -17,6 +17,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
@@ -35,17 +36,18 @@ final broadcastIncomingProvider = Provider<Stream<MessageEnvelope>>((ref) {
 
 /// Notification-availability gate for the file-notification path (A12).
 ///
-/// Android: the T-27 permission surface — granted → notify normally, denied or
-/// unknown → receipts degrade to the in-app banner. Desktop: there is no
-/// per-app notification permission to consult (local_notifier drives both the
-/// macOS user notification center and Windows Toasts), so receipts always
-/// notify and the mobile permission seam is never resolved on those hosts.
+/// Resolves the T-27 permission surface: granted → notify normally; denied
+/// or unknown → the receipts degrade to the in-app banner.
+///
+/// Desktop hosts are a NO-GATE (`#19`): there is no POST_NOTIFICATIONS
+/// runtime prompt, [mobileNotificationsProvider] is iOS-reserved here
+/// (reading it throws), and the resident arms are [DesktopNotification] /
+/// local_notifier toasts — so the checker answers `true` without ever
+/// touching the mobile surface. Android keeps the real permission check.
 final broadcastNotificationsEnabledProvider =
     Provider<Future<bool> Function()>((ref) {
-  if (hostIsDesktopArm) {
-    return () async => true;
-  }
   return () async {
+    if (Platform.isWindows || Platform.isMacOS) return true;
     final status = await ref.read(mobileNotificationsProvider).permissionStatus();
     return status == NotificationPermissionStatus.granted;
   };
@@ -102,6 +104,9 @@ final mobileBroadcastServiceProvider = Provider<MobileBroadcastService>((ref) {
           );
     },
     labels: () => ref.read(broadcastLabelsProvider),
+    // Received clips land in the cache + live feed (assistant chat shows
+    // them in place, not only after the next resync).
+    ledger: ref.watch(clipLedgerProvider),
   );
   unawaited(service.start());
   ref.onDispose(() => unawaited(service.stop()));
@@ -128,11 +133,6 @@ final broadcastToastEventsProvider =
 
 /// Merged notification-tap events (cold-start + foreground) for the
 /// assistant deep-link (US-T06 AC2).
-///
-/// Desktop taps are bridged straight to the window-intent bus by the
-/// notification arm in `platform_providers.dart`, so on those hosts this
-/// stream stays empty rather than resolving the mobile permission seam.
 final notificationTapsProvider = StreamProvider<NotificationTap>((ref) async* {
-  if (hostIsDesktopArm) return;
   yield* ref.watch(mobileNotificationsProvider).taps;
 });

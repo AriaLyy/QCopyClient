@@ -1,100 +1,137 @@
-// One-off generator for the macOS tray template icons (run from apps/qcopy_app).
+// Generates the Windows tray icon set (assets/icons/win/*.ico).
+//
+// tray_manager's Windows backend loads icons with LoadImage(LR_LOADFROMFILE)
+// from a REAL FILE PATH — and LoadImage reads .ico/.bmp/.cur only, **NOT
+// .png**: a PNG silently registers an INVISIBLE tray icon. The set is
+// therefore encoded as .ico, shipped as bundled assets, and extracted to disk
+// at runtime (WindowsTray._extractedPath). Single source of the artwork: run
+// from apps/qcopy_app with `dart run tool/gen_tray_icons.dart`.
+//
+// 32×32 RGBA: a brand disc + a white "Q" drawn from primitives (ring + tail),
+// plus per-state overlays (status dot / pause bars / rotating reconnect arc).
+library;
+
 import 'dart:io';
-import 'dart:math' as math;
+import 'dart:math';
+
 import 'package:image/image.dart' as img;
 
-final _black = img.ColorRgba8(0, 0, 0, 255);
-final _clear = img.ColorRgba8(0, 0, 0, 0);
-const _size = 36;
-
-typedef _Inside = bool Function(int x, int y);
-
-/// Direct pixel painter — no blending, so alpha 0 truly erases.
-void _paint(img.Image im, _Inside inside, img.ColorRgba8 color) {
-  for (var y = 0; y < im.height; y++) {
-    for (var x = 0; x < im.width; x++) {
-      if (inside(x, y)) im.setPixelRgba(x, y, color.r, color.g, color.b, color.a);
-    }
-  }
-}
-
-_Inside _bar(int x1, int y1, int x2, int y2) =>
-    (x, y) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
-
-_Inside _disc(int cx, int cy, int r) =>
-    (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-
-_Inside _ring(int cx, int cy, int rOuter, int rInner) =>
-    (x, y) => _disc(cx, cy, rOuter)(x, y) && !_disc(cx, cy, rInner)(x, y);
-
-_Inside _any(Iterable<_Inside> parts) {
-  final list = List<_Inside>.of(parts);
-  return (x, y) => list.any((p) => p(x, y));
-}
-
-_Inside _all(Iterable<_Inside> parts) {
-  final list = List<_Inside>.of(parts);
-  return (x, y) => list.every((p) => p(x, y));
-}
-
-_Inside _not(_Inside p) => (x, y) => !p(x, y);
-
-/// Stroke-only sheet: four 3px bars over a (x1,y1)-(x2,y2) box.
-_Inside _sheet(int x1, int y1, int x2, int y2, [int t = 3]) => _any([
-      _bar(x1, y1, x2, y1 + t - 1),
-      _bar(x1, y2 - t + 1, x2, y2),
-      _bar(x1, y1, x1 + t - 1, y2),
-      _bar(x2 - t + 1, y1, x2, y2),
-    ]);
+const int _size = 32;
+final img.Color _blue = img.ColorRgba8(47, 107, 255, 255);
+final img.Color _white = img.ColorRgba8(255, 255, 255, 255);
+final img.Color _gray = img.ColorRgba8(107, 114, 128, 255);
+final img.Color _amber = img.ColorRgba8(245, 158, 11, 255);
+final img.Color _green = img.ColorRgba8(34, 197, 94, 255);
 
 void main() {
-  final out = Directory('assets/icons');
-  out.createSync(recursive: true);
+  final outDir = Directory('assets/icons/win');
+  outDir.createSync(recursive: true);
+
+  // Remove stale .png variants from earlier attempts (LoadImage can't read
+  // them; shipping dead assets only confuses the next reader).
+  for (final stale in outDir.listSync().whereType<File>()) {
+    if (stale.path.endsWith('.png')) stale.deleteSync();
+  }
 
   void write(String name, img.Image icon) {
-    File('${out.path}/$name').writeAsBytesSync(img.encodePng(icon));
+    final bytes = img.IcoEncoder().encode(icon);
+    File('${outDir.path}/$name').writeAsBytesSync(bytes, flush: true);
+    stdout.writeln('wrote ${outDir.path}/$name (${bytes.length} B)');
   }
 
-  write('app_icon_template.png', _base());
-  write('tray_online.png', _withMarker(_disc(28, 28, 6)));
-  write('tray_offline.png', _withMarker(_ring(28, 28, 7, 4)));
-  write('tray_paused.png', _withMarker(_bar(24, 24, 32, 32)));
-  write('tray_pairing.png',
-      _withMarker(_any([_bar(26, 21, 30, 29), _disc(28, 33, 2)])));
-  for (var i = 0; i < 6; i++) {
-    write('tray_reconnecting_$i.png', _withMarker(_spinner(i)));
+  write('tray_base.ico', _base());
+  write('tray_online.ico', _withDot(_base(), _green));
+  write('tray_offline.ico', _withQ(_filled(_gray)));
+  write('tray_pairing.ico', _withQ(_filled(_amber)));
+  write('tray_paused.ico', _paused());
+  for (var frame = 0; frame < 6; frame++) {
+    write('tray_reconnecting_$frame.ico', _reconnecting(frame));
   }
-  stdout.writeln('wrote 10 icons to ${out.path}');
 }
 
-// Two overlapping sheets — the "copy" glyph. The front sheet carves a 1px gap
-// out of the back one so the two read as separate at menu-bar size.
-img.Image _base() {
-  // RGBA explicitly: the default Image is RGB, where every pixel is opaque —
-  // a template icon must carry alpha.
-  final im = img.Image(width: _size, height: _size, numChannels: 4);
-  _paint(im, _sheet(12, 2, 33, 23), _black);
-  _paint(im, _bar(2, 9, 25, 34), _clear);
-  _paint(im, _sheet(3, 10, 24, 31), _black);
-  return im;
+img.Image _filled(img.Color color) {
+  final image = img.Image(width: _size, height: _size, numChannels: 4);
+  _fillCircle(image, 16, 16, 14, color);
+  return image;
 }
 
-/// Base glyph + a status marker at the bottom-right, separated by a halo.
-img.Image _withMarker(_Inside marker) {
-  final im = _base();
-  _paint(im, _disc(28, 28, 10), _clear);
-  _paint(im, marker, _black);
-  return im;
-}
+img.Image _base() => _withQ(_filled(_blue));
 
-// Six-frame spinner: a lead dot with a fading tail sweeping clockwise.
-_Inside _spinner(int frame) {
-  final dots = <_Inside>[];
-  for (var k = 0; k < 3; k++) {
-    final angle = (frame * 60 + k * 90) * math.pi / 180.0;
-    final cx = 28 + (7 * math.cos(angle)).round();
-    final cy = 28 + (7 * math.sin(angle)).round();
-    dots.add(_disc(cx, cy, k == 0 ? 3 : 2));
+/// White ring + tail — reads as the app's "Q" at tray sizes.
+img.Image _withQ(img.Image image) {
+  // Ring: 5 ≤ dist ≤ 7 from (15, 15).
+  for (var y = 0; y < _size; y++) {
+    for (var x = 0; x < _size; x++) {
+      final dx = x - 15.0;
+      final dy = y - 15.0;
+      final d = sqrt(dx * dx + dy * dy);
+      if (d >= 5 && d <= 7) {
+        image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
+      }
+    }
   }
-  return _any(dots);
+  // Tail: 2px diagonal from (18, 19) towards (23, 24).
+  for (var t = 0; t <= 5; t++) {
+    for (var w = 0; w < 2; w++) {
+      final x = 17 + t + w;
+      final y = 18 + t;
+      if (x < _size && y < _size) {
+        image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
+      }
+    }
+  }
+  return image;
+}
+
+img.Image _withDot(img.Image image, img.Color color) {
+  _fillCircle(image, 25, 7, 4, color);
+  return image;
+}
+
+img.Image _paused() {
+  final image = _filled(_blue);
+  for (var y = 9; y <= 23; y++) {
+    for (var x = 10; x <= 12; x++) {
+      image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
+    }
+    for (var x = 19; x <= 21; x++) {
+      image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
+    }
+  }
+  return image;
+}
+
+/// Rotating quarter arc (one frame per 60°) over the brand disc.
+img.Image _reconnecting(int frame) {
+  final image = _filled(_blue);
+  final start = frame * (pi / 3);
+  for (var y = 0; y < _size; y++) {
+    for (var x = 0; x < _size; x++) {
+      final dx = x - 16.0;
+      final dy = y - 16.0;
+      final d = sqrt(dx * dx + dy * dy);
+      if (d < 9 || d > 13) continue;
+      var angle = atan2(dy, dx);
+      if (angle < 0) angle += 2 * pi;
+      final phase = (angle - start) % (2 * pi);
+      if (phase < pi / 2) {
+        image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
+      }
+    }
+  }
+  return image;
+}
+
+void _fillCircle(img.Image image, int cx, int cy, int radius, img.Color color) {
+  final r2 = radius * radius;
+  for (var y = cy - radius; y <= cy + radius; y++) {
+    for (var x = cx - radius; x <= cx + radius; x++) {
+      if (x < 0 || y < 0 || x >= _size || y >= _size) continue;
+      final dx = x - cx;
+      final dy = y - cy;
+      if (dx * dx + dy * dy <= r2) {
+        image.setPixelRgba(x, y, color.r, color.g, color.b, color.a);
+      }
+    }
+  }
 }

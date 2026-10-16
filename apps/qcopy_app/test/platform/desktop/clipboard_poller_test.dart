@@ -66,9 +66,7 @@ void main() {
       });
     });
 
-    test(
-        'the first listener arms polling — no explicit start() required '
-        '(ClipboardWatcher only subscribes)', () {
+    test('listening to changeCount alone arms polling (D-F01 regression)', () {
       fakeAsync((async) {
         backend.changeCount = 0;
         final clipboard = PollingClipboard(
@@ -77,14 +75,16 @@ void main() {
         );
 
         final emitted = <int>[];
-        // Baseline captured at listen time; polling armed by onListen.
         clipboard.changeCount.listen(emitted.add);
-
-        backend.changeCount = 7;
+        // NOTE: no clipboard.start() — subscribing must arm the timer. The
+        // production watcher only ever calls .listen(), so a copy must be
+        // detected without anyone calling start().
         async.elapse(const Duration(milliseconds: 500));
-        expect(emitted, [7],
-            reason: 'a watcher that never calls start() must still see writes');
+        expect(emitted, isEmpty, reason: 'baseline captured at listen');
 
+        backend.changeCount = 5;
+        async.elapse(const Duration(milliseconds: 500));
+        expect(emitted, [5], reason: 'plain .listen() must detect copies');
         clipboard.stop();
       });
     });

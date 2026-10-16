@@ -14,7 +14,6 @@
 // [PairingHttpException] one-for-one.
 library;
 
-import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -24,7 +23,7 @@ class DioPairingTransport implements PairingTransport {
   /// Creates a transport dialing [hostPort] (`host:port`, already validated by
   /// the pairing UI). Pass [dio] to reuse a client — or to inject one in
   /// tests.
-  DioPairingTransport({required this.hostPort, Dio? dio})
+  DioPairingTransport({this.hostPort = '', Dio? dio})
       : _dio = dio ??
             Dio(BaseOptions(
               connectTimeout: const Duration(seconds: 10),
@@ -32,10 +31,14 @@ class DioPairingTransport implements PairingTransport {
               responseType: ResponseType.json,
             ));
 
-  /// Hub address of the pairing target.
-  final String hostPort;
+  /// Hub address of the pairing target; reassigned by [setEndpoint] (the
+  /// kernel points the transport at the mDNS / manual host before hello).
+  String hostPort;
 
   final Dio _dio;
+
+  @override
+  void setEndpoint(String host, int port) => hostPort = '$host:$port';
 
   static const String _helloPath = '/api/pairing/hello';
   static const String _completePath = '/api/pairing/complete';
@@ -58,11 +61,8 @@ class DioPairingTransport implements PairingTransport {
     final data = await _post(_completePath, {
       'pairing_id': request.pairingId,
       'client_pubkey_spake2': request.clientPubkeySpake2Base64,
-      // The hub reads this field as hex (`client_ed25519_pubkey_hex` in
-      // pairing.rs) while the kernel DTO carries base64.
-      'client_ed25519_pubkey': _hex(
-        base64Decode(request.clientEd25519PubkeyBase64),
-      ),
+      // v1.2.1: the kernel DTO already carries the hub's hex form.
+      'client_ed25519_pubkey': request.clientEd25519PubkeyHex,
       'device_name': request.deviceName,
       'platform': request.platform,
       // `nonce` is deliberately absent: the hub takes the nonce inside the
@@ -154,7 +154,4 @@ class DioPairingTransport implements PairingTransport {
       reason: 'pairing response is missing "$field"',
     );
   }
-
-  static String _hex(List<int> bytes) =>
-      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }

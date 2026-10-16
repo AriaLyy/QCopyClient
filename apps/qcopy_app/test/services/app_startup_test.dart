@@ -115,6 +115,52 @@ void main() {
     });
   });
 
+  group('REST address in the bootstrap (dual-port pairing record)', () {
+    test('carries the stored REST endpoint into the credentials', () async {
+      final coordinator = AppStartupCoordinator(
+        readDeviceId: () async => 'device-1',
+        readHubAddress: () async => '192.168.1.10:9443',
+        readRestAddress: () async => '192.168.1.10:8443',
+        openLocalStore: () async => _FakeLocalStore(),
+      );
+
+      final creds = (await coordinator.bootstrap()).credentials!;
+      // Session dials the gateway; file transfer uses the REST record.
+      expect(creds.host, '192.168.1.10');
+      expect(creds.port, 9443);
+      expect(creds.restHost, '192.168.1.10');
+      expect(creds.restPort, 8443);
+    });
+
+    test('a device paired before the REST record existed still bootstraps',
+        () async {
+      final coordinator = AppStartupCoordinator(
+        readDeviceId: () async => 'device-1',
+        readHubAddress: () async => '192.168.1.10:9443',
+        openLocalStore: () async => _FakeLocalStore(),
+      );
+
+      final result = await coordinator.bootstrap();
+      // Missing REST must NOT downgrade an otherwise paired device — the
+      // config falls back to the contract default port instead.
+      expect(result.paired, isTrue);
+      expect(result.credentials!.restPort, isNull);
+    });
+
+    test('a corrupt REST record is ignored rather than fatal', () async {
+      final coordinator = AppStartupCoordinator(
+        readDeviceId: () async => 'device-1',
+        readHubAddress: () async => '192.168.1.10:9443',
+        readRestAddress: () async => 'not-an-address',
+        openLocalStore: () async => _FakeLocalStore(),
+      );
+
+      final result = await coordinator.bootstrap();
+      expect(result.paired, isTrue);
+      expect(result.credentials!.restHost, isNull);
+    });
+  });
+
   group('AC-T37-W6 parseHubAddress', () {
     test('parses an IPv4 host:port', () {
       expect(parseHubAddress('192.168.1.10:8443'),
@@ -132,6 +178,27 @@ void main() {
       final parsed = parseHubAddress('[fe80::1]:8443');
       expect(parsed!.host, 'fe80::1');
       expect(parsed.port, 8443);
+    });
+
+    test('parses a scheme-prefixed REST record (http dev hub)', () {
+      final parsed = parseHubAddress('http://192.168.50.210:19444');
+      expect(parsed!.host, '192.168.50.210');
+      expect(parsed.port, 19444);
+      expect(parsed.scheme, 'http');
+    });
+
+    test('parses an https prefix and uppercases are normalized', () {
+      final parsed = parseHubAddress('HTTPS://hub.lan:8443');
+      expect(parsed!.host, 'hub.lan');
+      expect(parsed.scheme, 'https');
+    });
+
+    test('a bare record carries no scheme', () {
+      expect(parseHubAddress('hub.lan:8443')!.scheme, isNull);
+    });
+
+    test('rejects an unknown scheme', () {
+      expect(parseHubAddress('ftp://hub.lan:8443'), isNull);
     });
 
     test('rejects a missing port', () {

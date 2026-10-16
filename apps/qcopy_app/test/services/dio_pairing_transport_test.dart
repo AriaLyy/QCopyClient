@@ -118,7 +118,8 @@ void main() {
         PairingCompleteRequest(
           pairingId: '30A2D951',
           clientPubkeySpake2Base64: 'AAEC',
-          clientEd25519PubkeyBase64: base64Encode(ed25519Pubkey),
+          clientEd25519PubkeyHex:
+              ed25519Pubkey.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
           deviceName: 'MacBook',
           platform: 'macos',
           encryptedPayloadBase64: 'BAAFAA==',

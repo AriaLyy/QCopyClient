@@ -120,6 +120,26 @@ void main() {
       expect(payload.dedupHash, expectedHash);
     });
 
+    test('a caller-supplied digest is reused, never recomputed', () async {
+      // SHA-256 over a large file runs on the calling isolate; hashing it
+      // once (dedup hash == upload body hash) is real UI time saved.
+      uploader.nextStorageKey = 'cafebabe';
+      final bytes = List<int>.filled(threshold + 10, 0x07);
+
+      final payload = await router.route(
+        filename: 'big.dat',
+        mime: 'application/octet-stream',
+        bytes: bytes,
+        sourceDevice: 'dev-1',
+        sourceApp: 'test.app',
+        clientTs: 1690000000005,
+        dedupHash: 'precomputed-digest',
+      );
+
+      expect(payload.dedupHash, 'precomputed-digest');
+      expect(uploader.lastBodySha256Hex, 'precomputed-digest');
+    });
+
     test('source_device / source_app / client_ts are propagated verbatim',
         () async {
       final payload = await router.route(
@@ -160,14 +180,24 @@ class FakeUploader implements FileUploader {
   int uploadCalls = 0;
   List<int>? lastBytes;
   String? lastMime;
+  String? lastBodySha256Hex;
   String nextStorageKey = 'fakekey';
   Object? exception;
 
   @override
-  Future<String> upload({required List<int> bytes, String? mime}) async {
+  void Function(String message)? onLog;
+
+  @override
+  Future<String> upload({
+    required List<int> bytes,
+    String? mime,
+    void Function(int sent, int total)? onProgress,
+    String? bodySha256Hex,
+  }) async {
     uploadCalls++;
     lastBytes = List<int>.from(bytes);
     lastMime = mime;
+    lastBodySha256Hex = bodySha256Hex;
     final e = exception;
     if (e != null) {
       throw e;

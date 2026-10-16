@@ -287,7 +287,11 @@ class DarwinPasteboardBackend implements PasteboardBackend {
       final uri = Uri.parse(url);
       final String? path;
       if (uri.host.isEmpty) {
-        path = uri.toFilePath();
+        // POSIX semantics are fixed here: this backend only ever runs on
+        // macOS, and Uri.toFilePath() would apply the HOST platform's
+        // separators — which corrupts the path when the pure-Dart helper is
+        // exercised on a Windows/Linux test machine.
+        path = Uri.decodeFull(uri.path);
       } else {
         // Some senders write the localhost form, which toFilePath refuses
         // even though it does address a local path.

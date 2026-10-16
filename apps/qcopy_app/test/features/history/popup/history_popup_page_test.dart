@@ -3,12 +3,17 @@
 // Seam under test: HistoryPopupPage widget — renders the 380 x 480 popup with
 // search (debounce 200 ms), three-type list items, PIN/delete actions, and
 // offline bar. Providers are overridden with in-memory fakes.
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+// hide ConnectionState: qcopy_sync's connection enum wins over the
+// FutureBuilder one for the #20 status assertions below.
+import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/domain/usecases/pin_item.dart' show PinChannel;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
@@ -102,12 +107,28 @@ RecentItem _file(String hash, String name,
       pinned: pinned,
     );
 
+/// Control-channel double: the popup's PIN/DELETE now send hub envelopes
+/// (#9/#8) — hub-first semantics mean a failed channel aborts the local
+/// mutation, so widget tests run against a paired (accepting) channel.
+class _RecordingPinChannel implements PinChannel {
+  final List<MessageEnvelope> sent = [];
+
+  @override
+  Future<void> send(MessageEnvelope envelope) async {
+    sent.add(envelope);
+  }
+}
+
 Widget _wrap(
   List<Override> overrides,
   Widget child,
 ) {
+  final controlChannel = _RecordingPinChannel();
   return ProviderScope(
-    overrides: overrides,
+    overrides: [
+      historyControlChannelProvider.overrideWithValue(controlChannel),
+      ...overrides,
+    ],
     child: MaterialApp(
       localizationsDelegates: const [
         AppLocalizations.delegate,
@@ -352,6 +373,33 @@ void main() {
         ],
       );
 
+      expect(find.byType(HistoryOfflineBar), findsNothing);
+    });
+
+    testWidgets(
+        'offline bar follows the live session status stream (#20)',
+        (tester) async {
+      final status = StreamController<ConnectionStatus>();
+      addTearDown(status.close);
+      final store = _FakeLocalStore([_text('a', 'hello')]);
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+          connectionStatusStreamProvider.overrideWithValue(status.stream),
+        ],
+      );
+
+      // No snapshot yet — the bar stays hidden (same as unwired).
+      expect(find.byType(HistoryOfflineBar), findsNothing);
+
+      status.add(const ConnectionStatus(state: ConnectionState.offline));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.byType(HistoryOfflineBar), findsOneWidget);
+
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.byType(HistoryOfflineBar), findsNothing);
     });
   });

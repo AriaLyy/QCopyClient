@@ -213,11 +213,10 @@ class PairingMobileState {
     this.manualHostPortError = false,
     this.manualTotpError = false,
 
-    /// CS-1 (cross_stack, hub resolution pending): reserved optional
-    /// pairing id for the manual path. The UI never shows an input for it;
-    /// hello omits pairing_id and the hub resolves the most recent active
-    /// invitation via the multi-candidate TOTP search.
+    /// Contract v1.2.1 §3.4.1: `pairing_id` is mandatory in the hello body,
+    /// so the cross-network fallback collects the hub's 8-char code.
     this.pairingId,
+    this.manualPairingCodeError = false,
     this.hello,
     this.isFetchingHello = false,
     this.invalidQr = false,
@@ -234,14 +233,18 @@ class PairingMobileState {
   /// When the QR was accepted; anchors the client-side ttl window.
   final DateTime? scannedAt;
 
-  /// Manual fallback draft (host:port + 6-digit TOTP).
+  /// Manual fallback draft (host:port + 8-char pairing code + 6-digit TOTP).
   final String manualHostPort;
   final String manualTotp;
   final bool manualHostPortError;
   final bool manualTotpError;
 
-  /// Reserved CS-1 field — always null in v1 UI.
+  /// The pairing code — from the QR on the scan path, typed on the manual
+  /// path. null only before either is available.
   final String? pairingId;
+
+  /// Validation sentinel for the manual pairing-code field (UI §5.3).
+  final bool manualPairingCodeError;
 
   /// Hello response once available (manual path pre-fills this before the
   /// fingerprint step; the QR path fetches it during confirmation).
@@ -286,6 +289,7 @@ class PairingMobileState {
     bool? manualHostPortError,
     bool? manualTotpError,
     String? pairingId,
+    bool? manualPairingCodeError,
     PairingHelloResponse? hello,
     bool? isFetchingHello,
     bool? invalidQr,
@@ -307,6 +311,8 @@ class PairingMobileState {
       manualHostPortError: manualHostPortError ?? this.manualHostPortError,
       manualTotpError: manualTotpError ?? this.manualTotpError,
       pairingId: pairingId ?? this.pairingId,
+      manualPairingCodeError:
+          manualPairingCodeError ?? this.manualPairingCodeError,
       hello: clearHello ? null : (hello ?? this.hello),
       isFetchingHello: isFetchingHello ?? this.isFetchingHello,
       invalidQr: invalidQr ?? this.invalidQr,
@@ -373,6 +379,41 @@ bool _isHostname(String host) {
   return true;
 }
 
+/// Splits a validated `host:port` into its parts (null = unparsable).
+///
+/// Mirrors [isValidHostPort]'s bracketed-IPv6 handling so a stored address
+/// round-trips back into the pairing endpoint the same way it was typed.
+(String host, int port)? parseHostPort(String input) {
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) return null;
+
+  if (trimmed.startsWith('[')) {
+    final close = trimmed.indexOf(']');
+    if (close < 0) return null;
+    final host = trimmed.substring(1, close);
+    final rest = trimmed.substring(close + 1);
+    if (host.isEmpty || !rest.startsWith(':')) return null;
+    final port = int.tryParse(rest.substring(1));
+    if (!_isValidPort(port)) return null;
+    return (host, port!);
+  }
+
+  final colonIndex = trimmed.lastIndexOf(':');
+  if (colonIndex <= 0 || colonIndex == trimmed.length - 1) return null;
+  final host = trimmed.substring(0, colonIndex);
+  final port = int.tryParse(trimmed.substring(colonIndex + 1));
+  if (!_isValidPort(port)) return null;
+  return (host, port!);
+}
+
+/// Crockford Base32 alphabet of the 8-char hub pairing code (contract v1.2.1
+/// §3.4.1: `pairing_id` replaced UUID v4; I L O U excluded for transcription).
+final RegExp pairingCodePattern = RegExp(r'^[0-9A-HJKMNP-TV-Z]{8}$');
+
+/// Uppercases and strips characters outside the pairing-code alphabet.
+String normalizePairingCode(String raw) =>
+    raw.toUpperCase().replaceAll(RegExp(r'[^0-9A-HJKMNP-TV-Z]'), '');
+
 // ---------------------------------------------------------------------------
 // MobilePairingFlow
 // ---------------------------------------------------------------------------
@@ -391,12 +432,14 @@ class MobilePairingFlow {
     SecurityEventSink? securityEvents,
     DeviceIdStore? deviceIdStore,
     HubAddressStore? hubAddressStore,
+    HubAddressStore? restAddressStore,
     ServerCertStore? serverCertStore,
     String Function()? deviceName,
     String Function()? platform,
   })  : _securityEvents = securityEvents ?? InMemorySecurityEventSink(),
         _deviceIdStore = deviceIdStore ?? NoopDeviceIdStore(),
         _hubAddressStore = hubAddressStore ?? NoopHubAddressStore(),
+        _restAddressStore = restAddressStore ?? NoopHubAddressStore(),
         _serverCertStore = serverCertStore ?? NoopServerCertStore(),
         _deviceName = deviceName ?? _defaultDeviceName,
         _platform = platform ?? _defaultPlatform;
@@ -407,6 +450,11 @@ class MobilePairingFlow {
   final SecurityEventSink _securityEvents;
   final DeviceIdStore _deviceIdStore;
   final HubAddressStore _hubAddressStore;
+
+  /// The REST endpoint pairing actually ran against — persisted separately
+  /// from [_hubAddressStore] because file upload/download and follow-up
+  /// pairing calls need REST, while the session dials the gateway.
+  final HubAddressStore _restAddressStore;
   final ServerCertStore _serverCertStore;
   final String Function() _deviceName;
   final String Function() _platform;
@@ -475,6 +523,7 @@ class MobilePairingFlow {
 
     final qr = s.qr;
     final String pairingId;
+    (String host, int port)? endpoint;
     if (qr != null) {
       final scannedAt = s.scannedAt;
       if (scannedAt != null &&
@@ -486,19 +535,21 @@ class MobilePairingFlow {
         return;
       }
       pairingId = qr.pairingId;
+      // Contract v1.2.1 §7: the QR `port` is the REST port — hello/complete
+      // run there, not on the LAN gateway port.
+      endpoint = (qr.host, qr.port);
       // A cross-network QR without a secret cannot auto-compute the TOTP;
       // the UI routes the user to the manual fallback instead.
       if (qr.totpSecret == null) return;
     } else {
-      // TODO(CS-1): pairing_id omitted for hub-side resolution (most recent
-      // active invitation × multi-candidate TOTP). Once the contract adds
-      // this, rewire to the reserved state.pairingId.
-      pairingId = '';
+      pairingId = s.pairingId ?? '';
+      endpoint = parseHostPort(s.manualHostPort);
     }
 
     _emit(s.copyWith(step: PairingMobileStep.pairing, invalidQr: false));
 
     try {
+      if (endpoint != null) pairing.setEndpoint(endpoint.$1, endpoint.$2);
       final hello = await pairing.fetchHello(pairingId);
 
       // The QR fp is the OOB trust anchor: a disagreement means the endpoint
@@ -540,7 +591,11 @@ class MobilePairingFlow {
       if (hubAddress != null) {
         await _hubAddressStore.write(hubAddress);
       }
-      // T-37 W7: keep the hub certificate for the WS/REST TLS pinning —
+      final restAddress = _pairedRestAddress(s, qr);
+      if (restAddress != null) {
+        await _restAddressStore.write(restAddress);
+      }
+      // T-37 W7: keep the hub certificate for the REST TLS pinning —
       // without it every later connection falls back to the default
       // (user-CA-dependent) trust chain.
       await _serverCertStore.write(result.serverCertPem);
@@ -589,21 +644,33 @@ class MobilePairingFlow {
 
   // -- Manual fallback (AC-T32-4) --
 
-  /// Validates and submits the manual host:port + 6-digit TOTP form, then
-  /// fetches hello (pairing_id omitted, CS-1) and waits on the fingerprint
-  /// confirmation step.
-  Future<void> submitManual(String hostPort, String totpCode) async {
+  /// Validates and submits the manual host:port + pairing code + 6-digit
+  /// TOTP form, then fetches hello and waits on the fingerprint confirmation.
+  ///
+  /// [pairingCode] is the hub's 8-char invitation code (contract v1.2.1
+  /// §3.4.1 — `pairing_id` is mandatory in the hello body; the earlier CS-1
+  /// assumption that the hub could resolve "most recent invitation" does not
+  /// hold against the implementation).
+  Future<void> submitManual(
+    String hostPort,
+    String totpCode,
+    String pairingCode,
+  ) async {
     final trimmedHostPort = hostPort.trim();
     final trimmedTotp = totpCode.trim();
+    final trimmedCode = normalizePairingCode(pairingCode);
     final hostOk = isValidHostPort(trimmedHostPort);
     final totpOk = RegExp(r'^\d{6}$').hasMatch(trimmedTotp);
+    final codeOk = pairingCodePattern.hasMatch(trimmedCode);
 
-    if (!hostOk || !totpOk) {
+    if (!hostOk || !totpOk || !codeOk) {
       _emit(_state.copyWith(
         manualHostPort: trimmedHostPort,
         manualTotp: trimmedTotp,
+        pairingId: trimmedCode,
         manualHostPortError: !hostOk,
         manualTotpError: !totpOk,
+        manualPairingCodeError: !codeOk,
       ));
       return;
     }
@@ -611,14 +678,17 @@ class MobilePairingFlow {
     _emit(_state.copyWith(
       manualHostPort: trimmedHostPort,
       manualTotp: trimmedTotp,
+      pairingId: trimmedCode,
       manualHostPortError: false,
       manualTotpError: false,
+      manualPairingCodeError: false,
       isFetchingHello: true,
     ));
 
     try {
-      // TODO(CS-1): see confirmFingerprint — pairing_id omitted.
-      final hello = await pairing.fetchHello('');
+      final endpoint = parseHostPort(trimmedHostPort);
+      if (endpoint != null) pairing.setEndpoint(endpoint.$1, endpoint.$2);
+      final hello = await pairing.fetchHello(trimmedCode);
       _emit(_state.copyWith(
         step: PairingMobileStep.confirmFingerprint,
         hello: hello,
@@ -639,20 +709,41 @@ class MobilePairingFlow {
 
   // -- Hub-address persistence (T-37) ----------------------------------------
 
-  /// The `host:port` the device just paired with, or null when none is
-  /// derivable (never happens on the validated paths).
+  /// The LAN gateway port the sync session dials (contract v1.2.1 §6/§7: mDNS
+  /// TXT `port`, default 9443). Pairing itself runs on the REST `api_port` —
+  /// the QR's `port` and the manual input are pairing endpoints, not the
+  /// session transport.
+  static const int kLanGatewayDefaultPort = 9443;
+
+  /// The gateway `host:port` the sync session dials after pairing, or null
+  /// when none is derivable.
   ///
-  /// * QR path — the scanned host/port, IPv6 bracket-encoded so the stored
-  ///   string round-trips through `isValidHostPort`/`parseHostPort`.
-  /// * Manual path — the typed (already validated) draft, stored as-is.
+  /// Contract v1.2.1 §7: the QR `port` (and the manual fallback input) is the
+  /// REST endpoint pairing runs on; the post-pairing session connects to the
+  /// LAN gateway — the mDNS TXT `port` when discovery supplied one, else the
+  /// documented default. IPv6 hosts are bracket-encoded so the stored string
+  /// round-trips through [isValidHostPort]/[parseHostPort].
   String? _pairedHubAddress(PairingMobileState s, QrPayload? qr) {
+    // The REST record now carries its scheme; the gateway address derives
+    // from the same host but parses the bare host:port form.
+    final restText = _pairedRestAddress(s, qr) ?? '';
+    final rest = parseHostPort(restText.replaceFirst(RegExp('^https?://', caseSensitive: false), ''));
+    if (rest == null) return null;
+    final host = rest.$1.contains(':') ? '[${rest.$1}]' : rest.$1;
+    return '$host:$kLanGatewayDefaultPort';
+  }
+
+  /// The REST endpoint pairing just ran against: the QR `port` (contract
+  /// v1.2.1 §7 redefined it as the REST port) or the typed manual address.
+  /// The pairing transport speaks plain HTTP, so the record carries the
+  /// scheme — the file transfer path rebuilds the same endpoint shape.
+  String? _pairedRestAddress(PairingMobileState s, QrPayload? qr) {
     if (qr != null) {
-      return qr.host.contains(':')
-          ? '[${qr.host}]:${qr.port}'
-          : '${qr.host}:${qr.port}';
+      final host = qr.host.contains(':') ? '[${qr.host}]' : qr.host;
+      return 'http://$host:${qr.port}';
     }
     final manual = s.manualHostPort.trim();
-    return manual.isEmpty ? null : manual;
+    return manual.isEmpty ? null : 'http://$manual';
   }
 
   // -- Recovery --

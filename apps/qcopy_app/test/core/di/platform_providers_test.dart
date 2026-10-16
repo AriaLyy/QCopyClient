@@ -11,8 +11,8 @@
 // adapters since T-26 (keystore via the overridable secureStorageBackendProvider
 // sub-seam), AndroidNotifications since T-27 (plus mobileNotificationsProvider
 // for the mobile-only extension surface), MobileQrScanner since T-32 and
-// ShareReceiverImpl since T-29 (receive_sharing_intent), while mDNS / file
-// picker remain scaffold placeholders until T-33.
+// ShareReceiverImpl since T-29 (receive_sharing_intent), BonsoirMdns +
+// FilePickerImpl since T-33.
 library;
 
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
@@ -25,6 +25,7 @@ import 'package:qcopy_app/platform/mobile/android_notifications.dart';
 import 'package:qcopy_app/platform/mobile/bonsoir_mdns.dart';
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
 import 'package:qcopy_app/platform/mobile/share_receiver_impl.dart';
+import 'package:qcopy_app/platform/shared/file_picker_impl.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
@@ -117,6 +118,16 @@ class _FakeQrScanner implements QrScannerController {
 class _FakeFilePicker implements FilePickerService {
   @override
   Future<List<PickedFile>> pickMultiple() async => const [];
+
+  @override
+  Future<List<PickedFile>> pickImages() async => const [];
+
+  @override
+  Future<String?> saveFileAs({
+    required String fileName,
+    required String sourcePath,
+  }) async =>
+      null;
 }
 
 // ---------------------------------------------------------------------------
@@ -319,8 +330,8 @@ void main() {
     });
 
     test(
-        'shareReceiverProvider resolves the real ShareReceiverImpl (T-29) '
-        'while the file picker stays a placeholder until its task lands',
+        'shareReceiverProvider resolves the real ShareReceiverImpl (T-29) and '
+        'the file picker resolves its adapter (T-33)',
         () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -332,8 +343,9 @@ void main() {
       expect(container.read(mdnsProvider), isA<BonsoirMdns>());
       expect(container.read(discoveryRepositoryProvider),
           isA<MdnsDiscoveryRepository>());
-      expect(
-          () => container.read(filePickerProvider), throwsUnimplementedError);
+      // 📎 attach: the seam resolves, so the assistant input bar no longer
+      // throws on a tap (US-T05 AC4).
+      expect(container.read(filePickerProvider), isA<FilePickerImpl>());
     });
   });
 

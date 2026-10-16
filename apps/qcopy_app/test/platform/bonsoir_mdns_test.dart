@@ -13,7 +13,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/domain/usecases/pair_via_qr.dart';
 import 'package:qcopy_app/platform/mobile/bonsoir_mdns.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -61,29 +60,39 @@ NsdRecord _record({
 }
 
 void main() {
-  group('BonsoirMdns.serverFromRecord (NSD -> DiscoveredServer)', () {
-    test('drops the FQDN root dot so the pre-filled host:port stays valid', () {
+  group('AC-T33-2: serverFromRecord maps the REST endpoint (contract §6)', () {
+    test('reads api_port alongside the gateway port', () {
       final s = BonsoirMdns.serverFromRecord(_record(
         hostname: 'QCopy-a1b2c3d4',
-        ip: 'qcopy-f637f531675bcff6.local.',
+        ip: '192.168.1.10',
         port: 9443,
-      ));
-      expect(s!.ip, 'qcopy-f637f531675bcff6.local');
-      expect(isValidHostPort('${s.ip}:${s.port}'), isTrue);
-    });
-
-    test('dials TXT api_port (REST), not port (the LAN gateway frame)', () {
-      final s = BonsoirMdns.serverFromRecord(_record(
-        hostname: 'QCopy-a1b2c3d4',
-        ip: 'qcopy-f637f531675bcff6.local.',
-        port: 9443,
-        txt: {
+        txt: const {
           'server_id': 'a1b2c3d4e5f6a7b8',
           'port': '9443',
-          'api_port': '19444',
+          'api_port': '8443',
+          'proto_version': 'v1',
         },
       ));
-      expect(s!.port, 19444);
+      // Pairing runs on api_port; port alone is the raw-TCP LAN gateway.
+      expect(s!.port, 9443);
+      expect(s.apiPort, 8443);
+    });
+
+    test('api_port falls back to the advertised port when absent/bogus', () {
+      final absent = BonsoirMdns.serverFromRecord(_record(
+        hostname: 'h',
+        ip: '1.1.1.1',
+        port: 8443,
+      ));
+      expect(absent!.apiPort, 8443);
+
+      final bogus = BonsoirMdns.serverFromRecord(_record(
+        hostname: 'h',
+        ip: '1.1.1.1',
+        port: 8443,
+        txt: const {'server_id': 'sid', 'port': '8443', 'api_port': 'http'},
+      ));
+      expect(bogus!.apiPort, 8443);
     });
   });
 

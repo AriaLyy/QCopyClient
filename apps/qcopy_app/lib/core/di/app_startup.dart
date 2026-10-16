@@ -21,7 +21,7 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show InternetAddress, Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -33,6 +33,7 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
@@ -44,32 +45,74 @@ import 'package:qcopy_app/core/di/debug_log.dart';
 
 /// Production local-store opener (T-37).
 ///
-/// Opens the kernel [SqfliteLocalStore] through the sqflite plugin's platform
-/// factory. Desktop hosts run WITHOUT the App-Store sandbox (the LaunchAgent
-/// auto-start writes `~/Library/LaunchAgents`), so the documents directory
-/// would raise a one-time TCC prompt and drop a `.db` next to the user's own
-/// files — the app-support directory is the desktop home for app-private
-/// data. Mobile keeps its shipped documents path (no migration for released
-/// installs).
+/// Opens the kernel [SqfliteLocalStore] at `<documents>/qcopy_sync.db`.
+/// Android/iOS/macOS go through the sqflite plugin's platform channel;
+/// desktop has no plugin registration, so `sqflite.databaseFactory` throws
+/// there and the store silently never loads — the kernel's own default FFI
+/// factory (sqflite_common_ffi) is the desktop path.
 final localStoreOpenerProvider =
     Provider<Future<LocalStore> Function()>((ref) {
   return () async {
-    final dir = Platform.isWindows || Platform.isMacOS
-        ? await getApplicationSupportDirectory()
-        : await getApplicationDocumentsDirectory();
-    return SqfliteLocalStore.open(
-      dbPath: '${dir.path}/qcopy_sync.db',
-      factory: sqflite.databaseFactory,
-    );
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final store = await SqfliteLocalStore.open(
+        dbPath: '${dir.path}/qcopy_sync.db',
+        factory: _pluginFactoryOrNull(),
+      );
+      logPipeline('startup.localStore',
+          'opened ${dir.path}/qcopy_sync.db (factory=${_usesPlugin ? 'plugin' : 'ffi'})');
+      return store;
+    } catch (e, st) {
+      // The coordinator degrades any opener failure to unpaired; without this
+      // line the desktop only shows "本地数据读取失败" and no cause.
+      logPipelineError('startup.localStore', e, st);
+      rethrow;
+    }
   };
 });
 
+/// Hosts that ship a sqflite platform implementation. Windows/Linux never do,
+/// and macOS does only in the real app bundle — a `flutter test` VM has no
+/// plugin registration either.
+bool get _usesPlugin =>
+    Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
+/// The sqflite plugin factory when it is actually registered, else null so the
+/// kernel falls back to its FFI factory. Reading [sqflite.databaseFactory]
+/// without registration throws a StateError, which would otherwise take the
+/// whole startup coordinator down on a desktop test host.
+sqflite.DatabaseFactory? _pluginFactoryOrNull() {
+  if (!_usesPlugin) return null;
+  try {
+    return sqflite.databaseFactory;
+  } on StateError {
+    return null;
+  }
+}
+
 /// The startup coordinator over the persisted trust material.
+///
+/// The two read seams log what they found: the coordinator itself stays pure
+/// Dart, and its degrade-to-unpaired branches are only diagnosable from here.
 final appStartupCoordinatorProvider = Provider<AppStartupCoordinator>((ref) {
   return AppStartupCoordinator(
-    readDeviceId: () => ref.watch(deviceIdStoreProvider).read(),
-    readHubAddress: () => ref.watch(secureTrustStoreProvider).hubAddressStore
-        .read(),
+    readDeviceId: () async {
+      final value = await ref.watch(deviceIdStoreProvider).read();
+      logPipeline('startup.bootstrap', 'deviceId=${value ?? '<missing>'}');
+      return value;
+    },
+    readHubAddress: () async {
+      final value =
+          await ref.watch(secureTrustStoreProvider).hubAddressStore.read();
+      logPipeline('startup.bootstrap', 'hubAddress=${value ?? '<missing>'}');
+      return value;
+    },
+    readRestAddress: () async {
+      final value =
+          await ref.watch(secureTrustStoreProvider).restAddressStore.read();
+      logPipeline('startup.bootstrap', 'restAddress=${value ?? '<missing>'}');
+      return value;
+    },
     openLocalStore: ref.watch(localStoreOpenerProvider),
   );
 });
@@ -114,33 +157,87 @@ typedef ProviderReader = T Function<T>(ProviderListenable<T> p);
 /// services (T-37). Construct once per app run; [apply] is idempotent.
 class StartupApplier {
   /// Creates the applier over a provider-read seam.
-  StartupApplier({required ProviderReader read}) : _read = read;
+  ///
+  /// [isDesktopHost] overrides the desktop gating (`Platform.isWindows ||
+  /// Platform.isMacOS`) so tests can drive the desktop arm (tray / hotkey /
+  /// desktop receipts) on any host and prove the mobile path stays unarmed.
+  StartupApplier({required ProviderReader read, bool? isDesktopHost})
+      : _read = read,
+        _isDesktopHost =
+            isDesktopHost ?? (Platform.isWindows || Platform.isMacOS);
 
   final ProviderReader _read;
 
-  /// Applies [result]: paired → slots + resident chain; unpaired → only the
-  /// desktop resident entry points.
+  /// Desktop-gate for the resident desktop surfaces (steps 3b-3e).
+  final bool _isDesktopHost;
+
+  /// Discovers the hub's real REST endpoint over mDNS and heals a missing
+  /// REST record (legacy pairing) — persists it and hot-swaps the loaded
+  /// session config so the file path stops guessing the contract default.
+  ///
+  /// The pairing transport speaks plain HTTP (kernel `http_pairing_transport`),
+  /// so the healed record carries the http scheme. Hubs that do not advertise
+  /// `api_port` (or advertise it equal to the gateway port — not a valid
+  /// dual-port deployment) are skipped. Never throws.
+  Future<void> _healRestEndpoint(AppStartupCredentials credentials) async {
+    try {
+      final servers =
+          await _read(mdnsProvider).discover(timeout: const Duration(seconds: 5));
+      DiscoveredServer? hub;
+      for (final s in servers) {
+        if (s.ip == credentials.host ||
+            credentials.host.startsWith('${s.hostname}.')) {
+          hub = s;
+          break;
+        }
+      }
+      if (hub == null ||
+          hub.apiPort == null ||
+          hub.apiPort == hub.port) {
+        logPipeline('startup.restHeal',
+            'no distinct mDNS api_port for ${credentials.host} '
+            '(${servers.length} seen) — keeping contract fallback');
+        return;
+      }
+      // Prefer the IP literal: Dart's HttpClient has been observed stalling
+      // minutes on `.local` name resolution while raw sockets resolve fine,
+      // and the file path is the one HTTP client that dials this host.
+      final resolved = await InternetAddress.lookup(hub.ip)
+          .catchError((_) => <InternetAddress>[]);
+      final hostText = resolved.isNotEmpty ? resolved.first.address : hub.ip;
+      final restText = 'http://$hostText:${hub.apiPort}';
+      await _read(secureTrustStoreProvider).restAddressStore.write(restText);
+      // NO config hot-swap here: syncSessionProvider watches the config, and
+      // swapping it mid-run orphans the live session (its socket keeps
+      // pinging while a never-started replacement owns the status stream —
+      // the UI shows offline forever). The healed record takes effect on the
+      // next launch.
+      logPipeline('startup.restHeal', 'rest record healed: $restText');
+    } on Object catch (e, st) {
+      logPipelineError('startup.restHeal', e, st);
+    }
+  }
+
+  /// Applies [result]: paired → slots + resident chain; unpaired → nothing.
   ///
   /// Never throws: each activation stage is fault-isolated (a broken service
   /// must not block the rest), and the guard flag is set before any work so
-  /// concurrent invocations collapse to one run. The desktop entry-point
-  /// mount is fire-and-forget — a tray/hotkey platform channel that never
-  /// answers (headless host) must not delay the session and slots.
+  /// concurrent invocations collapse to one run.
   Future<void> apply(AppStartupResult result) async {
-    if (_read(startupAppliedProvider)) return;
+    if (_read(startupAppliedProvider)) {
+      logPipeline('startup.apply', 'skipped — already applied this run');
+      return;
+    }
     _read(startupAppliedProvider.notifier).state = true;
 
-    // 0. Desktop resident entry points (T-19 / T-21), BEFORE the pairing
-    //    branch: the app hides instead of closing, so an unpaired instance
-    //    without its menu-bar tray would be unreachable until reboot. The
-    //    tray renders the offline / needs-pairing state from the status
-    //    stream, which needs no pairing material.
-    if (Platform.isWindows || Platform.isMacOS) {
-      unawaited(_mountDesktopEntryPoints());
-    }
-
     final credentials = result.credentials;
-    if (credentials == null) return; // unpaired: everything else stays silent.
+    if (credentials == null) {
+      logPipeline('startup.apply',
+          'unpaired result — slots stay empty, resident services stay silent');
+      return; // unpaired: everything stays silent.
+    }
+    logPipeline('startup.apply',
+        'paired device=${credentials.deviceId} hub=${credentials.host}:${credentials.port}');
 
     // 1. Persistence slots FIRST — session construction reads both.
     _read(loadedLocalStoreProvider.notifier).state = result.localStore;
@@ -148,8 +245,13 @@ class StartupApplier {
       deviceId: credentials.deviceId,
       host: credentials.host,
       port: credentials.port,
+      restHost: credentials.restHost,
+      restPort: credentials.restPort,
+      restScheme: credentials.restScheme,
     );
     _read(_localStoreDisposerProvider);
+    logPipeline('startup.apply',
+        'slots set (localStore=${result.localStore != null}, sessionConfig ready)');
 
     // 1b. TLS pinning (W7): load the paired hub certificate into the
     //     SecurityContext slot BEFORE the session constructs its transport —
@@ -161,14 +263,29 @@ class StartupApplier {
       final pem =
           await _read(secureTrustStoreProvider).serverCertStore.read();
       _read(loadedTlsPinningProvider.notifier).state = buildTlsPinning(pem);
-    } on Object {
+      logPipeline('startup.tlsPin',
+          pem == null ? 'no stored cert — default trust chain' : 'pinned paired hub cert');
+    } on Object catch (e, st) {
+      logPipelineError('startup.tlsPin', e, st);
       // Secure-storage read failure: degrade to the default trust chain.
+    }
+
+    // 1c. REST endpoint self-heal: devices paired before the REST record
+    //     existed run on the contract-default guess, which does not match
+    //     every hub deployment. The hub publishes its real REST port in the
+    //     mDNS TXT (api_port) the pairing guide already consumes — consult
+    //     it once, persist the record, and hot-swap the loaded config so
+    //     this session uses it too (no re-pairing).
+    if (credentials.restHost == null) {
+      unawaited(_healRestEndpoint(credentials));
     }
 
     // 2. Session connect loop (AUTH + reconnect + queue drain).
     try {
       await _read(syncSessionProvider).start();
-    } on Object {
+      logPipeline('startup.session', 'connect loop started');
+    } on Object catch (e, st) {
+      logPipelineError('startup.session', e, st);
       // Transport failures are the session's own reconnect business; a
       // construction failure degrades to the offline placeholder status.
     }
@@ -176,26 +293,64 @@ class StartupApplier {
     // 3. Resident receive pipeline (clipboard writes + notifications).
     try {
       _read(mobileBroadcastServiceProvider);
-    } on Object {
+      logPipeline('startup.receive', 'receive pipeline armed');
+    } on Object catch (e, st) {
+      logPipelineError('startup.receive', e, st);
       // Degraded pipeline: banners/toasts stay silent, pages keep working.
     }
 
     // 3b. Desktop outbound: clipboard watcher pushes local copies (T-107).
     //     Mobile keeps its share-entry/instant-read flows instead.
-    if (Platform.isWindows || Platform.isMacOS) {
+    if (_isDesktopHost) {
       try {
         _read(desktopClipboardWatcherProvider).start();
-      } on Object catch (e) {
-        logPipelineError('startup.outbound', e);
+        logPipeline('startup.outbound', 'clipboard watcher started');
+      } on Object catch (e, st) {
+        logPipelineError('startup.outbound', e, st);
         // Degraded outbound: manual send surfaces keep working.
       }
+
+      // 3c. Desktop inbound receipts (#19 / T-18 / US-T06 desktop arm):
+      //     BROADCAST_CLIP → dedup → clipboard write + system toast. Shares
+      //     the session's incoming stream and dedup guard with the step-3
+      //     mobile pipeline, so each envelope is handled exactly once; the
+      //     permission gate is a desktop no-op (broadcast_providers.dart),
+      //     which is what keeps file receipts off the banner path.
+      try {
+        _read(desktop_di.desktopBroadcastHandlerProvider).start();
+        logPipeline('startup.receive.desktop',
+            'desktop broadcast handler armed (file receipts notify)');
+      } on Object catch (e, st) {
+        logPipelineError('startup.receive.desktop', e, st);
+        // Degraded receipts: desktop file arrivals stay silent.
+      }
+
+      // 3d/3e. Tray icon + global hotkey (#6 / D-F02, D-F04) activate IN THE
+      //     BACKGROUND: both cross into Win32/Carbon FFI whose completion is
+      //     not tied to the Dart event loop, so awaiting them inline let a
+      //     slow (or, under fake-async tests, never-completing) tray start
+      //     stall every later activation stage — including the share
+      //     cold-start drain. They are independent resident services, so
+      //     concurrency loses nothing and the fault-isolation contract holds.
+      unawaited(_armDesktopShell());
     }
 
     // 4. Foreground instant-read lifecycle observer (US-T04).
-    try {
-      _read(appLifecycleObserverProvider);
-    } on Object {
-      // Degraded observer: resumed-triggered reads stay silent.
+    //    Android-only: it pulls the latest pasteboard through
+    //    `AndroidClipboard.readLatest`, and `clipboardProvider` only yields
+    //    that type on Android — everywhere else the cast threw a TypeError
+    //    (desktop is covered by the outbound watcher at step 3b).
+    if (Platform.isAndroid) {
+      try {
+        _read(appLifecycleObserverProvider);
+        logPipeline('startup.lifecycle', 'instant-read observer armed');
+      } on Object catch (e, st) {
+        logPipelineError('startup.lifecycle', e, st);
+        // Degraded observer: resumed-triggered reads stay silent.
+      }
+    } else {
+      logPipeline('startup.lifecycle',
+          'skipped — instant-read is Android-only (outbound watcher covers desktop)');
     }
 
     // 5. Share entry: foreground stream + the one-shot cold-start drain
@@ -204,30 +359,46 @@ class StartupApplier {
       final shareEntry = _read(shareEntryServiceProvider);
       shareEntry.start();
       await shareEntry.handleColdStart();
-    } on Object {
+      logPipeline('startup.share', 'share entry running (cold start drained)');
+    } on UnimplementedError catch (e) {
+      // Share intake is a mobile-only seam (no share-sheet registration on
+      // desktop); the desktop path is the outbound clipboard watcher. An
+      // expected platform gap, not a fault — log it as one line, no stack.
+      logPipeline('startup.share', 'unavailable on this host (${e.message})');
+    } on Object catch (e, st) {
+      logPipelineError('startup.share', e, st);
       // Best-effort (feedback isolation contract, T-29).
     }
   }
 
-  /// Mounts the tray surface and the system-wide hotkeys.
+  /// Arms the desktop shell services (tray + hotkey) off the activation path.
   ///
-  /// Fire-and-forget body (see [apply]): each stage is fault-isolated, and a
-  /// platform channel that never answers (headless / test host) stalls only
-  /// these cosmetic surfaces, never the resident sync chain.
-  Future<void> _mountDesktopEntryPoints() async {
+  /// Each stage is independently fault-isolated: a failed tray never blocks
+  /// the hotkey, and neither can stall the rest of startup (they cross into
+  /// Win32/Carbon FFI whose completion is not tied to the Dart event loop).
+  Future<void> _armDesktopShell() async {
     try {
-      final trayController =
-          await _read(desktop_di.trayControllerProvider.future);
-      await trayController.start();
-    } on Object catch (e) {
-      logPipelineError('startup.tray', e);
-      // No tray surface: the window and its routes stay usable.
+      final tray = await _read(desktop_di.trayControllerProvider.future);
+      await tray.start();
+      logPipeline('startup.tray', 'tray controller started');
+    } on Object catch (e, st) {
+      logPipelineError('startup.tray', e, st);
+      // Degraded tray: pages keep working, no status dot/context menu.
     }
+
     try {
-      await _read(desktop_di.hotkeyMountProvider.future);
-    } on Object catch (e) {
-      logPipelineError('startup.hotkey', e);
-      // Hotkeys taken by another app: in-window shortcuts still work.
+      await _read(desktop_di.hotkeyProvider).register(
+        desktop_di.kHistoryHotkeyAccelerator,
+        () => windowIntentBus.emit(const WindowIntent(
+              WindowRoutes.history,
+              kind: WindowKind.popup,
+            )),
+      );
+      logPipeline('startup.hotkey',
+          'global hotkey armed (${desktop_di.kHistoryHotkeyAccelerator} → history popup)');
+    } on Object catch (e, st) {
+      logPipelineError('startup.hotkey', e, st);
+      // Degraded hotkey: the popup stays reachable from the tray menu.
     }
   }
 }

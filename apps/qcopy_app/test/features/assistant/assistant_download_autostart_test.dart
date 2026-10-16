@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
+import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
@@ -47,9 +48,13 @@ class _FakeLocalStore implements LocalStore {
   Future<void> upsert(RecentItem item) async => items.add(item);
 }
 
-class _FakeHintNotifier extends InstantReadHintNotifier {
+/// Inert ResumeClipReader double: the composer's draft chain resolves the
+/// instant-read graph at page build; these tests pin it so the page renders
+/// without the Android clipboard seam (and never drafts mid-test).
+class _InertReader implements ResumeClipReader {
   @override
-  InstantReadHint? build() => null;
+  Future<ResumeReadResult> readDraft() async =>
+      const ResumeReadResult(outcome: ResumeReadOutcome.emptyClipboard);
 }
 
 const fileLargeItem = RecentItem(
@@ -67,7 +72,7 @@ Future<void> _pump(WidgetTester tester, FakeMobileDownloadService downloads) {
   final container = ProviderContainer(overrides: [
     syncLocalStoreProvider.overrideWithValue(store),
     mobileDownloadServiceProvider.overrideWithValue(downloads),
-    instantReadHintProvider.overrideWith(_FakeHintNotifier.new),
+    resumeClipReaderProvider.overrideWithValue(_InertReader()),
   ]);
   addTearDown(container.dispose);
   return tester.pumpWidget(
@@ -137,7 +142,7 @@ void main() {
       final store = _FakeLocalStore(const [fileLargeItem]);
       final container = ProviderContainer(overrides: [
         syncLocalStoreProvider.overrideWithValue(store),
-        instantReadHintProvider.overrideWith(_FakeHintNotifier.new),
+        resumeClipReaderProvider.overrideWithValue(_InertReader()),
       ]);
       addTearDown(container.dispose);
 

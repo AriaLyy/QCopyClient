@@ -1,8 +1,10 @@
 // T-29 / DI wiring tests for the share-entry pipeline.
 //
 // Verifies (AC on DI scope):
-//   * shareFeedbackLabelsProvider maps the generated zh localizations into
-//     the pure-Dart ShareFeedbackLabels (DI default locale: zh).
+//   * shareFeedbackLabelsProvider maps the generated localizations into the
+//     pure-Dart ShareFeedbackLabels, FOLLOWING the app locale (AC-T25-4):
+//     the zh override yields the zh strings and switching the locale
+//     provider to en flips the whole label set.
 //   * shareEntryServiceProvider composes the whole pipeline (receiver →
 //     ClipSendService → feedback) from the overridden seams, and a text share
 //     lands in the (offline) session queue end to end.
@@ -11,6 +13,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +25,8 @@ import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
+import 'package:qcopy_app/features/settings/settings_providers.dart';
+import 'package:qcopy_app/l10n/generated/app_localizations_en.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations_zh.dart';
 import 'package:qcopy_app/presentation/shared/share_snackbar_feedback.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -74,6 +79,7 @@ class _FakeHttp implements FileHttpTransfer {
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async =>
       FileUploadResponse(storageKey: 'k', size: bytes.length);
 
@@ -131,6 +137,7 @@ List<Override> _shareOverrides({
     syncTransportFactoryProvider.overrideWithValue(
       () => throw StateError('no transport needed here'),
     ),
+    settingsLocaleProvider.overrideWith((ref) => const Locale('zh')),
     fingerprintStoreProvider.overrideWithValue(_FpStore()),
     syncLocalStoreProvider.overrideWithValue(_LocalStore()),
     keystoreProvider.overrideWithValue(_HubKeystore()),
@@ -142,8 +149,11 @@ List<Override> _shareOverrides({
 }
 
 void main() {
-  test('shareFeedbackLabelsProvider maps the generated zh strings', () {
-    final container = ProviderContainer();
+  test('shareFeedbackLabelsProvider maps the generated zh strings '
+      '(zh override)', () {
+    final container = ProviderContainer(overrides: [
+      settingsLocaleProvider.overrideWith((ref) => const Locale('zh')),
+    ]);
     addTearDown(container.dispose);
 
     final l10n = AppLocalizationsZh();
@@ -157,6 +167,31 @@ void main() {
     expect(labels.failed, l10n.shareFailed);
     expect(labels.syncedItems(3), l10n.shareSyncedItems(3));
     expect(labels.retryLabel, l10n.shareRetryAction);
+  });
+
+  test('shareFeedbackLabelsProvider follows the locale override — switching '
+      'the provider to en flips the label set (AC-T25-4)', () {
+    final container = ProviderContainer(overrides: [
+      settingsLocaleProvider.overrideWith((ref) => const Locale('zh')),
+    ]);
+    addTearDown(container.dispose);
+
+    final zh = AppLocalizationsZh();
+    final zhLabels = container.read(shareFeedbackLabelsProvider);
+    expect(zhLabels.sent, zh.shareSent);
+    expect(zhLabels.queued, zh.shareQueued);
+    expect(zhLabels.retryLabel, zh.shareRetryAction);
+    expect(zhLabels.syncedItems(2), zh.shareSyncedItems(2));
+
+    container.read(settingsLocaleProvider.notifier).state =
+        const Locale('en');
+    final en = AppLocalizationsEn();
+    final enLabels = container.read(shareFeedbackLabelsProvider);
+    expect(enLabels.sent, en.shareSent);
+    expect(enLabels.sent, isNot(zh.shareSent));
+    expect(enLabels.queued, en.shareQueued);
+    expect(enLabels.retryLabel, en.shareRetryAction);
+    expect(enLabels.syncedItems(2), en.shareSyncedItems(2));
   });
 
   test('feedback providers resolve their presentations (pure construction)',

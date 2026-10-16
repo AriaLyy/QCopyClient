@@ -42,7 +42,12 @@ class FileRouter {
   /// `file_large` per the contract threshold.
   ///
   /// The `dedup_hash` is set to `sha256(bytes)` for both paths (content
-  /// addressing, contract §4.3.1).
+  /// addressing, contract §4.3.1); pass [dedupHash] when the caller already
+  /// hashed the same bytes so the digest is computed once (SHA-256 over a
+  /// large file costs the calling isolate real time, and the upload body hash
+  /// is the same value). [onUploadProgress] surfaces the large-path upload's
+  /// cumulative (sent, total) byte counts when the uploader supports
+  /// progress; it never fires for the inline path.
   Future<PushClipPayload> route({
     required String filename,
     required String mime,
@@ -50,9 +55,11 @@ class FileRouter {
     required String sourceDevice,
     required String sourceApp,
     required int clientTs,
+    void Function(int sent, int total)? onUploadProgress,
+    String? dedupHash,
   }) async {
     final size = bytes.length;
-    final dedupHash = await _hasher.hashBytes(bytes);
+    final digest = dedupHash ?? await _hasher.hashBytes(bytes);
 
     if (size <= _inlineThreshold) {
       return PushClipPayload(
@@ -66,13 +73,18 @@ class FileRouter {
         sourceDevice: sourceDevice,
         sourceApp: sourceApp,
         clientTs: clientTs,
-        dedupHash: dedupHash,
+        dedupHash: digest,
       );
     }
 
     // file_large: upload first to obtain the content-addressed storage_key.
-    final storageKey =
-        await _uploader.upload(bytes: bytes, mime: mime);
+    // The body hash is the same digest as the dedup hash (content addressing).
+    final storageKey = await _uploader.upload(
+      bytes: bytes,
+      mime: mime,
+      onProgress: onUploadProgress,
+      bodySha256Hex: digest,
+    );
     return PushClipPayload(
       type: ClipType.fileLarge,
       body: ClipBody(
@@ -84,7 +96,7 @@ class FileRouter {
       sourceDevice: sourceDevice,
       sourceApp: sourceApp,
       clientTs: clientTs,
-      dedupHash: dedupHash,
+      dedupHash: digest,
     );
   }
 }

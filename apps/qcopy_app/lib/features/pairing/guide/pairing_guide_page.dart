@@ -1,37 +1,32 @@
-// T-22 (UI §6): Pairing guide page — 5-step wizard frame.
+// T-22 (UI §6): Pairing guide page — 4-step PageView state machine.
 //
-// Layout: title bar → progress rail → step content → action bar. The action bar
-// is owned by the page, not by the individual steps, so the primary CTA sits in
-// the same place on every step and Back always resolves to the real predecessor
-// step through [PairingGuideNotifier.goBack].
+// Assembles the discovery, host+code input, fingerprint, and handshake/result
+// steps into a single window. A top [PairingStepIndicator] tracks progress.
+// The PageView is controlled programmatically (swipe disabled) to enforce the
+// state-machine transitions defined in [PairingGuideNotifier].
 //
-// The PageView stays programmatic (swipe disabled) to enforce the state
-// machine, but each transition slides so forward/back keep a spatial direction.
-// Escape closes the wizard, Enter submits the active form.
+// The page is designed to open in a standalone desktop window (AC-T22-6).
+// Success calls onDone; failure routes to the error step within the same view.
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
-import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_discovery.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_fingerprint.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_handshake.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_host_input.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_indicator.dart';
-import 'package:qcopy_app/features/pairing/guide/widgets/step_totp_input.dart';
-import 'package:qcopy_app/core/router/routes.dart';
-import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// The pairing guide page (T-22).
 ///
-/// Displays a 5-step wizard guiding the user from mDNS discovery through
-/// SPAKE2 handshake. State transitions are driven by [PairingGuideNotifier];
-/// the PageView controller is synced to [PairingGuideState.step] on each build.
+/// Displays a 4-step wizard guiding the user from mDNS discovery through the
+/// LAN PAIR_BY_CODE handshake. State transitions are driven by
+/// [PairingGuideNotifier]; the PageView controller is synced to
+/// [PairingGuideState.step] on each build.
 class PairingGuidePage extends ConsumerStatefulWidget {
   /// Creates the pairing guide page.
   const PairingGuidePage({
@@ -48,12 +43,19 @@ class PairingGuidePage extends ConsumerStatefulWidget {
 
 class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
   late final PageController _pageController;
-  int _shownPage = 0;
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController();
+    // The notifier outlives the route; a completed run must not be replayed
+    // when the tray reopens the guide.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(pairingGuideNotifierProvider).step == PairingStep.success) {
+        ref.read(pairingGuideNotifierProvider.notifier).reset();
+      }
+    });
   }
 
   @override
@@ -62,7 +64,7 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
     super.dispose();
   }
 
-  /// Maps a pairing step to its PageView index (0–4).
+  /// Maps a pairing step to its PageView index (0–3).
   int _pageForStep(PairingStep step) {
     switch (step) {
       case PairingStep.discovery:
@@ -71,44 +73,10 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
         return 1;
       case PairingStep.fingerprint:
         return 2;
-      case PairingStep.totp:
-        return 3;
       case PairingStep.handshake:
       case PairingStep.success:
       case PairingStep.failure:
-        return 4;
-    }
-  }
-
-  void _close() => Navigator.of(context).maybePop();
-
-  /// Pairing succeeded — hand control back to the startup gate.
-  ///
-  /// The gate reached this page with `pushReplacementNamed`, so the guide *is*
-  /// the root route and a pop would silently do nothing. Returning to `/`
-  /// re-runs the pairing decision (now satisfied) and lets the gate apply the
-  /// bootstrap and pick the platform landing route.
-  void _finish() {
-    ref.invalidate(needsPairingProvider);
-    Navigator.of(context)
-        .pushNamedAndRemoveUntil(Routes.root, (route) => false);
-  }
-
-  void _syncPage(int target, {required bool animated}) {
-    if (!_pageController.hasClients) {
-      _shownPage = target;
-      return;
-    }
-    if (_shownPage == target) return;
-    _shownPage = target;
-    if (animated) {
-      _pageController.animateToPage(
-        target,
-        duration: QCopyMotion.normal,
-        curve: QCopyMotion.easeOut,
-      );
-    } else {
-      _pageController.jumpToPage(target);
+        return 3;
     }
   }
 
@@ -116,275 +84,52 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final asyncState = ref.watch(pairingGuideNotifierProvider);
-    final state = asyncState.valueOrNull ?? const PairingGuideState();
-    final notifier = ref.read(pairingGuideNotifierProvider.notifier);
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final state = ref.watch(pairingGuideNotifierProvider);
 
+    // Sync PageController with the state step.
     final targetPage = _pageForStep(state.step);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncPage(targetPage, animated: !reduceMotion);
+      if (_pageController.hasClients &&
+          _pageController.page?.round() != targetPage) {
+        _pageController.animateToPage(
+          targetPage,
+          duration: QCopyMotion.normal,
+          curve: QCopyMotion.easeInOut,
+        );
+      }
     });
 
     return Scaffold(
-      backgroundColor: theme.brightness == Brightness.light
-          ? QCopyColors.bgWindowLight
-          : QCopyColors.bgWindowDark,
-      body: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.escape): _close,
-        },
-        child: Focus(
-          autofocus: true,
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: QCopyGuideDimens.maxContentWidth +
-                      QCopySpacing.space5 * 2,
-                ),
-                child: Column(
-                  children: [
-                    _GuideTitleBar(title: l10n.pairingGuideTitle),
-                    PairingStepIndicator(
-                      currentStep: state.step,
-                      isFailure: state.step == PairingStep.failure,
-                    ),
-                    Expanded(
-                      child: PageView(
-                        controller: _pageController,
-                        // Swipe is disabled — all transitions go through the
-                        // notifier, so a half-typed form can't be scrolled away.
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: [
-                          const StepDiscovery(),
-                          const StepHostInput(),
-                          const StepFingerprint(),
-                          const StepTotpInput(),
-                          StepHandshakeResult(
-                            key: ValueKey('handshake-${state.step.name}'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _GuideActions(
-                      state: state,
-                      notifier: notifier,
-                      onDone: () {
-                        widget.onDone?.call();
-                        _finish();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+      backgroundColor:
+          theme.brightness == Brightness.light
+              ? QCopyColors.bgWindowLight
+              : QCopyColors.bgWindowDark,
+      appBar: AppBar(
+        title: Text(l10n.pairingGuideTitle),
+        automaticallyImplyLeading: false,
+        elevation: 0,
       ),
-    );
-  }
-}
-
-/// Window title row: brand mark + wizard name. Replaces the generic AppBar so
-/// the guide reads as a task window. Closing is the host window's own
-/// chrome (and Escape), so the row carries no dismiss control.
-class _GuideTitleBar extends StatelessWidget {
-  const _GuideTitleBar({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final brand = theme.colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space5,
-        QCopySpacing.space4,
-        QCopySpacing.space5,
-        QCopySpacing.space1,
-      ),
-      child: Row(
+      body: Column(
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: brand.withValues(alpha: QCopyAlpha.soft),
-              borderRadius: BorderRadius.circular(QCopyRadius.sm),
-            ),
-            child:
-                Icon(Icons.content_paste, size: QCopyIconSize.sm, color: brand),
-          ),
-          const SizedBox(width: QCopySpacing.space3),
+          PairingStepIndicator(currentStep: state.step),
+          const Divider(height: 1),
           Expanded(
-            child: Text(title, style: theme.textTheme.titleMedium),
+            child: PageView(
+              controller: _pageController,
+              // Swipe is disabled — all transitions go through the notifier.
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                const StepDiscovery(),
+                const StepHostInput(),
+                const StepFingerprint(),
+                StepHandshakeResult(
+                  key: ValueKey('handshake-${state.step.name}'),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-    );
-  }
-}
-
-/// The single bottom action bar, derived from the active step.
-class _GuideActions extends StatelessWidget {
-  const _GuideActions({
-    required this.state,
-    required this.notifier,
-    required this.onDone,
-  });
-
-  final PairingGuideState state;
-  final PairingGuideNotifier notifier;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-
-    Widget? leading;
-    final actions = <Widget>[];
-
-    switch (state.step) {
-      case PairingStep.discovery:
-        leading = TextButton(
-          // mDNS scans take 5s; a second tap would run a concurrent scan.
-          onPressed: state.isDiscovering ? null : notifier.startDiscovery,
-          child: Text(l10n.pairingGuideRefresh),
-        );
-        actions.add(
-          FilledButton(
-            onPressed: notifier.enterManually,
-            child: Text(l10n.pairingGuideManualInput),
-          ),
-        );
-      case PairingStep.hostInput:
-        leading = _BackButton(onPressed: notifier.goBack);
-        actions.add(
-          FilledButton(
-            onPressed: state.isFetchingHello ? null : notifier.proceedToHello,
-            child: state.isFetchingHello
-                ? _BusyLabel(label: l10n.pairingGuideNext)
-                : Text(l10n.pairingGuideNext),
-          ),
-        );
-      case PairingStep.fingerprint:
-        leading = _BackButton(onPressed: notifier.goBack);
-        actions.add(
-          TextButton(
-            onPressed: () {
-              notifier.setFingerprintConfirm(FingerprintConfirm.mismatch);
-              showFingerprintMismatchDialog(context, l10n, notifier);
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: theme.brightness == Brightness.light
-                  ? QCopyColors.dangerLight
-                  : QCopyColors.dangerDark,
-            ),
-            child: Text(l10n.pairingGuideFingerprintMismatch),
-          ),
-        );
-        actions.add(
-          FilledButton(
-            onPressed: () {
-              notifier.setFingerprintConfirm(FingerprintConfirm.match);
-              notifier.proceedToTotp();
-            },
-            child: Text(l10n.pairingGuideConfirmContinue),
-          ),
-        );
-      case PairingStep.totp:
-        leading = _BackButton(onPressed: notifier.goBack);
-        actions.add(
-          FilledButton(
-            onPressed: state.isTotpComplete ? notifier.startHandshake : null,
-            child: Text(l10n.pairingGuideStartPairing),
-          ),
-        );
-      case PairingStep.handshake:
-        actions.add(
-          FilledButton(
-            onPressed: null,
-            child: _BusyLabel(label: l10n.pairingGuideHandshaking),
-          ),
-        );
-      case PairingStep.success:
-        actions.add(
-          FilledButton(onPressed: onDone, child: Text(l10n.pairingGuideDone)),
-        );
-      case PairingStep.failure:
-        actions.add(
-          TextButton(
-            onPressed: notifier.retryFromTotp,
-            child: Text(l10n.pairingGuideRetryTotp),
-          ),
-        );
-        actions.add(
-          FilledButton(
-            onPressed: notifier.retryFromDiscovery,
-            child: Text(l10n.pairingGuideRediscover),
-          ),
-        );
-    }
-
-    return GuideActionBar(
-      leading: leading,
-      actions: actions,
-    );
-  }
-}
-
-class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    return TextButton.icon(
-      onPressed: onPressed,
-      icon: Icon(
-        Icons.arrow_back,
-        size: QCopyIconSize.sm,
-        color: isLight
-            ? QCopyColors.fgSecondaryLight
-            : QCopyColors.fgSecondaryDark,
-      ),
-      label: Text(l10n.pairingGuideBack),
-      style: TextButton.styleFrom(
-        foregroundColor:
-            isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
-      ),
-    );
-  }
-}
-
-/// In-button busy state: keeps the label readable while the action runs.
-class _BusyLabel extends StatelessWidget {
-  const _BusyLabel({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = DefaultTextStyle.of(context).style.color ??
-        Theme.of(context).colorScheme.onPrimary;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 14,
-          height: 14,
-          child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
-        ),
-        const SizedBox(width: QCopySpacing.space2),
-        Text(label),
-      ],
     );
   }
 }

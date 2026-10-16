@@ -9,8 +9,8 @@
 // without a widget harness.
 library;
 
-import 'dart:convert';
-
+import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -52,107 +52,25 @@ enum FileFilterType {
 
   /// Anything not matching the above categories.
   other,
+  ;
+
+  /// Maps the shared file-kind taxonomy onto the filter taxonomy (identical
+  /// minus the `all` pseudo-value).
+  static FileFilterType fromClipKind(FileClipKind kind) => switch (kind) {
+        FileClipKind.document => FileFilterType.document,
+        FileClipKind.image => FileFilterType.image,
+        FileClipKind.archive => FileFilterType.archive,
+        FileClipKind.other => FileFilterType.other,
+      };
 }
 
 // ---------------------------------------------------------------------------
 // FileMetadata
 // ---------------------------------------------------------------------------
 
-/// Structured file metadata extracted from [RecentItem.payload].
-///
-/// Because [RecentItem] stores a single nullable string in `payload`, file
-/// metadata is JSON-encoded there so the file list view can display filename,
-/// mime, size, and the content-addressed `storage_key` without extending the
-/// qcopy_sync model.
-///
-/// For legacy items where `payload` is a plain string (not JSON), decoding
-/// returns null and the caller falls back to a minimal display.
-class FileMetadata {
-  /// Creates file metadata.
-  const FileMetadata({
-    required this.filename,
-    required this.mime,
-    required this.size,
-    this.storageKey,
-  });
-
-  /// Original filename from the clip body (contract §2.4).
-  final String filename;
-
-  /// MIME type (e.g. `application/pdf`).
-  final String mime;
-
-  /// Raw byte count.
-  final int size;
-
-  /// Content-addressed storage key (sha256 hex). Null for file_small items
-  /// whose bytes are inlined.
-  final String? storageKey;
-
-  /// Serializes to a JSON map.
-  Map<String, dynamic> toJson() => {
-        'filename': filename,
-        'mime': mime,
-        'size': size,
-        if (storageKey != null) 'storage_key': storageKey,
-      };
-
-  /// Deserializes from a JSON map.
-  factory FileMetadata.fromJson(Map<String, dynamic> json) {
-    return FileMetadata(
-      filename: json['filename'] as String? ?? 'unknown',
-      mime: json['mime'] as String? ?? 'application/octet-stream',
-      size: (json['size'] as num?)?.toInt() ?? 0,
-      storageKey: json['storage_key'] as String?,
-    );
-  }
-
-  /// Encodes to a JSON string for storage in [RecentItem.payload].
-  String encodePayload() => jsonEncode(toJson());
-
-  /// Decodes from a JSON string (the [RecentItem.payload] value).
-  ///
-  /// Returns null if [payload] is null, not valid JSON, or does not contain
-  /// the expected `filename` field. This gracefully handles legacy items
-  /// whose payload is a plain storage_key or filename string.
-  static FileMetadata? decodePayload(String? payload) {
-    if (payload == null || payload.isEmpty) return null;
-    try {
-      final decoded = jsonDecode(payload);
-      if (decoded is! Map<String, dynamic>) return null;
-      if (!decoded.containsKey('filename')) return null;
-      return FileMetadata.fromJson(decoded);
-    } on FormatException {
-      return null;
-    }
-  }
-
-  /// Resolves the [FileFilterType] category for this mime type.
-  FileFilterType get category => mimeToCategory(mime);
-
-  /// Maps a MIME string to a [FileFilterType] category.
-  static FileFilterType mimeToCategory(String mime) {
-    final lower = mime.toLowerCase();
-    if (lower.startsWith('image/')) return FileFilterType.image;
-    if (lower.startsWith('text/') ||
-        lower == 'application/pdf' ||
-        lower == 'application/msword' ||
-        lower.startsWith('application/vnd.') ||
-        lower.startsWith('application/x-abiword') ||
-        lower == 'application/rtf') {
-      return FileFilterType.document;
-    }
-    if (lower == 'application/zip' ||
-        lower == 'application/x-zip-compressed' ||
-        lower == 'application/x-rar-compressed' ||
-        lower == 'application/x-7z-compressed' ||
-        lower == 'application/x-tar' ||
-        lower == 'application/gzip') {
-      return FileFilterType.archive;
-    }
-    return FileFilterType.other;
-  }
-}
+// The payload codec lives in the domain (the receive paths, the own-send
+// mirror and the chat all read/write it); the file list imports it here so
+// its view state keeps one import for file metadata.
 
 // ---------------------------------------------------------------------------
 // FileDownloadState
@@ -319,8 +237,8 @@ class FileListViewState {
     }
     if (filter != FileFilterType.all) {
       matched = matched.where((item) {
-        final meta = FileMetadata.decodePayload(item.payload);
-        return meta?.category == filter;
+        return FileFilterType.fromClipKind(FileMetadata.fromItem(item).kind) ==
+            filter;
       }).toList();
     }
     final sorted = [...matched]
@@ -396,11 +314,9 @@ class FileListViewState {
   ///
   /// Searches across filename, mime, and source-device (UI §7.6.4 search).
   static bool _matches(RecentItem item, String q) {
-    final meta = FileMetadata.decodePayload(item.payload);
-    if (meta != null) {
-      if (meta.filename.toLowerCase().contains(q)) return true;
-      if (meta.mime.toLowerCase().contains(q)) return true;
-    }
+    final meta = FileMetadata.fromItem(item);
+    if (meta.filename.toLowerCase().contains(q)) return true;
+    if (meta.mime.toLowerCase().contains(q)) return true;
     final device = item.sourceDevice?.toLowerCase() ?? '';
     if (device.contains(q)) return true;
     return false;

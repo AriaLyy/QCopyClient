@@ -15,6 +15,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
+import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -43,9 +44,13 @@ class _FakeSessionPush {
   /// When true every push takes the offline-queue path.
   bool offline = false;
 
+  /// Invoked at the very start of every push (ordering assertions).
+  void Function()? onPush;
+
   int _serverTs = 1000;
 
   Future<PushClipResult> call(PushClipPayload payload) async {
+    onPush?.call();
     pushed.add(payload);
     if (offline) {
       queue.add(payload);
@@ -71,15 +76,21 @@ class _FakeHttp implements FileHttpTransfer {
   final List<List<int>> uploadedBodies = [];
   int calls = 0;
 
+  /// When set, invoked with the upload's progress callback before the canned
+  /// response resolves (simulates dio ticking per chunk).
+  void Function(void Function(int sent, int total) report)? onUpload;
+
   @override
   Future<FileUploadResponse> upload({
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     calls++;
     endpoints.add(endpoint);
     uploadedBodies.add(bytes);
+    onUpload?.call(onSendProgress ?? (_, __) {});
     return FileUploadResponse(
       storageKey: 'key-$calls',
       size: bytes.length,
@@ -112,6 +123,7 @@ ClipSendService _buildService(
   _FakeClock? clock,
   int maxBytes = 50 * 1024 * 1024,
   List<int>? fileBytes,
+  OutboundContentCache? contentCache,
 }) {
   final uploader = FileUploader(
     baseRestUri: Uri.parse('https://hub.local:8443'),
@@ -126,9 +138,24 @@ ClipSendService _buildService(
     sourceApp: 'share',
     dedupGuard: DedupGuard(now: (clock ?? _FakeClock(DateTime(2026, 1, 1))).now),
     maxBytes: maxBytes,
+    contentCache: contentCache,
     readFileBytes: fileBytes == null ? (_) async => throw UnimplementedError() : (_) async => fileBytes,
     fileSizeOf: fileBytes == null ? (_) async => throw UnimplementedError() : (_) async => fileBytes.length,
   );
+}
+
+/// Records cache writes into a shared trace list (persist-before-send order).
+class _RecordingCache implements OutboundContentCache {
+  _RecordingCache(this.trace);
+
+  final List<String> trace;
+  final Map<String, List<int>> written = {};
+
+  @override
+  Future<void> write(String dedupHash, List<int> bytes) async {
+    trace.add('cache');
+    written[dedupHash] = bytes;
+  }
 }
 
 SendStage? _lastStage(List<SendProgress> events) =>
@@ -380,6 +407,55 @@ void main() {
     });
   });
 
+  group('persist-before-send content cache', () {
+    test('image bytes are cached before the push reaches the session',
+        () async {
+      final trace = <String>[];
+      final push = _FakeSessionPush()..onPush = () => trace.add('push');
+      final cache = _RecordingCache(trace);
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        contentCache: cache,
+      );
+
+      await service.sendImageBytes(const [1, 2, 3, 4], filename: 'shot.png');
+
+      expect(trace, ['cache', 'push']);
+      expect(cache.written.values.single, [1, 2, 3, 4]);
+    });
+
+    test('a failed push still leaves the image cached (retryable picture)',
+        () async {
+      final push = _FakeSessionPush()..rejectWith = 'QUOTA_EXCEEDED';
+      final cache = _RecordingCache(<String>[]);
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        contentCache: cache,
+      );
+
+      final result = await service.sendImageBytes(const [7, 7]);
+
+      expect(result.status, SendStatus.failed);
+      expect(cache.written, hasLength(1));
+    });
+
+    test('non-image files are not cached (nothing to preview)', () async {
+      final cache = _RecordingCache(<String>[]);
+      final service = _buildService(
+        _FakeSessionPush(),
+        http: _FakeHttp(),
+        contentCache: cache,
+        fileBytes: List<int>.filled(1024, 5),
+      );
+
+      await service.sendFile(const PickedFile(path: '/tmp/a.zip', name: 'a.zip'));
+
+      expect(cache.written, isEmpty);
+    });
+  });
+
   group('progress stream', () {
     test('text sends emit hashing → pushing stages', () async {
       final push = _FakeSessionPush();
@@ -409,6 +485,79 @@ void main() {
         containsAllInOrder([SendStage.hashing, SendStage.uploading, SendStage.pushing]),
       );
       expect(_lastStage(events), SendStage.pushing);
+    });
+
+    test('large-file uploads carry real (sent/total) progress fractions',
+        () async {
+      final push = _FakeSessionPush();
+      final http = _FakeHttp();
+      final bytes = List<int>.generate(kFileSmallInlineThreshold + 10, (i) => i & 0xff);
+      http.onUpload = (report) {
+        report(bytes.length ~/ 2, bytes.length);
+        report(bytes.length, bytes.length);
+      };
+      final service = _buildService(push, http: http, fileBytes: bytes);
+      final events = <SendProgress>[];
+      final sub = service.progress.listen(events.add);
+
+      await service.sendFile(const PickedFile(path: '/tmp/v.bin', name: 'v.bin'));
+      // Flush the broadcast stream's async deliveries before unsubscribing.
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      final uploadFractions = [
+        for (final e in events)
+          if (e.stage == SendStage.uploading && e.fraction != null) e.fraction!,
+      ];
+      expect(uploadFractions, [0.5, 1.0]);
+    });
+
+    test('small inline file sends never enter the uploading stage',
+        () async {
+      final push = _FakeSessionPush();
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        fileBytes: const [1, 2, 3],
+      );
+      final events = <SendProgress>[];
+      final sub = service.progress.listen(events.add);
+
+      await service.sendFile(const PickedFile(path: '/tmp/s.txt', name: 's.txt'));
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      expect(events.every((e) => e.stage != SendStage.uploading), isTrue);
+    });
+
+    test('upload callbacks collapse to whole-percent ticks (UI freeze guard)',
+        () async {
+      final push = _FakeSessionPush();
+      final http = _FakeHttp();
+      final total = kFileSmallInlineThreshold + 1000;
+      final bytes = List<int>.generate(total, (i) => i & 0xff);
+      http.onUpload = (report) {
+        // dio pumps a callback per chunk; several land inside the same whole
+        // percent. Only the crossings may reach the UI, or every chunk would
+        // rebuild the page (the send-freeze regression).
+        report(total ~/ 2, total);
+        report(total ~/ 2 + 10, total);
+        report(total, total);
+      };
+      final service = _buildService(push, http: http, fileBytes: bytes);
+      final events = <SendProgress>[];
+      final sub = service.progress.listen(events.add);
+
+      await service.sendFile(const PickedFile(path: '/tmp/v.bin', name: 'v.bin'));
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      final uploadFractions = [
+        for (final e in events)
+          if (e.stage == SendStage.uploading && e.fraction != null) e.fraction!,
+      ];
+      // 3 callbacks → 2 ticks (50% twice, then 100%).
+      expect(uploadFractions, [0.5, 1.0]);
     });
   });
 }

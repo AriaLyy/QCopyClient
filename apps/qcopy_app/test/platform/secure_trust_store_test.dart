@@ -65,6 +65,33 @@ void main() {
     });
   });
 
+  group('REST address record (contract v1.2.1 §6 api_port)', () {
+    test('is a separate record from the gateway address', () async {
+      // Pairing produces two endpoints: the session dials the gateway while
+      // file transfer uses REST. Same host, different port — neither write
+      // may clobber the other.
+      await store.hubAddressStore.write('192.168.1.10:9443');
+      await store.restAddressStore.write('192.168.1.10:8443');
+
+      expect(await store.hubAddressStore.read(), '192.168.1.10:9443');
+      expect(await store.restAddressStore.read(), '192.168.1.10:8443');
+    });
+
+    test('reads null before pairing stored one', () async {
+      expect(await store.restAddressStore.read(), isNull);
+    });
+
+    test('clearTrust wipes it alongside the gateway address', () async {
+      await store.hubAddressStore.write('192.168.1.10:9443');
+      await store.restAddressStore.write('192.168.1.10:8443');
+
+      await store.clearTrust();
+
+      expect(await store.restAddressStore.read(), isNull);
+      expect(await store.hubAddressStore.read(), isNull);
+    });
+  });
+
   group('AC-T37-W7 server-certificate record (TLS pinning source)', () {
     test('round-trips the paired server certificate PEM', () async {
       await store.serverCertStore.write('-----BEGIN CERTIFICATE-----');

@@ -31,6 +31,8 @@ class _FakeScanner implements QrScannerController {
 
 class _FakeTransport implements PairingTransport {
   @override
+  void setEndpoint(String host, int port) {}
+  @override
   Future<PairingHelloResponse> hello(PairingHelloRequest request) async =>
       const PairingHelloResponse(
         serverId: 'srv-0001',
@@ -60,11 +62,7 @@ class _StaticSession implements Spake2Session {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({
-    required List<int> password,
-    required List<int> idA,
-    required List<int> idB,
-  }) =>
+  Spake2Session start({required String password, required String pairingId}) =>
       _StaticSession();
 }
 
@@ -262,13 +260,21 @@ void main() {
     await tester.tap(find.byKey(const Key('pasteTotp')));
     await _frames(tester);
 
-    final button = tester.widget<FilledButton>(
-      find.ancestor(
-        of: find.text(l10n.pairingManualSubmit),
-        matching: find.byType(FilledButton),
-      ),
-    );
-    expect(button.onPressed, isNotNull);
+    FilledButton submitButton() => tester.widget<FilledButton>(
+          find.ancestor(
+            of: find.text(l10n.pairingManualSubmit),
+            matching: find.byType(FilledButton),
+          ),
+        );
+
+    // Contract v1.2.1 §3.4.1: address + TOTP alone is not enough — the hub
+    // resolves the invitation by its 8-char pairing_id.
+    expect(submitButton().onPressed, isNull);
+
+    await tester.enterText(
+        find.byKey(const Key('manualPairingCodeField')), 'abcd2345');
+    await _frames(tester);
+    expect(submitButton().onPressed, isNotNull);
 
     await tester.ensureVisible(find.text(l10n.pairingManualSubmit));
     await tester.pump();

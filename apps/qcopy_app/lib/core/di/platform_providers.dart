@@ -21,8 +21,8 @@
 ///   [BonsoirMdns] via bonsoir NSD (T-33) exposed both directly through
 ///   [mdnsProvider] and through the kernel [discoveryRepositoryProvider]),
 ///   plus the pairing trust stores ([SecureTrustStore] →
-///   [fingerprintStoreProvider] / [deviceIdStoreProvider]); the file picker
-///   remains an explicit placeholder that throws [UnimplementedError]. Each
+///   [fingerprintStoreProvider] / [deviceIdStoreProvider]) and the 📎 file
+///   picker ([FilePickerImpl], T-33 — Android and desktop arms). Each
 ///   task replaces exactly one branch — the surrounding seam stays untouched
 ///   (OCP).
 /// * iOS branch — reserved for the next iteration and throws
@@ -42,6 +42,7 @@ import 'package:qcopy_app/platform/mobile/bonsoir_mdns.dart';
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/platform/mobile/share_receiver_impl.dart';
+import 'package:qcopy_app/platform/shared/file_picker_impl.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
@@ -51,6 +52,7 @@ import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/darwin_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
 import 'package:qcopy_app/platform/desktop/local_notifier_backend.dart';
+import 'package:qcopy_app/platform/desktop/macos_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
 import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop_secret_store.dart';
@@ -60,7 +62,13 @@ import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Throws the reserved-iOS error shared by every non-Android branch.
-Never _throwIosReserved() => throw UnimplementedError('iOS: 下迭代');
+///
+/// Names the actual host too: the same reserved seam gets hit on Windows
+/// during startup, and a bare "iOS: 下迭代" in the log reads like a wrong
+/// platform branch rather than an unimplemented surface.
+Never _throwIosReserved() => throw UnimplementedError(
+      'iOS: 下迭代（当前宿主 ${defaultTargetPlatform.name} 未实现该 seam）',
+    );
 
 /// The effective host platform for provider dispatch.
 ///
@@ -253,20 +261,17 @@ final deviceIdStoreProvider = Provider<DeviceIdStore>((ref) {
   return ref.watch(secureTrustStoreProvider).deviceIdStore;
 });
 
-/// Injects the Android [FilePickerService] implementation (real adapter:
-/// T-33).
+/// Injects the [FilePickerService] implementation (T-33, US-T05 AC4).
 ///
-/// The picker is a mobile-only seam by design: on the desktop hosts sending a
-/// file is a Finder / Explorer copy, and the pasteboard file reference goes
-/// through the same [FileRouter] the outbound watcher uses for text — so there
-/// is no attach surface to bind a panel to.
+/// Android and both desktop arms share the `file_picker` adapter — the 📎
+/// entry exists on every host; iOS stays reserved (consensus §1).
 final filePickerProvider = Provider<FilePickerService>((ref) {
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    // TODO(T-33): FilePickerImpl via file_picker.
-    throw UnimplementedError('Android: file picker lands in T-33');
+  if (_hostTarget() == TargetPlatform.windows ||
+      _hostTarget() == TargetPlatform.macOS) {
+    return FilePickerImpl();
   }
-  if (hostIsDesktopArm) {
-    throw UnimplementedError('桌面端以复制文件发送，无文件选择面板');
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    return FilePickerImpl();
   }
   return _throwIosReserved();
 });

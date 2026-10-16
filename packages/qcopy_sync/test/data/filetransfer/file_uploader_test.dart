@@ -53,6 +53,29 @@ void main() {
       expect(key, 'abc123');
     });
 
+    test('upload progress is forwarded to the HTTP layer', () async {
+      final bytes = List<int>.filled(600 * 1024, 0x22);
+      http.onUpload = (report) {
+        report(256 * 1024, bytes.length);
+        report(bytes.length, bytes.length);
+      };
+      final ticks = <double>[];
+
+      await uploader.upload(
+        bytes: bytes,
+        onProgress: (sent, total) => ticks.add(sent / total),
+      );
+
+      expect(http.lastOnSendProgress, isNotNull);
+      expect(ticks, [256 * 1024 / bytes.length, 1.0]);
+    });
+
+    test('upload without onProgress leaves the HTTP callback unset', () async {
+      await uploader.upload(bytes: const [1, 2, 3]);
+
+      expect(http.lastOnSendProgress, isNull);
+    });
+
     test('signs a POST request to /api/files/upload with sha256(body)', () async {
       final bytes = List<int>.generate(256, (i) => i % 256);
       http.nextUploadResponse = const FileUploadResponse(
@@ -74,15 +97,17 @@ void main() {
       expect(captured.headers.containsKey('X-QCopy-Sig'), isTrue);
       expect(captured.headers['X-QCopy-Device'], 'device-007');
 
-      // The signed canonical string embeds method=POST and the path, and the
-      // body hash line equals sha256(bytes).
+      // The signed canonical string follows the hub's BR-P07 form
+      // (hub/crates/api/src/auth_rest/canonical.rs):
+      // METHOD\nPATH\nSORTED_QUERY\nTS\nNONCE\nBODY_SHA256 — an empty query
+      // still emits its line.
       final bodySha = await Sha256Hasher().hashBytes(bytes);
       final ts = captured.headers['X-QCopy-Ts']!;
       final nonce = captured.headers['X-QCopy-Nonce']!;
       final signedCanonical = utf8.decode(keystore.capturedChallenge!);
       expect(
         signedCanonical,
-        'POST\n/api/files/upload\n$ts\n$nonce\n$bodySha',
+        'POST\n/api/files/upload\n\n$ts\n$nonce\n$bodySha',
       );
 
       // Raw bytes sent verbatim (no base64 wrapping at the REST layer).
@@ -188,14 +213,24 @@ class FakeFileHttp implements FileHttpTransfer {
       const FileUploadResponse(storageKey: 'default', size: 0);
   Object? uploadException;
 
+  /// The progress callback the uploader handed over, if any.
+  void Function(int sent, int total)? lastOnSendProgress;
+
+  /// When set, invoked with the upload's progress callback before the canned
+  /// response resolves (simulates dio ticking per chunk).
+  void Function(void Function(int sent, int total) report)? onUpload;
+
   @override
   Future<FileUploadResponse> upload({
     required Uri endpoint,
     required List<int> bytes,
     required Map<String, String> headers,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     uploadCalls++;
     lastUpload = _UploadCapture(endpoint, bytes, Map.of(headers));
+    lastOnSendProgress = onSendProgress;
+    onUpload?.call(onSendProgress ?? (_, __) {});
     final e = uploadException;
     if (e != null) throw e;
     return nextUploadResponse;

@@ -1,15 +1,34 @@
-/// Route-name constants for the QCopy mobile shell (UI design §2.1).
+/// Route-name constants for the QCopy unified client shell (UI design §2.1).
 ///
-/// Single source of truth for the five destinations so navigation call
-/// sites never inline string literals (T-25 data model: 路由名常量).
+/// Single source of truth for the destinations so navigation call sites never
+/// inline string literals (T-25 data model: 路由名常量).
 library;
+
+import 'package:flutter/widgets.dart' show NavigatorState;
+
+/// The pairing entry surface for every host: the PAIR_BY_CODE guide (the
+/// scan-first page is gone since the protocol unification).
+String pairingEntryRoute() => Routes.pairingGuide;
+
+/// Name of the topmost route, or null.
+///
+/// `NavigatorState.popUntil` with an always-false predicate walks the stack
+/// top-down without popping — this Flutter version exposes no `currentRoute`
+/// getter, and the shell needs the visible route to decide whether a session
+/// event should navigate.
+String? topRouteName(NavigatorState navigator) {
+  String? name;
+  navigator.popUntil((route) {
+    name = route.settings.name;
+    return false;
+  });
+  return name;
+}
 
 /// Named routes of the mobile app.
 abstract final class Routes {
-  /// The startup gate (`MaterialApp.home`). Leaving the pairing flow returns
-  /// here so the needs-pairing decision is re-evaluated and the bootstrap
-  /// applies, rather than each surface guessing its own landing route.
-  static const String root = '/';
+  /// Startup gate (MaterialApp `home`) — re-resolves pairing + bootstrap.
+  static const String boot = '/';
 
   /// File assistant (home page).
   static const String assistant = '/assistant';
@@ -17,10 +36,11 @@ abstract final class Routes {
   /// Settings (entered from the assistant AppBar gear icon).
   static const String settings = '/settings';
 
-  /// Pairing guide (full screen, scan-first path).
+  /// Legacy scan-first pairing page (removed with the PAIR_BY_CODE
+  /// unification; no route table entry anymore).
   static const String pairing = '/pairing';
 
-  /// Manual host:port pairing fallback.
+  /// Legacy manual pairing fallback (same removal).
   static const String pairingManual = '/pairing/manual';
 
   /// Revoked-device / broken-key explanation page.

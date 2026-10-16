@@ -15,31 +15,44 @@
 // app-startup wiring (T-32/T-36); tests override it. Everything else resolves
 // for real.
 //
-// Localization: labels default to zh (AppLocalizationsZh) — the app is
-// zh-first and locale-aware startup wiring is a later integration task; the
-// provider is the single override point when it lands.
+// Localization (PRD §5 国际化 / AC-T25-4): the label set follows the app
+// locale — the same [settingsLocaleProvider] the MaterialApp consumes
+// (null = system locale, resolved through the platform dispatcher). With no
+// BuildContext here, the concrete generated classes (AppLocalizationsZh /
+// AppLocalizationsEn) are constructed directly; watching the provider makes
+// the labels rebuild when the user switches language. Only zh/en are
+// supported, so the language-code switch mirrors the generated lookup.
 library;
 
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/notification_share_feedback.dart';
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
+import 'package:qcopy_app/features/settings/settings_providers.dart'
+    show settingsLocaleProvider;
+import 'package:qcopy_app/l10n/generated/app_localizations_en.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations_zh.dart';
 import 'package:qcopy_app/presentation/shared/share_snackbar_feedback.dart';
 import 'package:qcopy_app/services/share_entry_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_sync/data/filetransfer/dio_file_http_transfer.dart';
 
-/// Localized label set driving the share feedback surfaces (zh default).
+/// Localized label set driving the share feedback surfaces (locale-aware).
 final shareFeedbackLabelsProvider = Provider<ShareFeedbackLabels>((ref) {
-  final l10n = AppLocalizationsZh();
+  final override = ref.watch(settingsLocaleProvider);
+  final locale = override ?? PlatformDispatcher.instance.locale;
+  final l10n = locale.languageCode == 'zh'
+      ? AppLocalizationsZh()
+      : AppLocalizationsEn();
   return ShareFeedbackLabels(
     sending: l10n.shareSending,
     sent: l10n.shareSent,
@@ -80,6 +93,9 @@ final fileHttpDioProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 30),
+    // A large upload streams for a while, but it must not hang forever:
+    // without a send budget a stalled body left the send row spinning.
+    sendTimeout: const Duration(minutes: 10),
   ));
   final context = ref.watch(loadedTlsPinningProvider)?.securityContext;
   if (context != null) {
@@ -94,22 +110,33 @@ final fileHttpDioProvider = Provider<Dio>((ref) {
 /// The share send pipeline (sha256 → dedup → 512KB shunt → PUSH_CLIP).
 final clipSendServiceProvider = Provider<ClipSendService>((ref) {
   final config = ref.watch(syncSessionConfigProvider);
+  // Upload is REST: the gateway only bridges PING/PUSH_CLIP/SYNC/PIN/DELETE
+  // (bridge.rs:151-162), so bytes must go to the REST endpoint pairing
+  // recorded, never the gateway port the session dials. The scheme comes
+  // from the pairing record too (dev hubs serve plain HTTP).
+  final rest = config.restEndpoint;
   return ClipSendService(
     push: ref.watch(syncSessionProvider).push,
     fileRouter: FileRouter(
       uploader: FileUploader(
         baseRestUri: Uri(
-          scheme: 'https',
-          host: config.host,
-          port: config.port,
+          scheme: rest.scheme,
+          host: rest.host,
+          port: rest.port,
         ),
         signer: RestSigner(deviceId: config.deviceId),
         keystore: ref.watch(keystoreProvider),
         http: ref.watch(shareFileHttpProvider),
+        onLog: (message) => logPipeline('send.upload', message),
       ),
     ),
     sourceDevice: config.deviceId,
     dedupGuard: ref.watch(shareDedupGuardProvider),
+    // Images land in the local content cache BEFORE the hub is contacted.
+    contentCache: ref.watch(imagePreviewStoreProvider),
+    // Every send boundary (route / cache / upload / push / ACK) on the
+    // pipeline log — a send that stalls is now attributable from the console.
+    onLog: (message) => logPipeline('send.clip', message),
   );
 });
 

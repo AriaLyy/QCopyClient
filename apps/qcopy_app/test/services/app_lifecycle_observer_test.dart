@@ -1,5 +1,5 @@
-// T-30 RED: tests for AppLifecycleObserver — the US-T04 foreground
-// instant-read trigger.
+// T-30 (chat-draft revision, 2026-10 assistant redesign): tests for
+// AppLifecycleObserver — the US-T04 foreground instant-read trigger.
 //
 // Seam under test: AppLifecycleObserver as a WidgetsBindingObserver. The
 // lifecycle is driven through the widget-tester binding
@@ -13,33 +13,33 @@
 //     (BR-T04: foreground only, never background reads).
 //   * rapid paused→resumed toggling collapses into a single in-flight read
 //     (jitter guard), while a later resumed after completion reads again.
-//   * AC-T30-3 (trigger half) — newItems emits only for pushed outcomes
-//     (the assistant-list staggered-entrance feed); failures and duplicates
-//     stay silent; a throwing reader is contained.
+//   * The draft contract — `drafts` emits only draftReady texts (the feed
+//     the composer fills its field from); duplicates, empty reads and
+//     failures stay silent; a throwing reader is contained. The observer
+//     holds NO feedback surface: no SnackBar, no Toast, no notification.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
 import 'package:qcopy_app/services/app_lifecycle_observer.dart';
-import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Scriptable ResumeClipReader double.
 class _FakeReader implements ResumeClipReader {
   int calls = 0;
 
-  /// Result returned by readAndPush.
+  /// Result returned by readDraft.
   ResumeReadResult result =
       const ResumeReadResult(outcome: ResumeReadOutcome.emptyClipboard);
 
-  /// When non-null, readAndPush parks on this completer (in-flight gate).
+  /// When non-null, readDraft parks on this completer (in-flight gate).
   Completer<ResumeReadResult>? gate;
 
-  /// When non-null, readAndPush throws (defensive containment check).
+  /// When non-null, readDraft throws (defensive containment check).
   Object? error;
 
   @override
-  Future<ResumeReadResult> readAndPush() {
+  Future<ResumeReadResult> readDraft() {
     calls++;
     final error = this.error;
     if (error != null) {
@@ -52,14 +52,6 @@ class _FakeReader implements ResumeClipReader {
     return Future.value(result);
   }
 }
-
-const _pushedItem = RecentItem(
-  dedupHash: 'hash-1',
-  type: ClipItemType.text,
-  payload: 'copied text',
-  serverTs: 42,
-  clientTs: 7,
-);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -113,8 +105,9 @@ void main() {
       'read (jitter guard)', (tester) async {
     final reader = _FakeReader()
       ..result = const ResumeReadResult(
-        outcome: ResumeReadOutcome.pushed,
-        newItem: _pushedItem,
+        outcome: ResumeReadOutcome.draftReady,
+        sha256: 'hash-1',
+        draftText: 'draft text',
       )
       ..gate = Completer<ResumeReadResult>();
     final observer = AppLifecycleObserver(reader: reader);
@@ -165,33 +158,34 @@ void main() {
       expect(outcomes, [ResumeReadOutcome.duplicate]);
     });
 
-    testWidgets('AC-T30-3: newItems emits the inserted item for a pushed '
-        'outcome (staggered-entrance feed, A10)', (tester) async {
+    testWidgets('drafts emits the clipboard text for a draftReady outcome '
+        '(the feed the composer fills its field from)', (tester) async {
       final reader = _FakeReader()
         ..result = const ResumeReadResult(
-          outcome: ResumeReadOutcome.pushed,
-          newItem: _pushedItem,
+          outcome: ResumeReadOutcome.draftReady,
+          sha256: 'hash-1',
+          draftText: 'clipboard draft text',
         );
       final observer = AppLifecycleObserver(reader: reader);
       addTearDown(observer.dispose);
-      final emitted = <RecentItem>[];
-      observer.newItems.listen(emitted.add);
+      final emitted = <String>[];
+      observer.drafts.listen(emitted.add);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
-      expect(emitted, [_pushedItem]);
+      expect(emitted, ['clipboard draft text']);
     });
 
-    testWidgets('newItems stays silent for duplicates and empty reads '
-        '(nothing to animate)', (tester) async {
+    testWidgets('drafts stays silent for duplicates and empty reads '
+        '(nothing to fill)', (tester) async {
       final reader = _FakeReader()
         ..result =
             const ResumeReadResult(outcome: ResumeReadOutcome.duplicate);
       final observer = AppLifecycleObserver(reader: reader);
       addTearDown(observer.dispose);
-      final emitted = <RecentItem>[];
-      observer.newItems.listen(emitted.add);
+      final emitted = <String>[];
+      observer.drafts.listen(emitted.add);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -206,8 +200,8 @@ void main() {
       final reader = _FakeReader()..error = StateError('boom');
       final observer = AppLifecycleObserver(reader: reader);
       addTearDown(observer.dispose);
-      final emitted = <RecentItem>[];
-      observer.newItems.listen(emitted.add);
+      final emitted = <String>[];
+      observer.drafts.listen(emitted.add);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();

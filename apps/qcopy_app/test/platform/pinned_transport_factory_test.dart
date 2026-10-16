@@ -21,7 +21,6 @@
 // generated once with openssl; expiry 2036) — an independent source of
 // truth for "a parseable PEM", not a value derived from the code under test.
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/io.dart';
@@ -53,30 +52,6 @@ f8cKSEsWFoBXN02NBqjevNqTg6i2MvfB+sO8Xqpz1+roh3dk67Ro0IGGk/xeVSMB
 TpNI4keVUEeqs43vbfa7/h4P17EnH3k=
 -----END CERTIFICATE-----
 ''';
-
-/// A controllable channel double for the injection test (kernel seam).
-class _FakeChannel implements TransportChannel {
-  final Completer<void> _ready = Completer<void>()..complete();
-  final StreamController<dynamic> _frames =
-      StreamController<dynamic>.broadcast();
-
-  /// The uri the factory was asked to connect to.
-  Uri? seenUri;
-
-  @override
-  Stream<dynamic> get stream => _frames.stream;
-
-  @override
-  void add(Object data) {}
-
-  @override
-  Future<void> get ready => _ready.future;
-
-  @override
-  Future<void> close() async {
-    await _frames.close();
-  }
-}
 
 void main() {
   group('AC-T37-W7 buildTlsPinning (pem → pinning bundle)', () {
@@ -119,41 +94,48 @@ void main() {
     });
   });
 
-  group('AC-T37-W7 syncTransportFactoryProvider (WS injection point)', () {
-    test('a set pinning slot routes the transport through the pinned factory',
-        () async {
+  group('syncTransportFactoryProvider (LAN gateway injection point)', () {
+    // A factory call is only legal once pairing material is loaded (the
+    // applier seeds the slot before the session can start) — mirror that.
+    void seedPairing(ProviderContainer container) {
+      container.read(loadedSessionConfigProvider.notifier).state =
+          const SyncSessionConfig(
+        deviceId: 'dev-1',
+        host: '192.168.1.10',
+        port: 9443,
+      );
+    }
+
+    test('yields a fresh LanGatewayTransport per call', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
+      seedPairing(container);
 
-      final channel = _FakeChannel();
+      final transport = container.read(syncTransportFactoryProvider)();
+      expect(transport, isA<LanGatewayTransport>());
+      // One-shot: every reconnect attempt dials through a new instance.
+      expect(
+        container.read(syncTransportFactoryProvider)(),
+        isNot(same(transport)),
+      );
+    });
+
+    test('the pinning slot no longer touches the sync transport', () {
+      // The hub has no /ws: the pinned certificate now guards REST only
+      // (fileHttpDioProvider, next group). The LAN transport anchors trust in
+      // the fingerprint store instead, so a loaded pinning slot — even one
+      // with a WS channel factory — must not be consulted.
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      seedPairing(container);
       final context = buildTlsPinning(_kValidCertPem)!.securityContext;
       container.read(loadedTlsPinningProvider.notifier).state = TlsPinning(
         securityContext: context,
-        wsChannelFactory: (uri) {
-          channel.seenUri = uri;
-          return channel;
-        },
+        wsChannelFactory: (uri) =>
+            throw StateError('no WS transport exists on the LAN gateway'),
       );
-
-      final transport = container.read(syncTransportFactoryProvider)();
-      expect(transport, isA<WebSocketTransport>());
-
-      const uriText = 'wss://192.168.1.10:8443/ws';
-      await transport.connect(Uri.parse(uriText));
-
-      expect(transport.status, TransportStatus.connected);
-      expect(channel.seenUri.toString(), uriText);
-      await transport.close();
-    });
-
-    test('a null pinning slot keeps the kernel default channel factory',
-        () async {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-
-      final transport = container.read(syncTransportFactoryProvider)();
-      expect(transport, isA<WebSocketTransport>());
-      await transport.close();
+      expect(container.read(syncTransportFactoryProvider)(),
+          isA<LanGatewayTransport>());
     });
   });
 

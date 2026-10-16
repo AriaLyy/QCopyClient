@@ -69,7 +69,15 @@ class PollingClipboard implements ClipboardInterface {
   /// listeners cost nothing.
   @override
   Stream<int> get changeCount {
-    _controller ??= StreamController<int>.broadcast(onListen: start);
+    _controller ??= StreamController<int>.broadcast(
+      // Subscribing IS the contract for "start monitoring": the watcher only
+      // does `.listen()`, so polling must arm itself here. Without this the
+      // timer never runs and a copy is never detected (D-F01 regression from
+      // the T-104 consolidation, which dropped the old poller start call).
+      onListen: () {
+        if (!_running) start();
+      },
+    );
     return _controller!.stream;
   }
 

@@ -35,6 +35,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Default merge window batching file notifications (desktop-parity 300ms).
@@ -288,7 +290,8 @@ class BroadcastNotificationLabels {
 }
 
 /// Formats a byte count for display ("2 KB", "18 MB").
-@visibleForTesting
+///
+/// Shared by the notification copy and the sending-progress card.
 String humanizeByteCount(int bytes) {
   if (bytes < 1024) return '$bytes B';
   const units = ['KB', 'MB', 'GB', 'TB'];
@@ -346,6 +349,7 @@ class MobileBroadcastService {
     BroadcastNotificationLabels Function()? labels,
     Duration fileMergeWindow = kDefaultFileMergeWindow,
     int summaryThreshold = kDefaultSummaryThreshold,
+    ClipLedger? ledger,
   })  : _incoming = incoming,
         _clipboard = clipboard,
         _notification = notification,
@@ -357,7 +361,8 @@ class MobileBroadcastService {
         _onFileDegraded = onFileDegraded,
         _labels = labels ?? BroadcastNotificationLabels.defaults,
         _fileMergeWindow = fileMergeWindow,
-        _summaryThreshold = summaryThreshold;
+        _summaryThreshold = summaryThreshold,
+        _ledger = ledger;
 
   final Stream<MessageEnvelope> _incoming;
   final ClipboardInterface _clipboard;
@@ -370,6 +375,10 @@ class MobileBroadcastService {
   final BroadcastNotificationLabels Function() _labels;
   final Duration _fileMergeWindow;
   final int _summaryThreshold;
+
+  /// When set, an accepted broadcast is mirrored into the local cache + live
+  /// feed so open surfaces (assistant chat) show the received clip in place.
+  final ClipLedger? _ledger;
 
   late final StreamController<BroadcastOutcome> _outcomesController =
       StreamController<BroadcastOutcome>.broadcast();
@@ -466,37 +475,87 @@ class MobileBroadcastService {
       // and the instant-read watcher (T-30) will not re-push this content.
       _dedupGuard.markSeen(hash);
 
+      var landed = false;
       switch (payload.type) {
         case ClipType.text:
-          await _handleText(payload, hash);
+          landed = await _handleText(payload, hash);
         case ClipType.image:
           _handleImage(hash);
+          landed = true;
         case ClipType.fileSmall:
         case ClipType.fileLarge:
           _enqueueFile(payload, hash);
+          landed = true;
       }
+      if (landed) await _recordLedger(payload, hash);
     } on Object catch (e) {
       _emit(BroadcastFailed(hash: '', error: e));
     }
   }
 
-  Future<void> _handleText(BroadcastClipPayload payload, String hash) async {
+  /// Mirrors an accepted broadcast into the ledger (cache + live feed).
+  Future<void> _recordLedger(BroadcastClipPayload payload, String hash) async {
+    final ledger = _ledger;
+    if (ledger == null) return;
+    await ledger.record(
+      RecentItem(
+        dedupHash: hash,
+        type: switch (payload.type) {
+          ClipType.text => ClipItemType.text,
+          ClipType.image => ClipItemType.image,
+          ClipType.fileSmall => ClipItemType.fileSmall,
+          ClipType.fileLarge => ClipItemType.fileLarge,
+        },
+        payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+        serverTs: payload.serverTs,
+        clientTs: payload.clientTs,
+        sourceDevice: payload.sourceDevice,
+        sourceApp: payload.sourceApp,
+      ),
+      preview: _previewOf(payload),
+    );
+  }
+
+  /// The renderable preview of an image-shaped clip, when one rode inline
+  /// (wire thumbnail for image/*, inline payload for image/* file_small).
+  static List<int>? _previewOf(BroadcastClipPayload payload) {
+    switch (payload.type) {
+      case ClipType.image:
+        final thumb = payload.body.thumbnailB64;
+        if (thumb != null && thumb.isNotEmpty) return base64Decode(thumb);
+      case ClipType.fileSmall:
+      case ClipType.fileLarge:
+        final mime = payload.body.mime ?? '';
+        final data = payload.body.dataB64;
+        if (mime.startsWith('image/') && data != null && data.isNotEmpty) {
+          return base64Decode(data);
+        }
+      case ClipType.text:
+        break;
+    }
+    return null;
+  }
+
+  /// Handles a text broadcast; `false` when it was empty or the clipboard
+  /// write failed (nothing materialized → no ledger record).
+  Future<bool> _handleText(BroadcastClipPayload payload, String hash) async {
     final text = payload.body.text;
     if (text == null || text.isEmpty) {
       _emit(BroadcastIgnored(hash: hash));
-      return;
+      return false;
     }
     try {
       _clipboard.writeText(text);
     } on Object catch (e) {
       _emit(BroadcastFailed(hash: hash, error: e));
-      return;
+      return false;
     }
     _emit(BroadcastTextWritten(
       hash: hash,
       foreground: _isForeground(),
       preview: truncatePreview(text),
     ));
+    return true;
   }
 
   void _handleImage(String hash) {

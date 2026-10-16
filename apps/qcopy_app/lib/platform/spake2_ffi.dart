@@ -11,6 +11,7 @@
 //   4. the bare soname, resolved by the system loader (Android jniLibs)
 library;
 
+import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 
@@ -105,13 +106,19 @@ class FfiSpake2Client implements Spake2Client {
 
   @override
   Spake2Session start({
-    required List<int> password,
-    required List<int> idA,
-    required List<int> idB,
+    required String password,
+    required String pairingId,
   }) {
+    // Same derivation as the kernel's DartSpake2Client: the TOTP string is
+    // stretched into the SPAKE2 password scalar, idA is the pairing code and
+    // idB is the pinned hub identity — the shim stays byte-compatible.
+    final passwordBytes = deriveSpake2Password(password);
+    final idA = utf8.encode(pairingId);
+    final idB = utf8.encode(kSpake2IdB);
+
     final shim = _shim;
     final result = pkgffi.using((arena) {
-      final pw = _copyIn(arena, password);
+      final pw = _copyIn(arena, passwordBytes);
       final ia = _copyIn(arena, idA);
       final ib = _copyIn(arena, idB);
       final outMsg = arena<ffi.Uint8>(shim.messageLength);

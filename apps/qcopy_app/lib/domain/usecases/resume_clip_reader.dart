@@ -1,30 +1,39 @@
-/// US-T04 instant-read use case ("开 App 即读") — T-30 / M4.
+/// US-T04 instant-read use case ("开 App 即读") — T-30 / M4, chat-draft
+/// revision (2026-10 assistant redesign).
 ///
 /// When the app returns to the foreground the lifecycle observer (see
 /// `services/app_lifecycle_observer.dart`) calls [ResumeClipReader
-/// .readAndPush]. This use case:
+/// .readDraft]. This use case:
 ///
 ///   1. reads the system clipboard asynchronously (text only in v1.1,
-///      assumption A-ARCH-3 — images/files enter through the share menu);
-///   2. hashes the text (contract §4.3.1 sha256) and dedups against
-///      * the kernel [DedupGuard] window (BR-T02 anti-loop), and
-///      * the server latest, proxied by the local most-recent item
-///        (AC-T30-2);
-///   3. pushes a `PUSH_CLIP` text payload through the sync session
-///      ([MobileSyncSession.push], T-28 seam);
-///   4. on an accepted ACK inserts the item into the local recent list
-///      ("入列") and returns it as [ResumeReadResult.newItem] — the signal
-///      the assistant list consumes for its staggered entrance animation
-///      (A10: list animation only, never a Toast).
+///      assumption A-ARCH-3 — images/files enter through the composer's
+///      image entry);
+///   2. hashes the text (contract §4.3.1 sha256) and keeps the ORIGINAL
+///      dedup comparison — the kernel [DedupGuard] window (BR-T02
+///      anti-loop) and the server latest, proxied by the local most-recent
+///      item (AC-T30-2);
+///   3. does NOT push anything. When the content is not already the latest
+///      known item the text is returned as [ResumeReadResult.draftText]
+///      with [ResumeReadOutcome.draftReady]; the composer fills its text
+///      field with it (the chat "draft" pattern) and shows the subtle
+///      `assistantClipboardDraftHint`.
+///
+/// WHY FILL, NOT SEND (doc-comment contract note): the pre-redesign
+/// behaviour auto-pushed the clipboard on every foreground return, which
+/// sent content the user never asked to share — a paste in another app
+/// hit the hub the moment they switched back. The user requirement for the
+/// chat redesign is 填充到输入框, not auto-send: the clipboard text lands
+/// in the composer as a DRAFT and leaves the device only when the user
+/// taps send (the regular [sendText] path through `ClipSendService`).
 ///
 /// Every failure mode is a value, never a thrown exception: the caller
 /// (lifecycle observer) has no user-facing recovery path, so outcomes like
-/// an empty clipboard, an offline queueing or a hub rejection are surfaced
-/// through [ResumeReadOutcome] instead.
+/// an empty clipboard or a failed read are surfaced through
+/// [ResumeReadOutcome] instead.
 ///
 /// Depends only on abstractions (DIP): the async clipboard read, the kernel
-/// [LocalStore], the push function and [DedupGuard] are all injected, which
-/// keeps this class framework-free and unit-testable with fakes.
+/// [LocalStore] and [DedupGuard] are injected, which keeps this class
+/// framework-free and unit-testable with fakes.
 library;
 
 import 'dart:convert';
@@ -36,21 +45,17 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 /// Returns null when the system clipboard holds no usable text.
 typedef ReadLatestClipboard = Future<ClipboardSnapshot?> Function();
 
-/// Push seam (bound to `MobileSyncSession.push`, T-28).
-typedef PushClip = Future<PushClipResult> Function(PushClipPayload payload);
-
 /// How one instant-read attempt ended.
 enum ResumeReadOutcome {
-  /// New content was pushed and the hub accepted it; the result's
-  /// [ResumeReadResult.newItem] carries the inserted item for the
-  /// staggered entrance (A10).
-  pushed,
+  /// The clipboard holds text that is not the latest known item; the
+  /// result's [ResumeReadResult.draftText] is the composer draft to fill.
+  draftReady,
 
-  /// The content hash matches the server latest (or the dedup window / a
-  /// hub DUP_PUSH): nothing new, nothing animated.
+  /// The content hash matches the server latest (or the dedup window):
+  /// nothing new, no draft.
   duplicate,
 
-  /// The clipboard holds no text at all (AC-T30-2 "空剪贴板不动").
+  /// The clipboard holds no text at all ("空剪贴板不动").
   emptyClipboard,
 
   /// The clipboard holds non-text content — out of v1.1 scope (A-ARCH-3).
@@ -58,23 +63,15 @@ enum ResumeReadOutcome {
 
   /// The clipboard read itself failed (platform channel error).
   readFailed,
-
-  /// The push hit an offline / dead-stream session; the payload is parked
-  /// in the session's offline queue for the next drain (BR-T07).
-  queuedOffline,
-
-  /// The hub rejected the push for a business reason (e.g. QUOTA_EXCEEDED).
-  pushRejected,
 }
 
-/// Result of one [ResumeClipReader.readAndPush] attempt.
+/// Result of one [ResumeClipReader.readDraft] attempt.
 class ResumeReadResult {
   const ResumeReadResult({
     required this.outcome,
     this.sha256,
     this.reason,
-    this.pushResult,
-    this.newItem,
+    this.draftText,
   });
 
   /// How the attempt ended.
@@ -83,22 +80,17 @@ class ResumeReadResult {
   /// sha256 hex of the read text (null when nothing was read).
   final String? sha256;
 
-  /// PushClipException code for [ResumeReadOutcome.queuedOffline] /
-  /// [ResumeReadOutcome.pushRejected], or the read error description for
-  /// [ResumeReadOutcome.readFailed].
+  /// The read error description for [ResumeReadOutcome.readFailed].
   final String? reason;
 
-  /// Hub ACK details when a push was actually sent.
-  final PushClipResult? pushResult;
-
-  /// The locally inserted item for an accepted push — the assistant-list
-  /// staggered-entrance signal (A10: animate the list, never a Toast).
-  final RecentItem? newItem;
+  /// The clipboard text to fill into the composer when the outcome is
+  /// [ResumeReadOutcome.draftReady], else null.
+  final String? draftText;
 
   @override
   String toString() =>
-      'ResumeReadResult(outcome: $outcome, sha256: $sha256, reason: '
-      '$reason, newItem: $newItem)';
+      'ResumeReadResult(outcome: $outcome, sha256: $sha256, reason: $reason, '
+      'draftText: $draftText)';
 }
 
 /// Instant-read use-case contract (task interface).
@@ -106,53 +98,36 @@ class ResumeReadResult {
 /// Implemented by [ResumeClipReaderImpl]; the lifecycle observer depends on
 /// this abstraction only (LoD).
 abstract class ResumeClipReader {
-  /// Reads the system clipboard once, dedups against the server latest and
-  /// pushes when the content is new. Never throws.
-  Future<ResumeReadResult> readAndPush();
+  /// Reads the system clipboard once and classifies it against the dedup
+  /// window + the latest known item. Never throws, never pushes — a fresh
+  /// text comes back as a composer draft (see the library doc for why the
+  /// auto-send behaviour was replaced).
+  Future<ResumeReadResult> readDraft();
 }
 
-/// Production [ResumeClipReader] assembled from kernel parts and the T-26 /
-/// T-28 seams.
+/// Production [ResumeClipReader] assembled from kernel parts and the T-26
+/// clipboard seam.
 class ResumeClipReaderImpl implements ResumeClipReader {
   /// Creates the use case.
   ///
-  /// [readLatest] is the async Android clipboard read; [localStore] both
-  /// proxies the server latest (most recent item) and receives the insert
-  /// for accepted pushes; [push] sends the PUSH_CLIP (offline queueing is
-  /// owned by the session behind that seam); [dedupGuard] suppresses
-  /// broadcast loops (BR-T02); [nowEpochMs] is the injectable wall clock
-  /// behind `client_ts`.
+  /// [readLatest] is the async Android clipboard read; [localStore] proxies
+  /// the server latest through its most recent item (AC-T30-2);
+  /// [dedupGuard] suppresses re-surfacing content inside the anti-loop
+  /// window (BR-T02).
   ResumeClipReaderImpl({
     required ReadLatestClipboard readLatest,
     required LocalStore localStore,
-    required PushClip push,
     required DedupGuard dedupGuard,
-    required String deviceId,
-    required String sourceApp,
-    int Function()? nowEpochMs,
   })  : _readLatest = readLatest,
         _localStore = localStore,
-        _push = push,
-        _dedupGuard = dedupGuard,
-        _deviceId = deviceId,
-        _sourceApp = sourceApp,
-        _nowEpochMs = nowEpochMs ??
-            (() => DateTime.now().millisecondsSinceEpoch);
+        _dedupGuard = dedupGuard;
 
   final ReadLatestClipboard _readLatest;
   final LocalStore _localStore;
-  final PushClip _push;
   final DedupGuard _dedupGuard;
-  final String _deviceId;
-  final String _sourceApp;
-  final int Function() _nowEpochMs;
-
-  /// Transport-level codes that mean "parked in the offline queue" rather
-  /// than "rejected" (mirrors MobileSyncSession.push semantics).
-  static const _queuedCodes = {'OFFLINE', 'STREAM_CLOSED'};
 
   @override
-  Future<ResumeReadResult> readAndPush() async {
+  Future<ResumeReadResult> readDraft() async {
     // 1. Read (text only — A-ARCH-3).
     final ClipboardSnapshot? snapshot;
     try {
@@ -179,6 +154,8 @@ class ResumeClipReaderImpl implements ResumeClipReader {
     }
 
     // 2. Hash + dedup (guard window first — cheapest, then server latest).
+    //    Unchanged from the push-era contract: content the hub already has
+    //    (or that sits inside the anti-loop window) is never re-surfaced.
     final sha256 = await const Sha256Hasher().hashBytes(utf8.encode(text));
     if (_dedupGuard.shouldSkip(sha256)) {
       return ResumeReadResult(
@@ -194,67 +171,15 @@ class ResumeClipReaderImpl implements ResumeClipReader {
       );
     }
 
-    // 3. Push through the session (offline → the session enqueues).
-    final clientTs = _nowEpochMs();
-    final payload = PushClipPayload(
-      type: ClipType.text,
-      body: ClipBody(text: text),
-      sourceDevice: _deviceId,
-      sourceApp: _sourceApp,
-      clientTs: clientTs,
-      dedupHash: sha256,
-    );
-    final PushClipResult pushResult;
-    try {
-      pushResult = await _push(payload);
-    } on PushClipException catch (e) {
-      if (_queuedCodes.contains(e.code)) {
-        // BR-T07: the session parked the payload; suppress an immediate
-        // re-read of the same text for the guard window so rapid
-        // foreground toggles cannot pile duplicates into the queue.
-        _dedupGuard.markSeen(sha256);
-        return ResumeReadResult(
-          outcome: ResumeReadOutcome.queuedOffline,
-          sha256: sha256,
-          reason: e.code,
-        );
-      }
-      return ResumeReadResult(
-        outcome: ResumeReadOutcome.pushRejected,
-        sha256: sha256,
-        reason: e.code,
-      );
-    }
-
-    _dedupGuard.markSeen(sha256);
-
-    final item = RecentItem(
-      dedupHash: sha256,
-      type: ClipItemType.text,
-      payload: text,
-      serverTs: pushResult.serverTs,
-      clientTs: clientTs,
-      sourceDevice: _deviceId,
-      sourceApp: _sourceApp,
-    );
-    // 入列: persist locally so the next resume (even after a restart)
-    // dedups against this item, and the assistant list shows it.
-    await _localStore.upsert(item);
-
-    if (pushResult.duplicate) {
-      // Hub DUP_PUSH: the content is already there — persist for local
-      // consistency, but no new-item hint (A10 animates only new content).
-      return ResumeReadResult(
-        outcome: ResumeReadOutcome.duplicate,
-        sha256: sha256,
-        pushResult: pushResult,
-      );
-    }
+    // 3. Draft, not push: the composer fills [draftText]; sending happens
+    //    only through the user's explicit send action (see the library doc
+    //    — 填充到输入框, not auto-send). The guard is deliberately NOT
+    //    marked seen and the store is NOT written: until the user sends,
+    //    the hub and the local list stay untouched.
     return ResumeReadResult(
-      outcome: ResumeReadOutcome.pushed,
+      outcome: ResumeReadOutcome.draftReady,
       sha256: sha256,
-      pushResult: pushResult,
-      newItem: item,
+      draftText: text,
     );
   }
 }

@@ -52,6 +52,7 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     Routes.pairingGuide,
     Routes.history,
     Routes.files,
+    Routes.assistant,
   };
 
   @override

@@ -1,9 +1,9 @@
 // T-32 (UI design §5): Riverpod wiring for the mobile pairing guide.
 //
 // Providers exposed:
-//   [pairingServiceProvider]         — kernel PairingService (override point;
-//                                       the HTTP + SPAKE2 FFI adapter lands
-//                                       with the cross-stack hub wiring).
+//   [pairingServiceProvider]         — kernel PairingService, composed once in
+//                                      core/di/pairing_seams.dart and
+//                                      re-exported here (AC-T32-1/3/4).
 //   [pairingClockProvider]           — injectable clock (tests, countdown).
 //   [mobilePairingFlowProvider]      — the shared MobilePairingFlow instance
 //                                       (scan and manual pages both watch it).
@@ -22,25 +22,16 @@ import 'package:mobile_scanner/mobile_scanner.dart' show MobileScanner;
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
+import 'package:qcopy_app/core/di/pairing_seams.dart' show pairingServiceProvider;
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart';
 import 'package:qcopy_app/features/pairing/pairing_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
+export 'package:qcopy_app/core/di/pairing_seams.dart' show pairingServiceProvider;
+
 // ---------------------------------------------------------------------------
 // DI seams
 // ---------------------------------------------------------------------------
-
-/// Provides the kernel [PairingService].
-///
-/// The default throws: the real transport needs the Rust hub endpoint (TLS +
-/// SPAKE2 FFI byte-compatibility, cross-stack TODO — see kernel
-/// spake2_pairing.dart) and is wired once that adapter exists. Tests and the
-/// future hub adapter override this provider (mirroring the desktop pattern).
-final pairingServiceProvider = Provider<PairingService>((ref) {
-  throw UnimplementedError(
-    'pairingServiceProvider must be overridden with a PairingService.',
-  );
-});
 
 /// Injectable clock for ttl windows and the TOTP countdown (deterministic
 /// in tests).
@@ -64,6 +55,7 @@ final mobilePairingFlowProvider = Provider<MobilePairingFlow>((ref) {
     clock: ref.watch(pairingClockProvider),
     deviceIdStore: ref.watch(deviceIdStoreProvider),
     hubAddressStore: trustStore.hubAddressStore,
+    restAddressStore: trustStore.restAddressStore,
     serverCertStore: trustStore.serverCertStore,
   );
   ref.onDispose(flow.dispose);
@@ -129,7 +121,8 @@ Widget? buildScanPreview(WidgetRef ref) {
 // Manual fallback form (AC-T32-4)
 // ---------------------------------------------------------------------------
 
-/// Manages the manual host:port + TOTP form with the 30s rolling countdown.
+/// Manages the manual host:port + pairing-code + TOTP form with the 30s
+/// rolling countdown.
 ///
 /// On window rollover the six digits are cleared and [ManualFormState
 /// .justExpired] is raised for one rebuild so the page can show the
@@ -180,6 +173,11 @@ class ManualPairingNotifier extends Notifier<ManualFormState> {
     state = state.copyWith(hostPort: value, hostPortError: false);
   }
 
+  /// Updates the 8-char pairing code (Crockford-normalized, error cleared).
+  void setPairingCode(String value) {
+    state = state.withPairingCode(value);
+  }
+
   /// Focus-loss validation of the host:port field.
   void validateHostPort() {
     state = state.copyWith(hostPortError: !validateManualHostPort(state.hostPort));
@@ -207,7 +205,7 @@ class ManualPairingNotifier extends Notifier<ManualFormState> {
   Future<void> submit() async {
     await ref
         .read(mobilePairingFlowProvider)
-        .submitManual(state.hostPort, state.totp);
+        .submitManual(state.hostPort, state.totp, state.pairingCode);
   }
 }
 

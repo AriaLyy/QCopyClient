@@ -104,12 +104,14 @@ class BonsoirMdns implements MdnsInterface {
   }
 
   /// Pure TXT-record -> [DiscoveredServer] mapping (same rules as the desktop
-  /// `MacosMdns.serverFromRecord`).
+  /// `BonjourMdns.serverFromRecord`).
   ///
   /// Returns `null` when the record is not a well-formed QCopy service:
   /// * missing/empty `server_id` TXT (required by contract §6), or
-  /// * the advertised REST port (see [_restPort]) absent AND the SRV port out
-  ///   of range, or present but not a valid 1..65535 integer.
+  /// * the advertised gateway port (see [_gatewayPort]) unusable.
+  ///
+  /// `apiPort` is the REST endpoint pairing dials; hubs that do not publish
+  /// `api_port` fall back to the gateway port.
   ///
   /// Exposed statically so it is unit-testable in isolation, independent of
   /// the live NSD backend.
@@ -118,15 +120,27 @@ class BonsoirMdns implements MdnsInterface {
     final serverId = txt['server_id'];
     if (serverId == null || serverId.isEmpty) return null;
 
-    final port = _restPort(txt, record.port);
+    final port = _gatewayPort(txt, record.port);
     if (port == null) return null;
 
     return DiscoveredServer(
       hostname: record.hostname,
       ip: _withoutRootDot(record.ip),
       port: port,
+      apiPort: _apiPort(txt) ?? port,
       serverId: serverId,
     );
+  }
+
+  /// TXT `api_port` — the REST endpoint pairing runs against (contract v1.2.1
+  /// §6), null when absent or out of range. Same mapping rules as the desktop
+  /// [BonjourMdns] arm, whose `?? port` fallback then covers pre-v1.2.1 hubs
+  /// where `port` itself was the REST port.
+  static int? _apiPort(Map<String, String> txt) {
+    final value = txt['api_port'];
+    if (value == null || value.isEmpty) return null;
+    final parsed = int.tryParse(value);
+    return parsed != null && parsed >= 1 && parsed <= 65535 ? parsed : null;
   }
 }
 
@@ -136,18 +150,20 @@ class BonsoirMdns implements MdnsInterface {
 String _withoutRootDot(String host) =>
     host.endsWith('.') ? host.substring(0, host.length - 1) : host;
 
-/// The port to dial: TXT `api_port` wins, then `port`, then the SRV record.
+/// The gateway port the hub advertises: TXT `port`, else the SRV record.
 ///
-/// The hub advertises its LAN gateway — a framing protocol that resets HTTP —
-/// as TXT `port`, and the REST surface pairing needs as `api_port`
-/// (QCopy/hub/crates/service/src/mdns.rs). Hubs predating that field publish
-/// only `port`. Returns null when the winning value is not a valid port.
-int? _restPort(Map<String, String> txt, int srvPort) {
-  for (final key in ['api_port', 'port']) {
-    final advertised = txt[key];
-    if (advertised == null || advertised.isEmpty) continue;
+/// Contract v1.2.1 §6 keeps two distinct endpoints in the TXT record: `port`
+/// is the raw-TCP LAN gateway (it resets HTTP) and `api_port` is the REST
+/// surface pairing runs against. Conflating them sends hello to the gateway.
+/// A published but unusable `port` (0, a URL) means the hub mis-advertised, so
+/// the record is dropped rather than dialled at a wrong endpoint. Same rules
+/// as the desktop [BonjourMdns] arm.
+int? _gatewayPort(Map<String, String> txt, int srvPort) {
+  final advertised = txt['port'];
+  if (advertised != null && advertised.isNotEmpty) {
     final parsed = int.tryParse(advertised);
-    return parsed != null && parsed >= 1 && parsed <= 65535 ? parsed : null;
+    if (parsed == null || parsed < 1 || parsed > 65535) return null;
+    return parsed;
   }
   return srvPort >= 1 && srvPort <= 65535 ? srvPort : null;
 }

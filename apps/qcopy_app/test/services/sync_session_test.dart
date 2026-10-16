@@ -341,9 +341,9 @@ void main() {
       await _pump();
 
       final wire = hub.created.single;
-      // connect targeted the contract WS endpoint (WSS mandatory, §1.1).
-      expect(wire.lastUri,
-          Uri(scheme: 'wss', host: _host, port: _port, path: '/ws'));
+      // connect targeted the LAN gateway (the hub's only sync transport —
+      // it has no /ws; AUTH happens inside the LAN transport's connect).
+      expect(wire.lastUri, Uri(scheme: 'qcopy-lan', host: _host, port: _port));
       expect(session.isOnline, isTrue);
       expect(statuses.last.state, ConnectionState.online);
 
@@ -932,6 +932,123 @@ void main() {
           reason: 'keep-alive keeps PINGing while PONGs flow');
       expect(hub.created.length, 1, reason: 'PONG resets the miss counter');
 
+      await session.stop();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // #11: contract §5.1 ERROR frames + the never-sent broadcast frames
+  // -------------------------------------------------------------------------
+
+  group('inbound ERROR frames (contract §5.1)', () {
+    test('a fatal ERROR tears the connection down and reconnects like a '
+        'dead connection', () async {
+      final (hub, session) = _session(backoff: _instantBackoff());
+      final statuses = <ConnectionStatus>[];
+      final statusSub = session.status.listen(statuses.add);
+      await session.start();
+      await _until(() => session.isOnline);
+      expect(hub.created.length, 1);
+
+      hub.created.single.emit(_env(
+        MessageType.error,
+        const ErrorPayload(
+          code: 'PROTO_MISMATCH',
+          reason: 'hub speaks v2',
+          fatal: true,
+        ),
+      ));
+
+      // fatal:true → the channel is unusable: teardown + fresh dial.
+      await _until(() => hub.created.length == 2);
+      await _until(() => session.isOnline);
+      expect(statuses.last.state, ConnectionState.online);
+
+      await statusSub.cancel();
+      await session.stop();
+    });
+
+    test('a non-fatal ERROR keeps the session online and is relayed',
+        () async {
+      final (hub, session) = _session();
+      final received = <MessageEnvelope>[];
+      final sub = session.incoming.listen(received.add);
+      await session.start();
+      await _until(() => session.isOnline);
+      await _pump();
+
+      hub.created.single.emit(_env(
+        MessageType.error,
+        const ErrorPayload(
+          code: 'SCHEMA_INVALID',
+          reason: 'bad pin payload',
+          fatal: false,
+        ),
+      ));
+      await _pump();
+
+      expect(session.isOnline, isTrue, reason: 'fatal:false logs and continues');
+      expect(hub.created.length, 1, reason: 'no teardown on a non-fatal ERROR');
+      expect(received.map((m) => m.type), contains(MessageType.error),
+          reason: 'the frame still fans out for msg_id correlation');
+
+      await sub.cancel();
+      await session.stop();
+    });
+
+    test('an ERROR with a malformed payload is treated as non-fatal',
+        () async {
+      final (hub, session) = _session();
+      await session.start();
+      await _until(() => session.isOnline);
+
+      hub.created.single.emit(_env(
+        MessageType.error,
+        const ErrorPayload(code: 'INTERNAL', reason: 'boom', fatal: false),
+      ));
+      await _pump();
+
+      expect(session.isOnline, isTrue);
+      expect(hub.created.length, 1);
+
+      await session.stop();
+    });
+  });
+
+  group('BROADCAST_PIN / BROADCAST_DELETE fall through (#11)', () {
+    test('relay to the incoming stream unhandled — the LAN gateway never '
+        'sends them (bridge.rs:151-162), so no invented handling', () async {
+      final (hub, session) = _session();
+      final received = <MessageEnvelope>[];
+      final sub = session.incoming.listen(received.add);
+      await session.start();
+      await _until(() => session.isOnline);
+      await _pump();
+
+      hub.created.single.emit(_env(
+        MessageType.broadcastPin,
+        const BroadcastChangePayload(
+          recordId: 'r1',
+          serverTs: 10,
+          byDevice: 'device-2',
+        ),
+      ));
+      hub.created.single.emit(_env(
+        MessageType.broadcastDelete,
+        const BroadcastChangePayload(
+          recordId: 'r2',
+          serverTs: 11,
+          byDevice: 'device-2',
+        ),
+      ));
+      await _pump();
+
+      expect(session.isOnline, isTrue);
+      expect(received.map((m) => m.type),
+          containsAll([MessageType.broadcastPin, MessageType.broadcastDelete]),
+          reason: 'they fan out like any other unhandled frame');
+
+      await sub.cancel();
       await session.stop();
     });
   });

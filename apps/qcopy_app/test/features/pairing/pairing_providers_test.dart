@@ -4,7 +4,6 @@
 // (AC-T32-6/7: keystore key + fingerprint + device_id).
 library;
 
-import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:math' show Random;
 
@@ -18,6 +17,7 @@ import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -105,6 +105,8 @@ class _InMemoryBackend implements SecureStorageBackend {
 /// the notifier submit path into the fingerprint step.
 class _HelloOnlyTransport implements PairingTransport {
   @override
+  void setEndpoint(String host, int port) {}
+  @override
   Future<PairingHelloResponse> hello(PairingHelloRequest request) async =>
       const PairingHelloResponse(
         serverId: 'srv',
@@ -122,11 +124,7 @@ class _HelloOnlyTransport implements PairingTransport {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({
-    required List<int> password,
-    required List<int> idA,
-    required List<int> idB,
-  }) =>
+  Spake2Session start({required String password, required String pairingId}) =>
       _StaticSession();
 }
 
@@ -249,6 +247,7 @@ void main() {
 
       final notifier = container.read(manualPairingProvider.notifier);
       notifier.setHostPort('192.168.1.10:8443');
+      notifier.setPairingCode('ABCD2345');
       notifier.pasteTotp('123456');
       await notifier.submit();
 

@@ -1,13 +1,12 @@
 // T-25 (AC-T25-2): first launch routes by the needsPairing gate —
-// unpaired → /pairing, paired → /assistant. Both branches are exercised via
-// fake overrides of [needsPairingProvider] (the seam the real
+// unpaired → the pairing guide, paired → /assistant. Both branches are
+// exercised via fake overrides of [needsPairingProvider] (the seam the real
 // PairDeviceUseCase wiring plugs into once keystore/fingerprint land).
 //
-// T-32 adaptation: the /pairing target is now the real scan-first flow, so
-// the gate test injects the host-VM scanner/storage fakes and pumps the
-// route transition with bounded pumps — the scan view's repeating scan
-// line (UI §5.7) would never settle under pumpAndSettle. Assertions are
-// unchanged.
+// PAIR_BY_CODE unification: the gate lands on the real pairing guide on
+// every host (the scan-first page is gone). The guide's discovery step
+// auto-starts one mDNS query — overridden with an empty fake — so the route
+// transition is pumped with bounded pumps.
 library;
 
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
@@ -17,22 +16,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
-import 'package:qcopy_app/features/pairing/pairing_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
+import 'package:qcopy_sync/qcopy_sync.dart'
+    show DiscoveredServer, MdnsInterface;
 
-/// Host-VM scanner double (same pattern as the routes smoke test).
-class _FakeScanner implements QrScannerController {
+/// mDNS seam double — empty list so the guide's auto-discovery settles.
+class _FakeMdns implements MdnsInterface {
   @override
-  Stream<String> get detections => const Stream.empty();
-
-  @override
-  Future<bool> requestCameraAccess() async => true;
-
-  @override
-  void toggleTorch(bool on) {}
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    return const [];
+  }
 }
 
 /// In-memory secure-storage double.
@@ -57,23 +55,24 @@ Widget _bootApp({required FutureOr<bool> Function(Ref) needsPairing}) {
   return ProviderScope(
     overrides: [
       needsPairingProvider.overrideWith(needsPairing),
-      qrScannerProvider.overrideWithValue(_FakeScanner()),
       secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
+      mdnsProvider.overrideWithValue(_FakeMdns()),
     ],
     child: const QCopyApp(),
   );
 }
 
 void main() {
-  testWidgets('routes to /pairing when the device needs pairing', (tester) async {
+  testWidgets('routes to the pairing guide when the device needs pairing',
+      (tester) async {
     await tester.pumpWidget(
         _bootApp(needsPairing: (ref) async => true));
-    // Bounded pumps: /pairing keeps a repeating scan-line animation.
+    // Bounded pumps: gate future → redirect → guide first frame.
     await tester.pump(); // gate future resolves → redirect state
     await tester.pump(const Duration(milliseconds: 300)); // post-frame redirect
-    await tester.pump(const Duration(milliseconds: 300)); // /pairing builds
+    await tester.pump(const Duration(milliseconds: 300)); // guide builds
 
-    expect(find.byType(PairingPage), findsOneWidget);
+    expect(find.byType(PairingGuidePage), findsOneWidget);
     expect(find.byType(AssistantPage), findsNothing);
   });
 
@@ -84,7 +83,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AssistantPage), findsOneWidget);
-    expect(find.byType(PairingPage), findsNothing);
+    expect(find.byType(PairingGuidePage), findsNothing);
   });
 
   testWidgets('shows the localized boot placeholder while checking',
@@ -96,7 +95,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Preparing QCopy…'), findsOneWidget);
-    expect(find.byType(PairingPage), findsNothing);
+    expect(find.byType(PairingGuidePage), findsNothing);
     expect(find.byType(AssistantPage), findsNothing);
   });
 

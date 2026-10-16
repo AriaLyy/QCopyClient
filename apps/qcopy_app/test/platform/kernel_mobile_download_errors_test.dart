@@ -5,6 +5,7 @@
 // Range resume, and WS-unavailable transfers fall back to REST.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -202,15 +203,57 @@ void main() {
     expect(File(await h.partPath(key)).existsSync(), isFalse);
   });
 
-  test('AC-T35-5 WS path: connected transport downloads via FileDownloader '
-      'without touching REST', () async {
+  test('AC-T35-5: the clip-declared size bounds the transfer — honest pages '
+      'from a total-less server still fail fast (the 16 GB .part guard)',
+      () async {
+    final content = List<int>.generate(120, (i) => i % 97);
+    final key = await keyOf(content);
+    final h = await DownloadHarness.pump(content: content, restChunkBytes: 20);
+    addTearDown(h.dispose);
+
+    // The clip metadata declares only 30 bytes; the server answers with
+    // honest 20-byte pages but never a Content-Range total.
+    h.http.handler = (endpoint, start, end) async {
+      final from = start < 0 ? 0 : start;
+      final to = (end == null ? content.length : end + 1)
+          .clamp(from, content.length);
+      return RangeResponse(content.sublist(from, to), null);
+    };
+    final item = RecentItem(
+      dedupHash: key,
+      type: ClipItemType.fileLarge,
+      payload: jsonEncode({
+        'filename': 'big.bin',
+        'mime': 'application/octet-stream',
+        'size': 30,
+      }),
+      serverTs: 100,
+      clientTs: 90,
+    );
+
+    await h.service.download(item);
+    await h.flush();
+
+    final last = h.lastFor(key)!;
+    expect(last.status, DownloadStatus.failed);
+    // BOUNDED: the request window is clamped to the declared size (30 bytes
+    // staged, never past it); the short blob then fails the sha256 gate and
+    // the integrity path auto-cleans the partial (AC-T35-4) — the loop can
+    // no longer grow a .part beyond what the clip metadata declared.
+    expect(last.errorCode, 'INTEGRITY_FAIL');
+    expect(File(await h.partPath(key)).existsSync(), isFalse);
+  });
+
+  test('AC-T35-5: downloads are REST-only even on a live transport — the '
+      'gateway does not bridge DOWNLOAD_FILE', () async {
     final content = List<int>.generate(60, (i) => 3 + i);
     final key = await keyOf(content);
     final h = await DownloadHarness.pump(
+      content: content,
       transportStatus: TransportStatus.connected,
     );
     addTearDown(h.dispose);
-    h.transport.wsContent = content;
+    h.transport.wsContent = content; // never consumed — WS path is gone
 
     await h.service.download(fileItem(key));
     await h.flush();
@@ -219,11 +262,12 @@ void main() {
     expect(await h.cache.has(key), isTrue);
     expect(File(await h.cache.pathFor(key)).readAsBytesSync(), content);
 
-    // WS primary: one DOWNLOAD_FILE envelope, zero REST range calls.
+    // REST-only: zero gateway DOWNLOAD_FILE frames (the hub gateway answers
+    // them with ERROR{SCHEMA_INVALID}), bytes via signed Range calls.
     expect(
-      h.transport.sent.where((m) => m.type == MessageType.downloadFile).length,
-      1,
+      h.transport.sent.where((m) => m.type == MessageType.downloadFile),
+      isEmpty,
     );
-    expect(h.http.calls, isEmpty);
+    expect(h.http.callsFor(key), isNotEmpty);
   });
 }

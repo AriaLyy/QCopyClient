@@ -17,16 +17,21 @@
 
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
+import 'package:qcopy_app/core/di/desktop_providers.dart' as desktop_di;
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/services/app_startup.dart';
+import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 const _serverChallengeHex =
@@ -106,6 +111,78 @@ class _FakeNotifications implements NotificationInterface {
 
   @override
   Future<void> cancelAll() async {}
+}
+
+/// NotificationInterface double that records every notifyFile call (the
+/// desktop broadcast handler's receipt surface).
+class _RecordingNotifications implements NotificationInterface {
+  final List<Map<String, Object?>> calls = [];
+
+  @override
+  Future<void> notifyFile({
+    required String title,
+    required String body,
+    String? storageKey,
+  }) async {
+    calls.add({'title': title, 'body': body, 'storageKey': storageKey});
+  }
+
+  @override
+  Future<void> cancelAll() async {}
+}
+
+/// TrayInterface double: records the rendered surfaces, touches no channels.
+class _FakeTray implements TrayInterface {
+  final List<TrayState> states = [];
+  final List<String> tooltips = [];
+  final List<List<TrayMenuItem>> menus = [];
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> setState(TrayState state) async => states.add(state);
+
+  @override
+  Future<void> setTooltip(String tooltip) async => tooltips.add(tooltip);
+
+  @override
+  Future<void> setMenu(List<TrayMenuItem> items) async => menus.add(items);
+
+  @override
+  void setMenuActionHandler(void Function(String action)? handler) {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+/// HotkeyInterface double: records registrations, keeps the trigger callable.
+class _FakeHotkey implements HotkeyInterface {
+  final List<String> registered = [];
+  void Function()? _trigger;
+
+  /// Fires the callback of the last registration (the OS key-down stand-in).
+  void trigger() => _trigger?.call();
+
+  @override
+  Future<void> register(
+      String accelerator, HotkeyTriggerCallback onTrigger) async {
+    registered.add(accelerator);
+    _trigger = onTrigger;
+  }
+
+  @override
+  Future<void> unregisterAll() async {
+    registered.clear();
+    _trigger = null;
+  }
+}
+
+/// Scripted seams for [desktop_di.desktopBroadcastHandlerProvider].
+class _DesktopReceipts {
+  final incoming = StreamController<MessageEnvelope>.broadcast();
+  final clipboard = _RecordingClipboard();
+  final notification = _RecordingNotifications();
 }
 
 class _NoopFeedback implements ShareProgressFeedback {
@@ -200,7 +277,11 @@ ProviderContainer _wiredContainer({
   required _FakeReceiver receiver,
   required _RecordingClipboard clipboard,
   SecureStorageBackend? backend,
+  _FakeTray? tray,
+  _FakeHotkey? hotkey,
+  _DesktopReceipts? desktopReceipts,
 }) {
+  final desktopSurfaces = desktopReceipts ?? _DesktopReceipts();
   return ProviderContainer(overrides: [
     syncTransportFactoryProvider.overrideWithValue(() => hub),
     keystoreProvider.overrideWithValue(_FakeKeystore()),
@@ -210,6 +291,24 @@ ProviderContainer _wiredContainer({
     shareReceiverProvider.overrideWithValue(receiver),
     foregroundShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
     coldStartShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
+    // Desktop resident-surface seams (steps 3b-3e): fakes keep the applier's
+    // desktop arm off the platform channels in every test below. The l10n
+    // bundle is fixture-loaded so the real tray controller stays
+    // host-locale-independent.
+    desktop_di.trayL10nProvider.overrideWith((ref) async => TrayL10n.fixtures()),
+    desktop_di.trayProvider.overrideWithValue(tray ?? _FakeTray()),
+    desktop_di.hotkeyProvider.overrideWithValue(hotkey ?? _FakeHotkey()),
+    desktop_di.desktopBroadcastHandlerProvider.overrideWith((ref) {
+      final handler = BroadcastHandler(
+        incoming: desktopSurfaces.incoming.stream,
+        clipboard: desktopSurfaces.clipboard,
+        notification: desktopSurfaces.notification,
+        dedupGuard: DedupGuard(),
+        hasher: const Sha256Hasher(),
+      );
+      ref.onDispose(handler.stop);
+      return handler;
+    }),
     if (backend != null) secureStorageBackendProvider.overrideWithValue(backend),
   ]);
 }
@@ -275,8 +374,17 @@ void main() {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
       final clipboard = _RecordingClipboard();
-      final container =
-          _wiredContainer(hub: hub, receiver: receiver, clipboard: clipboard);
+      final tray = _FakeTray();
+      final hotkey = _FakeHotkey();
+      final receipts = _DesktopReceipts();
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: receiver,
+        clipboard: clipboard,
+        tray: tray,
+        hotkey: hotkey,
+        desktopReceipts: receipts,
+      );
       addTearDown(container.dispose);
 
       final applier = StartupApplier(read: container.read);
@@ -288,6 +396,14 @@ void main() {
       expect(receiver.coldStartCalls, 0);
       expect(hub.status, TransportStatus.idle,
           reason: 'the session connect loop must never start unpaired');
+      // The desktop resident surfaces stay silent too (#6/#19).
+      expect(tray.states, isEmpty, reason: 'tray must stay unarmed unpaired');
+      expect(hotkey.registered, isEmpty,
+          reason: 'hotkey must stay unarmed unpaired');
+      expect(
+          container.read(desktop_di.desktopBroadcastHandlerProvider).isRunning,
+          isFalse,
+          reason: 'desktop receipts must stay unarmed unpaired');
     });
 
     test('a paired bootstrap activates the full resident chain', () async {
@@ -391,6 +507,107 @@ void main() {
       addTearDown(container.dispose);
 
       expect(container.read(loadedTlsPinningProvider), isNull);
+    });
+  });
+
+  // The applier's desktop arm emits on the app-global windowIntentBus; the
+  // provider no longer closes it on container dispose, so group order is
+  // free — this group only asserts against its own subscriptions.
+  group('AC-#6/#19 StartupApplier desktop arm (tray / hotkey / receipts)', () {
+    test('a paired result on a desktop host arms tray, hotkey and receipts',
+        () async {
+      final tray = _FakeTray();
+      final hotkey = _FakeHotkey();
+      final receipts = _DesktopReceipts();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        tray: tray,
+        hotkey: hotkey,
+        desktopReceipts: receipts,
+      );
+      addTearDown(container.dispose);
+
+      final applier = StartupApplier(read: container.read, isDesktopHost: true);
+      await applier.apply(_pairedResult);
+      await _pump();
+
+      // Tray (D-F04): started and rendered the initial offline surface.
+      expect(tray.states, isNotEmpty);
+      expect(tray.states.first, TrayState.offline);
+
+      // Hotkey (D-F02): the canonical accelerator is registered system-wide.
+      expect(hotkey.registered, [Platform.isWindows ? 'ctrl+k' : 'cmd+k']);
+
+      // ...and its trigger publishes the history-popup intent on the shared
+      // bus — the same dispatch path the tray menu uses (window_shell.dart
+      // filters and routes it against the root navigator).
+      final intents = <WindowIntent>[];
+      final sub = windowIntentBus.stream.listen(intents.add);
+      hotkey.trigger();
+      await _pump(2);
+      await sub.cancel();
+      expect(intents, hasLength(1));
+      expect(intents.single.route, WindowRoutes.history);
+      expect(intents.single.kind, WindowKind.popup);
+
+      // Desktop receipts (#19): the BROADCAST_CLIP pipeline is armed and a
+      // file arrival raises a system notification (never the banner path).
+      expect(
+          container.read(desktop_di.desktopBroadcastHandlerProvider).isRunning,
+          isTrue);
+      receipts.incoming.add(MessageEnvelope(
+        proto: 'v1',
+        type: MessageType.broadcastClip,
+        msgId: 'msg-desktop-1',
+        ts: 1700000000000,
+        payload: BroadcastClipPayload(
+          type: ClipType.fileSmall,
+          body: const ClipBody(
+              filename: 'arrival.zip', size: 10, dataB64: 'QQ=='),
+          sourceDevice: 'desktop-1',
+          sourceApp: 'qcopy-desktop',
+          clientTs: 1700000000000,
+          serverTs: 1700000000001,
+          recordId: 'rec-desktop-1',
+          dedupHash: 'hash-desktop-1',
+        ),
+      ));
+      await _until(() => receipts.notification.calls.isNotEmpty);
+      expect(receipts.notification.calls.single['body'], 'arrival.zip');
+    });
+
+    test('a paired result off desktop arms none of the desktop surfaces',
+        () async {
+      final tray = _FakeTray();
+      final hotkey = _FakeHotkey();
+      final receipts = _DesktopReceipts();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        tray: tray,
+        hotkey: hotkey,
+        desktopReceipts: receipts,
+      );
+      addTearDown(container.dispose);
+
+      final applier =
+          StartupApplier(read: container.read, isDesktopHost: false);
+      await applier.apply(_pairedResult);
+      await _pump();
+
+      expect(tray.states, isEmpty, reason: 'tray must stay unarmed off desktop');
+      expect(hotkey.registered, isEmpty,
+          reason: 'hotkey must stay unarmed off desktop');
+      expect(
+          container.read(desktop_di.desktopBroadcastHandlerProvider).isRunning,
+          isFalse,
+          reason: 'desktop receipts must stay unarmed off desktop');
+      // The rest of the resident chain still ran (slots + session).
+      expect(container.read(loadedSessionConfigProvider), isNotNull);
+      await container.read(syncSessionProvider).stop();
     });
   });
 }

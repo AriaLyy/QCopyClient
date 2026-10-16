@@ -4,7 +4,6 @@
 // PopScope first-route intercept (§5.3 page entry).
 library;
 
-import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:math' show Random;
 
@@ -12,7 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/app_startup.dart' show startupBootstrapProvider;
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/router/startup_gate.dart' show needsPairingProvider, StartupGate;
+import 'package:qcopy_app/services/app_startup.dart' show AppStartupResult;
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -22,6 +24,7 @@ import 'package:qcopy_app/features/pairing/pairing_page.dart';
 import 'package:qcopy_app/features/pairing/pairing_providers.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 
 // ---------------------------------------------------------------------------
 // Fakes (mirroring the domain-test harness contracts)
@@ -46,6 +49,8 @@ class _FakeScanner implements QrScannerController {
 }
 
 class _FakeTransport implements PairingTransport {
+  @override
+  void setEndpoint(String host, int port) {}
   Object? helloError;
   Object? completeError;
 
@@ -93,11 +98,7 @@ class _StaticSession implements Spake2Session {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({
-    required List<int> password,
-    required List<int> idA,
-    required List<int> idB,
-  }) =>
+  Spake2Session start({required String password, required String pairingId}) =>
       _StaticSession();
 }
 
@@ -230,6 +231,65 @@ Future<ProviderContainer> _pumpPairing(
   return container;
 }
 
+/// Harness for the first-run exit (AC-T32-7): the pairing page is reached by
+/// the startup gate replacing its own root, exactly like production.
+///
+/// `needsPairingProvider` derives from the device-id store the flow writes on
+/// success, so finishing flips the gate from /pairing to /assistant without
+/// any manual state poke — which is what proves the exit re-enters the gate
+/// (and therefore runs the bootstrap + arms the resident chain) instead of
+/// jumping straight to the assistant on a dead DI graph.
+Future<ProviderContainer> _pumpFirstRun(
+  WidgetTester tester, {
+  required _FakeDeviceIdStore deviceIdStore,
+  required _FakeTransport transport,
+  required _FakeScanner scanner,
+}) async {
+  final keystore = _FakeKeystore();
+  final fpStore = _FakeFingerprintStore();
+  final container = ProviderContainer(overrides: [
+    qrScannerProvider.overrideWithValue(scanner),
+    keystoreProvider.overrideWithValue(keystore),
+    fingerprintStoreProvider.overrideWithValue(fpStore),
+    deviceIdStoreProvider.overrideWithValue(deviceIdStore),
+    secureStorageBackendProvider.overrideWithValue(_InMemorySecureBackend()),
+    pairingServiceProvider.overrideWithValue(PairingService(
+      transport: transport,
+      spake2: _StaticSpake2(),
+      keystore: keystore,
+      fingerprintStore: fpStore,
+      random: _AlwaysZeroRandom(),
+    )),
+    pairingClockProvider.overrideWithValue(_FixedClock(_kFixedNow).now),
+    mdnsProvider.overrideWithValue(_FakeMdns()),
+    needsPairingProvider.overrideWith(
+      (ref) async => deviceIdStore.value == null,
+    ),
+    startupBootstrapProvider.overrideWith(
+      (ref) async => Future.value(AppStartupResult.unpaired()),
+    ),
+  ]);
+  addTearDown(container.dispose);
+
+  await tester.pumpWidget(UncontrolledProviderScope(
+    container: container,
+    child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      routes: {
+        // PAIR_BY_CODE unification: the gate no longer lands on the scan
+        // page. This harness pins the scan flow's own behaviour until the
+        // cleanup slice removes it, so the new entry route renders it here.
+        Routes.pairingGuide: (_) => const PairingPage(),
+        Routes.pairing: (_) => const PairingPage(),
+        Routes.assistant: (_) => const AssistantPage(),
+      },
+      home: const StartupGate(),
+    ),
+  ));
+  return container;
+}
+
 AppLocalizations _l10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(PairingPage)))!;
 
@@ -354,12 +414,24 @@ void main() {
   });
 
   testWidgets(
-      'confirm runs the handshake and success shows the device id; finish '
-      'replaces the route with the assistant (AC-T32-3/7)', (tester) async {
+      'first run: handshake succeeds, finish re-enters the startup gate which '
+      'bootstraps and lands on the assistant (AC-T32-3/7)', (tester) async {
     final scanner = _FakeScanner();
-    final container = await _pumpPairing(tester, scanner: scanner);
+    final deviceIdStore = _FakeDeviceIdStore();
+    await _pumpFirstRun(
+      tester,
+      deviceIdStore: deviceIdStore,
+      transport: _FakeTransport(),
+      scanner: scanner,
+    );
+    await _settleFrames(tester);
+    // One more budget for the gate's pushReplacement transition to land.
     await _settleFrames(tester);
     final l10n = _l10n(tester);
+
+    // The gate replaced its own root with the pairing page.
+    expect(find.byType(PairingPage), findsOneWidget);
+    expect(find.byType(StartupGate), findsNothing);
 
     scanner.emit(_qrUri());
     await _settleFrames(tester);
@@ -368,15 +440,21 @@ void main() {
 
     expect(find.text(l10n.pairingSuccessTitle), findsOneWidget);
     expect(find.textContaining('dev-0001'), findsOneWidget);
+    // AC-T32-7: trust material persisted on success.
+    expect(deviceIdStore.value, 'dev-0001');
 
     await tester.tap(find.text(l10n.pairingSuccessDone));
-    await _settleFrames(tester);
+    // Gate re-entry costs several frames: the route swap, the needsPairing
+    // future, the bootstrap future, then the gate's own replacement push.
+    for (var i = 0; i < 6; i++) {
+      await _settleFrames(tester);
+      if (find.byType(AssistantPage).evaluate().isNotEmpty) break;
+    }
 
+    // Going to the assistant through the gate (not straight to /assistant) is
+    // what runs the bootstrap and arms the session / receive / share chain.
     expect(find.byType(AssistantPage), findsOneWidget);
     expect(find.byType(PairingPage), findsNothing);
-    // AC-T32-7: trust material persisted on success.
-    final flow = container.read(mobilePairingFlowProvider);
-    expect(flow.currentState.isSuccessful, isTrue);
   });
 
   testWidgets(

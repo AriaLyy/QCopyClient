@@ -12,7 +12,6 @@
 // Widget seams are faked; the gate, bootstrap, applier and providers under
 // test are real.
 
-import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -27,12 +26,13 @@ import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
-import 'package:qcopy_app/features/pairing/pairing_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/pairing/pairing_providers.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_sync/data/connection/connection_state_machine.dart'
     as conn show ConnectionState;
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 
 const _serverChallengeHex =
     '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
@@ -131,6 +131,14 @@ class _FakeNotifications implements NotificationInterface {
 
   @override
   Future<void> cancelAll() async {}
+}
+
+class _NoopMdns implements MdnsInterface {
+  @override
+  Future<List<DiscoveredServer>> discover({
+    Duration timeout = const Duration(seconds: 5),
+  }) async =>
+      const [];
 }
 
 class _NoopFeedback implements ShareProgressFeedback {
@@ -263,6 +271,8 @@ void main() {
         shareReceiverProvider.overrideWithValue(receiver),
         foregroundShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
         coldStartShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
+        // The REST-endpoint self-heal must not touch real mDNS in tests.
+        mdnsProvider.overrideWith((ref) => _NoopMdns()),
       ]));
 
       final reached = await _pumpUntil(
@@ -274,7 +284,7 @@ void main() {
           tester, () => find.byType(AssistantPage).evaluate().isNotEmpty);
 
       expect(find.byType(AssistantPage), findsOneWidget);
-      expect(find.byType(PairingPage), findsNothing);
+      expect(find.byType(PairingGuidePage), findsNothing);
 
       final ctx = tester.element(find.byType(QCopyApp));
       final container = ProviderScope.containerOf(ctx);
@@ -284,7 +294,7 @@ void main() {
       await container.read(syncSessionProvider).stop();
     });
 
-    testWidgets('unpaired device: routes to /pairing and activates nothing',
+    testWidgets('unpaired device: routes to the pairing guide and activates nothing',
         (tester) async {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
@@ -295,13 +305,16 @@ void main() {
             .overrideWithValue(_InMemoryBackend(const {})),
         syncTransportFactoryProvider.overrideWithValue(() => hub),
         shareReceiverProvider.overrideWithValue(receiver),
+        // The guide's auto-discovery must not leave the real mDNS plugin's
+        // timeout timer pending in the test binding.
+        mdnsProvider.overrideWith((ref) => _NoopMdns()),
       ]));
       await _pumpUntil(
-          tester, () => find.byType(PairingPage).evaluate().isNotEmpty);
+          tester, () => find.byType(PairingGuidePage).evaluate().isNotEmpty);
       // Give any (wrongly started) chain a chance to show itself.
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(PairingPage), findsOneWidget);
+      expect(find.byType(PairingGuidePage), findsOneWidget);
       expect(hub.sent, isEmpty);
       expect(receiver.coldStartCalls, 0);
 
@@ -410,7 +423,9 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(backend.data['qcopy.device_id'], 'dev-0001');
-      expect(backend.data['qcopy.hub_address'], '192.168.1.10:8443');
+      // The QR carries the REST pairing port; the session dials the LAN
+      // gateway, so that is what gets persisted (contract v1.2.1 §7).
+      expect(backend.data['qcopy.hub_address'], '192.168.1.10:9443');
     });
   });
 }
@@ -427,15 +442,13 @@ class _Spake2SessionDouble implements Spake2Session {
 
 class _Spake2Double implements Spake2Client {
   @override
-  Spake2Session start({
-    required List<int> password,
-    required List<int> idA,
-    required List<int> idB,
-  }) =>
+  Spake2Session start({required String password, required String pairingId}) =>
       _Spake2SessionDouble();
 }
 
 class _PairingTransportDouble implements PairingTransport {
+  @override
+  void setEndpoint(String host, int port) {}
   @override
   Future<PairingCompleteResponse> complete(
           PairingCompleteRequest request) async =>
