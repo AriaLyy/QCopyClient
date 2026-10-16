@@ -25,7 +25,6 @@ import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
 import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
-import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/services/sync_session.dart';
@@ -542,21 +541,21 @@ void main() {
     expect(find.text('Hub'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
-    await _show(tester, _langRow('简体中文'));
-    await tester.tap(_langRow('简体中文'));
+    await _show(tester, _langSegment('简体中文'));
+    await tester.tap(_langSegment('简体中文'));
     await tester.pumpAndSettle();
 
     expect(container.read(settingsLocaleProvider), const Locale('zh'));
     // While the language section is still on screen it re-localizes too, and
-    // exactly one row carries the active check.
-    expect(_langCheckOn('简体中文'), findsOneWidget);
+    // the segmented control renders the new pick as selected.
+    expect(_selectedLang(tester), AppLanguageChoice.chinese);
     await _scrollTop(tester);
     expect(find.text('中枢'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget,
         reason: 'the whole UI (app bar included) re-localizes');
 
-    await _show(tester, _langRow('English'));
-    await tester.tap(_langRow('English'));
+    await _show(tester, _langSegment('English'));
+    await tester.tap(_langSegment('English'));
     await tester.pumpAndSettle();
 
     expect(container.read(settingsLocaleProvider), const Locale('en'));
@@ -747,20 +746,22 @@ ThemeMode _selectedTheme(WidgetTester tester) => tester
     .selected
     .first;
 
-/// Language row label, scoped to the language section (see [_themeSegment]).
-Finder _langRow(String label) => find.descendant(
+/// Language segment label, scoped to the language section (see [_themeSegment]).
+Finder _langSegment(String label) => find.descendant(
       of: find.byType(LanguageSection),
       matching: find.text(label),
     );
 
-/// The active-check glyph inside the given language row.
-Finder _langCheckOn(String label) => find.descendant(
-      of: find.ancestor(
-        of: find.text(label),
-        matching: find.byType(SettingsTile),
+/// The choice the language segmented control renders as selected.
+AppLanguageChoice _selectedLang(WidgetTester tester) => tester
+    .widget<SegmentedButton<AppLanguageChoice>>(
+      find.descendant(
+        of: find.byType(LanguageSection),
+        matching: find.byType(SegmentedButton<AppLanguageChoice>),
       ),
-      matching: find.byIcon(Icons.check),
-    );
+    )
+    .selected
+    .first;
 
 /// Jumps the page's scroll view back to the top (top assertions rely on the
 /// first sections being built again).

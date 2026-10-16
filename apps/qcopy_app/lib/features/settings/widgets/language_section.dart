@@ -1,7 +1,8 @@
-// T-36 (UI design §6): language section — follow system / 简体中文 / English as
-// a picked list (trailing check on the active row). A list instead of a
-// segmented control because the three labels differ a lot in width per locale,
-// and a row can never truncate a language name.
+// T-36 (UI design §6): language section — follow system / 简体中文 / English
+// as one segmented control, the same shape the theme choice above uses:
+// exactly one of three short, self-evident labels. (An earlier list form was
+// rejected in favour of coherence with the adjacent control — the language
+// names are endonyms, so their segment widths are stable across locales.)
 // Writing [settingsLocaleProvider] re-localizes the whole shell on the next
 // frame (the MaterialApp watches it — instant switch, no restart).
 library;
@@ -38,42 +39,34 @@ class LanguageSection extends ConsumerWidget {
       };
     }
 
-    final options = <(AppLanguageChoice, String, IconData)>[
-      (
-        AppLanguageChoice.system,
-        l10n.settingsLanguageSystem,
-        Icons.brightness_auto
-      ),
-      (
-        AppLanguageChoice.chinese,
-        l10n.settingsLanguageChinese,
-        Icons.translate
-      ),
-      (AppLanguageChoice.english, l10n.settingsLanguageEnglish, Icons.language),
-    ];
-
     return SettingsGroup(
-      icon: Icons.translate,
+      icon: Icons.language,
       title: l10n.settingsLanguageSection,
       children: [
-        for (final (value, label, icon) in options)
-          SettingsTile(
-            title: label,
-            selected: value == choice,
-            icon: icon,
-            iconTone: value == choice ? QCopyTone.brand : QCopyTone.neutral,
-            onTap: () => select(value),
-            trailing: value == choice
-                ? Icon(
-                    Icons.check,
-                    size: QCopyIconSize.md,
-                    color: qcopyToneColor(
-                      QCopyTone.brand,
-                      Theme.of(context).brightness,
-                    ),
-                  )
-                : null,
+        SettingsTile(
+          title: l10n.settingsLanguageLabel,
+          icon: Icons.translate,
+          iconTone: QCopyTone.brand,
+          child: SegmentedButton<AppLanguageChoice>(
+            selected: {choice},
+            showSelectedIcon: true,
+            segments: [
+              ButtonSegment(
+                value: AppLanguageChoice.system,
+                label: Text(l10n.settingsLanguageSystem),
+              ),
+              ButtonSegment(
+                value: AppLanguageChoice.chinese,
+                label: Text(l10n.settingsLanguageChinese),
+              ),
+              ButtonSegment(
+                value: AppLanguageChoice.english,
+                label: Text(l10n.settingsLanguageEnglish),
+              ),
+            ],
+            onSelectionChanged: (set) => select(set.first),
           ),
+        ),
       ],
     );
   }
