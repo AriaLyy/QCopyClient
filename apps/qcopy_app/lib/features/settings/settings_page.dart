@@ -362,7 +362,7 @@ class _SidebarRow extends StatelessWidget {
         child: ColoredBox(
           color: selected
               ? accent.withValues(alpha: style.rowSelectedAlpha)
-              : const Color(0x00000000),
+              : Colors.transparent,
           child: SizedBox(
             height: style.rowHeight,
             child: Padding(
