@@ -32,9 +32,7 @@ class RevokedPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final danger = theme.brightness == Brightness.dark
-        ? QCopyColors.dangerDark
-        : QCopyColors.dangerLight;
+    final danger = qcopyToneColor(QCopyTone.danger, theme.brightness);
 
     return PopScope(
       // Full-screen modal (§5.8): the page cannot be dismissed.
@@ -47,7 +45,7 @@ class RevokedPage extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.gpp_bad, size: 48, color: danger),
+                  Icon(Icons.gpp_bad, size: QCopyIconSize.xl, color: danger),
                   SizedBox(height: QCopySpacing.space4),
                   Text(l10n.revokedTitle, style: theme.textTheme.headlineSmall),
                   SizedBox(height: QCopySpacing.space3),

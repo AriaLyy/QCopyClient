@@ -187,7 +187,7 @@ class _Segment extends StatelessWidget {
             : QCopyColors.fgSecondaryDark;
         labelWeight = FontWeight.w500;
         glyph = Icons.check_circle;
-        glyphColor = accent.withValues(alpha: 0.8);
+        glyphColor = accent.withValues(alpha: QCopyAlpha.accentMuted);
       case _SegmentState.current:
         labelColor = accent;
         labelWeight = FontWeight.w600;
@@ -210,7 +210,7 @@ class _Segment extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(glyph, size: 14, color: glyphColor),
+            Icon(glyph, size: QCopyIconSize.sm, color: glyphColor),
             const SizedBox(width: QCopySpacing.space1),
             Flexible(
               child: Text(
@@ -231,7 +231,8 @@ class _Segment extends StatelessWidget {
           decoration: BoxDecoration(
             color: switch (state) {
               _SegmentState.upcoming => track,
-              _SegmentState.done => accent.withValues(alpha: 0.40),
+              _SegmentState.done =>
+                accent.withValues(alpha: QCopyAlpha.accentDim),
               _SegmentState.current || _SegmentState.failed => accent,
             },
             borderRadius: BorderRadius.circular(QCopyRadius.pill),
@@ -270,7 +271,7 @@ class _CompactRail extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 15, color: accent),
+            Icon(icon, size: QCopyIconSize.sm, color: accent),
             const SizedBox(width: QCopySpacing.space2),
             Expanded(
               child: Text(

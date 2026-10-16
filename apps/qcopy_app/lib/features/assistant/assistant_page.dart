@@ -24,6 +24,7 @@ import 'package:qcopy_app/features/assistant/widgets/assistant_sending_section.d
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
 import 'package:qcopy_app/presentation/shared/widgets/missed_files_banner.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
@@ -185,22 +186,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   }
 
   Widget _sectionHeader(String label) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space4,
-        QCopySpacing.space2,
-        QCopySpacing.space4,
-        QCopySpacing.space1,
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: QCopyTypographyCompact.titleSm,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
+    return QCopySectionHeader(label: label);
   }
 
   Widget _dismissible(

@@ -126,6 +126,12 @@ abstract final class QCopyColors {
   /// Info — dark mode.
   static const Color infoDark = Color(0xFF38BDF8);
 
+  /// Mime image category accent (file tiles) — light mode.
+  static const Color mimeImageLight = Color(0xFF7C3AED);
+
+  /// Mime image category accent — dark mode.
+  static const Color mimeImageDark = Color(0xFFA78BFA);
+
   // -- Border colors (spec §2.2) --
   /// Subtle divider — light mode.
   static const Color borderSubtleLight = Color(0x1A000000); // rgba(0,0,0,0.10)
@@ -253,6 +259,55 @@ abstract final class QCopyRadius {
 }
 
 // ---------------------------------------------------------------------------
+// §5.1  Alpha tokens — the only opacity values widgets may reference
+// ---------------------------------------------------------------------------
+
+/// Alpha overlays (style guide §4.3). Widget code must not inline raw alpha
+/// numbers; add a token here instead.
+abstract final class QCopyAlpha {
+  /// 0.08 — tone container fill (light), hover wash, progress track (light).
+  static const double faint = 0.08;
+
+  /// 0.12 — tone container fill (dark), progress track (dark), panel badge.
+  static const double soft = 0.12;
+
+  /// 0.32 — tone container / badge border.
+  static const double border = 0.32;
+
+  /// 0.40 — completed-step accent (rails, ticks).
+  static const double accentDim = 0.40;
+
+  /// 0.45 — destructive-action border emphasis.
+  static const double strong = 0.45;
+
+  /// 0.80 — done-state glyph tint (kept recognizably accent-colored).
+  static const double accentMuted = 0.80;
+}
+
+// ---------------------------------------------------------------------------
+// §5.2  Icon size tokens (style guide §5.10)
+// ---------------------------------------------------------------------------
+
+/// Icon glyph sizes. Thumbnails / leading visuals are dimension tokens, not
+/// icon sizes (see QCopyDesktopDimens / QCopyCompactDimens).
+abstract final class QCopyIconSize {
+  /// 12px — inside badges.
+  static const double xs = 12;
+
+  /// 16px — rows, group headers, inline glyphs.
+  static const double sm = 16;
+
+  /// 20px — banners, tile actions, search affixes.
+  static const double md = 20;
+
+  /// 24px — list tile leading glyph.
+  static const double lg = 24;
+
+  /// 48px — empty / error state hero glyph.
+  static const double xl = 48;
+}
+
+// ---------------------------------------------------------------------------
 // §6  Elevation / shadow tokens (5-level)
 // ---------------------------------------------------------------------------
 
@@ -277,11 +332,13 @@ abstract final class QCopyElevation {
       ];
 
   /// Elevation-2 — floating surface default.
-  static List<BoxShadow> elevation2Light([Brightness? brightness]) => [
-        const BoxShadow(
-          offset: Offset(0, 2),
+  static List<BoxShadow> elevation2([Brightness? brightness]) => [
+        BoxShadow(
+          offset: const Offset(0, 2),
           blurRadius: 6,
-          color: Color(0x14000000), // rgba(0,0,0,0.08)
+          color: brightness == Brightness.dark
+              ? const Color(0x80000000) // rgba(0,0,0,0.5)
+              : const Color(0x14000000), // rgba(0,0,0,0.08)
         ),
       ];
 
@@ -321,6 +378,18 @@ abstract final class QCopyMotion {
 
   /// Material standard motion: cubic-bezier(0.2, 0, 0, 1).
   static const Curve standard = Cubic(0.2, 0, 0, 1);
+
+  /// Skeleton shimmer loop (style guide §6).
+  static const Duration shimmer = Duration(milliseconds: 1000);
+
+  /// Copy-pulse highlight fade-back (style guide §6).
+  static const Duration copyPulse = Duration(milliseconds: 700);
+
+  /// Per-row delay for staggered list entrances (style guide §6).
+  static const Duration staggerStep = Duration(milliseconds: 40);
+
+  /// Maximum rows that keep receiving their own stagger slot.
+  static const int staggerMaxRows = 8;
 }
 
 // ---------------------------------------------------------------------------
@@ -412,6 +481,41 @@ abstract final class QCopyGuideDimens {
 }
 
 // ---------------------------------------------------------------------------
+// Desktop dimension tokens (style guide §3 / §5.2)
+// ---------------------------------------------------------------------------
+
+/// Desktop-window density dimensions.
+abstract final class QCopyDesktopDimens {
+  /// Minimum hit area for tappable elements (mouse precision).
+  static const double touchTargetMin = 32;
+
+  /// Height of form / guide primary buttons.
+  static const double buttonHeight = 40;
+
+  /// Filter chip height.
+  static const double chipHeight = 28;
+
+  /// History-popup clip row height (style guide §5.2).
+  static const double historyTileHeight = 56;
+
+  /// File row height (style guide §5.2).
+  static const double fileTileHeight = 64;
+
+  /// Scroll-advance estimate for one file row (row + possible expansion),
+  /// used only for keyboard-driven scroll positioning.
+  static const double fileTileScrollAdvance = 72;
+
+  /// Leading file-type icon in a file row.
+  static const double fileTileIconSize = 28;
+
+  /// Image thumbnail in a history row.
+  static const double historyThumbSize = 40;
+
+  /// Maximum width of the settings column.
+  static const double settingsMaxContentWidth = 720;
+}
+
+// ---------------------------------------------------------------------------
 // Settings layout dimensions
 // ---------------------------------------------------------------------------
 
@@ -429,31 +533,69 @@ abstract final class QCopySettingsDimens {
       QCopySpacing.space4 + leadingIconSize + QCopySpacing.space3;
 
   /// Maximum width of the settings column on desktop windows.
-  static const double maxContentWidth = 720;
+  static const double maxContentWidth = QCopyDesktopDimens.settingsMaxContentWidth;
 }
 
 // ---------------------------------------------------------------------------
 // ThemeData builder — Clay Trust light & dark themes (mobile density)
 // ---------------------------------------------------------------------------
 
-/// Builds the Clay Trust [ThemeData] for the QCopy mobile shell.
+/// Builds the Clay Trust [ThemeData] for the QCopy shells.
 ///
-/// Every color and text style flows from [QCopyColors] and
-/// [QCopyTypographyCompact] — no hardcoded HEX values escape this class.
+/// Two densities share every color and shape token (style guide §3): the
+/// mobile shell builds from [QCopyTypographyCompact] (48dp touch floor), the
+/// desktop window from [QCopyTypography] (32px hit floor, 40px buttons).
+/// Every color and text style flows from [QCopyColors] — no hardcoded HEX
+/// values escape this class.
 abstract final class QCopyTheme {
-  /// Light-mode Clay Trust theme.
+  /// Light-mode Clay Trust theme (mobile density).
   static ThemeData get lightTheme => _buildTheme(Brightness.light);
 
-  /// Dark-mode Clay Trust theme.
+  /// Dark-mode Clay Trust theme (mobile density).
   static ThemeData get darkTheme => _buildTheme(Brightness.dark);
 
-  static ThemeData _buildTheme(Brightness brightness) {
+  /// Light-mode Clay Trust theme (desktop density).
+  static ThemeData get desktopLightTheme =>
+      _buildTheme(Brightness.light, desktop: true);
+
+  /// Dark-mode Clay Trust theme (desktop density).
+  static ThemeData get desktopDarkTheme =>
+      _buildTheme(Brightness.dark, desktop: true);
+
+  static ThemeData _buildTheme(Brightness brightness, {bool desktop = false}) {
     final isLight = brightness == Brightness.light;
     // The dark-mode brand accent is a light indigo (#818CF8); white label text
     // on it lands under 3:1, so dark surfaces flip to the near-black window
     // colour for AA contrast on every primary button.
     final onBrand = isLight ? Colors.white : QCopyColors.bgWindowDark;
     final brand = isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
+    final fgPrimary =
+        isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark;
+    final fgSecondary =
+        isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark;
+    final bgSurface =
+        isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark;
+    final bgWindow = isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark;
+    final bgElevated = isLight
+        ? QCopyColors.bgSurfaceElevatedLight
+        : QCopyColors.bgSurfaceElevatedDark;
+    final borderSubtle =
+        isLight ? QCopyColors.borderSubtleLight : QCopyColors.borderSubtleDark;
+    final borderStrong =
+        isLight ? QCopyColors.borderStrongLight : QCopyColors.borderStrongDark;
+    final danger = isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark;
+    final dangerContainer =
+        isLight ? QCopyColors.dangerContainerLight : QCopyColors.dangerContainerDark;
+    final brandContainer =
+        isLight ? QCopyColors.brandContainerLight : QCopyColors.brandContainerDark;
+
+    final hitTarget = desktop
+        ? QCopyDesktopDimens.touchTargetMin
+        : QCopyCompactDimens.touchTargetMin;
+    final buttonMinHeight = desktop ? QCopyDesktopDimens.buttonHeight : hitTarget;
+    final tapTarget = desktop
+        ? MaterialTapTargetSize.shrinkWrap
+        : MaterialTapTargetSize.padded;
 
     final colorScheme = ColorScheme(
       brightness: brightness,
@@ -461,82 +603,68 @@ abstract final class QCopyTheme {
       onPrimary: onBrand,
       secondary: brand,
       onSecondary: onBrand,
-      error: isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark,
+      secondaryContainer: brandContainer,
+      onSecondaryContainer: fgPrimary,
+      error: danger,
       onError: Colors.white,
-      surface: isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
-      onSurface:
-          isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
+      errorContainer: dangerContainer,
+      onErrorContainer: fgPrimary,
+      surface: bgSurface,
+      onSurface: fgPrimary,
+      // Neutral-palette aliases (style guide §2): without these the M3
+      // baseline purple-tinted defaults leak into every role consumer.
+      onSurfaceVariant: fgSecondary,
+      surfaceContainerHighest: bgWindow,
+      surfaceContainerHigh: bgElevated,
+      outline: borderStrong,
+      outlineVariant: borderSubtle,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor:
-          isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark,
-      canvasColor:
-          isLight ? QCopyColors.bgWindowLight : QCopyColors.bgWindowDark,
-      dividerColor: isLight
-          ? QCopyColors.borderSubtleLight
-          : QCopyColors.borderSubtleDark,
+      scaffoldBackgroundColor: bgWindow,
+      canvasColor: bgWindow,
+      dividerColor: borderSubtle,
       fontFamily: QCopyTypography.fontFamily,
-      textTheme: _buildTextTheme(isLight),
+      textTheme: _buildTextTheme(isLight, desktop),
       appBarTheme: AppBarTheme(
-        backgroundColor:
-            isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
-        foregroundColor:
-            isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
+        backgroundColor: bgSurface,
+        foregroundColor: fgPrimary,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: _buildTextTheme(isLight).titleLarge,
+        titleTextStyle: _buildTextTheme(isLight, desktop).titleLarge,
       ),
       cardTheme: CardThemeData(
-        color: isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
+        color: bgSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.lg),
-          side: BorderSide(
-            color: isLight
-                ? QCopyColors.borderSubtleLight
-                : QCopyColors.borderSubtleDark,
-          ),
+          side: BorderSide(color: borderSubtle),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor:
-            isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
+        fillColor: bgSurface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          borderSide: BorderSide(
-            color: isLight
-                ? QCopyColors.borderSubtleLight
-                : QCopyColors.borderSubtleDark,
-          ),
+          borderSide: BorderSide(color: borderSubtle),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          borderSide: BorderSide(
-            color: isLight
-                ? QCopyColors.borderStrongLight
-                : QCopyColors.borderStrongDark,
-          ),
+          borderSide: BorderSide(color: borderStrong),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          borderSide: BorderSide(
-            color: isLight ? QCopyColors.brandLight : QCopyColors.brandDark,
-            width: 2,
-          ),
+          borderSide: BorderSide(color: brand, width: 2),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: brand,
           foregroundColor: onBrand,
-          // Primary buttons are 48dp tall on mobile (spec §7.2) to meet the
-          // touch-target-min token.
-          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
+          minimumSize: Size(0, buttonMinHeight),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
@@ -547,7 +675,7 @@ abstract final class QCopyTheme {
         style: FilledButton.styleFrom(
           backgroundColor: brand,
           foregroundColor: onBrand,
-          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
+          minimumSize: Size(0, buttonMinHeight),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
@@ -556,14 +684,9 @@ abstract final class QCopyTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor:
-              isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark,
-          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
-          side: BorderSide(
-            color: isLight
-                ? QCopyColors.borderStrongLight
-                : QCopyColors.borderStrongDark,
-          ),
+          foregroundColor: fgPrimary,
+          minimumSize: Size(0, buttonMinHeight),
+          side: BorderSide(color: borderStrong),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
@@ -572,7 +695,7 @@ abstract final class QCopyTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          minimumSize: const Size(0, QCopyCompactDimens.touchTargetMin),
+          minimumSize: Size(0, buttonMinHeight),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space3),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
@@ -581,9 +704,8 @@ abstract final class QCopyTheme {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
-          // 48dp hit area for AppBar icon actions (UI §2.1).
-          minimumSize: const Size.square(QCopyCompactDimens.touchTargetMin),
-          tapTargetSize: MaterialTapTargetSize.padded,
+          minimumSize: Size.square(hitTarget),
+          tapTargetSize: tapTarget,
         ),
       ),
       snackBarTheme: const SnackBarThemeData(
@@ -592,8 +714,23 @@ abstract final class QCopyTheme {
     );
   }
 
-  /// Builds the text theme from the mobile type scale (UI §1.2 type-scale-m).
-  static TextTheme _buildTextTheme(bool isLight) {
+  /// Builds the text theme from the density's type scale.
+  static TextTheme _buildTextTheme(bool isLight, bool desktop) {
+    final displaySm =
+        desktop ? QCopyTypography.displaySm : QCopyTypographyCompact.displaySm;
+    final titleLg =
+        desktop ? QCopyTypography.titleLg : QCopyTypographyCompact.titleLg;
+    final titleMd =
+        desktop ? QCopyTypography.titleMd : QCopyTypographyCompact.titleMd;
+    final titleSm =
+        desktop ? QCopyTypography.titleSm : QCopyTypographyCompact.titleSm;
+    final bodyMd =
+        desktop ? QCopyTypography.bodyMd : QCopyTypographyCompact.bodyMd;
+    final bodySm =
+        desktop ? QCopyTypography.bodySm : QCopyTypographyCompact.bodySm;
+    final caption =
+        desktop ? QCopyTypography.caption : QCopyTypographyCompact.caption;
+
     final fgPrimary =
         isLight ? QCopyColors.fgPrimaryLight : QCopyColors.fgPrimaryDark;
     final fgSecondary =
@@ -602,51 +739,51 @@ abstract final class QCopyTheme {
         isLight ? QCopyColors.fgTertiaryLight : QCopyColors.fgTertiaryDark;
 
     return TextTheme(
-      // display-sm: 26 / w600
+      // display-sm: w600
       headlineSmall: TextStyle(
-        fontSize: QCopyTypographyCompact.displaySm,
+        fontSize: displaySm,
         fontWeight: FontWeight.w600,
         height: 1.25,
         color: fgPrimary,
       ),
-      // title-lg: 22 / w600
+      // title-lg: w600
       titleLarge: TextStyle(
-        fontSize: QCopyTypographyCompact.titleLg,
+        fontSize: titleLg,
         fontWeight: FontWeight.w600,
         height: 1.3,
         color: fgPrimary,
       ),
-      // title-md: 17 / w600
+      // title-md: w600
       titleMedium: TextStyle(
-        fontSize: QCopyTypographyCompact.titleMd,
+        fontSize: titleMd,
         fontWeight: FontWeight.w600,
         height: 1.4,
         color: fgPrimary,
       ),
-      // title-sm: 15 / w600
+      // title-sm: w600
       titleSmall: TextStyle(
-        fontSize: QCopyTypographyCompact.titleSm,
+        fontSize: titleSm,
         fontWeight: FontWeight.w600,
         height: 1.4,
         color: fgPrimary,
       ),
-      // body-md: 16 / w400, line height 1.5 (spec §11 mobile)
+      // body-md: w400, line height 1.5
       bodyMedium: TextStyle(
-        fontSize: QCopyTypographyCompact.bodyMd,
+        fontSize: bodyMd,
         fontWeight: FontWeight.w400,
         height: 1.5,
         color: fgPrimary,
       ),
-      // body-sm: 13 / w400
+      // body-sm: w400
       bodySmall: TextStyle(
-        fontSize: QCopyTypographyCompact.bodySm,
+        fontSize: bodySm,
         fontWeight: FontWeight.w400,
         height: 1.45,
         color: fgSecondary,
       ),
-      // caption: 12 / w400
+      // caption: w400
       labelSmall: TextStyle(
-        fontSize: QCopyTypographyCompact.caption,
+        fontSize: caption,
         fontWeight: FontWeight.w400,
         height: 1.4,
         color: fgTertiary,
@@ -724,6 +861,6 @@ Color qcopyToneContainer(QCopyTone tone, Brightness brightness) {
     case QCopyTone.success:
     case QCopyTone.warning:
       return qcopyToneColor(tone, brightness)
-          .withValues(alpha: isLight ? 0.10 : 0.18);
+          .withValues(alpha: isLight ? QCopyAlpha.faint : QCopyAlpha.soft);
   }
 }

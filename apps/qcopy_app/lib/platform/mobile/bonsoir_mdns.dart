@@ -108,8 +108,8 @@ class BonsoirMdns implements MdnsInterface {
   ///
   /// Returns `null` when the record is not a well-formed QCopy service:
   /// * missing/empty `server_id` TXT (required by contract §6), or
-  /// * a `port` TXT that is absent AND the SRV port is out of range, or
-  /// * a `port` TXT present but not a valid 1..65535 integer.
+  /// * the advertised REST port (see [_restPort]) absent AND the SRV port out
+  ///   of range, or present but not a valid 1..65535 integer.
   ///
   /// Exposed statically so it is unit-testable in isolation, independent of
   /// the live NSD backend.
@@ -118,24 +118,38 @@ class BonsoirMdns implements MdnsInterface {
     final serverId = txt['server_id'];
     if (serverId == null || serverId.isEmpty) return null;
 
-    final portTxt = txt['port'];
-    final int port;
-    if (portTxt != null && portTxt.isNotEmpty) {
-      final parsed = int.tryParse(portTxt);
-      if (parsed == null || parsed < 1 || parsed > 65535) return null;
-      port = parsed;
-    } else {
-      if (record.port < 1 || record.port > 65535) return null;
-      port = record.port;
-    }
+    final port = _restPort(txt, record.port);
+    if (port == null) return null;
 
     return DiscoveredServer(
       hostname: record.hostname,
-      ip: record.ip,
+      ip: _withoutRootDot(record.ip),
       port: port,
       serverId: serverId,
     );
   }
+}
+
+/// NSD resolves service hosts as FQDNs with a trailing root dot
+/// (`hub.local.`), which the host:port validator rejects as an empty last
+/// label — a hub picked from discovery then fails its own pre-filled address.
+String _withoutRootDot(String host) =>
+    host.endsWith('.') ? host.substring(0, host.length - 1) : host;
+
+/// The port to dial: TXT `api_port` wins, then `port`, then the SRV record.
+///
+/// The hub advertises its LAN gateway — a framing protocol that resets HTTP —
+/// as TXT `port`, and the REST surface pairing needs as `api_port`
+/// (QCopy/hub/crates/service/src/mdns.rs). Hubs predating that field publish
+/// only `port`. Returns null when the winning value is not a valid port.
+int? _restPort(Map<String, String> txt, int srvPort) {
+  for (final key in ['api_port', 'port']) {
+    final advertised = txt[key];
+    if (advertised == null || advertised.isEmpty) continue;
+    final parsed = int.tryParse(advertised);
+    return parsed != null && parsed >= 1 && parsed <= 65535 ? parsed : null;
+  }
+  return srvPort >= 1 && srvPort <= 65535 ? srvPort : null;
 }
 
 /// Mobile-side data-layer bridge for the kernel [DiscoveryRepository]

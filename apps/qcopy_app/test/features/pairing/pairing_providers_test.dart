@@ -4,13 +4,13 @@
 // (AC-T32-6/7: keystore key + fingerprint + device_id).
 library;
 
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:math' show Random;
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/features/pairing/pairing_providers.dart';
@@ -122,7 +122,12 @@ class _HelloOnlyTransport implements PairingTransport {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _StaticSession();
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) =>
+      _StaticSession();
 }
 
 class _StaticSession implements Spake2Session {

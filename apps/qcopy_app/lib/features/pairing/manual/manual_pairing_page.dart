@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/features/pairing/guide/host_port_validator.dart'
+    show hostPortOf;
 import 'package:qcopy_app/features/pairing/manual/discovered_hubs_section.dart';
 import 'package:qcopy_app/features/pairing/pairing_providers.dart';
 import 'package:qcopy_app/features/pairing/pairing_state.dart';
@@ -98,7 +100,7 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
   /// prefill lands in the shared form state (validation sentinel cleared);
   /// no validation / navigation logic is duplicated here.
   void _selectDiscovered(DiscoveredServer server) {
-    final hostPort = '${server.ip}:${server.port}';
+    final hostPort = hostPortOf(server.ip, server.port);
     _hostController.text = hostPort;
     ref.read(manualPairingProvider.notifier).setHostPort(hostPort);
   }
@@ -261,10 +263,8 @@ class _ManualPairingPageState extends ConsumerState<ManualPairingPage> {
                           key: Key('totpCell$i'),
                           controller: _cellControllers[i],
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: theme.textTheme.titleLarge?.copyWith(
                             fontFamily: QCopyTypography.monoFontFamily,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
                           ),
                           keyboardType: TextInputType.number,
                           inputFormatters: [

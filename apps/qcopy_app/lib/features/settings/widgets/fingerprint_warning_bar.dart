@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 
 /// How long the re-pair action stays locked after firing (flutter-dev 规范:
 /// 按钮防抖). State-owned leading-edge throttle timer, canceled on dispose.
@@ -91,38 +92,22 @@ class _FingerprintWarningBarState extends ConsumerState<FingerprintWarningBar> {
           QCopySpacing.space4,
           0,
         ),
-        padding: const EdgeInsets.all(QCopySpacing.space3),
-        decoration: BoxDecoration(
-          color: qcopyToneContainer(QCopyTone.danger, theme.brightness),
-          borderRadius: BorderRadius.circular(QCopyRadius.lg),
-          border: Border.all(color: danger.withValues(alpha: 0.45)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(Icons.fingerprint, size: 20, color: danger),
-            const SizedBox(width: QCopySpacing.space3),
-            Expanded(
-              child: Text(
-                l10n.settingsFingerprintWarning,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurface),
+        child: QCopyBanner(
+          tone: QCopyTone.danger,
+          icon: Icons.fingerprint,
+          message: l10n.settingsFingerprintWarning,
+          action: FilledButton(
+            key: kRepairFromBannerKey,
+            onPressed: _runThrottled,
+            style: FilledButton.styleFrom(
+              backgroundColor: danger,
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(
+                horizontal: QCopySpacing.space3,
               ),
             ),
-            const SizedBox(width: QCopySpacing.space2),
-            FilledButton(
-              key: kRepairFromBannerKey,
-              onPressed: _runThrottled,
-              style: FilledButton.styleFrom(
-                backgroundColor: danger,
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: QCopySpacing.space3,
-                ),
-              ),
-              child: Text(l10n.settingsRePair),
-            ),
-          ],
+            child: Text(l10n.settingsRePair),
+          ),
         ),
       ),
     );

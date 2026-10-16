@@ -132,7 +132,8 @@ class _DiscoveredHubTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.dns, size: 20, color: theme.colorScheme.primary),
+              Icon(Icons.dns,
+                  size: QCopyIconSize.md, color: theme.colorScheme.primary),
               const SizedBox(width: QCopySpacing.space3),
               Expanded(
                 child: Column(
@@ -150,7 +151,7 @@ class _DiscoveredHubTile extends StatelessWidget {
               ),
               Icon(
                 Icons.chevron_right,
-                size: 20,
+                size: QCopyIconSize.md,
                 color: theme.brightness == Brightness.light
                     ? QCopyColors.fgTertiaryLight
                     : QCopyColors.fgTertiaryDark,

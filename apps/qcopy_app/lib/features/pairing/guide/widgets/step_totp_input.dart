@@ -16,6 +16,7 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 
 /// Step 3: TOTP 6-digit input with countdown (AC-T22-3).
 class StepTotpInput extends ConsumerStatefulWidget {
@@ -149,13 +150,14 @@ class _StepTotpInputState extends ConsumerState<StepTotpInput> {
       lead: l10n.pairingGuideLeadCode,
       trailing: TextButton.icon(
         onPressed: _paste,
-        icon: const Icon(Icons.content_paste, size: 16),
+        icon: const Icon(Icons.content_paste, size: QCopyIconSize.sm),
         label: Text(l10n.pairingGuidePaste),
       ),
       children: [
         GuidePanel(
           tone: QCopyTone.brand,
-          leading: Icon(Icons.pin, size: 18, color: theme.colorScheme.primary),
+          leading: Icon(Icons.pin,
+              size: QCopyIconSize.md, color: theme.colorScheme.primary),
           title: l10n.pairingGuideStepCode,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,7 +201,7 @@ class _StepTotpInputState extends ConsumerState<StepTotpInput> {
                 children: [
                   Icon(
                     isExpiringSoon ? Icons.timer_outlined : Icons.schedule,
-                    size: 15,
+                    size: QCopyIconSize.sm,
                     color: accent,
                   ),
                   const SizedBox(width: QCopySpacing.space2),
@@ -255,7 +257,7 @@ class _StepTotpInputState extends ConsumerState<StepTotpInput> {
           ),
         ),
         const SizedBox(height: QCopySpacing.space4),
-        GuideBanner(
+        QCopyBanner(
           tone: QCopyTone.info,
           icon: Icons.autorenew,
           message: l10n.pairingGuideTotpWhy,
@@ -307,11 +309,8 @@ class _TotpCell extends StatelessWidget {
           textInputAction:
               index == 5 ? TextInputAction.done : TextInputAction.next,
           autofillHints: const [AutofillHints.oneTimeCode],
-          style: TextStyle(
-            fontSize: QCopyTypographyCompact.titleLg,
-            fontWeight: FontWeight.w600,
+          style: theme.textTheme.titleLarge?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: theme.colorScheme.onSurface,
           ),
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: (v) => onChanged(index, v),

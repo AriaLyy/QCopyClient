@@ -39,6 +39,20 @@ import '../../platform/keystore_interface.dart';
 /// (contract A7).
 const String kPairingHkdfInfo = 'qcopy-pair-v1';
 
+/// SPAKE2 identity the hub binds into the transcript as `id_b`
+/// (`SPAKE2_ID_B`, hub crates/service/src/pairing.rs).
+const String kSpake2HubIdentity = 'qcopy-hub';
+
+/// Derives the SPAKE2 password bytes from the 6-digit dashboard code.
+///
+/// The hub hashes instead of padding — `sha256("qcopy-pair-v1:" + totp6)`
+/// (`pad_totp_password`) — so both sides feed a uniform 32-byte password to
+/// the PAKE.
+Future<List<int>> spake2Password(String totp6) async {
+  final digest = await Sha256().hash(utf8.encode('$kPairingHkdfInfo:$totp6'));
+  return digest.bytes;
+}
+
 /// AEAD key length derived from HKDF-SHA256 (contract A7: 32 bytes).
 const int _pairingKeyLength = 32;
 
@@ -102,13 +116,16 @@ class PairingHelloResponse {
 }
 
 /// `POST /api/pairing/complete` request body (contract §3.4.1).
+///
+/// [encryptedPayloadBase64] carries the AEAD frame as the hub reads it:
+/// `nonce(12) || ciphertext || tag` — there is no separate nonce field on the
+/// wire.
 class PairingCompleteRequest {
   final String pairingId;
   final String clientPubkeySpake2Base64;
   final String clientEd25519PubkeyBase64;
   final String deviceName;
   final String platform;
-  final String nonceBase64;
   final String encryptedPayloadBase64;
 
   const PairingCompleteRequest({
@@ -117,7 +134,6 @@ class PairingCompleteRequest {
     required this.clientEd25519PubkeyBase64,
     required this.deviceName,
     required this.platform,
-    required this.nonceBase64,
     required this.encryptedPayloadBase64,
   });
 }
@@ -259,8 +275,16 @@ abstract class PairingTransport {
 /// `spake2` crate's group + scalar encoding, validated by cross-stack
 /// integration tests against the live hub.
 abstract class Spake2Client {
-  /// Begins a SPAKE2 client session with [password] (the TOTP 6-digit value).
-  Spake2Session start({required String password});
+  /// Begins the client ("A") half of a SPAKE2 exchange.
+  ///
+  /// [password] is the derived PAKE password (see [spake2Password]); [idA] is
+  /// the pairing id and [idB] the hub identity. Both identities bind into the
+  /// transcript, so a mismatch yields a different key rather than an error.
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  });
 }
 
 /// A started SPAKE2 session (DIP seam).
@@ -328,10 +352,19 @@ class PairingService {
     required String deviceName,
     required String platform,
   }) async {
-    // SPAKE2: derive client pubkey + shared secret from the TOTP password.
-    final session = spake2.start(password: totpPassword);
-    final clientPubkeySpake2 = session.publicKey();
+    // Decoded before the session opens: an implementation releases its session
+    // inside finish(), so nothing may throw between start and finish.
     final serverPubkeySpake2 = base64Decode(hello.serverPubkeySpake2Base64);
+
+    // SPAKE2: derive client pubkey + shared secret from the TOTP password.
+    // The hub binds the pairing id and its own identity into the transcript
+    // (start_b(pw, pairing_id, "qcopy-hub")), so the client must mirror them.
+    final session = spake2.start(
+      password: await spake2Password(totpPassword),
+      idA: utf8.encode(pairingId),
+      idB: utf8.encode(kSpake2HubIdentity),
+    );
+    final clientPubkeySpake2 = session.publicKey();
     final sharedSecret = session.finish(serverPubkeySpake2);
 
     // Derive the AEAD key: K = HKDF(shared, "qcopy-pair-v1", sha256, 32).
@@ -343,16 +376,17 @@ class PairingService {
       clientPubB64 = await keystore.generateKeyPair();
     }
 
-    // Plaintext = signed challenge proving possession of the ed25519 key.
+    // Plaintext = signed challenge proving possession of the ed25519 key. The
+    // hub hex-decodes `challenge` and base64-decodes `signature`
+    // (verify_device_proof).
     final challenge = _randomBytes(32);
     final signature = await keystore.sign(challenge);
     final plaintext = utf8.encode(
-      jsonEncode({'challenge': base64Encode(challenge), 'signature': signature}),
+      jsonEncode({'challenge': _toHex(challenge), 'signature': signature}),
     );
 
-    // AEAD seal (ChaCha20-Poly1305). The Poly1305 tag is appended to the
-    // ciphertext to match the Rust hub's `ChaCha20Poly1305::seal` wire layout
-    // (ciphertext || tag, contract §3.4.1).
+    // AEAD seal (ChaCha20-Poly1305) framed as the hub reads it:
+    // `nonce(12) || ciphertext || tag` (decrypt_chacha20poly1305).
     final nonce = _randomBytes(_aeadNonceLength);
     final secretBox = await Chacha20.poly1305Aead().encrypt(
       plaintext,
@@ -360,6 +394,7 @@ class PairingService {
       nonce: nonce,
     );
     final encryptedPayload = <int>[
+      ...nonce,
       ...secretBox.cipherText,
       ...secretBox.mac.bytes,
     ];
@@ -370,7 +405,6 @@ class PairingService {
       clientEd25519PubkeyBase64: clientPubB64,
       deviceName: deviceName,
       platform: platform,
-      nonceBase64: base64Encode(nonce),
       encryptedPayloadBase64: base64Encode(encryptedPayload),
     );
 
@@ -417,4 +451,7 @@ class PairingService {
 
   List<int> _randomBytes(int length) =>
       List<int>.generate(length, (_) => _random.nextInt(256));
+
+  static String _toHex(List<int> bytes) =>
+      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }

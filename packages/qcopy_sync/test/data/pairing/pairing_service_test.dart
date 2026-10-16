@@ -85,8 +85,9 @@ void main() {
       final generatedPub = await keystore.getPublicKey();
       expect(generatedPub, isNotNull);
       expect(captured.clientEd25519PubkeyBase64, generatedPub);
-      // AEAD fields populated.
-      expect(base64Decode(captured.nonceBase64).length, 12);
+      // AEAD frame as the hub reads it: nonce(12) || ciphertext || tag.
+      final payload = base64Decode(captured.encryptedPayloadBase64);
+      expect(payload.length, greaterThan(12 + 16));
       expect(captured.encryptedPayloadBase64, isNotEmpty);
     });
   });
@@ -300,14 +301,21 @@ class FakeSpake2Client implements Spake2Client {
       List<int>.generate(32, (i) => 0xA0 + i);
 
   @override
-  Spake2Session start({required String password}) {
-    // Record the password used (it is the TOTP — proves the SPAKE2 password
-    // binding for AC-T14-1).
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) {
+    // Records the derived password + transcript identities (AC-T14-1 binding).
     lastPassword = password;
+    lastIdA = idA;
+    lastIdB = idB;
     return _FakeSession();
   }
 
-  String? lastPassword;
+  List<int>? lastPassword;
+  List<int>? lastIdA;
+  List<int>? lastIdB;
 }
 
 class _FakeSession implements Spake2Session {

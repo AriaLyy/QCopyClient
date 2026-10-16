@@ -12,6 +12,7 @@
 // Covers AC-T26-1 (private key stays inside the storage boundary, never in
 // any API output) and AC-T26-2 (missing/corrupted key →
 // KeyUnavailableException for the session layer to route to re-pairing).
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';

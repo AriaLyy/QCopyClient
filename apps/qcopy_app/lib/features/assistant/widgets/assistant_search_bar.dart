@@ -2,8 +2,9 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 
 /// Search box feeding the notifier's 200ms debounce.
 class AssistantSearchBar extends StatefulWidget {
@@ -31,34 +32,12 @@ class _AssistantSearchBarState extends State<AssistantSearchBar> {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space4),
-      child: TextField(
+      child: QCopySearchField(
         key: const Key('assistant_search_field'),
         controller: _controller,
+        hintText: l10n.searchHint,
         onChanged: widget.onChanged,
-        style: const TextStyle(fontSize: QCopyTypographyCompact.bodyMd),
-        decoration: InputDecoration(
-          hintText: l10n.searchHint,
-          prefixIcon: const Icon(Icons.search),
-          prefixIconColor: Theme.of(context).colorScheme.onSurfaceVariant,
-          isDense: true,
-          border: const OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(QCopyRadius.sm)),
-          ),
-          // Clear affordance appears only with text present.
-          suffixIcon: ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) => _controller.text.isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
-                    tooltip: l10n.searchClear,
-                    icon: const Icon(Icons.close),
-                    onPressed: () {
-                      _controller.clear();
-                      widget.onChanged('');
-                    },
-                  ),
-          ),
-        ),
+        clearTooltip: l10n.searchClear,
       ),
     );
   }

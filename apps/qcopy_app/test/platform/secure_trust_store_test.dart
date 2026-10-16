@@ -5,8 +5,8 @@
 // so a restart reconnects without re-pairing. Verified through the public
 // SecureTrustStore surface (read / write / clearTrust semantics).
 
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 
 class _MapBackend implements SecureStorageBackend {

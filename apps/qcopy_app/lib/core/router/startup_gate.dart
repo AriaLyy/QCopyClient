@@ -126,9 +126,11 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
       final isDesktop = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
          defaultTargetPlatform == TargetPlatform.macOS);
+      // Landing: paired surfaces go to the assistant (bubble chat) on every
+      // platform — it is the home page; history/files hang off it.
       final target = widget.needsPairing
           ? (isDesktop ? Routes.pairingGuide : Routes.pairing)
-          : (isDesktop ? Routes.history : Routes.assistant);
+          : Routes.assistant;
       Navigator.of(context).pushReplacementNamed(target);
     });
   }

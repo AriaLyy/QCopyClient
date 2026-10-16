@@ -50,7 +50,7 @@ class SettingsGroup extends StatelessWidget {
           child: Row(
             children: [
               Icon(icon,
-                  size: 16,
+                  size: QCopyIconSize.sm,
                   color: qcopyToneColor(QCopyTone.brand, theme.brightness)),
               const SizedBox(width: QCopySpacing.space2),
               // English group titles are long enough to wrap on a narrow
@@ -201,7 +201,7 @@ class SettingsTile extends StatelessWidget {
         if (onTap != null)
           Icon(
             Icons.chevron_right,
-            size: 20,
+            size: QCopyIconSize.md,
             color: isLight
                 ? QCopyColors.fgTertiaryLight
                 : QCopyColors.fgTertiaryDark,
@@ -303,7 +303,7 @@ class SettingsValueChip extends StatelessWidget {
         ),
         if (onCopy != null)
           IconButton(
-            icon: const Icon(Icons.copy, size: 18),
+            icon: const Icon(Icons.copy, size: QCopyIconSize.md),
             tooltip: copyTooltip,
             onPressed: onCopy,
             visualDensity: VisualDensity.compact,

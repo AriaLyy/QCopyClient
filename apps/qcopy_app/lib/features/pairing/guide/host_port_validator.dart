@@ -46,6 +46,15 @@ bool _isValidPort(int? port) {
   return port != null && port >= 1 && port <= 65535;
 }
 
+/// Builds the address a discovered hub pre-fills into the host:port field.
+///
+/// Bonjour / NSD report resolved hosts as FQDNs ending in the root label
+/// (`hub.local.`). That trailing dot reads as an empty last label, so the
+/// pre-filled address fails [isValidHostPort] — the hub rejects its own
+/// discovery result.
+String hostPortOf(String host, int port) =>
+    '${host.endsWith('.') ? host.substring(0, host.length - 1) : host}:$port';
+
 bool _isValidHost(String host) {
   // IPv4 dotted-quad.
   if (_isIPv4(host)) return true;

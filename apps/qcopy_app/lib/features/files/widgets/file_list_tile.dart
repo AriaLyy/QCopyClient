@@ -10,15 +10,18 @@
 // All animations respect reduce-motion.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/widgets/file_status_badge.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// A single file row in the file list (UI §7.6.2).
-class FileListTile extends StatelessWidget {
+class FileListTile extends StatefulWidget {
   /// Creates a file list tile.
   const FileListTile({
     super.key,
@@ -61,89 +64,95 @@ class FileListTile extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
+  State<FileListTile> createState() => _FileListTileState();
+}
+
+class _FileListTileState extends State<FileListTile> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final meta = FileMetadata.decodePayload(item.payload);
+    final meta = FileMetadata.decodePayload(widget.item.payload);
+    final item = widget.item;
+    final downloadState = widget.downloadState;
 
     final isDownloading = downloadState.status == DownloadStatus.downloading;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: selected
-            ? (theme.brightness == Brightness.light
-                ? QCopyColors.brandContainerLight
-                : QCopyColors.brandContainerDark)
-            : Colors.transparent,
-        border: Border(
-          left: BorderSide(
-            color: selected ? theme.colorScheme.primary : Colors.transparent,
-            width: 3,
-          ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: QCopySpacing.space1),
+        decoration: qcopyTileDecoration(
+          theme,
+          selected: widget.selected,
+          hovered: _hovered,
         ),
-      ),
-      child: InkWell(
-        onTap: () => _onPrimaryAction(),
-        onDoubleTap: downloadState.status == DownloadStatus.downloaded
-            ? () => onOpen?.call()
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space4,
-            vertical: QCopySpacing.space2,
-          ),
-          child: Column(
-            children: [
-              // Main row.
-              Row(
-                children: [
-                  _FileIcon(mime: meta?.mime ?? ''),
-                  const SizedBox(width: QCopySpacing.space3),
-                  Expanded(
-                    child: _FileBody(
-                      item: item,
-                      meta: meta,
-                      l10n: l10n,
-                      theme: theme,
+        child: InkWell(
+          onTap: () => _onPrimaryAction(),
+          onDoubleTap: downloadState.status == DownloadStatus.downloaded
+              ? () => widget.onOpen?.call()
+              : null,
+          borderRadius: BorderRadius.circular(QCopyRadius.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: QCopySpacing.space3,
+              vertical: QCopySpacing.space2,
+            ),
+            child: Column(
+              children: [
+                // Main row.
+                Row(
+                  children: [
+                    _FileIcon(mime: meta?.mime ?? ''),
+                    const SizedBox(width: QCopySpacing.space3),
+                    Expanded(
+                      child: QCopyTileBody(
+                        primary: meta?.filename ?? 'file',
+                        secondary: _metaLine(item, meta, l10n),
+                        primaryMono: true,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: QCopySpacing.space2),
-                  FileStatusBadge(state: downloadState),
-                  const SizedBox(width: QCopySpacing.space2),
-                  _ActionButtons(
-                    status: downloadState.status,
-                    isRetryable: downloadState.isRetryable,
-                    l10n: l10n,
+                    const SizedBox(width: QCopySpacing.space2),
+                    FileStatusBadge(state: downloadState),
+                    const SizedBox(width: QCopySpacing.space2),
+                    _ActionButtons(
+                      status: downloadState.status,
+                      isRetryable: downloadState.isRetryable,
+                      l10n: l10n,
+                      reduceMotion: reduceMotion,
+                      onDownload: widget.onDownload,
+                      onCancel: widget.onCancel,
+                      onOpen: widget.onOpen,
+                      onRetry: widget.onRetry,
+                      onTogglePin: widget.onTogglePin,
+                      onDelete: widget.onDelete,
+                      pinned: item.pinned,
+                    ),
+                  ],
+                ),
+                // Progress bar (downloading only).
+                if (isDownloading) ...[
+                  const SizedBox(height: QCopySpacing.space1),
+                  _SmoothProgressBar(
+                    progress: downloadState.progress,
                     reduceMotion: reduceMotion,
-                    onDownload: onDownload,
-                    onCancel: onCancel,
-                    onOpen: onOpen,
-                    onRetry: onRetry,
-                    onTogglePin: onTogglePin,
-                    onDelete: onDelete,
-                    pinned: item.pinned,
                   ),
                 ],
-              ),
-              // Progress bar (downloading only).
-              if (isDownloading) ...[
-                const SizedBox(height: QCopySpacing.space1),
-                _SmoothProgressBar(
-                  progress: downloadState.progress,
-                  reduceMotion: reduceMotion,
-                ),
+                // Error reason (failed only).
+                if (downloadState.status == DownloadStatus.failed) ...[
+                  const SizedBox(height: QCopySpacing.space1),
+                  _ErrorReason(
+                    errorCode: downloadState.errorCode,
+                    l10n: l10n,
+                    theme: theme,
+                  ),
+                ],
               ],
-              // Error reason (failed only).
-              if (downloadState.status == DownloadStatus.failed) ...[
-                const SizedBox(height: QCopySpacing.space1),
-                _ErrorReason(
-                  errorCode: downloadState.errorCode,
-                  l10n: l10n,
-                  theme: theme,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -151,24 +160,60 @@ class FileListTile extends StatelessWidget {
   }
 
   void _onPrimaryAction() {
-    switch (downloadState.status) {
+    switch (widget.downloadState.status) {
       case DownloadStatus.notDownloaded:
       case DownloadStatus.failed:
-        if (downloadState.isRetryable ||
-            downloadState.status == DownloadStatus.notDownloaded) {
-          onDownload?.call();
-        } else if (downloadState.status == DownloadStatus.failed &&
-            downloadState.isRetryable) {
-          onRetry?.call();
+        if (widget.downloadState.isRetryable ||
+            widget.downloadState.status == DownloadStatus.notDownloaded) {
+          widget.onDownload?.call();
+        } else if (widget.downloadState.status == DownloadStatus.failed &&
+            widget.downloadState.isRetryable) {
+          widget.onRetry?.call();
         }
         break;
       case DownloadStatus.downloaded:
-        onOpen?.call();
+        widget.onOpen?.call();
         break;
       case DownloadStatus.downloading:
       case DownloadStatus.queued:
         break;
     }
+  }
+
+  String _metaLine(RecentItem item, FileMetadata? meta, AppLocalizations l10n) {
+    final sizeStr = _formatSize(meta?.size);
+    final mimeStr = meta?.mime ?? '';
+    final device = item.sourceDevice;
+    final time = _relativeTime(item.serverTs);
+
+    final parts = <String>[
+      if (sizeStr != null) sizeStr,
+      if (mimeStr.isNotEmpty) mimeStr.toUpperCase(),
+      time,
+    ];
+    if (device != null && device.isNotEmpty) {
+      parts.add(l10n.fileListFromDevice(device));
+    }
+    return parts.join(' · ');
+  }
+
+  String? _formatSize(int? bytes) {
+    if (bytes == null || bytes == 0) return null;
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  }
+
+  String _relativeTime(int ts) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final diff = now - ts;
+    if (diff < 60000) return 'just now';
+    if (diff < 3600000) return '${diff ~/ 60000} min ago';
+    if (diff < 86400000) return '${diff ~/ 3600000} hr ago';
+    return '${diff ~/ 86400000} d ago';
   }
 }
 
@@ -191,15 +236,15 @@ class _FileIcon extends StatelessWidget {
     final (iconData, color) = switch (category) {
       FileFilterType.document => (
           Icons.description,
-          isLight ? const Color(0xFFDC2626) : const Color(0xFFF87171),
+          isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark,
         ),
       FileFilterType.image => (
           Icons.image,
-          isLight ? const Color(0xFF7C3AED) : const Color(0xFFA78BFA),
+          isLight ? QCopyColors.mimeImageLight : QCopyColors.mimeImageDark,
         ),
       FileFilterType.archive => (
           Icons.folder_zip,
-          isLight ? const Color(0xFFD97706) : const Color(0xFFFBBF24),
+          isLight ? QCopyColors.warningLight : QCopyColors.warningDark,
         ),
       FileFilterType.other => (
           Icons.insert_drive_file,
@@ -211,88 +256,7 @@ class _FileIcon extends StatelessWidget {
         ),
     };
 
-    return Icon(iconData, size: 28, color: color);
-  }
-}
-
-/// Two-line file body: filename (mono-md) + metadata (body-sm fg-tertiary).
-class _FileBody extends StatelessWidget {
-  const _FileBody({
-    required this.item,
-    required this.meta,
-    required this.l10n,
-    required this.theme,
-  });
-
-  final RecentItem item;
-  final FileMetadata? meta;
-  final AppLocalizations l10n;
-  final ThemeData theme;
-
-  @override
-  Widget build(BuildContext context) {
-    final filename = meta?.filename ?? 'file';
-    final sizeStr = _formatSize(meta?.size);
-    final mimeStr = meta?.mime ?? '';
-    final device = item.sourceDevice;
-    final time = _relativeTime(item.serverTs, l10n);
-
-    final parts = <String>[
-      if (sizeStr != null) sizeStr,
-      if (mimeStr.isNotEmpty) mimeStr.toUpperCase(),
-      time,
-    ];
-    if (device != null && device.isNotEmpty) {
-      parts.add(l10n.fileListFromDevice(device));
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          filename,
-          style: TextStyle(
-            fontSize: QCopyTypography.monoMd,
-            fontWeight: FontWeight.w500,
-            color: theme.colorScheme.onSurface,
-            fontFamily: QCopyTypography.monoFontFamily,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          parts.join(' · '),
-          style: TextStyle(
-            fontSize: QCopyTypography.bodySm,
-            color: theme.brightness == Brightness.light
-                ? QCopyColors.fgTertiaryLight
-                : QCopyColors.fgTertiaryDark,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-  }
-
-  String? _formatSize(int? bytes) {
-    if (bytes == null || bytes == 0) return null;
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    }
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-  }
-
-  String _relativeTime(int ts, AppLocalizations l10n) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final diff = now - ts;
-    if (diff < 60000) return l10n.fileListFromDevice('').isEmpty ? 'just now' : 'just now';
-    if (diff < 3600000) return '${diff ~/ 60000} min ago';
-    if (diff < 86400000) return '${diff ~/ 3600000} hr ago';
-    return '${diff ~/ 86400000} d ago';
+    return Icon(iconData, size: QCopyDesktopDimens.fileTileIconSize, color: color);
   }
 }
 
@@ -385,23 +349,16 @@ class _ActionButtons extends StatelessWidget {
         ),
     };
 
-    // Spring entrance for "Open" button (UI §7.6.7).
+    // Entrance for "Open" button (UI §7.6.7).
     if (status == DownloadStatus.downloaded && !reduceMotion) {
       return TweenAnimationBuilder<double>(
         tween: Tween(begin: 0.8, end: 1.0),
-        duration: const Duration(milliseconds: 300),
-        curve: const SpringDescription(
-          mass: 1,
-          stiffness: 220,
-          damping: 18,
-        ).toCurve(),
+        duration: QCopyMotion.normal,
+        curve: QCopyMotion.easeOut,
         builder: (context, scale, child) {
           return Transform.scale(scale: scale, child: child);
         },
-        child: FadeTransition(
-          opacity: AlwaysStoppedAnimation(1.0),
-          child: button,
-        ),
+        child: button,
       );
     }
 
@@ -420,7 +377,8 @@ class _ActionButtons extends StatelessWidget {
       label: label,
       onTap: onTap,
       foreground: theme.colorScheme.primary,
-      background: theme.colorScheme.primary.withValues(alpha: 0.08),
+      background:
+          theme.colorScheme.primary.withValues(alpha: QCopyAlpha.faint),
     );
   }
 
@@ -435,7 +393,7 @@ class _ActionButtons extends StatelessWidget {
       icon: icon,
       label: label,
       onTap: onTap,
-      foreground: Colors.white,
+      foreground: theme.colorScheme.onPrimary,
       background: theme.colorScheme.primary,
     );
   }
@@ -480,20 +438,22 @@ class _SmoothProgressBar extends StatelessWidget {
       return LinearProgressIndicator(
         value: progress.clamp(0.0, 1.0),
         minHeight: 3,
-        backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
+        backgroundColor:
+            theme.colorScheme.primary.withValues(alpha: QCopyAlpha.soft),
         valueColor: AlwaysStoppedAnimation(theme.colorScheme.primary),
       );
     }
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: progress.clamp(0.0, 1.0)),
-      duration: const Duration(milliseconds: 300),
+      duration: QCopyMotion.normal,
       curve: QCopyMotion.easeOut,
       builder: (context, value, _) {
         return LinearProgressIndicator(
           value: value,
           minHeight: 3,
-          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
+          backgroundColor: theme.colorScheme.primary
+              .withValues(alpha: QCopyAlpha.soft),
           valueColor: AlwaysStoppedAnimation(theme.colorScheme.primary),
         );
       },
@@ -526,26 +486,18 @@ class _ErrorReason extends StatelessWidget {
 
     return Text(
       message,
-      style: TextStyle(
-        fontSize: QCopyTypography.caption,
-        color: theme.brightness == Brightness.light
-            ? QCopyColors.dangerLight
-            : QCopyColors.dangerDark,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: qcopyToneColor(QCopyTone.danger, theme.brightness),
       ),
     );
   }
 }
 
-/// Extension to convert SpringDescription to a Curve.
-extension on SpringDescription {
-  Curve toCurve() {
-    // Approximate spring as ease-out for simplicity in non-physics contexts.
-    return QCopyMotion.easeOut;
-  }
-}
-
 /// Debounced icon+label button (flutter-dev: button debounce 500ms).
 class _DebouncedIconButton extends StatefulWidget {
+  /// Debounce window; repeated taps inside it are dropped.
+  static const Duration _kTapDebounce = Duration(milliseconds: 500);
+
   const _DebouncedIconButton({
     required this.icon,
     required this.label,
@@ -568,14 +520,22 @@ class _DebouncedIconButton extends StatefulWidget {
 
 class _DebouncedIconButtonState extends State<_DebouncedIconButton> {
   bool _disabled = false;
+  Timer? _debounceTimer;
 
   void _handleTap() {
     if (_disabled || widget.onTap == null) return;
     setState(() => _disabled = true);
     widget.onTap!();
-    Future.delayed(const Duration(milliseconds: 500), () {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(_DebouncedIconButton._kTapDebounce, () {
       if (mounted) setState(() => _disabled = false);
     });
+  }
+
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -596,7 +556,7 @@ class _DebouncedIconButtonState extends State<_DebouncedIconButton> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(widget.icon, size: 14, color: widget.foreground),
+            Icon(widget.icon, size: QCopyIconSize.sm, color: widget.foreground),
             if (!widget.compact) ...[
               const SizedBox(width: QCopySpacing.space1),
               Text(

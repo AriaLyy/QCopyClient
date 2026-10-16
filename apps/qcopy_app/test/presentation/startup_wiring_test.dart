@@ -12,13 +12,13 @@
 // Widget seams are faked; the gate, bootstrap, applier and providers under
 // test are real.
 
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
@@ -427,7 +427,12 @@ class _Spake2SessionDouble implements Spake2Session {
 
 class _Spake2Double implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _Spake2SessionDouble();
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) =>
+      _Spake2SessionDouble();
 }
 
 class _PairingTransportDouble implements PairingTransport {

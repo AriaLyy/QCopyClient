@@ -19,6 +19,7 @@ import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 
 /// How long a banner action stays locked after firing (flutter-dev 规范:
 /// 按钮防抖). The timer is State-owned and canceled on dispose.
@@ -97,10 +98,6 @@ class _BannerSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final warning = theme.brightness == Brightness.dark
-        ? QCopyColors.warningDark
-        : QCopyColors.warningLight;
 
     return Container(
       width: double.infinity,
@@ -110,30 +107,17 @@ class _BannerSurface extends StatelessWidget {
         QCopySpacing.space4,
         0,
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: QCopySpacing.space3,
-        vertical: QCopySpacing.space2,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(QCopyRadius.lg),
-        border: Border.all(color: warning),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.notifications_off_outlined, color: warning),
-          const SizedBox(width: QCopySpacing.space2),
-          Expanded(
-            child: Text(
-              l10n.bannerMissedFilesTitle(count),
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurface),
-            ),
-          ),
-          _BannerAction(label: l10n.bannerMissedFilesView, onTap: onAcknowledge),
-          _BannerAction(
-              label: l10n.bannerMissedFilesEnable, onTap: onEnable),
-        ],
+      child: QCopyBanner(
+        tone: QCopyTone.warning,
+        icon: Icons.notifications_off_outlined,
+        message: l10n.bannerMissedFilesTitle(count),
+        action: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _BannerAction(label: l10n.bannerMissedFilesView, onTap: onAcknowledge),
+            _BannerAction(label: l10n.bannerMissedFilesEnable, onTap: onEnable),
+          ],
+        ),
       ),
     );
   }

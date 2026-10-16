@@ -13,6 +13,7 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Step 0: mDNS hub discovery (AC-T22-1).
@@ -96,8 +97,8 @@ class _SearchingLabel extends StatelessWidget {
     return Row(
       children: [
         const SizedBox(
-          width: 14,
-          height: 14,
+          width: QCopyIconSize.sm,
+          height: QCopyIconSize.sm,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
         const SizedBox(width: QCopySpacing.space3),
@@ -224,7 +225,7 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: QCopyMotion.shimmer,
       lowerBound: 0.45,
       upperBound: 1,
       value: 1,
@@ -270,7 +271,8 @@ class _Entrance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!animate) return child;
-    final delayMs = (index * 40).clamp(0, 240);
+    final delayMs = (index * QCopyMotion.staggerStep.inMilliseconds)
+        .clamp(0, QCopyMotion.staggerStep.inMilliseconds * QCopyMotion.staggerMaxRows);
     final total = QCopyMotion.normal.inMilliseconds + delayMs;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -334,11 +336,12 @@ class _HubCard extends StatelessWidget {
                 height: QCopyGuideDimens.hubThumbSize,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                  color: theme.colorScheme.primary
+                      .withValues(alpha: QCopyAlpha.soft),
                   borderRadius: BorderRadius.circular(QCopyRadius.md),
                 ),
-                child:
-                    Icon(Icons.dns, size: 20, color: theme.colorScheme.primary),
+                child: Icon(Icons.dns,
+                    size: QCopyIconSize.md, color: theme.colorScheme.primary),
               ),
               const SizedBox(width: QCopySpacing.space3),
               Expanded(
@@ -373,7 +376,7 @@ class _HubCard extends StatelessWidget {
               ),
               Icon(
                 Icons.chevron_right,
-                size: 20,
+                size: QCopyIconSize.md,
                 color: isLight
                     ? QCopyColors.fgTertiaryLight
                     : QCopyColors.fgTertiaryDark,
@@ -415,7 +418,7 @@ class _TroubleshootPanel extends StatelessWidget {
             label: l10n.pairingGuideEmptyCheckFirewall,
           ),
           const SizedBox(height: QCopySpacing.space4),
-          GuideBanner(
+          QCopyBanner(
             tone: QCopyTone.info,
             icon: Icons.edit_note,
             message: l10n.pairingGuideEmptyActions,

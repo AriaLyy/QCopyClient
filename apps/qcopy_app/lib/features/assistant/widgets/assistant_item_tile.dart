@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// One history row.
@@ -63,8 +64,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entrance = AnimationController(
     vsync: this,
-    // A10: one entrance = 200ms (UI design §3 动效).
-    duration: const Duration(milliseconds: 200),
+    // A10: one entrance (UI design §3 动效).
+    duration: QCopyMotion.normal,
   );
 
   bool _pulse = false;
@@ -73,11 +74,9 @@ class _AssistantItemTileState extends State<AssistantItemTile>
   void initState() {
     super.initState();
     if (widget.animateEntrance) {
-      // A10 stagger: 40ms interval per row, capped at 8 rows.
-      const cap = 8;
-      final delay = Duration(
-        milliseconds: 40 * widget.entranceIndex.clamp(0, cap),
-      );
+      // A10 stagger: QCopyMotion.staggerStep per row, capped.
+      final delay = QCopyMotion.staggerStep *
+          widget.entranceIndex.clamp(0, QCopyMotion.staggerMaxRows);
       Future.delayed(delay, _entrance.forward);
     } else {
       _entrance.value = 1;
@@ -94,7 +93,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     setState(() => _pulse = true);
     widget.onCopy();
     // Pulse window: the highlight fades back after the animation window.
-    Future.delayed(const Duration(milliseconds: 700), () {
+    Future.delayed(QCopyMotion.copyPulse, () {
       if (mounted) setState(() => _pulse = false);
     });
   }
@@ -114,7 +113,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
       opacity: CurvedAnimation(parent: _entrance, curve: Curves.easeOut),
       child: AnimatedContainer(
         key: Key('tile_highlight_${item.dedupHash}'),
-        duration: const Duration(milliseconds: 300),
+        duration: QCopyMotion.normal,
         decoration: BoxDecoration(
           color: _pulse
               ? theme.colorScheme.secondaryContainer
@@ -134,38 +133,17 @@ class _AssistantItemTileState extends State<AssistantItemTile>
                 _leading(l10n, theme, item),
                 SizedBox(width: QCopySpacing.space3),
                 Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (item.payload ?? '').isEmpty
-                            ? _typeLabel(l10n, item)
-                            : item.payload!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: QCopyTypographyCompact.titleMd,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      SizedBox(height: QCopySpacing.space1),
-                      Text(
-                        '${item.sourceDevice ?? ''} · '
+                  child: QCopyTileBody(
+                    primary: (item.payload ?? '').isEmpty
+                        ? _typeLabel(l10n, item)
+                        : item.payload!,
+                    secondary: '${item.sourceDevice ?? ''} · '
                         '${_formatTs(item.serverTs)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: QCopyTypographyCompact.bodySm,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
                   ),
                 ),
                 if (item.pinned) ...[
                   Icon(Icons.push_pin,
-                      size: QCopyTypographyCompact.titleMd,
+                      size: QCopyIconSize.sm,
                       color: theme.colorScheme.primary),
                   SizedBox(width: QCopySpacing.space2),
                 ],
@@ -196,7 +174,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
             color: theme.colorScheme.surfaceContainerHighest,
           ),
           child: Icon(Icons.image_outlined,
-              size: QCopyTypographyCompact.displaySm,
+              size: QCopyIconSize.lg,
               color: theme.colorScheme.onSurfaceVariant),
         );
       case ClipItemType.fileSmall:
@@ -227,10 +205,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
       case DownloadStatus.queued:
         return Text(
           l10n.itemFileQueued,
-          style: TextStyle(
-            fontSize: QCopyTypographyCompact.bodySm,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         );
       case DownloadStatus.running:
         final percent = ((download?.fraction ?? 0) * 100).round();
@@ -239,10 +215,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
           children: [
             Text(
               l10n.itemFileDownloading(percent),
-              style: TextStyle(
-                fontSize: QCopyTypographyCompact.bodySm,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             IconButton(
               tooltip: l10n.itemFileCancel,
@@ -254,10 +228,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
       case DownloadStatus.done:
         return Text(
           l10n.itemFileDone,
-          style: TextStyle(
-            fontSize: QCopyTypographyCompact.bodySm,
-            color: theme.colorScheme.primary,
-          ),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.primary),
         );
       case DownloadStatus.failed:
         return TextButton(

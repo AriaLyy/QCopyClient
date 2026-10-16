@@ -9,13 +9,13 @@
 //            banner whose re-pair entry reuses the danger-dialog policy.
 library;
 
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';

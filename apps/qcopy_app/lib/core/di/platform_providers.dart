@@ -8,8 +8,8 @@
 /// platform (desktop arms added in T-104; iOS reserved).
 ///
 /// Status:
-/// * Windows / macOS — keystore ([SecureKeystore] over the
-///   [SecureStorageKeychainBackend]), clipboard ([PollingClipboard] over the
+/// * Windows / macOS — keystore ([SecureKeystore] over
+///   [DesktopSecretStore]), clipboard ([PollingClipboard] over the
 ///   per-host FFI pasteboard backend), notifications ([DesktopNotification]
 ///   over local_notifier) and mDNS ([BonjourMdns]).
 /// * Android branch — keystore, clipboard, notifications, share receiver,
@@ -50,10 +50,11 @@ import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
 import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/darwin_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
-import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
 import 'package:qcopy_app/platform/desktop/local_notifier_backend.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
 import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
+import 'package:qcopy_app/platform/desktop_secret_store.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart' show kHostIsWindows;
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -83,34 +84,44 @@ bool get hostIsDesktopArm =>
     _hostTarget() == TargetPlatform.windows ||
     _hostTarget() == TargetPlatform.macOS;
 
+/// Whether the shell renders with the desktop density (style guide §3).
+///
+/// Same dispatch as the platform arms so tests can force either density via
+/// [debugDefaultTargetPlatformOverride].
+final desktopDensityProvider = Provider<bool>((ref) => hostIsDesktopArm);
+
 // ---------------------------------------------------------------------------
 // Kernel platform-interface seams
 // ---------------------------------------------------------------------------
 
-/// Secure-storage backend used by [keystoreProvider] (T-26 sub-seam,
-/// mirroring the desktop `keychainBackendProvider` pattern).
+/// Secure-storage backend: one seam, per-host implementation.
 ///
-/// In production this resolves [FlutterSecureStorageBackend] —
-/// flutter_secure_storage with EncryptedSharedPreferences, whose AES keys
-/// live in the Android Keystore (AC-T26-1). Tests override this provider
-/// with an in-memory double to run the keystore on the host VM without
-/// platform channels.
+/// Desktop resolves [DesktopSecretStore] (user-only files under the app-support
+/// directory); Android resolves [FlutterSecureStorageBackend] —
+/// EncryptedSharedPreferences whose AES keys live in the Android Keystore
+/// (AC-T26-1). Tests override this provider with an in-memory double so the
+/// keystore runs on the host VM without platform channels.
 final secureStorageBackendProvider = Provider<SecureStorageBackend>((ref) {
+  final host = _hostTarget();
+  if (host == TargetPlatform.windows || host == TargetPlatform.macOS) {
+    return DesktopSecretStore();
+  }
   return FlutterSecureStorageBackend();
 });
 
-/// Injects the [KeyStoreInterface] implementation (T-26 desktop arms T-40).
+/// Injects the [KeyStoreInterface] implementation (T-26, desktop arms T-40).
 ///
-/// Windows / macOS: [SecureKeystore] over the desktop
-/// [SecureStorageKeychainBackend] (DPAPI / Keychain). Android:
-/// [AndroidKeystore] backed by the [secureStorageBackendProvider] sub-seam.
+/// Windows / macOS: [SecureKeystore]. Android: [AndroidKeystore]. Both ride
+/// the single [secureStorageBackendProvider] seam, so the device key and the
+/// trust material can never end up in two different stores.
 final keystoreProvider = Provider<KeyStoreInterface>((ref) {
-  if (_hostTarget() == TargetPlatform.windows ||
-      _hostTarget() == TargetPlatform.macOS) {
-    return SecureKeystore(backend: SecureStorageKeychainBackend());
+  final backend = ref.watch(secureStorageBackendProvider);
+  final host = _hostTarget();
+  if (host == TargetPlatform.windows || host == TargetPlatform.macOS) {
+    return SecureKeystore(backend: backend);
   }
   if (defaultTargetPlatform == TargetPlatform.android) {
-    return AndroidKeystore(backend: ref.watch(secureStorageBackendProvider));
+    return AndroidKeystore(backend: backend);
   }
   return _throwIosReserved();
 });

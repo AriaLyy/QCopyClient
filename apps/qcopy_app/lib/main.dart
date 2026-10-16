@@ -15,6 +15,9 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_notifier/local_notifier.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:qcopy_app/core/router/app.dart';
@@ -32,7 +35,28 @@ Future<void> main() async {
     await _initDesktopNotifier();
   }
 
-  runApp(const ProviderScope(child: QCopyApp()));
+  // Open the local clipboard store before the first frame: history and files
+  // read it synchronously through [localStoreProvider] in their first build.
+  // A failure here must not blank the app — those surfaces degrade to their
+  // own error states instead.
+  LocalStore? localStore;
+  if (isDesktop) {
+    try {
+      final support = await getApplicationSupportDirectory();
+      localStore = await SqfliteLocalStore.open(
+        dbPath: '${support.path}${Platform.pathSeparator}qcopy.db',
+      );
+    } catch (_) {
+      // Leave the provider unoverridden: surfaces render their error state.
+    }
+  }
+
+  runApp(ProviderScope(
+    overrides: [
+      if (localStore != null) localStoreProvider.overrideWithValue(localStore),
+    ],
+    child: const QCopyApp(),
+  ));
 }
 
 /// Resident window semantics (UI design §4.2): close hides to tray; quit

@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/features/pairing/guide/host_port_validator.dart';
 import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
 
 void main() {
@@ -61,6 +62,32 @@ void main() {
         txt: {'port': '0', 'server_id': 'sid'},
       ));
       expect(s, isNull);
+    });
+
+    test('drops the FQDN root dot so the pre-filled host:port stays valid', () {
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
+        hostname: 'QCopy-a1b2c3d4',
+        ip: 'qcopy-f637f531675bcff6.local.',
+        port: 9443,
+        txt: {'server_id': 'a1b2c3d4e5f6a7b8'},
+      ));
+      expect(s!.ip, 'qcopy-f637f531675bcff6.local');
+      expect(isValidHostPort('${s.ip}:${s.port}'), isTrue);
+    });
+
+    test('dials TXT api_port (REST), not port (the LAN gateway frame)', () {
+      final s = BonjourMdns.serverFromRecord(const BonjourRecord(
+        hostname: 'qcopy-a1b2c3d4e5f6a7b8',
+        ip: 'qcopy-a1b2c3d4e5f6a7b8.local.',
+        port: 9443,
+        txt: {
+          'port': '9443',
+          'api_port': '19444',
+          'proto_version': '1',
+          'server_id': 'a1b2c3d4e5f6a7b8',
+        },
+      ));
+      expect(s!.port, 19444);
     });
   });
 

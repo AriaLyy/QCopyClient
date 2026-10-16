@@ -23,6 +23,8 @@ import 'package:qcopy_app/features/pairing/guide/widgets/step_handshake.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_host_input.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_indicator.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_totp_input.dart';
+import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// The pairing guide page (T-22).
@@ -79,6 +81,18 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
   }
 
   void _close() => Navigator.of(context).maybePop();
+
+  /// Pairing succeeded — hand control back to the startup gate.
+  ///
+  /// The gate reached this page with `pushReplacementNamed`, so the guide *is*
+  /// the root route and a pop would silently do nothing. Returning to `/`
+  /// re-runs the pairing decision (now satisfied) and lets the gate apply the
+  /// bootstrap and pick the platform landing route.
+  void _finish() {
+    ref.invalidate(needsPairingProvider);
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(Routes.root, (route) => false);
+  }
 
   void _syncPage(int target, {required bool animated}) {
     if (!_pageController.hasClients) {
@@ -159,7 +173,7 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
                       notifier: notifier,
                       onDone: () {
                         widget.onDone?.call();
-                        _close();
+                        _finish();
                       },
                     ),
                   ],
@@ -198,10 +212,11 @@ class _GuideTitleBar extends StatelessWidget {
             width: 28,
             height: 28,
             decoration: BoxDecoration(
-              color: brand.withValues(alpha: 0.14),
+              color: brand.withValues(alpha: QCopyAlpha.soft),
               borderRadius: BorderRadius.circular(QCopyRadius.sm),
             ),
-            child: Icon(Icons.content_paste, size: 16, color: brand),
+            child:
+                Icon(Icons.content_paste, size: QCopyIconSize.sm, color: brand),
           ),
           const SizedBox(width: QCopySpacing.space3),
           Expanded(
@@ -335,7 +350,7 @@ class _BackButton extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(
         Icons.arrow_back,
-        size: 16,
+        size: QCopyIconSize.sm,
         color: isLight
             ? QCopyColors.fgSecondaryLight
             : QCopyColors.fgSecondaryDark,

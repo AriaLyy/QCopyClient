@@ -14,10 +14,10 @@
 //   which would never settle.
 library;
 
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';

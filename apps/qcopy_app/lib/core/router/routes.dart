@@ -6,6 +6,11 @@ library;
 
 /// Named routes of the mobile app.
 abstract final class Routes {
+  /// The startup gate (`MaterialApp.home`). Leaving the pairing flow returns
+  /// here so the needs-pairing decision is re-evaluated and the bootstrap
+  /// applies, rather than each surface guessing its own landing route.
+  static const String root = '/';
+
   /// File assistant (home page).
   static const String assistant = '/assistant';
 

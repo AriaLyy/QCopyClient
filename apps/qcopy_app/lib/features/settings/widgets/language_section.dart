@@ -66,7 +66,7 @@ class LanguageSection extends ConsumerWidget {
             trailing: value == choice
                 ? Icon(
                     Icons.check,
-                    size: 18,
+                    size: QCopyIconSize.md,
                     color: qcopyToneColor(
                       QCopyTone.brand,
                       Theme.of(context).brightness,

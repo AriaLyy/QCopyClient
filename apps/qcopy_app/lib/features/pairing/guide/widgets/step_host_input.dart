@@ -15,6 +15,7 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 
 /// Step 1: host:port + pairing ID input (AC-T22-1).
 class StepHostInput extends ConsumerStatefulWidget {
@@ -175,20 +176,20 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
         ),
         const SizedBox(height: QCopySpacing.space4),
         if (state.helloError != null) ...[
-          GuideBanner(
+          QCopyBanner(
             tone: QCopyTone.danger,
             icon: Icons.cloud_off,
             message: l10n.pairingGuideHelloError(_shorten(state.helloError!)),
             detail: l10n.pairingGuideFailNetwork,
             action: IconButton(
-              icon: const Icon(Icons.refresh, size: 18),
+              icon: const Icon(Icons.refresh, size: QCopyIconSize.md),
               tooltip: l10n.pairingGuideNext,
               onPressed: state.isFetchingHello ? null : notifier.proceedToHello,
             ),
           ),
           const SizedBox(height: QCopySpacing.space4),
         ],
-        GuideBanner(
+        QCopyBanner(
           tone: QCopyTone.info,
           icon: Icons.info_outline,
           message: l10n.pairingGuideEnsureInvite,

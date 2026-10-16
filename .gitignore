@@ -20,3 +20,7 @@ build/
 # Mini program dependencies (T-48)
 apps/qcopy_miniprogram/node_modules/
 apps/qcopy_miniprogram/dist/
+
+# Staged FFI build artifacts (tool/build_spake2.sh output)
+apps/qcopy_app/native/
+native/**/target/

@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart' show desktopDensityProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/pairing/manual/manual_pairing_page.dart';
@@ -57,11 +58,12 @@ class QCopyApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final desktop = ref.watch(desktopDensityProvider);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-      theme: QCopyTheme.lightTheme,
-      darkTheme: QCopyTheme.darkTheme,
+      theme: desktop ? QCopyTheme.desktopLightTheme : QCopyTheme.lightTheme,
+      darkTheme: desktop ? QCopyTheme.desktopDarkTheme : QCopyTheme.darkTheme,
       themeMode: ref.watch(themeModeProvider),
       localizationsDelegates: const [
         AppLocalizations.delegate,

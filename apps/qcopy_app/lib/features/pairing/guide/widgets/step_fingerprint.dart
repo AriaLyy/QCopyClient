@@ -14,6 +14,7 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 
 /// Step 2: fingerprint verification (AC-T22-2 / BR-P10).
 ///
@@ -42,13 +43,13 @@ class StepFingerprint extends ConsumerWidget {
           tone: QCopyTone.brand,
           leading: Icon(
             Icons.fingerprint,
-            size: 18,
+            size: QCopyIconSize.md,
             color: theme.colorScheme.primary,
           ),
           title: l10n.pairingGuideServerFingerprint,
           trailing: IconButton(
             onPressed: () => _copy(context, state, l10n),
-            icon: const Icon(Icons.copy, size: 18),
+            icon: const Icon(Icons.copy, size: QCopyIconSize.md),
             tooltip: l10n.pairingGuideCopyFingerprint,
             visualDensity: VisualDensity.compact,
           ),
@@ -77,7 +78,7 @@ class StepFingerprint extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: QCopySpacing.space4),
-        GuideBanner(
+        QCopyBanner(
           tone: QCopyTone.info,
           icon: Icons.verified_user_outlined,
           message: l10n.pairingGuideFingerprintInstruction,
@@ -178,13 +179,10 @@ class _HexBlock extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(
+        style: theme.textTheme.titleLarge?.copyWith(
           fontFamily: QCopyTypography.monoFontFamily,
-          fontSize: QCopyTypographyCompact.titleLg,
-          fontWeight: FontWeight.w600,
           letterSpacing: 1.5,
           fontFeatures: const [FontFeature.tabularFigures()],
-          color: theme.colorScheme.onSurface,
         ),
       ),
     );

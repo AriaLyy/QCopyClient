@@ -440,7 +440,7 @@ class _DeniedGuidanceView extends StatelessWidget {
           children: [
             Icon(
               Icons.no_photography,
-              size: 48,
+              size: QCopyIconSize.xl,
               color: theme.colorScheme.onSurfaceVariant,
             ),
             SizedBox(height: QCopySpacing.space4),
@@ -527,7 +527,7 @@ class _SuccessView extends StatelessWidget {
           children: [
             Icon(
               Icons.check_circle,
-              size: 64,
+              size: QCopyIconSize.xl,
               color: theme.brightness == Brightness.dark
                   ? QCopyColors.successDark
                   : QCopyColors.successLight,
@@ -610,9 +610,6 @@ class _FailureView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (reason, advice) = _copy;
-    final danger = theme.brightness == Brightness.dark
-        ? QCopyColors.dangerDark
-        : QCopyColors.dangerLight;
     final isNetwork = failure.kind == PairingFailureKind.network;
     final isBlocked = failure.kind == PairingFailureKind.blocked;
     final primaryLabel =
@@ -626,7 +623,9 @@ class _FailureView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.cancel, size: 48, color: danger),
+            Icon(Icons.cancel,
+                size: QCopyIconSize.xl,
+                color: qcopyToneColor(QCopyTone.danger, theme.brightness)),
             SizedBox(height: QCopySpacing.space4),
             Text(
               l10n.pairingFailureTitle,

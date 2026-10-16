@@ -37,18 +37,15 @@ class FingerprintEcho extends StatelessWidget {
                     Expanded(
                       child: Text(
                         group,
-                        style: TextStyle(
+                        style: theme.textTheme.titleLarge?.copyWith(
                           fontFamily: QCopyTypography.monoFontFamily,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
                           letterSpacing: 2,
-                          color: theme.colorScheme.onSurface,
                         ),
                       ),
                     ),
                     Icon(
                       Icons.copy,
-                      size: 16,
+                      size: QCopyIconSize.sm,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ],

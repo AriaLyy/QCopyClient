@@ -13,6 +13,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/domain/usecases/pair_via_qr.dart';
 import 'package:qcopy_app/platform/mobile/bonsoir_mdns.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -60,6 +61,32 @@ NsdRecord _record({
 }
 
 void main() {
+  group('BonsoirMdns.serverFromRecord (NSD -> DiscoveredServer)', () {
+    test('drops the FQDN root dot so the pre-filled host:port stays valid', () {
+      final s = BonsoirMdns.serverFromRecord(_record(
+        hostname: 'QCopy-a1b2c3d4',
+        ip: 'qcopy-f637f531675bcff6.local.',
+        port: 9443,
+      ));
+      expect(s!.ip, 'qcopy-f637f531675bcff6.local');
+      expect(isValidHostPort('${s.ip}:${s.port}'), isTrue);
+    });
+
+    test('dials TXT api_port (REST), not port (the LAN gateway frame)', () {
+      final s = BonsoirMdns.serverFromRecord(_record(
+        hostname: 'QCopy-a1b2c3d4',
+        ip: 'qcopy-f637f531675bcff6.local.',
+        port: 9443,
+        txt: {
+          'server_id': 'a1b2c3d4e5f6a7b8',
+          'port': '9443',
+          'api_port': '19444',
+        },
+      ));
+      expect(s!.port, 19444);
+    });
+  });
+
   group('AC-T33-1: BonsoirMdns.discover via the fake NSD seam', () {
     test(
         'should return every resolved hub with hostname + ip when the browse '

@@ -79,10 +79,10 @@ class _StepChip extends StatelessWidget {
     switch (state) {
       case _StepState.done:
         fill = isDark ? QCopyColors.statusOnlineDark : QCopyColors.statusOnlineLight;
-        foreground = Colors.white;
+        foreground = theme.colorScheme.onPrimary;
       case _StepState.current:
         fill = isDark ? QCopyColors.brandDark : QCopyColors.brandLight;
-        foreground = Colors.white;
+        foreground = theme.colorScheme.onPrimary;
       case _StepState.todo:
         fill = Colors.transparent;
         foreground =
@@ -108,7 +108,7 @@ class _StepChip extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: state == _StepState.done
-              ? const Icon(Icons.check, size: 14, color: Colors.white)
+              ? Icon(Icons.check, size: 14, color: theme.colorScheme.onPrimary)
               : Text(
                   '${index + 1}',
                   style: theme.textTheme.labelSmall?.copyWith(

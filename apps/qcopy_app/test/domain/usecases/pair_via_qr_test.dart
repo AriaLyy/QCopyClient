@@ -27,7 +27,7 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 class _FakeSpake2Session implements Spake2Session {
   _FakeSpake2Session(this.password);
 
-  final String password;
+  final List<int> password;
 
   @override
   List<int> publicKey() => List<int>.filled(32, 7);
@@ -37,10 +37,14 @@ class _FakeSpake2Session implements Spake2Session {
 }
 
 class _RecordingSpake2 implements Spake2Client {
-  final List<String> passwords = [];
+  final List<List<int>> passwords = [];
 
   @override
-  Spake2Session start({required String password}) {
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) {
     passwords.add(password);
     return _FakeSpake2Session(password);
   }
@@ -399,7 +403,7 @@ void main() {
       await flow.confirmFingerprint();
 
       // RFC 6238 independent vector: 94287082 (8-digit) → 287082 (6-digit).
-      expect(h.spake2.passwords, ['287082']);
+      expect(h.spake2.passwords, [await spake2Password('287082')]);
     });
 
     test('the submitted ed25519 pubkey comes from the keystore', () async {
@@ -516,7 +520,7 @@ void main() {
       await flow.submitManual('[2001:db8::1]:9000', '654321');
       await flow.confirmFingerprint();
 
-      expect(h.spake2.passwords, ['654321']);
+      expect(h.spake2.passwords, [await spake2Password('654321')]);
       expect(flow.currentState.step, PairingMobileStep.result);
       expect(flow.currentState.result?.deviceId, 'dev-0001');
     });

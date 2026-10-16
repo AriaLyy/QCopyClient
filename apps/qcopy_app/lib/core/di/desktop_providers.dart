@@ -6,7 +6,7 @@
 ///
 /// Implementations are platform-neutral by name ([PollingClipboard],
 /// [GlobalHotkey], ...); the host-specific arm is selected behind
-/// [kHostIsWindows] — keychain, pasteboard backend, hotkey accelerator, tray,
+/// [kHostIsWindows] — secret store, pasteboard backend, hotkey accelerator, tray,
 /// autostart and notifications all resolve to a real binding on both Windows
 /// and macOS (FFI or a plugin; no runner-side native code).
 ///
@@ -32,7 +32,8 @@ import 'package:qcopy_app/platform/desktop/windows_autostart.dart';
 import 'package:qcopy_app/platform/desktop/windows_tray.dart';
 import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/darwin_pasteboard_backend.dart';
-import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
+import 'package:qcopy_app/platform/desktop_secret_store.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
@@ -48,13 +49,13 @@ final bool kHostIsWindows = Platform.isWindows;
 // Backend seam (overridable in tests)
 // ---------------------------------------------------------------------------
 
-/// Keychain backend used by [keystoreProvider].
+/// Secure store used by [keystoreProvider] on desktop.
 ///
-/// In production this resolves to [SecureStorageKeychainBackend] (macOS
-/// Keychain; Windows DPAPI options land in T-40). Tests override this
-/// provider with an in-memory double to avoid platform channels.
-final keychainBackendProvider = Provider<KeychainBackend>((ref) {
-  return SecureStorageKeychainBackend();
+/// Resolves to [DesktopSecretStore] — user-only files under the app-support
+/// directory, replacing the macOS Keychain path. Tests override this provider
+/// with an in-memory double to avoid file I/O.
+final desktopSecretStoreProvider = Provider<SecureStorageBackend>((ref) {
+  return DesktopSecretStore();
 });
 
 // ---------------------------------------------------------------------------
@@ -63,10 +64,9 @@ final keychainBackendProvider = Provider<KeychainBackend>((ref) {
 
 /// Injects the [KeyStoreInterface] implementation (T-04).
 ///
-/// Resolves to [SecureKeystore] backed by the [keychainBackendProvider]
-/// (macOS Keychain; Windows DPAPI options land in T-40).
-final keystoreProvider = Provider<KeyStoreInterface>((ref) {
-  return SecureKeystore(backend: ref.watch(keychainBackendProvider));
+/// Resolves to [SecureKeystore] backed by the [desktopSecretStoreProvider].
+final desktopKeystoreProvider = Provider<KeyStoreInterface>((ref) {
+  return SecureKeystore(backend: ref.watch(desktopSecretStoreProvider));
 });
 
 /// Injects the [MdnsInterface] implementation (T-13).

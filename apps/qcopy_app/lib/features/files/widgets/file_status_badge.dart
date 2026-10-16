@@ -42,7 +42,10 @@ class FileStatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(QCopyRadius.pill),
-        border: Border.all(color: fgColor.withValues(alpha: 0.3), width: 1),
+        border: Border.all(
+          color: fgColor.withValues(alpha: QCopyAlpha.border),
+          width: 1,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -110,18 +113,14 @@ class FileStatusBadge extends StatelessWidget {
         return (
           l10n.fileListStatusDownloaded,
           isLight ? QCopyColors.successLight : QCopyColors.successDark,
-          isLight
-              ? QCopyColors.successLight.withValues(alpha: 0.08)
-              : QCopyColors.successDark.withValues(alpha: 0.12),
+          qcopyToneContainer(QCopyTone.success, theme.brightness),
           Icons.check_circle_outline,
         );
       case DownloadStatus.failed:
         return (
           l10n.fileListStatusFailed,
           isLight ? QCopyColors.dangerLight : QCopyColors.dangerDark,
-          isLight
-              ? QCopyColors.dangerLight.withValues(alpha: 0.08)
-              : QCopyColors.dangerDark.withValues(alpha: 0.12),
+          qcopyToneContainer(QCopyTone.danger, theme.brightness),
           Icons.error_outline,
         );
     }

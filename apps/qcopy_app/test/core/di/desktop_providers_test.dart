@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart';
-import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
 import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
@@ -17,22 +17,22 @@ void main() {
     late ProviderContainer container;
 
     setUp(() {
-      // Production overrides minus the real Keychain backend (platform
+      // Production overrides minus the real file store (platform
       // channels are unavailable in unit tests). We override only the
-      // backend seam; the keystoreProvider itself still creates a
+      // backend seam; desktopKeystoreProvider still creates a
       // SecureKeystore, proving the wiring is correct.
       container = ProviderContainer(
         overrides: [
-          keychainBackendProvider.overrideWithValue(_InMemoryKeychainBackend()),
+          desktopSecretStoreProvider.overrideWithValue(_InMemorySecretStore()),
         ],
       );
     });
 
     tearDown(() => container.dispose());
 
-    test('keystoreProvider resolves to SecureKeystore (real impl, T-04)',
+    test('desktopKeystoreProvider resolves to SecureKeystore (real impl, T-04)',
         () {
-      final keystore = container.read(keystoreProvider);
+      final keystore = container.read(desktopKeystoreProvider);
       // SecureKeystore implements KeyStoreRepository which implements
       // KeyStoreInterface. The provider is typed as KeyStoreInterface.
       expect(keystore.runtimeType.toString(), contains('SecureKeystore'));
@@ -85,8 +85,8 @@ void main() {
   });
 }
 
-/// In-memory KeychainBackend double for unit tests (no platform channels).
-class _InMemoryKeychainBackend implements KeychainBackend {
+/// In-memory [SecureStorageBackend] double (no file I/O in unit tests).
+class _InMemorySecretStore implements SecureStorageBackend {
   final Map<String, String> _store = {};
 
   @override

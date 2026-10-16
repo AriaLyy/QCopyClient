@@ -27,6 +27,8 @@ import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_list_tile.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_states.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Popup width (UI design §3 / spec §7.8).
@@ -199,18 +201,16 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
       widget.onClose?.call();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.backspace &&
-        HardwareKeyboard.instance.isMetaPressed ||
-            HardwareKeyboard.instance.isControlPressed) {
+    final isMeta = HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isControlPressed;
+    if (key == LogicalKeyboardKey.backspace && isMeta) {
       // ⌘⌫ delete
       if (_selectedIndex < allItems.length) {
         _deleteItem(allItems[_selectedIndex]);
       }
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyP &&
-        HardwareKeyboard.instance.isMetaPressed ||
-            HardwareKeyboard.instance.isControlPressed) {
+    if (key == LogicalKeyboardKey.keyP && isMeta) {
       // ⌘P toggle pin
       if (_selectedIndex < allItems.length) {
         _togglePin(allItems[_selectedIndex]);
@@ -222,11 +222,12 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
 
   void _scrollToSelected(int total) {
     if (!_scrollController.hasClients) return;
-    final target = _selectedIndex * 56.0;
+    final target =
+        _selectedIndex * QCopyDesktopDimens.historyTileHeight;
     _scrollController.animateTo(
       target.clamp(
           0.0, (_scrollController.position.maxScrollExtent).clamp(0.0, target)),
-      duration: const Duration(milliseconds: 100),
+      duration: QCopyMotion.fast,
       curve: QCopyMotion.easeOut,
     );
   }
@@ -257,7 +258,7 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(QCopyRadius.lg),
-                  boxShadow: QCopyElevation.elevation2Light(theme.brightness),
+                  boxShadow: QCopyElevation.elevation2(theme.brightness),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -287,42 +288,13 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
   Widget _buildSearchBar(AppLocalizations l10n, ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.all(QCopySpacing.space3),
-      child: TextField(
+      child: QCopySearchField(
         controller: _searchController,
         focusNode: _searchFocus,
+        hintText: l10n.historySearchHint,
         onChanged: _onSearchChanged,
-        style: theme.textTheme.bodyMedium,
-        decoration: InputDecoration(
-          hintText: l10n.historySearchHint,
-          prefixIcon: const Icon(Icons.search, size: 18),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: _clearSearch,
-                  tooltip: l10n.historyClearSearch,
-                )
-              : null,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space3,
-            vertical: QCopySpacing.space2,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            borderSide: BorderSide(color: theme.dividerColor),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            borderSide: BorderSide(color: theme.dividerColor),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            borderSide: BorderSide(
-              color: theme.colorScheme.primary,
-              width: 2,
-            ),
-          ),
-        ),
+        onClear: _clearSearch,
+        clearTooltip: l10n.historyClearSearch,
       ),
     );
   }
@@ -344,7 +316,6 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
 
     final pinned = state.pinnedItems;
     final recent = state.recentItems;
-    final allItems = [...pinned, ...recent];
 
     return Column(
       children: [
@@ -409,15 +380,6 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space4,
-        QCopySpacing.space3,
-        QCopySpacing.space4,
-        QCopySpacing.space1,
-      ),
-      child: Text(label, style: theme.textTheme.labelSmall),
-    );
+    return QCopySectionHeader(label: label);
   }
 }

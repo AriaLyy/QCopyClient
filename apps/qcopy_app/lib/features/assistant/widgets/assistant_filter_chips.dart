@@ -3,9 +3,10 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
-import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_filter_chip.dart';
 
 /// The chip row for [AssistantFilter].
 class AssistantFilterChips extends StatelessWidget {
@@ -47,13 +48,10 @@ class AssistantFilterChips extends StatelessWidget {
   }
 
   Widget _chip(BuildContext context, AssistantFilter value, String label) {
-    return Padding(
-      padding: const EdgeInsets.only(right: QCopySpacing.space2),
-      child: FilterChip(
-        label: Text(label),
-        selected: filter == value,
-        onSelected: (_) => onSelected(value),
-      ),
+    return QCopyFilterChip(
+      label: label,
+      selected: filter == value,
+      onTap: () => onSelected(value),
     );
   }
 }

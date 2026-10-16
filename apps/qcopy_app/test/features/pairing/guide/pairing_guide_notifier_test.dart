@@ -2,14 +2,17 @@
 //
 // Seam under test: PairingGuideNotifier — the Riverpod AsyncNotifier that
 // drives the 5-step pairing PageView. Providers are overridden with
-// in-memory fakes so no real mDNS / HTTP / Keychain I/O occurs.
+// in-memory fakes so no real mDNS / HTTP / secure-store I/O occurs.
 import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
+import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -46,6 +49,7 @@ class _FakePairingService extends PairingService {
     required this.helloResponse,
     this.completeResult,
     this.completeError,
+    this.refetchedHello,
   }) : super(
           transport: _NoopTransport(),
           spake2: _NoopSpake2(),
@@ -58,10 +62,25 @@ class _FakePairingService extends PairingService {
   PairingResult? completeResult;
   PairingException? completeError;
 
+  /// Served by the submit-time re-fetch (2nd `fetchHello`); null reuses
+  /// [helloResponse]. Set it to simulate the hub changing identity mid-pairing.
+  PairingHelloResponse? refetchedHello;
+
+  /// How many times the guide called `fetchHello` (2 == it re-fetched).
+  int helloCalls = 0;
+
+  /// The hello the handshake actually derived its key from.
+  PairingHelloResponse? completedWithHello;
+
   @override
   Future<PairingHelloResponse> fetchHello(String pairingId) async {
-    return helloResponse;
+    helloCalls++;
+    return helloCalls == 1 ? helloResponse : (refetchedHello ?? helloResponse);
   }
+
+  /// Last `platform` the guide submitted — the hub enforces it with a CHECK
+  /// constraint, so casing bugs show up as a failed pairing, not a 4xx.
+  String? lastPlatform;
 
   @override
   Future<PairingResult> completePairing({
@@ -71,6 +90,8 @@ class _FakePairingService extends PairingService {
     required String deviceName,
     required String platform,
   }) async {
+    lastPlatform = platform;
+    completedWithHello = hello;
     if (completeError != null) {
       throw completeError!;
     }
@@ -93,7 +114,11 @@ class _NoopTransport implements PairingTransport {
 
 class _NoopSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) {
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) {
     throw UnimplementedError();
   }
 }
@@ -128,31 +153,54 @@ class _NoopFingerprintStore implements FingerprintStore {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/// In-memory [SecureStorageBackend] — keeps the handshake's persistence writes
+/// off platform channels.
+class _MemorySecretStore implements SecureStorageBackend {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
+
 ProviderContainer _container({
   MdnsInterface? mdns,
   PairingService? pairing,
+  _MemorySecretStore? secrets,
 }) {
   final container = ProviderContainer(overrides: [
     pairingGuideMdnsProvider.overrideWithValue(mdns ?? _FakeMdns(const [])),
-    if (pairing != null) pairingServiceProvider.overrideWithValue(pairing),
+    if (pairing != null)
+      pairingServiceProvider.overrideWith((ref, hostPort) => pairing),
+    secureTrustStoreProvider.overrideWithValue(
+      SecureTrustStore(backend: secrets ?? _MemorySecretStore()),
+    ),
   ]);
   addTearDown(container.dispose);
   return container;
 }
 
-PairingHelloResponse _helloResponse({String fp = 'a1b2c3d4e5f6a7b8'}) {
+PairingHelloResponse _helloResponse({
+  String fp = 'a1b2c3d4e5f6a7b8',
+  String pubkey = 'AAAA',
+}) {
   return PairingHelloResponse(
     serverId: 'srv-001',
     serverFingerprint: fp,
     protoVersion: 'v1',
-    serverPubkeySpake2Base64: 'AAAA',
+    serverPubkeySpake2Base64: pubkey,
   );
 }
 
-DiscoveredServer _server({String id = 'a1b2c3d4'}) {
+DiscoveredServer _server({String id = 'a1b2c3d4', String ip = '192.168.1.10'}) {
   return DiscoveredServer(
     hostname: 'QCopy-$id',
-    ip: '192.168.1.10',
+    ip: ip,
     port: 8443,
     serverId: id,
   );
@@ -225,6 +273,19 @@ void main() {
       final s = _state(container);
       expect(s.step, PairingStep.hostInput);
       expect(s.hostPort, '192.168.1.10:8443');
+    });
+
+    test('selectServer drops the FQDN root dot so the pre-fill validates',
+        () async {
+      final container = _container();
+      final notifier = await _read(container);
+
+      notifier.selectServer(_server(id: 'aabbccdd', ip: 'qcopy-studio.local.'));
+      notifier.validateHostPort();
+
+      final s = _state(container);
+      expect(s.hostPort, 'qcopy-studio.local:8443');
+      expect(s.hostPortError, isNull);
     });
 
     test('enterManually advances to hostInput with empty address', () async {
@@ -480,6 +541,114 @@ void main() {
       final s = _state(container);
       expect(s.step, PairingStep.failure);
       expect(s.failureCode, PairingErrorCode.spake2Fail);
+    });
+
+    test('handshake sends a platform the hub CHECK accepts', () async {
+      // hub migrations/0002_device_trust.sql restricts the column to these
+      // lowercase literals; 'macOS' survived SPAKE2 and then failed the INSERT.
+      final pairing = _FakePairingService(helloResponse: _helloResponse());
+      final container = _container(pairing: pairing);
+      final notifier = await _read(container);
+
+      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setPairingId('pair-abc');
+      await notifier.proceedToHello();
+      await Future.microtask(() {});
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      notifier.proceedToTotp();
+      notifier.pasteTotp('123456');
+      await notifier.startHandshake();
+      await Future.microtask(() {});
+
+      expect(
+        const {'android', 'ios', 'macos', 'windows', 'linux', 'web'},
+        contains(pairing.lastPlatform),
+      );
+      expect(_state(container).step, PairingStep.success);
+    });
+
+    test('submit re-fetches hello so the SPAKE2 window matches the code',
+        () async {
+      // The hub freezes its SPAKE2 password at hello time and can never
+      // re-derive it, so the handshake must run against a hello taken in the
+      // same window as the code the user just typed.
+      final pairing = _FakePairingService(
+        helloResponse: _helloResponse(),
+        refetchedHello: _helloResponse(pubkey: 'BBBB'),
+      );
+      final container = _container(pairing: pairing);
+      final notifier = await _read(container);
+
+      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setPairingId('pair-abc');
+      await notifier.proceedToHello();
+      await Future.microtask(() {});
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      notifier.proceedToTotp();
+      notifier.pasteTotp('123456');
+      await notifier.startHandshake();
+      await Future.microtask(() {});
+
+      expect(pairing.helloCalls, 2);
+      expect(pairing.completedWithHello?.serverPubkeySpake2Base64, 'BBBB');
+      expect(_state(container).step, PairingStep.success);
+    });
+
+    test('a successful handshake persists what a restart needs to stay paired',
+        () async {
+      // Without these three the app comes back up as unpaired, and the sync
+      // session has no address to dial nor certificate to pin.
+      final secrets = _MemorySecretStore();
+      final pairing = _FakePairingService(
+        helloResponse: _helloResponse(),
+        completeResult: const PairingResult(
+          deviceId: 'dev-123',
+          serverCertPem: '-----BEGIN CERTIFICATE-----',
+          serverFingerprint: 'a1b2c3d4e5f6a7b8',
+        ),
+      );
+      final container = _container(pairing: pairing, secrets: secrets);
+      final notifier = await _read(container);
+
+      notifier.setHostPort('qcopy-studio.local:19444');
+      notifier.setPairingId('pair-abc');
+      await notifier.proceedToHello();
+      await Future.microtask(() {});
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      notifier.proceedToTotp();
+      notifier.pasteTotp('123456');
+      await notifier.startHandshake();
+      await Future.microtask(() {});
+
+      final trust = SecureTrustStore(backend: secrets);
+      expect(await trust.deviceIdStore.read(), 'dev-123');
+      expect(await trust.hubAddressStore.read(), 'qcopy-studio.local:19444');
+      expect(await trust.serverCertStore.read(), '-----BEGIN CERTIFICATE-----');
+    });
+
+    test('a fingerprint change between hellos aborts before completing',
+        () async {
+      final pairing = _FakePairingService(
+        helloResponse: _helloResponse(),
+        refetchedHello: _helloResponse(fp: 'ffffffffffffffff'),
+      );
+      final container = _container(pairing: pairing);
+      final notifier = await _read(container);
+
+      notifier.setHostPort('192.168.1.10:8443');
+      notifier.setPairingId('pair-abc');
+      await notifier.proceedToHello();
+      await Future.microtask(() {});
+      notifier.setFingerprintConfirm(FingerprintConfirm.match);
+      notifier.proceedToTotp();
+      notifier.pasteTotp('123456');
+      await notifier.startHandshake();
+      await Future.microtask(() {});
+
+      expect(pairing.completedWithHello, isNull);
+      final s = _state(container);
+      expect(s.step, PairingStep.failure);
+      expect(s.failureReason, contains('fingerprint'));
     });
 
     test('SIG_FAIL routes to failure step with code', () async {

@@ -34,7 +34,7 @@ import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-/// Theme transition duration (UI design §6: 200ms).
+/// Theme transition duration — 200ms is pinned by AC-T36-4 (UI design §6).
 const Duration kThemeTransitionDuration = Duration(milliseconds: 200);
 
 /// Settings page (route `/settings`), entered from the assistant gear icon.

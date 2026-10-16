@@ -1,0 +1,305 @@
+# QCopy 桌面端统一风格设计规范（Clay Trust Desktop）
+
+> 范围：macOS/Windows 桌面窗口内渲染的全部界面 —— assistant（首页）、settings、
+> pairing guide（5 步向导）、history 弹窗（380×480）、files 窗口（720×560）、revoked。
+> 依据：对 `apps/qcopy_app/lib` 全部 UI 代码的逐文件审计（2026-10-16，feature/macos-desktop）。
+> 令牌唯一来源：`lib/core/theme/qcopy_ui_tokens.dart`（下称「令牌文件」）。
+
+---
+
+## 0. 现状结论（先读这个）
+
+**基础是好的**：令牌文件完整（明暗成对色板、4px 间距网格、6 级圆角、tone 语义词汇），
+圆角 100% 令牌化，间距几乎无裸值，settings/guide 已建立组件词汇表
+（`SettingsGroup/SettingsTile/SettingsValueChip`、`GuidePanel/GuideBanner/GuideActionBar`）。
+
+**统一性缺口按严重度排序**：
+
+| # | 问题 | 位置 |
+|---|------|------|
+| P1 | 主题用移动密度构建，桌面页面靠裸 `TextStyle(fontSize: QCopyTypography.*)` 自行覆盖，同一语义两套字号 | `qcopy_ui_tokens.dart:596-655` vs `file_empty_states.dart:147` |
+| P1 | `ColorScheme` 只定义 9 个角色，`onSurfaceVariant` / `surfaceContainerHigh(Highest)` / `secondaryContainer` / `errorContainer` 落到 M3 基线**紫灰**默认值，不是中性灰 | `qcopy_ui_tokens.dart:458-469`；使用处 `assistant_page.dart:200`、`assistant_item_tile.dart:160,196`、`broadcast_toast.dart:116`、`missed_files_banner.dart:118`、`history_list_tile.dart:139`、`file_status_badge.dart:98` |
+| P1 | 暗色模式对比度违例：主按钮前景写死 `Colors.white`，而主题已决策暗色 onBrand=`bgWindowDark`（白字在 #818CF8 上 <3:1） | `file_list_page.dart:549`、`file_list_tile.dart:438`、`pairing_step_indicator.dart:82-111` |
+| P1 | 状态色绕过亮度分发，暗色模式用错色值 | `connection_status_strip.dart:67-79`（应走 `QCopyTheme.statusColor`） |
+| P2 | 同语义组件两套实现：搜索框 ×3（assistant=radius sm vs history/files=pill）、筛选芯片 ×2（M3 FilterChip vs 自绘 pill）、空态/错误态 ×2、骨架屏 ×2、section header ×3、行瓦片 ×3、行内操作按钮 ×2 | 详见 §5 各组件条目 |
+| P2 | 硬编码色：文件类型紫色 `0xFF7C3AED/0xFFA78BFA` 不在令牌中；danger/warning 重复定义 | `file_list_tile.dart:194-202` |
+| P2 | 动效时长令牌（150/250/400）定义后几乎无人使用，实际散布 100/200/300/500/700/900/1000/1500/2000 | 全库 grep `Duration(milliseconds:` |
+| P3 | alpha 漂移：11 种值（0.08/0.12/0.14/0.16/0.3/0.32/0.35/0.4/0.45/0.5/0.8），同一「tone 容器」语义有 4 种写法 | 令牌 0.10/0.18 vs `file_status_badge.dart:114-124`、`guide_frame.dart:160`、`fingerprint_warning_bar.dart:98` |
+| P3 | 图标尺寸 12 种（12–64）无令牌 | 全库 `size:` |
+| P3 | `elevation2Light(brightness)` 忽略参数，无暗色阴影 | `qcopy_ui_tokens.dart:280`、调用 `history_popup_page.dart:260` |
+| P3 | 魔数：tile 高度写进滚动计算（56.0/72.0）、`fontSize: 20` | `history_popup_page.dart:225`、`file_list_page.dart:246`、`fingerprint_echo.dart:42`、`manual_pairing_page.dart:268` |
+
+---
+
+## 1. 令牌架构（三层）
+
+```
+Primitive  QCopyColors.*（明暗成对原始值，已存在，不动）
+     ↓
+Semantic   QCopyTone + qcopyToneColor/qcopyToneContainer（已存在）
+           + ColorScheme 全角色映射（本规范新增，见 §2）
+           + QCopyTheme.statusColor()（已存在，必须走这里）
+     ↓
+Component  卡片配方 / 瓦片规格 / 按钮体系 / 徽章 / 横幅（§5）
+```
+
+**铁律（沿用令牌文件 AC-T25-3）**：widget 代码禁止出现 `Color(0x…)`、`Colors.white/black`、
+裸 `TextStyle(fontSize: …)`、裸 `Duration(milliseconds: …)`、裸 `BorderRadius.circular(数字)`。
+需要新值时先进令牌文件，再引用。
+
+## 2. 主题层：补全 ColorScheme 映射（P1 修复）
+
+在 `QCopyTheme._buildTheme` 的 `ColorScheme(...)` 中补齐全部角色，消灭 M3 紫灰默认值：
+
+| ColorScheme 角色 | 映射到（light / dark） | 消费的现有违规点 |
+|---|---|---|
+| `onSurfaceVariant` | `fgSecondaryLight` / `fgSecondaryDark` | assistant 次级文本、tile 图标 |
+| `surfaceContainerHighest` | `bgWindowLight` / `bgWindowDark` | 缩略图底、骨架、banner 底 |
+| `surfaceContainerHigh` | `bgSurfaceElevatedLight` / `bgSurfaceElevatedDark` | toast 卡片 |
+| `secondaryContainer` | `brandContainerLight` / `brandContainerDark` | 复制脉冲高亮 |
+| `onSecondaryContainer` | `fgPrimaryLight` / `fgPrimaryDark` | — |
+| `errorContainer` | `dangerContainerLight` / `dangerContainerDark` | 滑动删除底色 |
+| `onErrorContainer` | `fgPrimaryLight` / `fgPrimaryDark` | — |
+| `outline` / `outlineVariant` | `borderStrong*` / `borderSubtle*` | 分隔线、输入框边 |
+| `onPrimary` | 保持现有 onBrand 决策（light=white，dark=`bgWindowDark`） | — |
+
+补齐后，「中性灰文本」只有一条路径：`theme.colorScheme.onSurfaceVariant` ≡ `fgSecondary`。
+组件代码统一从 `colorScheme` 取角色，不再直接引用 `QCopyColors.fg*Light/Dark` 三元表达式。
+
+## 3. 主题层：桌面密度（P1 修复）
+
+桌面窗口不是手机。新增桌面 ThemeData 分支（`QCopyTheme.desktopLight/desktopDark` 或按
+brightness 参数化），与移动版唯一差别：
+
+| 项 | 桌面值（`QCopyTypography` 已定义） | 移动值（Compact） |
+|---|---|---|
+| body-md 基线 | 14 / w400 / h1.5 | 16 |
+| body-sm | 12 | 13 |
+| title-lg / md / sm | 20 / 16 / 14 | 22 / 17 / 15 |
+| display-sm | 24 | 26 |
+| mono-md | 13 | 14 |
+| caption | 11 | 12 |
+| 按钮/图标最小命中区 | 32（桌面光标精度） | 48 |
+| 列表瓦片高 | 56（紧凑列表）/ 64（带操作行） | 64 / 76 |
+
+`main.dart` / `app.dart` 按平台选择主题分支；桌面页面删除所有
+`fontSize: QCopyTypography.*` / `QCopyTypographyCompact.*` 覆盖，直接用 textTheme 语义槽。
+（`QCopyCompactDimens` 仅移动分支引用；桌面尺寸常量进 `QCopyDesktopDimens`：tile 高度、
+chip 高 28、搜索框高 32、弹窗尺寸已有常量沿用。）
+
+## 4. 颜色使用规则
+
+1. **连接状态三色**：一律 `QCopyTheme.statusColor(state, brightness)`；禁止直接引用
+   `statusOnlineLight` 等常量（修 `connection_status_strip.dart:67-79`）。
+2. **tone 表面**（横幅、状态卡、徽章）：一律 `qcopyToneColor` + `qcopyToneContainer`；
+   修 `missed_files_banner.dart`（现自拼 warning+surfaceContainerHighest）。
+3. **alpha 只允许令牌值**，新增进令牌文件（建议收敛为 5 个）：
+
+   | 令牌 | 值 | 用途 |
+   |---|---|---|
+   | `overlayFaint` | 0.08 | tone 容器底（light）/ hover 底 |
+   | `overlaySoft` | 0.12 | tone 容器底（dark）、进度条轨道 |
+   | `overlayBorder` | 0.32 | tone 容器边框 |
+   | `overlayStrong` | 0.45 | 危险操作边框强调 |
+   | `accentDim` | 0.40 | 已完成步骤/弱强调 |
+4. **文件类型色**进令牌文件（新增 §2.4 mime 分类色），删除 `file_list_tile.dart:194-202`
+   的硬编码：document→danger、archive→warning、image→**新增 `mimeImageLight=#7C3AED /
+   mimeImageDark=#A78BFA`**（保持现有观感）、other→fgSecondary。
+5. **QR 取景框等相机叠加层**是唯一允许 `Colors.white/black` 的例外（物理相机画面无主题）。
+
+## 5. 组件规范矩阵
+
+统一后每类组件**只允许一个实现**，桌面/移动差异用参数表达，禁止 per-page 私有副本。
+
+### 5.1 表面与卡片
+
+| 属性 | 卡片（Card / GuidePanel / SettingsGroup） | 弹层（history 弹窗 / toast / dialog） |
+|---|---|---|
+| 背景 | `colorScheme.surface` | `colorScheme.surfaceContainerHigh` |
+| 圆角 | `QCopyRadius.lg` (12) | `QCopyRadius.lg` (12) |
+| 边框 | 1px `borderSubtle` | 无 |
+| 阴影 | elevation1（补暗色） | elevation2（**补暗色变体**）/ elevation3 |
+| 内边距 | space4（dense=space3） | space4 |
+| 选中/强调底 | `qcopyToneContainer(tone)` | — |
+
+**修复**：`QCopyElevation.elevation2Light()` 更名为 `elevation2(brightness)` 并补暗色
+`rgba(0,0,0,0.5)`；history 弹窗调用点同步改。
+
+### 5.2 列表瓦片（三个列表统一为一套规格）
+
+| 项 | 规则 |
+|---|---|
+| 高度 | history=56、files=64（有进度/错误行时 +12）、assistant 移动=64/76（Compact 令牌） |
+| 结构 | `[leading 24-28] space3 [两行文本] space2 [徽章/操作]`，水平内边距 space4 |
+| 主行 | 文件名/URI→`titleSm`（文件名额外 mono 字族 + w500）；其余预览→`bodyMd` |
+| 次行 | `bodySm` + `onSurfaceVariant`，`·` 分隔的 size/mime/time/source |
+| 选中 | 底=`brandContainer`，左缘 3px 品牌竖条（history 保留 md 圆角；files 全宽行同样加圆角或统一去圆角——**取统一：有边距的圆角容器**） |
+| hover（桌面） | 底=`brandContainer` @ overlayFaint |
+| 行内操作 | hover/选中/钉住时显示；图标钮 18px glyph、命中 32、tooltip 必填 |
+| 进度条 | 高 3，`primary` @ overlaySoft 轨道，`QCopyMotion.normal` + `easeOut` 平滑 |
+
+**收敛对象**：`HistoryListTile` / `FileListTile` / `AssistantItemTile` 抽公共
+`QCopyListTile`（或共享子组件：`_TypeIcon`、行内按钮、两行文本体）；
+滚动定位的 56.0/72.0 魔数改读尺寸常量。
+
+### 5.3 按钮体系
+
+| 变体 | 底 | 前景 | 边 | 用途 |
+|---|---|---|---|---|
+| Primary | `colorScheme.primary` | `colorScheme.onPrimary`（**禁写 Colors.white**，修 `file_list_page.dart:549`、`file_list_tile.dart:438`） | 无 | 每屏最多一个：打开/继续/重试 |
+| Ghost / tonal | `primary` @ overlayFaint | `colorScheme.primary` | 无 | 次动作：下载/取消/重试 |
+| Outlined | 透明 | `onSurface` | `borderStrong` | 抽屉次 CTA、清除筛选 |
+| Text | 透明 | `colorScheme.primary` | 无 | 对话框取消、行内链接动作 |
+| Danger | `qcopyToneColor(danger)` | `onPrimary`（暗色=bgWindow） | 无 | 重新配对（保留 settings 现做法） |
+| 行内图标钮 | 透明 | `fgTertiary` | 无 | 钉住/删除，glyph 18，命中 32 |
+
+高度：桌面表单/引导主按钮 40；弹层内 32–36；命中区下限 32。
+圆角一律 `QCopyRadius.sm`。防抖窗口统一 500ms（已有事实标准）。
+
+### 5.4 徽章与芯片
+
+| 组件 | 规格 | 收敛对象 |
+|---|---|---|
+| 状态徽章（下载生命周期） | pill 圆角、1px 边框 @ overlayBorder、`labelSmall`、可选 12px 前置图标；映射 notDownloaded=中性透明、queued=中性+surface、downloading=brand+brandContainer、downloaded=success、failed=danger | `FileStatusBadge`（已达标，作为唯一实现） |
+| 筛选芯片 | **统一为自绘 pill**（files 版）：h28、padding h-space3/v-space1、选中=primary 底+onPrimary 字，未选=surface 底+subtle 边；assistant 的 M3 `FilterChip` 移除 | 修 `assistant_filter_chips.dart` |
+| 数值芯片（mono 值） | `SettingsValueChip` 唯一实现：bgWindow 底、sm 圆角、mono w600、tabularFigures、字距 0.5 | 沿用 |
+
+### 5.5 搜索框（唯一实现）
+
+pill 圆角（files/history 版已达标）：`isDense` + contentPadding h-space3/v-space2、
+prefix search 18px、有内容时 suffix 清除钮、边框 enabled=`dividerColor`→focused=`primary` 2px。
+`assistant_search_bar.dart` 的 radius sm 版本删除，改用共享 `QCopySearchField`。
+
+### 5.6 横幅 / 提示条
+
+统一 `GuideBanner` 为全 app 横幅实现（tone + icon + message + detail + action）：
+tone 容器底、md 圆角、边框 @ overlayBorder、图标 20、正文 bodySmall w500、
+辅助 labelSmall。收敛：`missed_files_banner`（改 tone=warning）、`fingerprint_warning_bar`
+（改 tone=danger，保留其 liveRegion 语义与防抖）。
+
+### 5.7 空态 / 加载 / 错误 / 离线条（四件套唯一实现）
+
+| 状态 | 规格 |
+|---|---|
+| 空态 | 图标 48 `onSurfaceVariant` → space4 → 标题 `titleLg` → space2 → 说明 `bodySm` `onSurfaceVariant` |
+| 无结果 | 图标 48 → space3 → 文案 `bodyMd` → 操作 OutlinedButton |
+| 错误 | 图标 48 `error` → space3 → 文案 `bodyMd` → space3 → ElevatedButton 重试 |
+| 骨架屏 | 行高与真实瓦片一致；形状 xs 圆角（缩略图 md）；颜色 `surfaceContainerHighest`；40%–80% 透明度脉冲；`shimmer=1000ms` 循环；reduce-motion 静态 |
+| 离线条 | offline 状态色 @ overlayFaint 底 + 顶部 1px 分隔线，图标 16 + `labelSmall`（`QCopyOfflineBar` 唯一实现） |
+
+收敛：`file_empty_states.dart` 裸 TextStyle 全部改 textTheme；三套骨架并为一套参数化实现。
+
+### 5.8 连接状态
+
+状态条（assistant 顶部）与状态卡（settings）共用 tone 映射：online→success、
+reconnecting/needsPairing→warning、offline→danger；色点 8px + 图标 16 + `titleSm` 文案；
+文案恒 `onSurface`（tone 只上色点/图标，保证 4.5:1 —— settings 卡已达标，strip 照抄）。
+strip 修亮度分发 bug（§4.1）。
+
+### 5.9 反馈
+
+| 场景 | 实现 |
+|---|---|
+| 操作回执 | SnackBar（floating，主题已配），删除类必须带 Undo，3s |
+| 前台轻提示 | `BroadcastToast`（右下角卡片，surfaceContainerHigh，1.5s，可关） |
+| 发送进度 | `SnackBarShareFeedback`（进度长驻→终态替换） |
+| 危险确认 | AlertDialog + tone=danger 图标与确认钮（settings 已达标，全 app 复用此模式） |
+
+### 5.10 图标尺寸令牌（新增）
+
+收敛 12 种裸值到 6 个：`iconXs=12`（徽章内）、`iconSm=16`（行内/分组标题）、
+`iconMd=20`（横幅/瓦片操作）、`iconLg=24`（瓦片 leading）、`iconXl=48`（空态）、
+`iconHero=72`（结果屏，已有 `resultGlyphSize`）。允许的过渡值仅 14/18 并入就近档位
+（14→iconSm 或保留为 badge 专用，二选一后删另者）。
+
+## 6. 动效规范
+
+| 令牌 | 值 | 用途（现状违规映射） |
+|---|---|---|
+| `fast` | 150ms | 芯片切换、hover、徽章 cross-fade（现 100/200ms → 收敛到 150） |
+| `normal` | 250ms | 页面/弹窗入场、进度条平滑、容器过渡（现 200/300ms → 收敛） |
+| `slow` | 400ms | 大面积布局变化 |
+| `shimmer`（新增） | 1000ms | 骨架循环 |
+| `copyPulse`（新增） | 700ms | 复制脉冲回落 |
+| `stagger`（新增） | 40ms/行，cap 8 | 列表入场级联 |
+
+**不令牌化的 Duration**（功能性窗口，保留具名常量）：防抖 500、toast 1500、
+SnackBar 3s、debounce 200、各类 throttle —— 但数值统一为 200/500/1500/3000 四档。
+曲线一律 `QCopyMotion.easeOut`（入场）/`easeInOut`（状态切换）。
+所有动画必须尊重 `MediaQuery.disableAnimationsOf`（现有代码已普遍做到，保持）。
+
+**例外（AC 锁定）**：设置页主题切换过渡保持 200ms（AC-T36-4 明文钉死，
+`kThemeTransitionDuration` 具名常量）；QR 取景框扫描线 2000ms 为相机功能循环。
+
+## 7. 版式规则
+
+- **行文层级**：页标题=AppBar `titleLarge`；分区标题=`titleSm` w600（列表 section header
+  收敛到 `labelSmall` 大写灰——files/history 已是此式，assistant 的 titleSm 版改齐）；
+  面板标题=`titleSm`；正文=`bodyMd`；辅助=`bodySm`；注脚/时间戳=`labelSmall`+`fgTertiary`。
+- **mono 的场合**：文件名、host:port、指纹、设备 ID、数字值 —— `monoFontFamily` +
+  `FontFeature.tabularFigures()`，字重 w500-w600。
+- **双行省略**：主行/次行一律 `maxLines:1 + ellipsis`。
+- **密文对齐**：键值行 label 左 / value 右（settings `_FactRow` 为基准）。
+
+## 8. 无障碍与桌面交互（沿现状固化为规则）
+
+- tone 永远配图标或文字，不裸靠颜色（guide/settings 已达标）。
+- 进度导轨发布 `Semantics` 文案并 `excludeSemantics` 折叠子项（step_indicator 已达标）。
+- 列表键盘导航四件套：↑↓ 移动、Enter 主操作、⌘P 钉、⌘⌫ 删、Esc 关闭/清搜索
+  —— history 与 files 已实现，新列表照抄；⌘ 判定统一
+  `isMetaPressed || isControlPressed`（修 `history_popup_page.dart:202-213` 的
+  运算符优先级写法，加括号）。
+- 桌面 hover 必须有视觉反馈（brandContainer @ overlayFaint）；触摸设备无此要求。
+- 最小命中区 32（桌面）。
+
+## 9. 整改清单（可直接执行的顺序）
+
+1. **令牌文件**：补 `mimeImage*` 色、5 档 alpha、icon 尺寸、`shimmer/copyPulse/stagger`、
+   `QCopyDesktopDimens`；elevation2 补暗色。
+2. **主题**：ColorScheme 补全角色映射；新增桌面密度分支并按平台接线。
+3. **P1 修复**：`connection_status_strip` 状态色、三处 `Colors.white` 前景、
+   `file_list_tile` 硬编码 mime 色。
+4. **组件收敛**（每项一个 PR）：`QCopySearchField`、统一筛选芯片、`GuideBanner` 收编两个
+   banner、空态四件套共享化、列表瓦片抽公共子件、删除三份 `_SectionHeader` 副本。
+5. **清扫**：`fontSize:` 覆盖改 textTheme、Duration 收敛、alpha 收敛、
+   `fingerprint_echo.dart:42` / `manual_pairing_page.dart:268` 的 `fontSize: 20`、
+   `history_popup_page.dart:202-213` 括号。
+
+每步跑 `flutter analyze` + `flutter test`（现有 100+ widget 测试锁行为）。
+
+---
+
+## 10. 整改落地记录（2026-10-16，同日完成）
+
+§9 全部五步已实现，`flutter analyze` 对整改代码零警告、全量测试通过。要点与偏差：
+
+**令牌层（§9.1）** — `qcopy_ui_tokens.dart` 新增：`QCopyColors.mimeImage*`、
+`QCopyAlpha`（faint/soft/border/accentDim/strong/accentMuted 六档）、`QCopyIconSize`
+（xs12/sm16/md20/lg24/xl48）、`QCopyMotion.shimmer/copyPulse/staggerStep/staggerMaxRows`、
+`QCopyDesktopDimens`；`elevation2(brightness)` 补暗色并替换原 `elevation2Light`。
+
+**主题层（§9.2）** — ColorScheme 补齐 10 个角色映射；`QCopyTheme` 增加
+`desktopLightTheme/desktopDarkTheme`（桌面字号 + 32px 命中区 + 40px 按钮 +
+shrinkWrap）；密度由 `desktopDensityProvider`（platform_providers，随
+`debugDefaultTargetPlatformOverride` 可测）在 `app.dart` 接线。
+
+**P1（§9.3）** — 状态条改走 `statusColor`；3 处 `Colors.white` 改 `onPrimary`
+（QR 相机叠加层按 §4.5 豁免保留）；mime 色全部入令牌。
+
+**组件收敛（§9.4）** — 新共享组件：`QCopySearchField`、`QCopyFilterChip`、
+`QCopySectionHeader`、`QCopyBanner`（收编 GuideBanner/missed_files_banner/
+fingerprint_warning_bar）、`QCopyStateViews`（空态/无结果/错误/离线条/骨架屏，
+三套旧实现全部改为薄委托，公开类名保留以稳住测试）、`QCopyTileParts`
+（`qcopyTileDecoration` / `QCopyTileActionButton` / `QCopyTileBody`）。
+files 瓦片补 hover 与圆角容器（§5.2 统一决策落地）。
+
+**清扫（§9.5）** — 裸 `TextStyle(fontSize:)` 清零（token 派生字号仅存于
+移动页面的 `QCopyTypographyCompact.monoMd` 等，视为合规）；动效时长收敛；
+alpha 六档；`history_popup_page` 键处理括号修复；图标尺寸入档。
+
+**顺手修复的两个真 bug**：
+1. `file_list_tile` 防抖 `Future.delayed` 改为可取消 `Timer` + dispose 清理
+   （消除测试 "Timer is still pending" 不变量失败）。
+2. `pairing_guide_page_test` 补 `secureTrustStoreProvider` 内存覆写——WIP 版
+   `startHandshake` 新增的信任写入此前会把测试挂死在平台通道上 10 分钟超时
+   （pre-existing，与本次整改无关，一并修掉）。

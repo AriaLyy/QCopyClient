@@ -64,21 +64,23 @@ class ConnectionStatusStrip extends ConsumerWidget {
     final detail = ref.watch(connectionDetailProvider);
     final l10n = AppLocalizations.of(context)!;
 
-    final offlineVisual = (l10n.stripOffline, QCopyColors.statusOfflineLight);
+    final brightness = Theme.of(context).brightness;
+    final offlineColor =
+        QCopyTheme.statusColor(ConnectionStatusColor.offline, brightness);
     final (label, color) = switch (status.state) {
       ConnectionState.online => (
           l10n.stripOnline(_peerLabel(detail)),
-          QCopyColors.statusOnlineLight
+          QCopyTheme.statusColor(ConnectionStatusColor.online, brightness)
         ),
       ConnectionState.reconnecting => (
           l10n.stripReconnecting(
             status.reconnectAttempt + 1,
             status.secondsToNextRetry ?? 0,
           ),
-          QCopyColors.statusReconnectingLight
+          QCopyTheme.statusColor(ConnectionStatusColor.reconnecting, brightness)
         ),
-      ConnectionState.offline => offlineVisual,
-      ConnectionState.needsPairing => offlineVisual,
+      ConnectionState.offline => (l10n.stripOffline, offlineColor),
+      ConnectionState.needsPairing => (l10n.stripOffline, offlineColor),
     };
 
     return SizedBox(
@@ -92,8 +94,7 @@ class ConnectionStatusStrip extends ConsumerWidget {
             button: true,
             label: l10n.stripTooltip,
             child: ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.5),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: Row(
                 children: [
                   SizedBox(width: QCopySpacing.space4),
@@ -112,8 +113,7 @@ class ConnectionStatusStrip extends ConsumerWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: QCopyTypographyCompact.bodySm,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
@@ -165,6 +165,7 @@ class _ConnectionDetailSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
     final unknown = '—';
     return SafeArea(
       child: SingleChildScrollView(
@@ -178,10 +179,7 @@ class _ConnectionDetailSheet extends ConsumerWidget {
           children: [
             Text(
               l10n.drawerTitle,
-              style: TextStyle(
-                fontSize: QCopyTypographyCompact.titleMd,
-                fontWeight: FontWeight.w600,
-              ),
+              style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: QCopySpacing.space4),
             _DetailRow(label: l10n.drawerHubAddress, value: detail.hubAddress ?? unknown),
@@ -226,24 +224,24 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final row = Row(
       children: [
         if (label != null) ...[
           Expanded(
             child: Text(
               label!,
-              style: TextStyle(
-                fontSize: QCopyTypographyCompact.bodySm,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
         ],
         Text(
           value,
-          style: TextStyle(
-            fontSize: QCopyTypographyCompact.monoMd,
+          style: theme.textTheme.bodySmall?.copyWith(
             fontFamily: QCopyTypography.monoFontFamily,
+            color: theme.colorScheme.onSurface,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],

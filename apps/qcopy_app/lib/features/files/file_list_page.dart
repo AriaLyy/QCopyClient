@@ -29,6 +29,9 @@ import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
 import 'package:qcopy_app/features/files/widgets/file_list_tile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_filter_chip.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Window width (UI §7.6.1: 720 x 560).
@@ -243,7 +246,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
 
   void _scrollToSelected(int total) {
     if (!_scrollController.hasClients) return;
-    final target = _selectedIndex * 72.0;
+    final target = _selectedIndex * QCopyDesktopDimens.fileTileScrollAdvance;
     if (_disableAnimations) {
       _scrollController.jumpTo(
         target.clamp(0.0, _scrollController.position.maxScrollExtent),
@@ -251,7 +254,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
     } else {
       _scrollController.animateTo(
         target.clamp(0.0, _scrollController.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 100),
+        duration: QCopyMotion.fast,
         curve: QCopyMotion.easeOut,
       );
     }
@@ -275,7 +278,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
           appBar: _buildAppBar(l10n, theme, asyncState.valueOrNull),
           body: Column(
             children: [
-              _buildSearchAndFilters(l10n, theme),
+              _buildSearchAndFilters(l10n),
               Expanded(
                 child: asyncState.when(
                   loading: () => const Column(
@@ -318,7 +321,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
     );
   }
 
-  Widget _buildSearchAndFilters(AppLocalizations l10n, ThemeData theme) {
+  Widget _buildSearchAndFilters(AppLocalizations l10n) {
     final state = ref.watch(fileListNotifierProvider).valueOrNull;
     final currentFilter = state?.filter ?? FileFilterType.all;
 
@@ -326,41 +329,12 @@ class _FileListPageState extends ConsumerState<FileListPage>
       children: [
         Padding(
           padding: const EdgeInsets.all(QCopySpacing.space3),
-          child: TextField(
+          child: QCopySearchField(
             controller: _searchController,
             focusNode: _searchFocus,
+            hintText: l10n.fileListSearchHint,
             onChanged: _onSearchChanged,
-            style: theme.textTheme.bodyMedium,
-            decoration: InputDecoration(
-              hintText: l10n.fileListSearchHint,
-              prefixIcon: const Icon(Icons.search, size: 18),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: _clearSearch,
-                    )
-                  : null,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: QCopySpacing.space3,
-                vertical: QCopySpacing.space2,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(QCopyRadius.pill),
-                borderSide: BorderSide(color: theme.dividerColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(QCopyRadius.pill),
-                borderSide: BorderSide(color: theme.dividerColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(QCopyRadius.pill),
-                borderSide: BorderSide(
-                  color: theme.colorScheme.primary,
-                  width: 2,
-                ),
-              ),
-            ),
+            onClear: _clearSearch,
           ),
         ),
         Padding(
@@ -368,12 +342,12 @@ class _FileListPageState extends ConsumerState<FileListPage>
             horizontal: QCopySpacing.space3,
           ),
           child: SizedBox(
-            height: 36,
+            height: QCopyDesktopDimens.chipHeight + QCopySpacing.space2,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: FileFilterType.values.map((filter) {
                 final selected = filter == currentFilter;
-                return _FilterChip(
+                return QCopyFilterChip(
                   label: _filterLabel(filter, l10n),
                   selected: selected,
                   onTap: () => _setFilter(filter),
@@ -492,66 +466,6 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space4,
-        QCopySpacing.space3,
-        QCopySpacing.space4,
-        QCopySpacing.space1,
-      ),
-      child: Text(label, style: theme.textTheme.labelSmall),
-    );
-  }
-}
-
-/// Filter chip with selected/unselected states.
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: QCopySpacing.space2),
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: QCopyMotion.fast,
-          curve: QCopyMotion.easeInOut,
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space3,
-            vertical: QCopySpacing.space1,
-          ),
-          decoration: BoxDecoration(
-            color: selected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(QCopyRadius.pill),
-            border: Border.all(
-              color: selected
-                  ? theme.colorScheme.primary
-                  : theme.dividerColor,
-            ),
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: selected
-                  ? Colors.white
-                  : theme.colorScheme.onSurface,
-            ),
-          ),
-        ),
-      ),
-    );
+    return QCopySectionHeader(label: label);
   }
 }

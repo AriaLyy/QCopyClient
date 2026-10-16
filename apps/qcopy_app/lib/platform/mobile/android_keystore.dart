@@ -21,31 +21,18 @@ import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// Minimal read/write/delete contract over the Android secure store.
-///
-/// Mirrors the subset of the flutter_secure_storage API that
-/// [AndroidKeystore] needs. Keeping it narrow (ISP) lets tests swap in an
-/// in-memory double and keeps the production backend a thin adapter.
-abstract class SecureStorageBackend {
-  /// Reads the value for [key], or null if absent.
-  Future<String?> read(String key);
-
-  /// Writes [value] for [key], overwriting any previous value.
-  Future<void> write(String key, String value);
-
-  /// Deletes the value for [key] (no-op if absent).
-  Future<void> delete(String key);
-}
-
-/// Production [SecureStorageBackend] backed by flutter_secure_storage.
+/// Android [SecureStorageBackend] backed by flutter_secure_storage.
 ///
 /// `AndroidOptions(encryptedSharedPreferences: true)` enables
 /// EncryptedSharedPreferences: values are encrypted with AES256-GCM under
 /// keys that live in the Android Keystore, and the dataset is tied to the
 /// app's signing identity (reinstall/device switch wipes it — which is
 /// exactly the AC-T26-2 missing-key scenario the session layer handles).
+///
+/// Desktop does not use this class — see `DesktopSecretStore`.
 class FlutterSecureStorageBackend implements SecureStorageBackend {
   /// Creates the production backend.
   FlutterSecureStorageBackend({FlutterSecureStorage? storage})
@@ -57,16 +44,23 @@ class FlutterSecureStorageBackend implements SecureStorageBackend {
       AndroidOptions(encryptedSharedPreferences: true);
 
   @override
-  Future<String?> read(String key) =>
-      _storage.read(key: key, aOptions: _androidOptions);
+  Future<String?> read(String key) => _storage.read(
+        key: key,
+        aOptions: _androidOptions,
+      );
 
   @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value, aOptions: _androidOptions);
+  Future<void> write(String key, String value) => _storage.write(
+        key: key,
+        value: value,
+        aOptions: _androidOptions,
+      );
 
   @override
-  Future<void> delete(String key) =>
-      _storage.delete(key: key, aOptions: _androidOptions);
+  Future<void> delete(String key) => _storage.delete(
+        key: key,
+        aOptions: _androidOptions,
+      );
 }
 
 /// Android-platform ed25519 keystore.

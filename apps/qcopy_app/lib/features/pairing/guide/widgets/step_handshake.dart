@@ -71,10 +71,10 @@ class _PopIn extends StatelessWidget {
       width: QCopyGuideDimens.resultGlyphSize,
       height: QCopyGuideDimens.resultGlyphSize,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
+        color: color.withValues(alpha: QCopyAlpha.soft),
         shape: BoxShape.circle,
       ),
-      child: Icon(icon, size: 44, color: color),
+      child: Icon(icon, size: QCopyIconSize.xl, color: color),
     );
     if (!animate) return glyph;
     return TweenAnimationBuilder<double>(
@@ -133,7 +133,8 @@ class _HandshakingView extends StatelessWidget {
         const SizedBox(height: QCopySpacing.space5),
         GuidePanel(
           tone: QCopyTone.brand,
-          leading: Icon(Icons.dns, size: 18, color: theme.colorScheme.primary),
+          leading:
+              Icon(Icons.dns, size: QCopyIconSize.md, color: theme.colorScheme.primary),
           title: l10n.pairingGuideHubAddressLabel,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -162,7 +163,7 @@ class _HandshakingView extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.lock_outline,
-                size: 14, color: theme.colorScheme.primary),
+                size: QCopyIconSize.sm, color: theme.colorScheme.primary),
             const SizedBox(width: QCopySpacing.space2),
             Flexible(
               child: Text(
@@ -223,7 +224,7 @@ class _SuccessView extends StatelessWidget {
         const SizedBox(height: QCopySpacing.space5),
         GuidePanel(
           tone: QCopyTone.success,
-          leading: Icon(Icons.link, size: 18, color: successColor),
+          leading: Icon(Icons.link, size: QCopyIconSize.md, color: successColor),
           title: l10n.pairingGuidePairedHubTitle,
           child: Column(
             children: [
@@ -317,7 +318,7 @@ class _CopyButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return IconButton(
-      icon: const Icon(Icons.copy, size: 15),
+      icon: const Icon(Icons.copy, size: QCopyIconSize.sm),
       tooltip: tooltip,
       visualDensity: VisualDensity.compact,
       onPressed: () {
@@ -418,14 +419,10 @@ class _FailureView extends StatelessWidget {
       case PairingErrorCode.blocked:
         return l10n.pairingGuideFailBlocked(s.blockedMinutes ?? 5);
       case PairingErrorCode.unknown:
-        // Network error — if the reason looks like a socket/timeout, show
-        // the network message; otherwise show unknown.
-        if (s.failureReason != null &&
-            (s.failureReason!.contains('Socket') ||
-                s.failureReason!.contains('timeout') ||
-                s.failureReason!.contains('Exception'))) {
-          return l10n.pairingGuideFailNetwork;
-        }
+        // The reason is the only thing that distinguishes a hub reply we could
+        // not classify from a client-side fault (FFI, keystore, bad base64) —
+        // guessing "network error" from the word "Exception" sent people to
+        // check their Wi-Fi while the bug was local.
         return l10n.pairingGuideFailUnknown(s.failureReason ?? '');
       case null:
         return l10n.pairingGuideFailNetwork;

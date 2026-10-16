@@ -30,7 +30,7 @@ final desktopFileUploaderProvider = Provider<FileUploader>((ref) {
   return FileUploader(
     baseRestUri: base,
     signer: RestSigner(deviceId: coords.deviceId),
-    keystore: ref.watch(desktop_di.keystoreProvider),
+    keystore: ref.watch(desktop_di.desktopKeystoreProvider),
     http: ref.watch(shareFileHttpProvider),
   );
 });

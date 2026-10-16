@@ -66,8 +66,7 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
                   key: const Key('assistant_input_field'),
                   controller: _controller,
                   onSubmitted: (_) => _submit(),
-                  style: const TextStyle(
-                      fontSize: QCopyTypographyCompact.bodyMd),
+                  style: Theme.of(context).textTheme.bodyMedium,
                   decoration: InputDecoration(
                     hintText: l10n.inputHint,
                     isDense: true,

@@ -1,0 +1,16 @@
+[package]
+name = "qcopy_spake2"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# C ABI shim around the client half of SPAKE2 for the Flutter app. The hub is
+# Rust, so reusing the very same crate is the only way to guarantee the group
+# arithmetic, point encoding and transcript layout match byte-for-byte.
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+# Pinned to the version the hub locks (QCopy/hub/Cargo.lock: spake2 0.4.0).
+spake2 = "=0.4.0"

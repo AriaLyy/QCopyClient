@@ -122,13 +122,13 @@ class _ToastCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.content_paste_go_outlined,
-                    size: 18, color: theme.colorScheme.primary),
+                    size: QCopyIconSize.md, color: theme.colorScheme.primary),
                 const SizedBox(width: QCopySpacing.space2),
                 Text(message,
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: theme.colorScheme.onSurface)),
                 IconButton(
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(Icons.close, size: QCopyIconSize.md),
                   tooltip: l10n.toastDismissTooltip,
                   onPressed: onDismiss,
                   constraints: const BoxConstraints(

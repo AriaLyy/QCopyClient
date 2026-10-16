@@ -1,7 +1,7 @@
 // T-22 (§8 / UI §6): Riverpod providers for the pairing guide window.
 //
 // This file wires the pairing guide page to its dependencies:
-//   [pairingServiceProvider]   — PairingService (T-14), override point.
+//   [pairingServiceProvider]   — PairingService (T-14), built per hub address.
 //   [pairingGuideMdnsProvider] — MdnsInterface (T-13), override point.
 //   [pairingGuideNotifierProvider] — AsyncNotifier managing the 5-step
 //                                    PageView state machine.
@@ -10,11 +10,16 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/host_port_validator.dart';
+import 'package:qcopy_app/platform/spake2_ffi.dart';
+import 'package:qcopy_app/services/dio_pairing_transport.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_app/core/di/debug_log.dart';
 
@@ -22,16 +27,35 @@ import 'package:qcopy_app/core/di/debug_log.dart';
 // DI seams
 // ---------------------------------------------------------------------------
 
-/// Provides the [PairingService] for the pairing guide (T-14).
+/// The SPAKE2 primitive, served by the Rust shim in `native/qcopy_spake2`.
 ///
-/// Production wires a real PairingService with transport + spake2 + keystore +
-/// fingerprintStore. The default throws to catch missing wiring early (the
-/// SPAKE2 FFI impl is a cross-stack TODO — see spake2_pairing.dart comments).
-final pairingServiceProvider = Provider<PairingService>((ref) {
-  throw UnimplementedError(
-    'pairingServiceProvider must be overridden with a PairingService.',
-  );
-});
+/// Reading this throws [Spake2ShimException] with build instructions when the
+/// shim is missing, which surfaces in the pairing failure banner.
+final spake2ClientProvider = Provider<Spake2Client>(
+  (ref) => FfiSpake2Client(),
+);
+
+/// Provides the [PairingService] for the pairing guide, bound to the hub being
+/// paired with (`host:port` — the value validated on step 1).
+///
+/// Keyed by address because the guide learns the hub at runtime: discovery
+/// pre-fills it on step 0 and the user may overwrite it on step 1.
+final pairingServiceProvider = Provider.family<PairingService, String>(
+  (ref, hostPort) {
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+    ));
+    ref.onDispose(dio.close);
+    return PairingService(
+      transport: DioPairingTransport(hostPort: hostPort, dio: dio),
+      spake2: ref.watch(spake2ClientProvider),
+      keystore: ref.watch(keystoreProvider),
+      fingerprintStore: ref.watch(fingerprintStoreProvider),
+      random: Random.secure(),
+    );
+  },
+);
 
 /// Provides the [MdnsInterface] for discovery (T-13).
 ///
@@ -111,7 +135,7 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
   void selectServer(DiscoveredServer server) {
     final current = state.valueOrNull;
     if (current == null) return;
-    final hostPort = '${server.ip}:${server.port}';
+    final hostPort = hostPortOf(server.ip, server.port);
     state = AsyncData(current.copyWith(
       step: PairingStep.hostInput,
       hostPort: hostPort,
@@ -185,7 +209,7 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
     ));
 
     try {
-      final pairing = ref.read(pairingServiceProvider);
+      final pairing = ref.read(pairingServiceProvider(current.hostPort));
       final hello = await pairing.fetchHello(current.pairingId.trim());
 
       final latest = state.valueOrNull;
@@ -313,14 +337,19 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
   // -- Step 4: Handshake --
 
   /// Initiates the SPAKE2 handshake by calling completePairing (UI §6.2).
+  ///
+  /// Re-runs `hello` first: the hub derives the SPAKE2 password from whichever
+  /// TOTP window is current at hello time and can never re-derive it later
+  /// (its blinding is already published), so the hello from step 1 is bound to
+  /// a stale window whenever typing the code crosses a 30s boundary.
   Future<void> startHandshake() async {
     final current = state.valueOrNull;
     if (current == null) return;
     if (!current.isTotpComplete) return;
     // A second submit would burn the one-shot pairing code.
     if (current.isHandshaking) return;
-    final hello = current.helloResponse;
-    if (hello == null) return;
+    final confirmed = current.helloResponse;
+    if (confirmed == null) return;
 
     _totpTimer?.cancel();
 
@@ -330,14 +359,33 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
     ));
 
     try {
-      final pairing = ref.read(pairingServiceProvider);
+      final pairing = ref.read(pairingServiceProvider(current.hostPort));
+      final pairingId = current.pairingId.trim();
+      final hello = await pairing.fetchHello(pairingId);
+      if (hello.serverFingerprint != confirmed.serverFingerprint) {
+        // The hub's identity moved mid-pairing — a MITM signal, not something
+        // to retry through.
+        throw StateError(
+          'hub fingerprint changed between hello attempts '
+          '(${confirmed.serverFingerprint} -> ${hello.serverFingerprint})',
+        );
+      }
+
       final result = await pairing.completePairing(
-        pairingId: current.pairingId.trim(),
+        pairingId: pairingId,
         totpPassword: current.totp,
         hello: hello,
         deviceName: _deviceName(),
         platform: _platform(),
       );
+
+      // Pairing only counts once it survives a restart: the sync session needs
+      // the hub-assigned device id, the address to dial, and the certificate
+      // to pin against. (The kernel persists the fingerprint itself.)
+      final trust = ref.read(secureTrustStoreProvider);
+      await trust.deviceIdStore.write(result.deviceId);
+      await trust.hubAddressStore.write(current.hostPort.trim());
+      await trust.serverCertStore.write(result.serverCertPem);
 
       final latest = state.valueOrNull;
       if (latest != null) {
@@ -359,7 +407,10 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
           blockedMinutes: e.code == PairingErrorCode.blocked ? 5 : null,
         ));
       }
-    } catch (e) {
+    } catch (e, st) {
+      // Not a hub verdict — a local fault (FFI shim, keystore, encoding). It
+      // still has to reach the console, or the failure page is all anyone sees.
+      logPipelineError('pairing.handshake', e, st);
       final latest = state.valueOrNull;
       if (latest != null) {
         state = AsyncData(latest.copyWith(
@@ -450,8 +501,21 @@ class PairingGuideNotifier extends AsyncNotifier<PairingGuideState> {
     return 'Mac';
   }
 
+  /// The `device_trust.platform` value the hub accepts — lowercase
+  /// `android | ios | macos | windows | linux | web`
+  /// (hub migrations/0002_device_trust.sql CHECK constraint). `macOS` passed
+  /// the whole SPAKE2 handshake and then failed the INSERT.
+  ///
+  /// Unlisted platforms (the ohos fork adds `TargetPlatform.ohos`) fall back to
+  /// `linux` rather than breaking the switch at compile time.
   String _platform() {
-    return 'macOS';
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.macOS => 'macos',
+      TargetPlatform.windows => 'windows',
+      TargetPlatform.iOS => 'ios',
+      TargetPlatform.android => 'android',
+      _ => 'linux',
+    };
   }
 }
 

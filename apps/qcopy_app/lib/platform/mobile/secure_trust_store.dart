@@ -7,7 +7,7 @@
 // key material lives here (BR-T05) — only the fingerprint and device_id.
 library;
 
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart'
     show DeviceIdStore, HubAddressStore, ServerCertStore;

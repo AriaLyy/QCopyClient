@@ -1,8 +1,8 @@
-// T-04 RED: tests for the macOS Keychain ed25519 keystore implementation.
+// T-04 RED: tests for the desktop ed25519 keystore implementation.
 //
 // The seam under test is SecureKeystore (the platform KeyStoreRepository impl).
-// The real macOS Keychain is not available in `flutter test`, so we inject an
-// in-memory KeychainBackend double. This verifies the keystore LOGIC — key
+// The real store is not available in `flutter test`, so we inject an
+// in-memory SecureStorageBackend double. This verifies the keystore LOGIC — key
 // generation, signing, and failure detection — independently of the OS
 // secure-storage backend (which is a thin wrapper over flutter_secure_storage).
 //
@@ -11,17 +11,17 @@ import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/desktop/keychain_backend.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
   group('SecureKeystore', () {
-    late InMemoryKeychainBackend backend;
+    late InMemorySecretStore backend;
     late SecureKeystore keystore;
 
     setUp(() {
-      backend = InMemoryKeychainBackend();
+      backend = InMemorySecretStore();
       keystore = SecureKeystore(backend: backend);
     });
 
@@ -36,7 +36,7 @@ void main() {
 
     test(
       'AC-T04-1: generateKeyPair persists the private key seed and public key '
-      'to the Keychain backend (private key never leaves the store boundary)',
+      'to the storage backend (private key never leaves the store boundary)',
       () async {
         await keystore.generateKeyPair();
 
@@ -83,7 +83,7 @@ void main() {
     });
 
     test(
-      'getPublicKey survives a backend-only restart (reads from Keychain)',
+      'getPublicKey survives a backend-only restart (reads from the store)',
       () async {
       final pubB64 = await keystore.generateKeyPair();
 
@@ -185,12 +185,12 @@ void main() {
   });
 }
 
-/// In-memory [KeychainBackend] double for testing.
+/// In-memory [SecureStorageBackend] double for testing.
 ///
-/// Mimics the flutter_secure_storage API surface (read/write/delete by key)
-/// without touching the real macOS Keychain, so SecureKeystore logic is fully
+/// Mimics the secure-store surface (read/write/delete by key) without
+/// touching the real file store, so SecureKeystore logic is fully
 /// testable in `flutter test`.
-class InMemoryKeychainBackend implements KeychainBackend {
+class InMemorySecretStore implements SecureStorageBackend {
   final Map<String, String> _store = {};
 
   @override

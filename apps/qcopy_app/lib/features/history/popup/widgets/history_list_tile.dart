@@ -15,6 +15,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// A single clip item row in the history popup list (spec §7.1).
@@ -55,11 +56,7 @@ class _HistoryListTileState extends State<HistoryListTile> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final isLight = theme.brightness == Brightness.light;
-    final brandColor =
-        isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
-    final brandContainer =
-        isLight ? QCopyColors.brandContainerLight : QCopyColors.brandContainerDark;
+    final brandColor = theme.colorScheme.primary;
 
     final showActions = _hovered || widget.item.pinned || widget.selected;
 
@@ -69,31 +66,30 @@ class _HistoryListTileState extends State<HistoryListTile> {
       child: GestureDetector(
         onTap: widget.onSelect,
         child: Container(
-          height: 56,
+          height: QCopyDesktopDimens.historyTileHeight,
           padding: const EdgeInsets.symmetric(
             horizontal: QCopySpacing.space4,
             vertical: QCopySpacing.space2,
           ),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? brandContainer
-                : _hovered
-                    ? brandContainer.withValues(alpha: 0.3)
-                    : Colors.transparent,
-            borderRadius: BorderRadius.circular(QCopyRadius.md),
-            border: widget.selected
-                ? Border(
-                    left: BorderSide(color: brandColor, width: 3),
-                  )
-                : null,
+          decoration: qcopyTileDecoration(
+            theme,
+            selected: widget.selected,
+            hovered: _hovered,
           ),
           child: Row(
             children: [
               _TypeIcon(item: widget.item),
-              SizedBox(width: QCopySpacing.space3),
-              Expanded(child: _Content(item: widget.item, l10n: l10n)),
+              const SizedBox(width: QCopySpacing.space3),
+              Expanded(
+                child: QCopyTileBody(
+                  primary: _primaryText,
+                  secondary: _secondaryText,
+                  primaryMono: widget.item.type == ClipItemType.fileSmall ||
+                      widget.item.type == ClipItemType.fileLarge,
+                ),
+              ),
               if (showActions) ...[
-                _ActionButton(
+                QCopyTileActionButton(
                   icon: widget.item.pinned
                       ? Icons.push_pin
                       : Icons.push_pin_outlined,
@@ -103,7 +99,7 @@ class _HistoryListTileState extends State<HistoryListTile> {
                   color: widget.item.pinned ? brandColor : null,
                   onPressed: widget.onTogglePin,
                 ),
-                _ActionButton(
+                QCopyTileActionButton(
                   icon: Icons.delete_outline,
                   tooltip: l10n.historyDeleteTooltip,
                   onPressed: widget.onDelete,
@@ -115,6 +111,33 @@ class _HistoryListTileState extends State<HistoryListTile> {
       ),
     );
   }
+
+  String get _primaryText {
+    switch (widget.item.type) {
+      case ClipItemType.text:
+        return widget.item.payload ?? '';
+      case ClipItemType.image:
+        return context.l10n.historyImageGeneric;
+      case ClipItemType.fileSmall:
+      case ClipItemType.fileLarge:
+        return widget.item.payload ?? context.l10n.historyFileNotDownloaded;
+    }
+  }
+
+  String get _secondaryText {
+    final item = widget.item;
+    final parts = <String>[];
+    if (item.sourceApp != null) parts.add(item.sourceApp!);
+    parts.add(_formatTime(item.clientTs));
+    if (item.type == ClipItemType.fileLarge && item.payload == null) {
+      parts.add(context.l10n.historyFileNotDownloaded);
+    }
+    return parts.join(' · ');
+  }
+}
+
+extension on BuildContext {
+  AppLocalizations get l10n => AppLocalizations.of(this)!;
 }
 
 /// Left-side type icon, dispatched by [ClipItemType] (spec §7.1).
@@ -130,125 +153,34 @@ class _TypeIcon extends StatelessWidget {
 
     switch (item.type) {
       case ClipItemType.text:
-        return Icon(Icons.description_outlined, size: 24, color: fgTertiary);
+        return Icon(Icons.description_outlined,
+            size: QCopyIconSize.lg, color: fgTertiary);
       case ClipItemType.image:
         return Container(
-          width: 40,
-          height: 40,
+          width: QCopyDesktopDimens.historyThumbSize,
+          height: QCopyDesktopDimens.historyThumbSize,
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(QCopyRadius.md),
           ),
-          child: Icon(Icons.image_outlined, size: 20, color: fgTertiary),
+          child: Icon(Icons.image_outlined,
+              size: QCopyIconSize.sm, color: fgTertiary),
         );
       case ClipItemType.fileSmall:
       case ClipItemType.fileLarge:
         return Icon(Icons.insert_drive_file_outlined,
-            size: 24, color: fgTertiary);
+            size: QCopyIconSize.lg, color: fgTertiary);
     }
   }
 }
 
-/// Main content area: preview text + metadata (spec §7.1).
-class _Content extends StatelessWidget {
-  const _Content({required this.item, required this.l10n});
-
-  final RecentItem item;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          _primaryText,
-          style: item.type == ClipItemType.fileLarge ||
-                  item.type == ClipItemType.fileSmall
-              ? TextStyle(
-                  fontSize: QCopyTypography.monoMd,
-                  fontWeight: FontWeight.w500,
-                  height: 1.3,
-                  color: theme.textTheme.bodyMedium?.color,
-                  fontFamily: QCopyTypography.monoFontFamily,
-                )
-              : theme.textTheme.titleSmall?.copyWith(height: 1.2),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        Text(
-          _secondaryText,
-          style: theme.textTheme.bodySmall?.copyWith(height: 1.2),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-  }
-
-  String get _primaryText {
-    switch (item.type) {
-      case ClipItemType.text:
-        return item.payload ?? '';
-      case ClipItemType.image:
-        return l10n.historyImageGeneric;
-      case ClipItemType.fileSmall:
-      case ClipItemType.fileLarge:
-        return item.payload ?? l10n.historyFileNotDownloaded;
-    }
-  }
-
-  String get _secondaryText {
-    final parts = <String>[];
-    if (item.sourceApp != null) parts.add(item.sourceApp!);
-    parts.add(_formatTime(item.clientTs));
-    if (item.type == ClipItemType.fileLarge && item.payload == null) {
-      parts.add(l10n.historyFileNotDownloaded);
-    }
-    return parts.join(' · ');
-  }
-
-  /// Relative time formatter ( simplistic — full intl relative time is a
-  /// future enhancement; spec §11 says "刚刚 / 3 分钟前" etc.).
-  static String _formatTime(int ms) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final diff = now - ms;
-    if (diff < 60000) return 'now';
-    if (diff < 3600000) return '${diff ~/ 60000}m';
-    if (diff < 86400000) return '${diff ~/ 3600000}h';
-    return '${diff ~/ 86400000}d';
-  }
-}
-
-/// Hover/tap action icon button (spec §7.2 ghost button).
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.color,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(QCopyRadius.xs),
-        child: Padding(
-          padding: const EdgeInsets.all(QCopySpacing.space1),
-          child: Icon(icon, size: 18, color: color),
-        ),
-      ),
-    );
-  }
+/// Relative time formatter ( simplistic — full intl relative time is a
+/// future enhancement; spec §11 says "刚刚 / 3 分钟前" etc.).
+String _formatTime(int ms) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final diff = now - ms;
+  if (diff < 60000) return 'now';
+  if (diff < 3600000) return '${diff ~/ 60000}m';
+  if (diff < 86400000) return '${diff ~/ 3600000}h';
+  return '${diff ~/ 86400000}d';
 }

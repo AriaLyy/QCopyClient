@@ -72,7 +72,8 @@ class ConnectionStatusCard extends ConsumerWidget {
                     BoxDecoration(color: accent, shape: BoxShape.circle),
               ),
               const SizedBox(width: QCopySpacing.space3),
-              Icon(_iconFor(status, unavailable), size: 16, color: accent),
+              Icon(_iconFor(status, unavailable),
+                  size: QCopyIconSize.sm, color: accent),
               const SizedBox(width: QCopySpacing.space2),
               Expanded(
                 child: Text(

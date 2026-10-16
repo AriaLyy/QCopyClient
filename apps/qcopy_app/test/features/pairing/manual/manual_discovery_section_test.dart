@@ -64,7 +64,12 @@ class _StaticSession implements Spake2Session {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _StaticSession();
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) =>
+      _StaticSession();
 }
 
 class _FakeKeystore implements KeyStoreInterface {

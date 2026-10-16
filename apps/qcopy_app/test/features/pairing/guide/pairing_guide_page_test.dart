@@ -12,14 +12,17 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
-import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_host_input.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_indicator.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_banner.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 class _FakeMdns implements MdnsInterface {
@@ -88,7 +91,12 @@ class _NoopTransport implements PairingTransport {
 
 class _NoopSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => throw UnimplementedError();
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) =>
+      throw UnimplementedError();
 }
 
 class _NoopKeystore implements KeyStoreInterface {
@@ -129,7 +137,13 @@ Future<ProviderContainer> _pumpGuide(
         pairingGuideMdnsProvider.overrideWithValue(
           mdns ?? _FakeMdns(const []),
         ),
-        if (pairing != null) pairingServiceProvider.overrideWithValue(pairing),
+        if (pairing != null)
+          pairingServiceProvider.overrideWith((ref, hostPort) => pairing),
+        // The handshake persists trust records through the secure store —
+        // keep those writes off the platform channels.
+        secureTrustStoreProvider.overrideWithValue(
+          SecureTrustStore(backend: _MemorySecretStore()),
+        ),
       ],
       child: MaterialApp(
         locale: locale,
@@ -149,6 +163,21 @@ Future<ProviderContainer> _pumpGuide(
 
 PairingGuideNotifier _notifier(ProviderContainer container) =>
     container.read(pairingGuideNotifierProvider.notifier);
+
+/// In-memory [SecureStorageBackend] — keeps the handshake's persistence
+/// writes off platform channels.
+class _MemorySecretStore implements SecureStorageBackend {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
 
 /// Drives the wizard to the address step with a valid form.
 void _fillAddress(PairingGuideNotifier notifier) {
@@ -208,7 +237,7 @@ void main() {
     expect(find.text('中枢端 QCopy 已启动'), findsOneWidget);
     expect(find.text('两台机器处于同一局域网或 Wi-Fi'), findsOneWidget);
     expect(find.text('防火墙已放行 mDNS（UDP 5353）'), findsOneWidget);
-    expect(find.byType(GuideBanner), findsOneWidget);
+    expect(find.byType(QCopyBanner), findsOneWidget);
   });
 
   testWidgets('scanning state reserves space instead of a bare spinner',
@@ -239,6 +268,42 @@ void main() {
     expect(tester.widget<EditableText>(address.first).controller.text,
         '192.168.1.10:8443');
     expect(find.text('中枢地址'), findsWidgets);
+  });
+
+  testWidgets('a hub reported as an FQDN (root dot) prefills a valid address',
+      (tester) async {
+    final dotted = DiscoveredServer(
+      hostname: hub.hostname,
+      ip: 'qcopy-studio.local.',
+      port: hub.port,
+      serverId: hub.serverId,
+    );
+    final container = await _pumpGuide(
+      tester,
+      mdns: _FakeMdns([dotted]),
+      pairing: _FakePairing(),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('QCopy-Studio'));
+    await tester.pumpAndSettle();
+
+    final address = find.descendant(
+      of: find.byType(StepHostInput),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(address.first).controller.text,
+        'qcopy-studio.local:8443');
+    expect(find.text('请输入合法的地址，如 192.168.1.10:8443'), findsNothing);
+
+    _notifier(container).setPairingId('pair-77');
+    await _notifier(container).proceedToHello();
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(pairingGuideNotifierProvider).requireValue.step,
+      PairingStep.fingerprint,
+    );
   });
 
   testWidgets('Back from address returns to discovery without wiping hubs',

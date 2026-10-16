@@ -4,6 +4,7 @@
 // PopScope first-route intercept (§5.3 page entry).
 library;
 
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:math' show Random;
 
@@ -11,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart';
@@ -93,7 +93,12 @@ class _StaticSession implements Spake2Session {
 
 class _StaticSpake2 implements Spake2Client {
   @override
-  Spake2Session start({required String password}) => _StaticSession();
+  Spake2Session start({
+    required List<int> password,
+    required List<int> idA,
+    required List<int> idB,
+  }) =>
+      _StaticSession();
 }
 
 class _FakeKeystore implements KeyStoreInterface {

@@ -1,10 +1,12 @@
 /// Desktop implementation of [KeyStoreRepository] (the ed25519 keystore).
 ///
 /// Uses the cryptography package for ed25519 key generation and signing, and
-/// persists the private key seed + public key in the OS secure store via a
-/// [KeychainBackend]. On supported hardware the production backend targets
-/// the Secure Enclave (see README); otherwise the Keychain provides
-/// hardware-encrypted at-rest protection.
+/// persists the private key seed + public key through a
+/// [SecureStorageBackend]. The backend decides how much protection the seed
+/// gets: on desktop that is a user-only file (`DesktopSecretStore`), i.e.
+/// at-rest access control, **not** hardware-backed non-exportability — the
+/// seed can be read by anything running as this user. Secure Enclave / TPM
+/// generation is the upgrade path and needs native code.
 ///
 /// Security invariants (terminal PRD BR-T05 / auth PRD BR-P05):
 ///   - The private key is NEVER returned by any method, NEVER written to the
@@ -15,12 +17,11 @@ library;
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-import 'keychain_backend.dart';
-
-/// Platform-neutral desktop ed25519 keystore (macOS Keychain / Windows DPAPI
-/// behind [KeychainBackend]).
+/// Platform-neutral desktop ed25519 keystore, backed by a
+/// [SecureStorageBackend].
 ///
 /// Implements the domain [KeyStoreRepository] (which transitively satisfies
 /// the platform [KeyStoreInterface]), so it is directly injectable wherever
@@ -28,17 +29,17 @@ import 'keychain_backend.dart';
 class SecureKeystore implements KeyStoreRepository {
   /// Constructs a keystore backed by [backend].
   ///
-  /// Pass a [SecureStorageKeychainBackend] in production; pass an in-memory
-  /// double in tests.
-  SecureKeystore({required KeychainBackend backend}) : _backend = backend;
+  /// Pass a [DesktopSecretStore] in production; pass an in-memory double in
+  /// tests.
+  SecureKeystore({required SecureStorageBackend backend}) : _backend = backend;
 
-  final KeychainBackend _backend;
+  final SecureStorageBackend _backend;
   final Ed25519 _ed25519 = Ed25519();
 
-  /// Keychain slot for the ed25519 private key seed (base64-encoded 32 bytes).
+  /// Storage key for the ed25519 private key seed (base64-encoded 32 bytes).
   static const String privateKeyKey = 'qcopy.ed25519.seed';
 
-  /// Keychain slot for the ed25519 public key (base64-encoded 32 bytes).
+  /// Storage key for the ed25519 public key (base64-encoded 32 bytes).
   static const String publicKeyKey = 'qcopy.ed25519.pubkey';
 
   /// Expected ed25519 seed length in bytes.
@@ -50,7 +51,7 @@ class SecureKeystore implements KeyStoreRepository {
     final publicKey = await keyPair.extractPublicKey();
     final seed = await keyPair.extractPrivateKeyBytes();
 
-    // Persist to the Keychain. The seed is base64-encoded for storage; the
+    // Persist the pair. The seed is base64-encoded for storage; the
     // raw bytes never leave this method and are never logged.
     await _backend.write(privateKeyKey, base64Encode(seed));
     await _backend.write(publicKeyKey, base64Encode(publicKey.bytes));
@@ -66,7 +67,7 @@ class SecureKeystore implements KeyStoreRepository {
     final seedB64 = await _backend.read(privateKeyKey);
     if (seedB64 == null) {
       throw KeyUnavailableException(
-        'ed25519 private key not found in Keychain',
+        'ed25519 private key not found in the secure store',
         cause: 'not_found',
       );
     }
@@ -77,7 +78,7 @@ class SecureKeystore implements KeyStoreRepository {
     final seed = _tryDecodeBase64(seedB64);
     if (seed == null || seed.length != seedLength) {
       throw KeyUnavailableException(
-        'ed25519 private key in Keychain is corrupted',
+        'ed25519 private key in the secure store is corrupted',
         cause: 'corrupted',
       );
     }
