@@ -36,6 +36,7 @@ import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dar
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
 import 'package:qcopy_app/presentation/shared/widgets/missed_files_banner.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
@@ -147,102 +148,107 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
     final asyncState = ref.watch(assistantNotifierProvider);
     final assistantData = asyncState.valueOrNull;
-    final downloads =
-        ref.watch(downloadStatesProvider).value ?? const <String, DownloadState>{};
+    final downloads = ref.watch(downloadStatesProvider).value ??
+        const <String, DownloadState>{};
 
     // Chat alignment rule input: THIS device's id; null while unpaired /
     // not loaded → every bubble degrades to "other device" (left).
     final myDeviceId = ref.watch(myDeviceIdProvider);
 
     _consumeFocus(focusKey);
-    return Scaffold(
-      appBar: AppBar(
-        // Chat redesign: the TitleBar carries no app wordmark — the
-        // connection state is the dot in the leading slot.
-        leading: ConnectionStatusDot(
-          onRetry: () {
-            // Session-level reconnect lands with the app-startup wiring
-            // (T-37); pull-to-refresh below remains the manual fallback.
-          },
-          onRepair: () =>
-              Navigator.of(context).pushNamed(pairingEntryRoute()),
-        ),
-        actions: [
-          Semantics(
-            label: l10n.assistantSearchTooltip,
-            button: true,
-            child: IconButton(
-              key: const Key('assistant_search_toggle'),
-              icon: const Icon(Icons.search),
-              tooltip: l10n.assistantSearchTooltip,
-              onPressed: _openSearchDialog,
-            ),
-          ),
-          AssistantFilterDropdown(
-            filter: assistantData?.filter ?? AssistantFilter.all,
-            onSelected: (next) {
-              final current =
-                  ref.read(assistantNotifierProvider).valueOrNull?.filter;
-              if (current != null && next != current) {
-                ref.read(assistantNotifierProvider.notifier).applyFilter(next);
-              }
+    return QCopyStyleScope.fluent(
+      child: Scaffold(
+        appBar: AppBar(
+          // Chat redesign: the TitleBar carries no app wordmark — the
+          // connection state is the dot in the leading slot.
+          leading: ConnectionStatusDot(
+            onRetry: () {
+              // Session-level reconnect lands with the app-startup wiring
+              // (T-37); pull-to-refresh below remains the manual fallback.
             },
+            onRepair: () =>
+                Navigator.of(context).pushNamed(pairingEntryRoute()),
           ),
-          Semantics(
-            label: l10n.assistantSettingsTooltip,
-            button: true,
-            child: IconButton(
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: l10n.assistantSettingsTooltip,
-              onPressed: () =>
-                  Navigator.of(context).pushNamed(Routes.settings),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          const MissedFilesBanner(),
-          asyncState.when(
-            loading: () => const Expanded(child: AssistantSkeleton()),
-            error: (error, _) => Expanded(
-              child: AssistantErrorPlaceholder(
-                onRetry: () => ref
-                    .read(assistantNotifierProvider.notifier)
-                    .reload(),
+          actions: [
+            Semantics(
+              label: l10n.assistantSearchTooltip,
+              button: true,
+              child: IconButton(
+                key: const Key('assistant_search_toggle'),
+                icon: const Icon(Icons.search),
+                tooltip: l10n.assistantSearchTooltip,
+                onPressed: _openSearchDialog,
               ),
             ),
-            data: (state) => Expanded(
-              child: _buildStream(context, l10n, state, myDeviceId, downloads),
+            AssistantFilterDropdown(
+              filter: assistantData?.filter ?? AssistantFilter.all,
+              onSelected: (next) {
+                final current =
+                    ref.read(assistantNotifierProvider).valueOrNull?.filter;
+                if (current != null && next != current) {
+                  ref
+                      .read(assistantNotifierProvider.notifier)
+                      .applyFilter(next);
+                }
+              },
             ),
-          ),
-        ],
-      ),
-      // A4 sending partition pinned above the composer so in-flight sends
-      // stay visible even with an empty cache (chat "sending…" position).
-      // AnimatedSize: the partition grows/shrinks with every send — animating
-      // it keeps the composer from jumping (the reported send "flash").
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedSize(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            alignment: Alignment.bottomCenter,
-            child: assistantData == null
-                ? const SizedBox(width: double.infinity)
-                : AssistantSendingSection(
-                    entries: assistantData.sending,
-                    onRetry:
-                        ref.read(assistantNotifierProvider.notifier).retrySend,
-                  ),
-          ),
-          AssistantInputBar(
-            onSend: _sendText,
-            onSendImages: _sendImages,
-            onSendFiles: _sendFiles,
-          ),
-        ],
+            Semantics(
+              label: l10n.assistantSettingsTooltip,
+              button: true,
+              child: IconButton(
+                icon: const Icon(Icons.settings_outlined),
+                tooltip: l10n.assistantSettingsTooltip,
+                onPressed: () =>
+                    Navigator.of(context).pushNamed(Routes.settings),
+              ),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            const MissedFilesBanner(),
+            asyncState.when(
+              loading: () => const Expanded(child: AssistantSkeleton()),
+              error: (error, _) => Expanded(
+                child: AssistantErrorPlaceholder(
+                  onRetry: () =>
+                      ref.read(assistantNotifierProvider.notifier).reload(),
+                ),
+              ),
+              data: (state) => Expanded(
+                child:
+                    _buildStream(context, l10n, state, myDeviceId, downloads),
+              ),
+            ),
+          ],
+        ),
+        // A4 sending partition pinned above the composer so in-flight sends
+        // stay visible even with an empty cache (chat "sending…" position).
+        // AnimatedSize: the partition grows/shrinks with every send — animating
+        // it keeps the composer from jumping (the reported send "flash").
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              alignment: Alignment.bottomCenter,
+              child: assistantData == null
+                  ? const SizedBox(width: double.infinity)
+                  : AssistantSendingSection(
+                      entries: assistantData.sending,
+                      onRetry: ref
+                          .read(assistantNotifierProvider.notifier)
+                          .retrySend,
+                    ),
+            ),
+            AssistantInputBar(
+              onSend: _sendText,
+              onSendImages: _sendImages,
+              onSendFiles: _sendFiles,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -255,8 +261,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     Map<String, DownloadState> downloads,
   ) {
     final notifier = ref.read(assistantNotifierProvider.notifier);
-    final hasQueryOrFilter = state.activeQuery.isNotEmpty ||
-        state.filter != AssistantFilter.all;
+    final hasQueryOrFilter =
+        state.activeQuery.isNotEmpty || state.filter != AssistantFilter.all;
 
     if (!state.hasVisibleItems) {
       if (hasQueryOrFilter) {
@@ -327,8 +333,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     final rowKey = _rowKeys.putIfAbsent(item.dedupHash, GlobalKey.new);
     // Image preview (thumbnail / inline payload / own send), null when the
     // clip has none — the bubble degrades to its glyph placeholder.
-    final preview =
-        ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull;
+    final preview = ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull;
     return Dismissible(
       key: Key('dismiss_${item.dedupHash}'),
       direction: DismissDirection.horizontal,
@@ -362,12 +367,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         onOpen: () => _openItem(item, preview),
         onLongPress: () => _openMenu(l10n, item),
         onDownload: () => unawaited(_downloadThenSaveAs(item)),
-        onCancelDownload: () => ref
-            .read(mobileDownloadServiceProvider)
-            .cancel(item),
-        onRetryDownload: () => ref
-            .read(mobileDownloadServiceProvider)
-            .download(item),
+        onCancelDownload: () =>
+            ref.read(mobileDownloadServiceProvider).cancel(item),
+        onRetryDownload: () =>
+            ref.read(mobileDownloadServiceProvider).download(item),
       ),
     );
   }
@@ -416,20 +419,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     final l10n = AppLocalizations.of(context)!;
     final name = _displayName(item);
     if (preview != null && preview.isNotEmpty) {
-      final ok = await ref
-          .read(openClipProvider)
-          .openBytes(preview, filename: name);
+      final ok =
+          await ref.read(openClipProvider).openBytes(preview, filename: name);
       if (!ok) _showOpenFailed(l10n);
       return;
     }
-    final path =
-        await ref.read(mobileDownloadServiceProvider).localPath(item);
+    final path = await ref.read(mobileDownloadServiceProvider).localPath(item);
     if (path != null) {
       // Already on disk: open it — a refused launch is reported, never
       // retried through the network.
-      final ok = await ref
-          .read(openClipProvider)
-          .openLocalFile(path, filename: name);
+      final ok =
+          await ref.read(openClipProvider).openLocalFile(path, filename: name);
       if (!ok) _showOpenFailed(l10n);
       return;
     }
@@ -500,8 +500,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-                AppLocalizations.of(context)!.fileSaveFailedSnackbar),
+            content: Text(AppLocalizations.of(context)!.fileSaveFailedSnackbar),
           ),
         );
       }
@@ -543,8 +542,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ListTile(
-              leading: Icon(item.pinned ? Icons.push_pin : Icons.push_pin_outlined),
-              title: Text(item.pinned ? l10n.itemUnpinAction : l10n.itemPinAction),
+              leading:
+                  Icon(item.pinned ? Icons.push_pin : Icons.push_pin_outlined),
+              title:
+                  Text(item.pinned ? l10n.itemUnpinAction : l10n.itemPinAction),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 unawaited(notifier.togglePin(item));
@@ -580,9 +581,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   Future<void> _sendText(String text) async {
     final l10n = AppLocalizations.of(context)!;
-    final result = await ref
-        .read(assistantNotifierProvider.notifier)
-        .sendText(text);
+    final result =
+        await ref.read(assistantNotifierProvider.notifier).sendText(text);
     if (!mounted) return;
     if (result.status == SendStatus.queuedOffline) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -599,8 +599,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         .read(assistantNotifierProvider.notifier)
         .sendImageAttachments(images);
     if (!mounted) return;
-    if (results
-        .any((result) => result.status == SendStatus.queuedOffline)) {
+    if (results.any((result) => result.status == SendStatus.queuedOffline)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.sendQueuedSnackbar)),
       );
@@ -610,12 +609,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// 发送文件 flow (the "+" sheet's file entry).
   Future<void> _sendFiles(List<PickedFile> files) async {
     final l10n = AppLocalizations.of(context)!;
-    final results = await ref
-        .read(assistantNotifierProvider.notifier)
-        .sendFiles(files);
+    final results =
+        await ref.read(assistantNotifierProvider.notifier).sendFiles(files);
     if (!mounted) return;
-    if (results
-        .any((result) => result.status == SendStatus.queuedOffline)) {
+    if (results.any((result) => result.status == SendStatus.queuedOffline)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.sendQueuedSnackbar)),
       );

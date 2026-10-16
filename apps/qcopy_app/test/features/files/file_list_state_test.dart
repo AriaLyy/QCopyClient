@@ -284,8 +284,7 @@ void main() {
       expect(state.filteredFileItems.first.dedupHash, 'f1');
     });
 
-    test(
-        'filteredFileItems with FileFilterType.document shows document mimes',
+    test('filteredFileItems with FileFilterType.document shows document mimes',
         () {
       final items = [
         _fileLargeItem(hash: 'f1', mime: 'application/pdf'),
@@ -304,8 +303,7 @@ void main() {
       );
     });
 
-    test(
-        'filteredFileItems with FileFilterType.image shows image mimes', () {
+    test('filteredFileItems with FileFilterType.image shows image mimes', () {
       final items = [
         _fileLargeItem(hash: 'f1', mime: 'application/pdf'),
         _fileLargeItem(hash: 'f2', mime: 'image/png'),
@@ -318,8 +316,7 @@ void main() {
       expect(state.filteredFileItems.length, 2);
     });
 
-    test(
-        'filteredFileItems with FileFilterType.archive shows archive mimes',
+    test('filteredFileItems with FileFilterType.archive shows archive mimes',
         () {
       final items = [
         _fileLargeItem(hash: 'f1', mime: 'application/pdf'),
@@ -454,19 +451,22 @@ void main() {
 
     test('the extension decides the category when no mime arrived', () {
       expect(
-        state.copyWith(filter: FileFilterType.document)
+        state
+            .copyWith(filter: FileFilterType.document)
             .filteredFileItems
             .map((i) => i.dedupHash),
         ['a'],
       );
       expect(
-        state.copyWith(filter: FileFilterType.image)
+        state
+            .copyWith(filter: FileFilterType.image)
             .filteredFileItems
             .map((i) => i.dedupHash),
         ['b'],
       );
       expect(
-        state.copyWith(filter: FileFilterType.archive)
+        state
+            .copyWith(filter: FileFilterType.archive)
             .filteredFileItems
             .map((i) => i.dedupHash),
         ['c'],

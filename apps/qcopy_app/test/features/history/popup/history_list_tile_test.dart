@@ -8,6 +8,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/domain/usecases/text_clip_kind.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_list_tile.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -40,13 +41,17 @@ Future<void> _pumpTile(
       home: MediaQuery(
         data: MediaQueryData(textScaler: TextScaler.linear(scale)),
         child: Scaffold(
-          body: SizedBox(
-            width: 380,
-            child: HistoryListTile(
-              item: item,
-              onSelect: () {},
-              onTogglePin: onTogglePin ?? () {},
-              onDelete: () {},
+          // Host the row the way production does: HistoryPopupPage scopes the
+          // Fluent family and the row resolves its profile from that scope.
+          body: QCopyStyleScope.fluent(
+            child: SizedBox(
+              width: 380,
+              child: HistoryListTile(
+                item: item,
+                onSelect: () {},
+                onTogglePin: onTogglePin ?? () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -58,7 +63,8 @@ Future<void> _pumpTile(
 
 void main() {
   for (final scale in [1.0, 1.5, 2.0, 3.0]) {
-    testWidgets('text scale $scale keeps the row at 56 px and overflows '
+    testWidgets(
+        'text scale $scale keeps the row at 56 px and overflows '
         'nothing', (tester) async {
       final reported = <String>[];
       final previous = FlutterError.onError;
@@ -72,7 +78,8 @@ void main() {
     });
   }
 
-  testWidgets('the action slot is reserved, and a faded action cannot be '
+  testWidgets(
+      'the action slot is reserved, and a faded action cannot be '
       'clicked', (tester) async {
     var pins = 0;
     await _pumpTile(tester, _text('https://ccswitch.io/zh/'),

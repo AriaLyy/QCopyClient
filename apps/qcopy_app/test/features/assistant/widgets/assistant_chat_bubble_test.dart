@@ -146,7 +146,8 @@ void main() {
     expect(find.text('IMG_0001.png'), findsOneWidget);
   });
 
-  testWidgets('an image item without preview bytes degrades to the glyph '
+  testWidgets(
+      'an image item without preview bytes degrades to the glyph '
       'placeholder', (tester) async {
     await pumpBubble(
       tester,
@@ -164,7 +165,8 @@ void main() {
     expect(find.byIcon(Icons.image_outlined), findsOneWidget);
   });
 
-  testWidgets('a file_small image payload with an inline preview renders '
+  testWidgets(
+      'a file_small image payload with an inline preview renders '
       'picture + filename', (tester) async {
     await pumpBubble(
       tester,

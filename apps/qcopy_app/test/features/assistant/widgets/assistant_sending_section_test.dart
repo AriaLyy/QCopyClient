@@ -45,7 +45,8 @@ void main() {
         find.byKey(Key('sending_progress_$id')),
       );
 
-  testWidgets('an uploading entry renders the WeChat-style card: ring with '
+  testWidgets(
+      'an uploading entry renders the WeChat-style card: ring with '
       'the percent inside, filename and size', (tester) async {
     await pumpSections(tester, const [
       SendQueueEntry(
@@ -66,7 +67,8 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
-  testWidgets('an active entry without a fraction renders an indeterminate '
+  testWidgets(
+      'an active entry without a fraction renders an indeterminate '
       'ring and no percent text', (tester) async {
     await pumpSections(tester, const [
       SendQueueEntry(
@@ -107,8 +109,7 @@ void main() {
     expect(retried, 'send-3');
   });
 
-  testWidgets('a queued-offline entry shows the queue glyph',
-      (tester) async {
+  testWidgets('a queued-offline entry shows the queue glyph', (tester) async {
     await pumpSections(tester, const [
       SendQueueEntry(
         id: 'send-4',

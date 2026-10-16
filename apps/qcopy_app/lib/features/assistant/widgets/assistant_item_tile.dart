@@ -1,6 +1,11 @@
 /// T-31 list item tile (UI design §3): 64dp row (76dp while downloading)
 /// with leading type visual, payload + meta lines, PIN indicator and the
 /// lazy-download badge; copy pulse (A3) and A10 staggered entrance.
+///
+/// Row decoration, the two-line body and inline icon actions come from the
+/// shared tile parts (qcopyTileDecoration / QCopyTileBody /
+/// QCopyTileActionButton), so selection & hover read identically across
+/// every list surface; the 64/76 mobile row spec stays pinned here.
 library;
 
 import 'package:flutter/material.dart';
@@ -8,6 +13,7 @@ import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// One history row.
@@ -54,7 +60,8 @@ class AssistantItemTile extends StatefulWidget {
   /// Whether this row animates the A10 staggered entrance.
   final bool animateEntrance;
 
-  /// Position in the entrance stagger (delay = index * 40ms, cap 8).
+  /// Position in the entrance stagger (delay = index * staggerStep, cap
+  /// [QCopyMotion.staggerMaxRows]).
   final int entranceIndex;
 
   /// Whether the row holds the notification-tap focus highlight (AC-T34-2:
@@ -70,8 +77,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entrance = AnimationController(
     vsync: this,
-    // A10: one entrance = 200ms (UI design §3 动效).
-    duration: const Duration(milliseconds: 200),
+    // A10: one entrance (UI design §3 动效).
+    duration: QCopyMotion.normal,
   );
 
   bool _pulse = false;
@@ -80,11 +87,9 @@ class _AssistantItemTileState extends State<AssistantItemTile>
   void initState() {
     super.initState();
     if (widget.animateEntrance) {
-      // A10 stagger: 40ms interval per row, capped at 8 rows.
-      const cap = 8;
-      final delay = Duration(
-        milliseconds: 40 * widget.entranceIndex.clamp(0, cap),
-      );
+      // A10 stagger: one [QCopyMotion.staggerStep] per row, capped.
+      final delay = QCopyMotion.staggerStep *
+          widget.entranceIndex.clamp(0, QCopyMotion.staggerMaxRows);
       Future.delayed(delay, _entrance.forward);
     } else {
       _entrance.value = 1;
@@ -101,7 +106,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
     setState(() => _pulse = true);
     widget.onCopy();
     // Pulse window: the highlight fades back after the animation window.
-    Future.delayed(const Duration(milliseconds: 700), () {
+    Future.delayed(QCopyMotion.copyPulse, () {
       if (mounted) setState(() => _pulse = false);
     });
   }
@@ -138,11 +143,12 @@ class _AssistantItemTileState extends State<AssistantItemTile>
         opacity: CurvedAnimation(parent: _entrance, curve: Curves.easeOut),
         child: AnimatedContainer(
           key: Key('tile_highlight_${item.dedupHash}'),
-          duration: const Duration(milliseconds: 300),
-          decoration: BoxDecoration(
-            color: (_pulse || widget.highlighted)
-                ? theme.colorScheme.secondaryContainer
-                : Colors.transparent,
+          duration: QCopyMotion.normal,
+          // Pulse / focus highlight render through the shared row
+          // decoration so the wash matches every other list surface.
+          decoration: qcopyTileDecoration(
+            context,
+            selected: _pulse || widget.highlighted,
           ),
           child: InkWell(
             onTap: _handleCopy,
@@ -158,36 +164,15 @@ class _AssistantItemTileState extends State<AssistantItemTile>
                   _leading(l10n, theme, item),
                   SizedBox(width: QCopySpacing.space3),
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _label.isEmpty ? _typeLabel(l10n, item) : _label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: QCopyTypographyCompact.titleMd,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        SizedBox(height: QCopySpacing.space1),
-                        Text(
-                          '${item.sourceDevice ?? ''} · '
+                    child: QCopyTileBody(
+                      primary: _label.isEmpty ? _typeLabel(l10n, item) : _label,
+                      secondary: '${item.sourceDevice ?? ''} · '
                           '${_formatTs(item.serverTs)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: QCopyTypographyCompact.bodySm,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                   if (item.pinned) ...[
                     Icon(Icons.push_pin,
-                        size: QCopyTypographyCompact.titleMd,
+                        size: QCopyIconSize.md,
                         color: theme.colorScheme.primary),
                     SizedBox(width: QCopySpacing.space2),
                   ],
@@ -219,7 +204,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
             color: theme.colorScheme.surfaceContainerHighest,
           ),
           child: Icon(Icons.image_outlined,
-              size: QCopyTypographyCompact.displaySm,
+              size: QCopyIconSize.lg,
               color: theme.brightness == Brightness.light
                   ? QCopyColors.fileTypeImageLight
                   : QCopyColors.fileTypeImageDark),
@@ -252,10 +237,7 @@ class _AssistantItemTileState extends State<AssistantItemTile>
       case DownloadStatus.queued:
         return Text(
           l10n.itemFileQueued,
-          style: TextStyle(
-            fontSize: QCopyTypographyCompact.bodySm,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: theme.textTheme.bodySmall,
         );
       case DownloadStatus.running:
         final percent = ((download?.fraction ?? 0) * 100).round();
@@ -264,25 +246,20 @@ class _AssistantItemTileState extends State<AssistantItemTile>
           children: [
             Text(
               l10n.itemFileDownloading(percent),
-              style: TextStyle(
-                fontSize: QCopyTypographyCompact.bodySm,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodySmall,
             ),
-            IconButton(
+            QCopyTileActionButton(
+              icon: Icons.close,
               tooltip: l10n.itemFileCancel,
-              icon: const Icon(Icons.close),
-              onPressed: widget.onCancelDownload,
+              onPressed: widget.onCancelDownload ?? () {},
             ),
           ],
         );
       case DownloadStatus.done:
         return Text(
           l10n.itemFileDone,
-          style: TextStyle(
-            fontSize: QCopyTypographyCompact.bodySm,
-            color: theme.colorScheme.primary,
-          ),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.primary),
         );
       case DownloadStatus.failed:
         return TextButton(
@@ -318,8 +295,8 @@ class _AssistantItemTileState extends State<AssistantItemTile>
   String _formatTs(int millis) {
     final dt = DateTime.fromMillisecondsSinceEpoch(millis);
     final now = DateTime.now();
-    final sameDay = dt.year == now.year && dt.month == now.month &&
-        dt.day == now.day;
+    final sameDay =
+        dt.year == now.year && dt.month == now.month && dt.day == now.day;
     String two(int v) => v.toString().padLeft(2, '0');
     final clock = '${two(dt.hour)}:${two(dt.minute)}';
     return sameDay ? clock : '${two(dt.month)}-${two(dt.day)} $clock';

@@ -79,8 +79,7 @@ class FakeLocalStore implements LocalStore {
   @override
   Future<List<RecentItem>> getRecent(int limit) async {
     if (failGetRecent) throw StateError('store down');
-    final sorted = [...items]
-      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    final sorted = [...items]..sort((a, b) => b.serverTs.compareTo(a.serverTs));
     return sorted.take(limit).toList();
   }
 
@@ -278,8 +277,8 @@ ClipSendService _sendService(ScriptedPush push) {
 }
 
 class _Harness {
-  _Harness(this.container, this.store, this.push, this.downloads,
-      this.picker, this.clipboard, this.pinChannel, this.resync);
+  _Harness(this.container, this.store, this.push, this.downloads, this.picker,
+      this.clipboard, this.pinChannel, this.resync);
 
   final ProviderContainer container;
   final FakeLocalStore store;
@@ -321,8 +320,7 @@ Future<_Harness> _pump(
     resumeClipReaderProvider.overrideWithValue(reader ?? _InertReader()),
     if (sessionConfig != null)
       loadedSessionConfigProvider.overrideWith((ref) => sessionConfig),
-    if (previews != null)
-      imagePreviewStoreProvider.overrideWithValue(previews),
+    if (previews != null) imagePreviewStoreProvider.overrideWithValue(previews),
     if (openClip != null) openClipProvider.overrideWithValue(openClip),
     assistantResyncProvider.overrideWithValue(() async {
       resync.calls++;
@@ -352,8 +350,8 @@ Future<_Harness> _pump(
   );
   await tester.pump();
   await tester.pump();
-  return _Harness(container, store, push, downloads, picker, clipboard,
-      pinChannel, resync);
+  return _Harness(
+      container, store, push, downloads, picker, clipboard, pinChannel, resync);
 }
 
 const textItem = RecentItem(
@@ -429,7 +427,8 @@ void main() {
         )
         .isMine;
 
-    testWidgets('renders every history item as a chat bubble; an unloaded '
+    testWidgets(
+        'renders every history item as a chat bubble; an unloaded '
         'session config degrades every bubble to "other device" (left)',
         (tester) async {
       await _pump(tester, items: const [textItem, pinnedItem]);
@@ -445,7 +444,8 @@ void main() {
       expect(isMine(tester, 'p1'), isFalse);
     });
 
-    testWidgets('alignment rule: this device\'s sends align right, other '
+    testWidgets(
+        'alignment rule: this device\'s sends align right, other '
         'devices\' items align left', (tester) async {
       await _pump(
         tester,
@@ -462,8 +462,7 @@ void main() {
         (tester) async {
       await _pump(tester, items: const [textItem]);
 
-      final meta =
-          tester.widget<Text>(find.byKey(const Key('bubble_meta_t1')));
+      final meta = tester.widget<Text>(find.byKey(const Key('bubble_meta_t1')));
       expect(meta.data, isNot(contains('win-pc')));
       expect(meta.data, matches(RegExp(r'^(\d{2}-\d{2} )?\d{2}:\d{2}$')));
     });
@@ -477,10 +476,12 @@ void main() {
         resolveBaseDir: () async =>
             throw StateError('memory-only store in widget tests'),
       );
-      await previews.write('i1', base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
-        '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      ));
+      await previews.write(
+          'i1',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+            '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          ));
 
       await _pump(tester, items: const [imageItem], previews: previews);
 
@@ -489,7 +490,8 @@ void main() {
       expect(find.text('IMG_0001.png'), findsOneWidget);
     });
 
-    testWidgets('a successful send appears on the right at once (BR-M04 '
+    testWidgets(
+        'a successful send appears on the right at once (BR-M04 '
         'local echo — the hub never echoes back)', (tester) async {
       final harness = await _pump(
         tester,
@@ -503,9 +505,12 @@ void main() {
       await tester.tap(find.byIcon(Icons.send));
       await tester.pumpAndSettle();
 
-      final hash =
-          harness.container.read(assistantNotifierProvider).value!.items.single
-              .dedupHash;
+      final hash = harness.container
+          .read(assistantNotifierProvider)
+          .value!
+          .items
+          .single
+          .dedupHash;
       expect(find.text('sent by me'), findsOneWidget);
       expect(find.byKey(Key('bubble_$hash')), findsOneWidget);
       expect(isMine(tester, hash), isTrue);
@@ -522,7 +527,8 @@ void main() {
       expect(find.byType(Dismissible), findsNothing);
     });
 
-    testWidgets('chat order: newest message sits at the bottom of the '
+    testWidgets(
+        'chat order: newest message sits at the bottom of the '
         'transcript and copy never re-sorts (A3)', (tester) async {
       final harness = await _pump(
         tester,
@@ -551,7 +557,8 @@ void main() {
   });
 
   group('AC-T31-1 assistant page data + UE states', () {
-    testWidgets('the AppBar search icon opens the SmartDialog popup; a '
+    testWidgets(
+        'the AppBar search icon opens the SmartDialog popup; a '
         'non-matching query filters the stream, dismissal restores it',
         (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
@@ -665,16 +672,19 @@ void main() {
       expect(highlight('t1'), Colors.transparent);
     });
 
-    testWidgets('tapping an image bubble opens it with the system viewer '
+    testWidgets(
+        'tapping an image bubble opens it with the system viewer '
         'from the local preview (AC-T31-2)', (tester) async {
       final previews = ImagePreviewStore(
         resolveBaseDir: () async =>
             throw StateError('memory-only store in widget tests'),
       );
-      await previews.write('i1', base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
-        '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      ));
+      await previews.write(
+          'i1',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+            '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          ));
       final opener = _RecordingOpenClip();
       final harness = await _pump(
         tester,
@@ -696,7 +706,8 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('tapping a file bubble downloads it first, then opens it '
+    testWidgets(
+        'tapping a file bubble downloads it first, then opens it '
         '(one tap, no second step)', (tester) async {
       final opener = _RecordingOpenClip();
       final harness =
@@ -738,7 +749,8 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('text bubbles still copy on tap (the open route is for '
+    testWidgets(
+        'text bubbles still copy on tap (the open route is for '
         'image / file clips only)', (tester) async {
       final opener = _RecordingOpenClip();
       final harness =
@@ -791,7 +803,8 @@ void main() {
       expect(harness.store.items, hasLength(1));
     });
 
-    testWidgets('long-press opens the context menu; pin moves the item to '
+    testWidgets(
+        'long-press opens the context menu; pin moves the item to '
         'the pinned section', (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
 
@@ -808,9 +821,11 @@ void main() {
       expect(harness.pinChannel.sent, hasLength(1));
       final envelope = harness.pinChannel.sent.single;
       expect(envelope.type, MessageType.pin);
-      expect(envelope.payload, isA<PinPayload>()
-          .having((p) => p.recordId, 'recordId', 't1')
-          .having((p) => p.pinned, 'pinned', true));
+      expect(
+          envelope.payload,
+          isA<PinPayload>()
+              .having((p) => p.recordId, 'recordId', 't1')
+              .having((p) => p.pinned, 'pinned', true));
 
       // Pinned items render before the unpinned ones in the merged chat
       // stream (pinned first in the merged list → bottom in the reversed
@@ -818,7 +833,8 @@ void main() {
       expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
     });
 
-    testWidgets('file badge lifecycle: download → done (state text only, '
+    testWidgets(
+        'file badge lifecycle: download → done (state text only, '
         'identical to the pre-redesign tile)', (tester) async {
       final harness = await _pump(tester, items: const [fileItem]);
 
@@ -870,7 +886,8 @@ void main() {
   });
 
   group('chat composer', () {
-    testWidgets('typing + send pushes the text; the composer stays mounted '
+    testWidgets(
+        'typing + send pushes the text; the composer stays mounted '
         'and cleared', (tester) async {
       final harness = await _pump(tester);
 
@@ -924,7 +941,8 @@ void main() {
       expect(find.text('later'), findsOneWidget);
     });
 
-    testWidgets('the "+" sheet 发送文件 entry sends the picked file at once '
+    testWidgets(
+        'the "+" sheet 发送文件 entry sends the picked file at once '
         '(no second send tap)', (tester) async {
       final harness = await _pump(
         tester,
@@ -945,7 +963,8 @@ void main() {
       expect(find.text('a.pdf'), findsOneWidget);
     });
 
-    testWidgets('the "+" sheet 发送图片 entry sends the bytes straight after '
+    testWidgets(
+        'the "+" sheet 发送图片 entry sends the bytes straight after '
         'the pick', (tester) async {
       final harness = await _pump(
         tester,
@@ -978,7 +997,8 @@ void main() {
       expect(payload.body.text, isNull);
     });
 
-    testWidgets('resume instant-read fills the composer as a DRAFT — the '
+    testWidgets(
+        'resume instant-read fills the composer as a DRAFT — the '
         'subtle hint shows and nothing is sent until the user taps send',
         (tester) async {
       final harness = await _pump(
@@ -992,8 +1012,7 @@ void main() {
       expect(harness.push.payloads, isEmpty);
 
       // The foreground return that triggers the instant read.
-      tester.binding
-          .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       await tester.pump();
 
@@ -1005,12 +1024,12 @@ void main() {
       expect(harness.push.payloads, isEmpty);
     });
 
-    testWidgets('an inert reader leaves the composer empty (degradation '
+    testWidgets(
+        'an inert reader leaves the composer empty (degradation '
         'when the instant-read seam cannot resolve)', (tester) async {
       await _pump(tester);
 
-      tester.binding
-          .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
       expect(find.byKey(const Key('assistant_draft_hint')), findsNothing);
@@ -1019,7 +1038,8 @@ void main() {
   });
 
   group('AC-T31-6 filters (AppBar placement) + banner', () {
-    testWidgets('the filter toggle opens the dropdown; a type filter '
+    testWidgets(
+        'the filter toggle opens the dropdown; a type filter '
         'narrows the stream', (tester) async {
       await _pump(tester, items: const [textItem, fileItem]);
 
@@ -1062,7 +1082,8 @@ void main() {
 
   group('entrance fade (fresh messages animate, the primed stream does not)',
       () {
-    testWidgets('a newly arrived item fades in; existing bubbles render '
+    testWidgets(
+        'a newly arrived item fades in; existing bubbles render '
         'settled', (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
       harness.store.upsert(newerTextItem);
@@ -1082,9 +1103,7 @@ void main() {
       expect(opacityOf('t1'), 1.0);
 
       // The new bubble arrives (echo / receive), then the stream reloads.
-      await harness.container
-          .read(assistantNotifierProvider.notifier)
-          .reload();
+      await harness.container.read(assistantNotifierProvider.notifier).reload();
       await tester.pump();
 
       expect(opacityOf('t2'), 0.0);
@@ -1096,7 +1115,8 @@ void main() {
   });
 
   group('AC-T34-2 notification-tap focus (跳文件助手并定位)', () {
-    testWidgets('a focus key pulses the matching bubble, then fades and '
+    testWidgets(
+        'a focus key pulses the matching bubble, then fades and '
         'resets', (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
 
@@ -1147,7 +1167,8 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('the filter dropdown exposes button + selected state on '
+    testWidgets(
+        'the filter dropdown exposes button + selected state on '
         'the anchor and the menu items', (tester) async {
       final handle = tester.ensureSemantics();
       await _pump(tester, items: const [textItem]);
@@ -1156,7 +1177,8 @@ void main() {
       // filter.
       final anchor = tester.getSemantics(find.bySemanticsLabel('Filter'));
       expect(anchor.getSemanticsData().hasFlag(SemanticsFlag.isButton), isTrue);
-      expect(anchor.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isFalse);
+      expect(
+          anchor.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isFalse);
 
       await tester.tap(find.byKey(const Key('assistant_filter_toggle')));
       await tester.pumpAndSettle();
@@ -1168,7 +1190,8 @@ void main() {
 
       final files = tester.getSemantics(find.bySemanticsLabel('Files'));
       expect(files.getSemanticsData().hasFlag(SemanticsFlag.isButton), isTrue);
-      expect(files.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isFalse);
+      expect(
+          files.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isFalse);
       handle.dispose();
     });
 

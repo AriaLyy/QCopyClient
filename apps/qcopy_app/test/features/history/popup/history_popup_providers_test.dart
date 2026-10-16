@@ -206,7 +206,9 @@ void main() {
       expect(state.hasNoResults, isFalse);
     });
 
-    test('filteredItems returns all when query is empty, sorted by clientTs DESC', () {
+    test(
+        'filteredItems returns all when query is empty, sorted by clientTs DESC',
+        () {
       final items = [
         _textItem(hash: 'a', text: 'A', clientTs: 100),
         _textItem(hash: 'b', text: 'B', clientTs: 300),
@@ -309,8 +311,7 @@ void main() {
       final container = _container(store: store, clipboard: clipboard);
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       await _read(container);
       final item = store.items.first;
 
@@ -328,8 +329,7 @@ void main() {
       final container = _container(store: store, clipboard: clipboard);
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       // Before: B (2000) is above A (1000)
@@ -351,8 +351,7 @@ void main() {
       final container = _container(store: store, clipboard: clipboard);
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       final before = store.items.first.clientTs;
@@ -375,22 +374,19 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       await _read(container);
 
       // Set query — filter NOT applied yet (within debounce window).
       notifier.setQuery('apple');
-      final before =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final before = container.read(clipHistoryNotifierProvider).requireValue;
       expect(before.filteredItems.length, 2,
           reason: 'Filter should not apply before debounce fires');
 
       // Wait for debounce.
       await Future<void>.delayed(const Duration(milliseconds: 250));
 
-      final after =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final after = container.read(clipHistoryNotifierProvider).requireValue;
       expect(after.filteredItems.length, 1);
       expect(after.filteredItems.first.dedupHash, 'a');
     });
@@ -406,8 +402,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       var state = await _read(container);
 
       // Manually set query state.
@@ -432,15 +427,13 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
       final item = state.items.first;
 
       await notifier.togglePin(item);
 
-      final updated =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final updated = container.read(clipHistoryNotifierProvider).requireValue;
       expect(updated.items.first.pinned, isTrue);
       expect(updated.pinnedItems.first.dedupHash, 'a');
       expect(store.items.first.pinned, isTrue);
@@ -459,8 +452,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       await notifier.togglePin(state.items.first);
@@ -490,14 +482,12 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       await notifier.togglePin(state.items.first);
 
-      final updated =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final updated = container.read(clipHistoryNotifierProvider).requireValue;
       expect(updated.items.first.pinned, isFalse,
           reason: 'hub-first: the local flag must not flip on channel failure');
       expect(store.items.first.pinned, isFalse);
@@ -516,14 +506,12 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       await notifier.togglePin(state.items.first);
 
-      final updated =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final updated = container.read(clipHistoryNotifierProvider).requireValue;
       expect(updated.items.first.pinned, isFalse);
       expect(updated.pinnedItems, isEmpty);
       expect((channel.sent.single.payload as PinPayload).pinned, isFalse);
@@ -544,8 +532,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       await notifier.delete(state.items.first);
@@ -578,8 +565,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       await notifier.delete(state.items.first);
@@ -603,14 +589,12 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       final state = await _read(container);
 
       await notifier.delete(state.items.first);
 
-      final updated =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final updated = container.read(clipHistoryNotifierProvider).requireValue;
       expect(updated.items.length, 1);
       expect(store.items.length, 1);
     });
@@ -643,8 +627,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       await _read(container);
 
       notifier.setOffline(true);
@@ -667,16 +650,14 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier =
-          container.read(clipHistoryNotifierProvider.notifier);
+      final notifier = container.read(clipHistoryNotifierProvider.notifier);
       await _read(container);
       notifier.setOffline(true);
 
       // Search still works offline.
       notifier.clearSearch();
       await Future<void>.delayed(Duration.zero);
-      final state =
-          container.read(clipHistoryNotifierProvider).requireValue;
+      final state = container.read(clipHistoryNotifierProvider).requireValue;
       expect(state.filteredItems.length, 2);
     });
   });

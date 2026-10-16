@@ -75,7 +75,8 @@ void main() {
       expect(http.callsFor(key), hasLength(3));
     });
 
-    test('offline (unpaired deps): a download attempt settles as a RETRYABLE '
+    test(
+        'offline (unpaired deps): a download attempt settles as a RETRYABLE '
         'NETWORK_ERROR failure, never a crash', () async {
       final key = await keyOf(List<int>.generate(64, (i) => i));
       final store = _FakeLocalStore([fileItem(key)]);
@@ -99,7 +100,8 @@ void main() {
       expect(dl.isRetryable, isTrue);
     });
 
-    test('AC-T35-1 lazy rule: list load triggers NO download, and the seam '
+    test(
+        'AC-T35-1 lazy rule: list load triggers NO download, and the seam '
         'constructs fault-isolated while unpaired', () async {
       final store = _FakeLocalStore([
         fileItem(await keyOf(List<int>.generate(32, (i) => i))),

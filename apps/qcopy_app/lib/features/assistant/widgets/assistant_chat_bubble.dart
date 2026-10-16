@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -101,7 +102,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entrance = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    duration: QCopyMotion.normal,
   );
 
   bool _pulse = false;
@@ -133,7 +134,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
     setState(() => _pulse = true);
     widget.onCopy();
     // Pulse window: the highlight fades back after the animation window.
-    Future.delayed(const Duration(milliseconds: 700), () {
+    Future.delayed(QCopyMotion.copyPulse, () {
       if (mounted) setState(() => _pulse = false);
     });
   }
@@ -143,6 +144,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final style = QCopyStyleProfile.of(context);
     final item = widget.item;
     final download = widget.downloadState;
     final isFile = item.type == ClipItemType.fileSmall ||
@@ -155,17 +157,18 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
 
     // Bubble colour roles: no hardcoded hex — surfaceContainerHighest for
     // received, primary container for this device's sends.
-    final bubbleColor =
-        widget.isMine ? scheme.primaryContainer : scheme.surfaceContainerHighest;
+    final bubbleColor = widget.isMine
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerHighest;
     final onBubble =
         widget.isMine ? scheme.onPrimaryContainer : scheme.onSurface;
     final metaColor = widget.isMine
-        ? scheme.onPrimaryContainer.withValues(alpha: 0.7)
+        ? scheme.onPrimaryContainer.withValues(alpha: QCopyAlpha.accentMuted)
         : scheme.onSurfaceVariant;
 
     // Tail-side corner is smaller (chat tail); everything else full radius.
     final tailRadius = QCopyRadius.xs;
-    final fullRadius = QCopyRadius.lg;
+    final fullRadius = style.bubbleRadius;
     final radius = BorderRadius.only(
       topLeft: Radius.circular(widget.isMine ? fullRadius : tailRadius),
       topRight: Radius.circular(widget.isMine ? tailRadius : fullRadius),
@@ -196,7 +199,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
         opacity: CurvedAnimation(parent: _entrance, curve: Curves.easeOut),
         child: AnimatedContainer(
           key: Key('bubble_highlight_${item.dedupHash}'),
-          duration: const Duration(milliseconds: 300),
+          duration: QCopyMotion.normal,
           decoration: BoxDecoration(
             color: (_pulse || widget.highlighted)
                 ? theme.colorScheme.secondaryContainer
@@ -218,7 +221,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                 onTap: _handleTap,
                 onLongPress: widget.onLongPress,
                 onSecondaryTap: widget.onLongPress,
-                radius: QCopyRadius.lg * 4,
+                radius: style.bubbleRadius * 4,
                 borderRadius: radius,
                 child: isFileCard
                     ? Column(
@@ -236,8 +239,8 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                             ),
                             decoration: BoxDecoration(
                               color: scheme.surface,
-                              borderRadius: const BorderRadius.all(
-                                Radius.circular(QCopyRadius.lg),
+                              borderRadius: BorderRadius.circular(
+                                style.cardRadius,
                               ),
                               border: Border.all(color: scheme.outlineVariant),
                             ),
@@ -247,8 +250,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                           Text(
                             key: Key('bubble_meta_${item.dedupHash}'),
                             _formatTs(item.serverTs),
-                            style: TextStyle(
-                              fontSize: QCopyTypographyCompact.caption,
+                            style: theme.textTheme.labelSmall?.copyWith(
                               color: metaColor,
                             ),
                           ),
@@ -281,8 +283,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                               // blob on the transcript (the sender identity
                               // stays in the screen-reader label instead).
                               _formatTs(item.serverTs),
-                              style: TextStyle(
-                                fontSize: QCopyTypographyCompact.caption,
+                              style: theme.textTheme.labelSmall?.copyWith(
                                 color: metaColor,
                               ),
                             ),
@@ -309,10 +310,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
         return SelectionArea(
           child: Text(
             _label.isEmpty ? _typeLabel(l10n, item) : _label,
-            style: TextStyle(
-              fontSize: QCopyTypographyCompact.bodyMd,
-              color: onBubble,
-            ),
+            style: theme.textTheme.bodyMedium?.copyWith(color: onBubble),
           ),
         );
       case ClipItemType.image:
@@ -329,8 +327,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                   _label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: QCopyTypographyCompact.caption,
+                  style: theme.textTheme.labelSmall?.copyWith(
                     color: onBubble,
                   ),
                 ),
@@ -353,7 +350,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                 color: theme.colorScheme.surfaceContainerHighest,
               ),
               child: Icon(Icons.image_outlined,
-                  size: QCopyTypographyCompact.displaySm,
+                  size: QCopyIconSize.lg,
                   color: theme.colorScheme.onSurfaceVariant),
             ),
             if (_label.isNotEmpty) ...[
@@ -362,10 +359,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                 _label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: QCopyTypographyCompact.caption,
-                  color: onBubble,
-                ),
+                style: theme.textTheme.labelSmall?.copyWith(color: onBubble),
               ),
             ],
           ],
@@ -386,8 +380,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                   _label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: QCopyTypographyCompact.caption,
+                  style: theme.textTheme.labelSmall?.copyWith(
                     color: onBubble,
                   ),
                 ),
@@ -411,7 +404,8 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
   ImageProvider? get _previewProvider {
     final bytes = widget.previewBytes;
     if (bytes == null || bytes.isEmpty) return null;
-    if (_previewSourceProvider == null || !identical(_previewSourceBytes, bytes)) {
+    if (_previewSourceProvider == null ||
+        !identical(_previewSourceBytes, bytes)) {
       _previewSourceBytes = bytes;
       _previewSourceProvider = MemoryImage(Uint8List.fromList(bytes));
     }
@@ -440,14 +434,13 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final item = widget.item;
-    final filename =
-        _label.isEmpty ? _typeLabel(l10n, item) : _label;
+    final filename = _label.isEmpty ? _typeLabel(l10n, item) : _label;
     final (icon, typeColor) = _fileTypeVisual(theme.brightness);
     final status = download?.status ?? DownloadStatus.idle;
     final subtitle = switch (status) {
       DownloadStatus.queued => l10n.itemFileQueued,
-      DownloadStatus.running => l10n.itemFileDownloading(
-          ((download?.fraction ?? 0) * 100).round()),
+      DownloadStatus.running =>
+        l10n.itemFileDownloading(((download?.fraction ?? 0) * 100).round()),
       DownloadStatus.done => l10n.itemFileDone,
       // idle/failed speak through the control slot instead.
       _ => null,
@@ -459,11 +452,11 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
           width: QCopyCompactDimens.thumbSize,
           height: QCopyCompactDimens.thumbSize,
           decoration: BoxDecoration(
-            color: typeColor.withValues(alpha: 0.12),
-            borderRadius:
-                const BorderRadius.all(Radius.circular(QCopyRadius.sm)),
+            color: typeColor.withValues(alpha: QCopyAlpha.soft),
+            borderRadius: BorderRadius.circular(
+                QCopyStyleProfile.of(context).controlRadius),
           ),
-          child: Icon(icon, size: 24, color: typeColor),
+          child: Icon(icon, size: QCopyIconSize.lg, color: typeColor),
         ),
         const SizedBox(width: QCopySpacing.space3),
         Expanded(
@@ -475,8 +468,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                 filename,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: QCopyTypographyCompact.bodySm,
+                style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: scheme.onSurface,
                 ),
@@ -487,8 +479,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: QCopyTypographyCompact.caption,
+                  style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
@@ -505,7 +496,15 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
   /// category coding in the file list tiles.
   (IconData, Color) _fileTypeVisual(Brightness brightness) {
     final name = _label.toLowerCase();
-    const imageExt = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.heic'];
+    const imageExt = [
+      '.png',
+      '.jpg',
+      '.jpeg',
+      '.gif',
+      '.webp',
+      '.bmp',
+      '.heic'
+    ];
     const archiveExt = ['.zip', '.rar', '.7z', '.tar', '.gz', '.tgz'];
     final isLight = brightness == Brightness.light;
     if (imageExt.any(name.endsWith)) {
@@ -559,8 +558,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                   Container(
                     decoration: BoxDecoration(
                       color: scheme.surfaceContainerHigh,
-                      borderRadius:
-                          BorderRadius.circular(QCopyRadius.pill),
+                      borderRadius: BorderRadius.circular(QCopyRadius.pill),
                     ),
                   ),
                   FractionallySizedBox(
@@ -568,8 +566,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
                     child: Container(
                       decoration: BoxDecoration(
                         color: scheme.primary,
-                        borderRadius:
-                            BorderRadius.circular(QCopyRadius.pill),
+                        borderRadius: BorderRadius.circular(QCopyRadius.pill),
                       ),
                     ),
                   ),
@@ -578,7 +575,7 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
             ),
             IconButton(
               tooltip: l10n.itemFileCancel,
-              icon: const Icon(Icons.close, size: 20),
+              icon: const Icon(Icons.close, size: QCopyIconSize.md),
               onPressed: widget.onCancelDownload,
             ),
           ],
@@ -596,19 +593,15 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
   String _sourcePhrase(AppLocalizations l10n, RecentItem item) {
     final device = item.sourceDevice ?? '';
     return switch (item.type) {
-      ClipItemType.text =>
-        widget.isMine
-            ? l10n.bubbleA11yMineText
-            : l10n.bubbleA11yOtherText(device),
-      ClipItemType.image =>
-        widget.isMine
-            ? l10n.bubbleA11yMineImage
-            : l10n.bubbleA11yOtherImage(device),
-      ClipItemType.fileSmall ||
-      ClipItemType.fileLarge =>
-        widget.isMine
-            ? l10n.bubbleA11yMineFile
-            : l10n.bubbleA11yOtherFile(device),
+      ClipItemType.text => widget.isMine
+          ? l10n.bubbleA11yMineText
+          : l10n.bubbleA11yOtherText(device),
+      ClipItemType.image => widget.isMine
+          ? l10n.bubbleA11yMineImage
+          : l10n.bubbleA11yOtherImage(device),
+      ClipItemType.fileSmall || ClipItemType.fileLarge => widget.isMine
+          ? l10n.bubbleA11yMineFile
+          : l10n.bubbleA11yOtherFile(device),
     };
   }
 
@@ -639,8 +632,8 @@ class _AssistantChatBubbleState extends State<AssistantChatBubble>
   String _formatTs(int millis) {
     final dt = DateTime.fromMillisecondsSinceEpoch(millis);
     final now = DateTime.now();
-    final sameDay = dt.year == now.year && dt.month == now.month &&
-        dt.day == now.day;
+    final sameDay =
+        dt.year == now.year && dt.month == now.month && dt.day == now.day;
     String two(int v) => v.toString().padLeft(2, '0');
     final clock = '${two(dt.hour)}:${two(dt.minute)}';
     return sameDay ? clock : '${two(dt.month)}-${two(dt.day)} $clock';

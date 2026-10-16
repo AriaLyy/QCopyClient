@@ -30,8 +30,7 @@ class FakeLocalStore implements LocalStore {
 
   @override
   Future<List<RecentItem>> getRecent(int limit) async {
-    final sorted = [...items]
-      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    final sorted = [...items]..sort((a, b) => b.serverTs.compareTo(a.serverTs));
     return sorted.take(limit).toList();
   }
 
@@ -98,8 +97,7 @@ Future<void> _pastUndoWindow() =>
 
 void main() {
   group('#8 assistant delete → hub DELETE after the undo window', () {
-    test('sends the DELETE envelope only after the window expires',
-        () async {
+    test('sends the DELETE envelope only after the window expires', () async {
       final store = FakeLocalStore([_item('a'), _item('b')]);
       final channel = RecordingPinChannel();
       final container = _container(store: store, channel: channel);
@@ -108,7 +106,8 @@ void main() {
       final notifier = container.read(assistantNotifierProvider.notifier);
       final state = await _read(container);
 
-      await notifier.deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
+      await notifier
+          .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
 
       // Inside the window: deleted locally, hub untouched yet.
       expect(channel.sent, isEmpty, reason: 'the undo window is still open');
@@ -145,13 +144,17 @@ void main() {
       expect(store.items.single.dedupHash, 'a',
           reason: 'the item is restored locally');
       expect(
-        container.read(assistantNotifierProvider).requireValue.items.single.dedupHash,
+        container
+            .read(assistantNotifierProvider)
+            .requireValue
+            .items
+            .single
+            .dedupHash,
         'a',
       );
     });
 
-    test('an offline channel keeps the local delete, sends nothing',
-        () async {
+    test('an offline channel keeps the local delete, sends nothing', () async {
       final store = FakeLocalStore([_item('a')]);
       final channel =
           RecordingPinChannel(failWith: PushClipException(code: 'OFFLINE'));
@@ -180,14 +183,16 @@ void main() {
       final notifier = container.read(assistantNotifierProvider.notifier);
       final state = await _read(container);
 
-      await notifier.deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
+      await notifier
+          .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
       // Supersede A's undo window with a newer delete before it expires:
       // A was NOT undone, so its DELETE must not be lost.
-      await notifier.deleteItem(state.items.firstWhere((i) => i.dedupHash == 'b'));
+      await notifier
+          .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'b'));
       await Future<void>.delayed(Duration.zero);
 
-      expect(channel.sent.map((e) => (e.payload as DeletePayload).recordId),
-          ['a'],
+      expect(
+          channel.sent.map((e) => (e.payload as DeletePayload).recordId), ['a'],
           reason: 'the superseded delete is final immediately');
 
       await _pastUndoWindow();

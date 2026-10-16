@@ -11,7 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/core/di/platform_providers.dart' show filePickerProvider;
+import 'package:qcopy_app/core/di/platform_providers.dart'
+    show filePickerProvider;
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show downloadCacheStoreProvider;
@@ -20,7 +21,6 @@ import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
-import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -209,7 +209,7 @@ void main() {
     expect(find.text('banana.zip'), findsNothing);
   });
 
-  testWidgets('filter chip changes visible items', (tester) async {
+  testWidgets('filter menu changes visible items', (tester) async {
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'doc.pdf', mime: 'application/pdf'),
       _fileLarge(hash: 'f2', filename: 'img.png', mime: 'image/png'),
@@ -225,6 +225,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // The chip row collapsed into one shared flyout: open it, pick Images.
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Images'));
     await tester.pumpAndSettle();
 
@@ -232,7 +235,8 @@ void main() {
     expect(find.text('doc.pdf'), findsNothing);
   });
 
-  testWidgets('a downloading row settles and moves its percent into the '
+  testWidgets(
+      'a downloading row settles and moves its percent into the '
       'size column', (tester) async {
     final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
     final dl = _FakeDownloadService()..hold = Completer<void>();
@@ -261,7 +265,8 @@ void main() {
     expect(find.text('42%'), findsNothing);
   });
 
-  testWidgets('the row names the file, shows its size, and carries one '
+  testWidgets(
+      'the row names the file, shows its size, and carries one '
       'command', (tester) async {
     final store = _FakeLocalStore([
       _fileLarge(
@@ -385,8 +390,7 @@ void main() {
     expect(find.text('report.pdf'), findsOneWidget);
   });
 
-  testWidgets(
-      'AC-T24-5: initialFocusKey highlights the target file',
+  testWidgets('AC-T24-5: initialFocusKey highlights the target file',
       (tester) async {
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'alpha.pdf'),

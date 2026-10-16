@@ -9,16 +9,22 @@ import 'package:flutter/gestures.dart';
 // hide ConnectionState: qcopy_sync's connection enum wins over the
 // FutureBuilder one for the #20 status assertions below.
 import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart' show PinChannel;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_states.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_list_tile.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_state_views.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -271,8 +277,7 @@ void main() {
 
       // Hover to reveal the pin button, then tap it.
       final tile = find.byType(HistoryListTile);
-      final gesture =
-          await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: tester.getCenter(tile));
       await gesture.moveTo(tester.getCenter(tile));
       await tester.pumpAndSettle();
@@ -309,8 +314,7 @@ void main() {
 
       // Hover over the "delete me" tile.
       final deleteTile = find.widgetWithText(HistoryListTile, 'delete me');
-      final gesture =
-          await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: tester.getCenter(deleteTile));
       await gesture.moveTo(tester.getCenter(deleteTile));
       await tester.pumpAndSettle();
@@ -337,7 +341,8 @@ void main() {
   });
 
   group('HistoryPopupPage (AC-T20-4: PIN section)', () {
-    testWidgets('pinned items render under Pinned header; unpinned under Recent',
+    testWidgets(
+        'pinned items render under Pinned header; unpinned under Recent',
         (tester) async {
       final store = _FakeLocalStore([
         _text('p', 'pinned item', pinned: true),
@@ -376,8 +381,7 @@ void main() {
       expect(find.byType(HistoryOfflineBar), findsNothing);
     });
 
-    testWidgets(
-        'offline bar follows the live session status stream (#20)',
+    testWidgets('offline bar follows the live session status stream (#20)',
         (tester) async {
       final status = StreamController<ConnectionStatus>();
       addTearDown(status.close);
@@ -419,6 +423,169 @@ void main() {
       // Enter animation has completed.
       expect(find.byType(HistoryPopupPage), findsOneWidget);
       expect(find.text('hello'), findsOneWidget);
+    });
+  });
+
+  group('HistoryPopupPage (style profile: one shared implementation)', () {
+    testWidgets('declares the Fluent family and renders the shared parts',
+        (tester) async {
+      final store = _FakeLocalStore([
+        _text('p', 'pinned item', pinned: true),
+        _file('f', 'report.pdf'),
+      ]);
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+        ],
+      );
+
+      final scope = tester.widget<QCopyStyleScope>(find.descendant(
+        of: find.byType(HistoryPopupPage),
+        matching: find.byType(QCopyStyleScope),
+      ));
+      expect(scope.family, QCopyStyleFamily.fluent,
+          reason: 'the popup is a Windows-Fluent surface and must scope it');
+
+      // Search field, section headers and row parts are the shared widgets —
+      // the page keeps no second implementation of any of them.
+      expect(find.byType(QCopySearchField), findsOneWidget);
+      expect(find.byType(QCopySectionHeader), findsNWidgets(2));
+      expect(find.byType(QCopyTileBody), findsNWidgets(2));
+      expect(find.byType(QCopyTileActionButton), findsNWidgets(4));
+    });
+
+    testWidgets('state views delegate to the shared ones', (tester) async {
+      final status = StreamController<ConnectionStatus>();
+      addTearDown(status.close);
+      final store = _FakeLocalStore([_text('a', 'hello')]);
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+          connectionStatusStreamProvider.overrideWithValue(status.stream),
+        ],
+      );
+
+      status.add(const ConnectionStatus(state: ConnectionState.offline));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+      expect(find.byType(HistoryOfflineBar), findsOneWidget);
+      expect(find.byType(QCopyOfflineBar), findsOneWidget);
+    });
+  });
+
+  group('HistoryPopupPage (AC-T20-6: keyboard)', () {
+    testWidgets('Esc closes the popup', (tester) async {
+      final store = _FakeLocalStore([_text('a', 'hello')]);
+      var closed = false;
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+        ],
+        onClose: () => closed = true,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(closed, isTrue);
+    });
+
+    testWidgets('Ctrl+Backspace deletes the selected item', (tester) async {
+      // Newest first: 'hello' is index 0, i.e. the row the popup selects.
+      final store = _FakeLocalStore([
+        _text('a', 'hello', clientTs: 2000),
+        _text('b', 'keep', clientTs: 1000),
+      ]);
+      final clipboard = _FakeClipboard();
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(clipboard),
+        ],
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.backspace);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.backspace);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(find.text('hello'), findsNothing);
+      expect(find.text('keep'), findsOneWidget);
+      expect(find.text('Deleted'), findsOneWidget);
+    });
+
+    testWidgets('a modifier alone does not fire the delete shortcut',
+        (tester) async {
+      // Regression: `key == backspace && meta || control` parsed as
+      // `(key == backspace && meta) || control`, so ANY key with Ctrl held
+      // deleted the selected row.
+      final store = _FakeLocalStore([_text('a', 'hello')]);
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+        ],
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyD);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyD);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(find.text('hello'), findsOneWidget);
+      expect(find.text('Deleted'), findsNothing);
+    });
+
+    testWidgets('Ctrl+P pins the selected item', (tester) async {
+      final store = _FakeLocalStore([_text('a', 'hello')]);
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(_FakeClipboard()),
+        ],
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyP);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyP);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Pinned'), findsOneWidget);
+    });
+
+    testWidgets('arrow keys move the selection and Enter copies it',
+        (tester) async {
+      final store = _FakeLocalStore([
+        _text('a', 'first', clientTs: 2000),
+        _text('b', 'second', clientTs: 1000),
+      ]);
+      final clipboard = _FakeClipboard();
+      await _pumpAndSettlePopup(
+        tester,
+        [
+          localStoreProvider.overrideWithValue(store),
+          clipboardProvider.overrideWithValue(clipboard),
+        ],
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(clipboard.writes, ['second']);
     });
   });
 }

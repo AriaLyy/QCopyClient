@@ -195,7 +195,8 @@ void main() {
       expect(find.text('—'), findsNWidgets(3));
     });
 
-    testWidgets('AC-a11y (PRD §5): state changes are announced — '
+    testWidgets(
+        'AC-a11y (PRD §5): state changes are announced — '
         'the current state is a live region', (tester) async {
       final handle = tester.ensureSemantics();
       final host = await _pumpHost(tester);
@@ -217,12 +218,13 @@ void main() {
 
   group('ConnectionStatusDot (TitleBar variant)', () {
     Color dotColorOf(WidgetTester tester) {
-      final box =
-          tester.widget<AnimatedContainer>(find.byKey(const Key('titlebar_status_dot')));
+      final box = tester.widget<AnimatedContainer>(
+          find.byKey(const Key('titlebar_status_dot')));
       return (box.decoration! as BoxDecoration).color!;
     }
 
-    testWidgets('renders only the dot — no label row, no strip — and the '
+    testWidgets(
+        'renders only the dot — no label row, no strip — and the '
         'colour tracks the state', (tester) async {
       final host = await _pumpHost(tester, dot: true);
       addTearDown(host.controller.close);
@@ -251,7 +253,8 @@ void main() {
       expect(find.text('Re-pair'), findsOneWidget);
     });
 
-    testWidgets('AC-a11y (PRD §5): the dot is a live region carrying the '
+    testWidgets(
+        'AC-a11y (PRD §5): the dot is a live region carrying the '
         'state label', (tester) async {
       final handle = tester.ensureSemantics();
       final host = await _pumpHost(tester, dot: true);

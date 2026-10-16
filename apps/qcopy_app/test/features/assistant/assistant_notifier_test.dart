@@ -41,8 +41,7 @@ class FakeLocalStore implements LocalStore {
   @override
   Future<List<RecentItem>> getRecent(int limit) async {
     if (failGetRecent) throw StateError('cache corrupted');
-    final sorted = [...items]
-      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    final sorted = [...items]..sort((a, b) => b.serverTs.compareTo(a.serverTs));
     return sorted.take(limit).toList();
   }
 
@@ -107,7 +106,8 @@ class FakeHttp implements FileHttpTransfer {
     required int start,
     required int? end,
     required Map<String, String> headers,
-  }) async => throw UnimplementedError();
+  }) async =>
+      throw UnimplementedError();
 }
 
 class FakeKeystore implements KeyStoreInterface {
@@ -218,8 +218,7 @@ ProviderContainer _container({
     if (sendService != null)
       clipSendServiceProvider.overrideWithValue(sendService),
     if (resync != null) assistantResyncProvider.overrideWithValue(resync),
-    if (previews != null)
-      imagePreviewStoreProvider.overrideWithValue(previews),
+    if (previews != null) imagePreviewStoreProvider.overrideWithValue(previews),
   ]);
 }
 
@@ -304,8 +303,7 @@ void main() {
       expect(push.payloads.single.body.text, 'hi');
     });
 
-    test('sendText failure keeps a retryable entry; retry clears it',
-        () async {
+    test('sendText failure keeps a retryable entry; retry clears it', () async {
       final push = ScriptedPush()
         ..behavior =
             (p) => throw const PushClipException(code: 'QUOTA_EXCEEDED');
@@ -341,15 +339,15 @@ void main() {
       addTearDown(container.dispose);
       await _loaded(container);
 
-      final result =
-          await container.read(assistantNotifierProvider.notifier).sendText('x');
+      final result = await container
+          .read(assistantNotifierProvider.notifier)
+          .sendText('x');
       expect(result.status, SendStatus.queuedOffline);
       final state = container.read(assistantNotifierProvider).value!;
       expect(state.sending.single.status, SendEntryStatus.queuedOffline);
     });
 
-    test('sendFiles routes a small file inline and clears the entry',
-        () async {
+    test('sendFiles routes a small file inline and clears the entry', () async {
       final push = ScriptedPush();
       final small = List<int>.filled(1024, 7); // ≤512KB → inline
       final container = _container(
@@ -362,8 +360,8 @@ void main() {
       final results = await container
           .read(assistantNotifierProvider.notifier)
           .sendFiles(const [
-            PickedFile(path: '/tmp/notes.txt', name: 'notes.txt'),
-          ]);
+        PickedFile(path: '/tmp/notes.txt', name: 'notes.txt'),
+      ]);
 
       expect(results.single.status, SendStatus.sent);
       expect(push.payloads.single.type, ClipType.fileSmall);
@@ -390,8 +388,8 @@ void main() {
       await _loaded(container);
 
       final notifier = container.read(assistantNotifierProvider.notifier);
-      final future = notifier.sendFiles(
-          const [PickedFile(path: '/tmp/big.bin', name: 'big.bin')]);
+      final future = notifier
+          .sendFiles(const [PickedFile(path: '/tmp/big.bin', name: 'big.bin')]);
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
@@ -543,9 +541,8 @@ void main() {
       addTearDown(container.dispose);
       await _loaded(container);
 
-      final future = container
-          .read(assistantNotifierProvider.notifier)
-          .sendFiles(const [
+      final future =
+          container.read(assistantNotifierProvider.notifier).sendFiles(const [
         PickedFile(path: '/tmp/big.bin', name: 'big.bin', size: 614400),
       ]);
 
@@ -553,9 +550,7 @@ void main() {
       // the tick count depends on how many microtasks hashing + routing
       // take, so a fixed pump count is flaky.
       var mid = container.read(assistantNotifierProvider).value!;
-      for (var i = 0;
-          i < 20 && mid.sending.single.fraction == null;
-          i++) {
+      for (var i = 0; i < 20 && mid.sending.single.fraction == null; i++) {
         await Future<void>.delayed(Duration.zero);
         mid = container.read(assistantNotifierProvider).value!;
       }
@@ -568,8 +563,7 @@ void main() {
 
       gate.complete();
       await future;
-      expect(container.read(assistantNotifierProvider).value!.sending,
-          isEmpty);
+      expect(container.read(assistantNotifierProvider).value!.sending, isEmpty);
     });
 
     test('a ledger clip (watcher send / received broadcast) lands live',
@@ -637,7 +631,8 @@ void main() {
   });
 
   group('AC-T31-4 AssistantNotifier pin', () {
-    test('togglePin sends the PIN message and moves the item to the pinned '
+    test(
+        'togglePin sends the PIN message and moves the item to the pinned '
         'section with the chip count linked', () async {
       final channel = RecordingPinChannel();
       final store = FakeLocalStore(const [textItem, pinnedItem]);
@@ -662,8 +657,7 @@ void main() {
         state.visiblePinned.map((i) => i.dedupHash),
         containsAll(['t1', 'p1']),
       );
-      expect(
-          store.items.firstWhere((i) => i.dedupHash == 't1').pinned, isTrue);
+      expect(store.items.firstWhere((i) => i.dedupHash == 't1').pinned, isTrue);
     });
 
     test('togglePin on a pinned item unpins it', () async {
@@ -726,14 +720,16 @@ void main() {
       });
       // The debounce timer fired inside fakeAsync; no fake timer leaks.
       expect(
-        container.read(assistantNotifierProvider).value!.visibleRecent
+        container
+            .read(assistantNotifierProvider)
+            .value!
+            .visibleRecent
             .map((i) => i.dedupHash),
         ['t1'],
       );
     });
 
-    test('search fuzzy-matches content, filename and source device',
-        () async {
+    test('search fuzzy-matches content, filename and source device', () async {
       final store = FakeLocalStore(const [textItem, imageItem, fileItem]);
       final container = _container(store: store);
       addTearDown(container.dispose);
@@ -769,8 +765,7 @@ void main() {
       addTearDown(container.dispose);
       await _loaded(container);
       final notifier = container.read(assistantNotifierProvider.notifier);
-      AssistantState read() =>
-          container.read(assistantNotifierProvider).value!;
+      AssistantState read() => container.read(assistantNotifierProvider).value!;
 
       // text chip: recent text items + pinned text items in their section
       notifier.applyFilter(AssistantFilter.text);
@@ -844,8 +839,7 @@ void main() {
       );
     });
 
-    test('the undo window expires (delete commits, undo is a no-op)',
-        () async {
+    test('the undo window expires (delete commits, undo is a no-op)', () async {
       final store = FakeLocalStore(const [textItem]);
       final container = ProviderContainer(overrides: [
         syncLocalStoreProvider.overrideWithValue(store),
@@ -866,8 +860,7 @@ void main() {
       );
     });
 
-    test('refresh replays SYNC records into the cache and reloads',
-        () async {
+    test('refresh replays SYNC records into the cache and reloads', () async {
       final record = BroadcastClipPayload(
         type: ClipType.text,
         body: const ClipBody(text: 'replayed'),

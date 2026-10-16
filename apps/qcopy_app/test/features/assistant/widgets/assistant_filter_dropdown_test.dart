@@ -49,7 +49,8 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('the menu lists the four filters with the active one '
+  testWidgets(
+      'the menu lists the four filters with the active one '
       'checked', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpDropdown(tester);

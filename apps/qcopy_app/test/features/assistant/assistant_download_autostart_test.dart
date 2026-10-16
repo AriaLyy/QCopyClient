@@ -105,7 +105,8 @@ void main() {
       expect(downloads.downloadedHashes, isEmpty);
     });
 
-    testWidgets('notification-style re-entry (fresh mount) makes zero '
+    testWidgets(
+        'notification-style re-entry (fresh mount) makes zero '
         'download calls', (tester) async {
       final downloads = FakeMobileDownloadService();
       // First visit — browsing.

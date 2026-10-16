@@ -13,6 +13,7 @@ import 'package:qcopy_app/features/assistant/assistant_state.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart'
     show humanizeByteCount;
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 
 /// The 发送中 partition rendered above the history sections.
 class AssistantSendingSection extends StatelessWidget {
@@ -46,9 +47,7 @@ class AssistantSendingSection extends StatelessWidget {
           ),
           child: Text(
             l10n.sectionSending,
-            style: TextStyle(
-              fontSize: QCopyTypographyCompact.titleSm,
-              fontWeight: FontWeight.w600,
+            style: theme.textTheme.titleSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -64,9 +63,8 @@ class AssistantSendingSection extends StatelessWidget {
     ThemeData theme,
     SendQueueEntry entry,
   ) {
-    final percent = entry.fraction == null
-        ? null
-        : (entry.fraction! * 100).round();
+    final percent =
+        entry.fraction == null ? null : (entry.fraction! * 100).round();
     final statusText = _statusText(l10n, entry, percent);
     return Semantics(
       label: '${entry.label}, $statusText',
@@ -88,28 +86,9 @@ class AssistantSendingSection extends StatelessWidget {
             _leading(theme, entry, percent),
             const SizedBox(width: QCopySpacing.space3),
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: QCopyTypographyCompact.titleMd,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  SizedBox(height: QCopySpacing.space1),
-                  Text(
-                    statusText,
-                    style: TextStyle(
-                      fontSize: QCopyTypographyCompact.bodySm,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              child: QCopyTileBody(
+                primary: entry.label,
+                secondary: statusText,
               ),
             ),
             if (entry.status == SendEntryStatus.failed)
@@ -151,10 +130,8 @@ class AssistantSendingSection extends StatelessWidget {
           if (percent != null)
             Text(
               '$percent%',
-              style: const TextStyle(
-                fontSize: QCopyTypographyCompact.caption,
-                fontWeight: FontWeight.w600,
-              ),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
         ],
       ),
@@ -167,9 +144,8 @@ class AssistantSendingSection extends StatelessWidget {
     SendQueueEntry entry,
     int? percent,
   ) {
-    final size = entry.totalBytes == null
-        ? null
-        : humanizeByteCount(entry.totalBytes!);
+    final size =
+        entry.totalBytes == null ? null : humanizeByteCount(entry.totalBytes!);
     final state = switch (entry.status) {
       SendEntryStatus.active => '…',
       SendEntryStatus.queuedOffline => l10n.itemFileQueued,

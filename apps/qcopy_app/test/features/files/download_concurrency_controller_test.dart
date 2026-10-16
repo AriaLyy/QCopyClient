@@ -180,7 +180,8 @@ void main() {
 
     // Only one download for sameKey started.
     expect(fakeDownloader.calls.length, 1);
-    expect(fakeDownloader.calls.every((d) => d.storageKey == 'sameKey'), isTrue);
+    expect(
+        fakeDownloader.calls.every((d) => d.storageKey == 'sameKey'), isTrue);
   });
 
   test('re-enqueue of active key is a no-op', () async {
@@ -252,8 +253,7 @@ void main() {
     expect(controller.activeCount, 2);
   });
 
-  test(
-      'failed download records error and isRetryable for unknown exceptions',
+  test('failed download records error and isRetryable for unknown exceptions',
       () async {
     final errors = <String, Object?>{};
     controller = DownloadConcurrencyController(

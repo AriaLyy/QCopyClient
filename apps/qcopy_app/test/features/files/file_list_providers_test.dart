@@ -105,8 +105,7 @@ class _FakeDownload {
   final Completer<void> _c = Completer<void>();
   Future<void> get done => _c.future;
   void complete() => _c.isCompleted ? null : _c.complete();
-  void fail(Object e) =>
-      _c.isCompleted ? null : _c.completeError(e);
+  void fail(Object e) => _c.isCompleted ? null : _c.completeError(e);
 }
 
 ProviderContainer _container({
@@ -223,8 +222,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       final state = c.read(fileListNotifierProvider).requireValue;
-      expect(
-          state.downloadStateFor('f1').status, DownloadStatus.downloading);
+      expect(state.downloadStateFor('f1').status, DownloadStatus.downloading);
     });
 
     test('download completion sets status to downloaded (AC-T24-3)', () async {
@@ -244,8 +242,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       final state = c.read(fileListNotifierProvider).requireValue;
-      expect(
-          state.downloadStateFor('f1').status, DownloadStatus.downloaded);
+      expect(state.downloadStateFor('f1').status, DownloadStatus.downloaded);
     });
   });
 
