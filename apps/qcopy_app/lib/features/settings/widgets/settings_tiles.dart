@@ -9,37 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
-
-/// Whether [SettingsGroup]s draw their own icon + title header.
-///
-/// The macOS workspace names each group in the source-list rail, so its pane
-/// turns headers off — a group title printed twice in one column is not what
-/// System Settings looks like, and it would double every label for assistive
-/// tech. Every other shell leaves this on.
-class SettingsPaneChrome extends InheritedWidget {
-  /// Constructs the scope.
-  const SettingsPaneChrome({
-    required this.showGroupHeaders,
-    required super.child,
-    super.key,
-  });
-
-  /// Draw group headers inside this subtree?
-  final bool showGroupHeaders;
-
-  /// Nearest setting, defaulting to "show".
-  static bool showGroupHeadersOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<SettingsPaneChrome>()
-          ?.showGroupHeaders ??
-      true;
-
-  @override
-  bool updateShouldNotify(SettingsPaneChrome oldWidget) =>
-      oldWidget.showGroupHeaders != showGroupHeaders;
-}
 
 /// A settings group: header, one card of rows, optional footnote.
 class SettingsGroup extends StatelessWidget {
@@ -67,44 +37,41 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = QCopyStyleProfile.of(context);
-    // The card stroke is a hairline whose weight is a family property: 10% on
-    // mobile (the shipped look), 12% under macOS (System Settings inset group),
-    // 6% under Fluent (subtle stroke + elevation instead of a visible line).
-    final stroke =
-        theme.colorScheme.onSurface.withValues(alpha: style.cardStrokeAlpha);
+    final isLight = theme.brightness == Brightness.light;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (SettingsPaneChrome.showGroupHeadersOf(context))
-          Padding(
-            padding: const EdgeInsets.only(
-              left: QCopySpacing.space2,
-              bottom: QCopySpacing.space2,
-            ),
-            child: Row(
-              children: [
-                Icon(icon,
-                    size: QCopyIconSize.sm,
-                    color: qcopyToneColor(QCopyTone.brand, theme.brightness)),
-                const SizedBox(width: QCopySpacing.space2),
-                // English group titles are long enough to wrap on a narrow
-                // phone, so the label must be able to claim the remaining
-                // width.
-                Expanded(
-                  child: Text(title, style: theme.textTheme.titleMedium),
-                ),
-              ],
-            ),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: QCopySpacing.space2,
+            bottom: QCopySpacing.space2,
           ),
+          child: Row(
+            children: [
+              Icon(icon,
+                  size: QCopyIconSize.sm,
+                  color: qcopyToneColor(QCopyTone.brand, theme.brightness)),
+              const SizedBox(width: QCopySpacing.space2),
+              // English group titles are long enough to wrap on a narrow
+              // phone, so the label must be able to claim the remaining width.
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+            ],
+          ),
+        ),
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(style.cardRadius),
-            border: Border.all(color: stroke),
-            boxShadow: theme.brightness == Brightness.light
+            color: isLight
+                ? QCopyColors.bgSurfaceLight
+                : QCopyColors.bgSurfaceDark,
+            borderRadius: BorderRadius.circular(QCopyRadius.lg),
+            border: Border.all(
+              color: isLight
+                  ? QCopyColors.borderSubtleLight
+                  : QCopyColors.borderSubtleDark,
+            ),
+            boxShadow: isLight
                 ? QCopyElevation.elevation1Light()
                 : QCopyElevation.elevation1Dark(),
           ),
@@ -116,8 +83,10 @@ class SettingsGroup extends StatelessWidget {
                 if (i > 0)
                   Divider(
                     height: 1,
-                    indent: style.listSeparatorInset,
-                    color: stroke,
+                    indent: QCopySettingsDimens.rowDividerInset,
+                    color: isLight
+                        ? QCopyColors.borderSubtleLight
+                        : QCopyColors.borderSubtleDark,
                   ),
                 children[i],
               ],
@@ -184,7 +153,6 @@ class SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = QCopyStyleProfile.of(context);
     final isLight = theme.brightness == Brightness.light;
     final titleColor = tone == QCopyTone.neutral
         ? theme.colorScheme.onSurface
@@ -242,12 +210,13 @@ class SettingsTile extends StatelessWidget {
     );
 
     final content = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: style.gutter,
+      padding: const EdgeInsets.symmetric(
+        horizontal: QCopySpacing.space4,
         vertical: QCopySpacing.space3,
       ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: style.rowHeight),
+        constraints:
+            const BoxConstraints(minHeight: QCopySettingsDimens.rowMinHeight),
         child: child == null
             ? header
             : Column(
@@ -269,7 +238,7 @@ class SettingsTile extends StatelessWidget {
       selected: selected,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(style.cardRadius),
+        borderRadius: BorderRadius.circular(QCopyRadius.lg),
         child: content,
       ),
     );

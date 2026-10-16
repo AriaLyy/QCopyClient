@@ -249,8 +249,7 @@ abstract final class QCopyColors {
       FileClipKind.image => isLight ? fileTypeImageLight : fileTypeImageDark,
       FileClipKind.archive =>
         isLight ? fileTypeArchiveLight : fileTypeArchiveDark,
-      FileClipKind.other =>
-        isLight ? fgSecondaryLight : fgSecondaryDark,
+      FileClipKind.other => isLight ? fgSecondaryLight : fgSecondaryDark,
     };
   }
 
@@ -614,6 +613,25 @@ abstract final class QCopyDesktopDimens {
 }
 
 // ---------------------------------------------------------------------------
+// Pairing-guide layout dimensions
+// ---------------------------------------------------------------------------
+
+/// Window metrics for the pairing guide wizard.
+abstract final class QCopyGuideDimens {
+  /// Maximum width of the guide content column on wide windows.
+  static const double maxContentWidth = 680;
+
+  /// Action bar content width below which the buttons stack full-width.
+  static const double actionStackBreakpoint = 480;
+
+  /// Height of the persistent bottom action bar (excluding safe area).
+  static const double actionBarHeight = 72;
+
+  /// Diameter of the status glyph on result screens.
+  static const double resultGlyphSize = 72;
+}
+
+// ---------------------------------------------------------------------------
 // Settings layout dimensions
 // ---------------------------------------------------------------------------
 
@@ -631,7 +649,8 @@ abstract final class QCopySettingsDimens {
       QCopySpacing.space4 + leadingIconSize + QCopySpacing.space3;
 
   /// Maximum width of the settings column on desktop windows.
-  static const double maxContentWidth = QCopyDesktopDimens.settingsMaxContentWidth;
+  static const double maxContentWidth =
+      QCopyDesktopDimens.settingsMaxContentWidth;
 }
 
 // ---------------------------------------------------------------------------
@@ -743,13 +762,15 @@ abstract final class QCopyTheme {
       outlineVariant: borderSubtle,
       shadow: Colors.black,
       scrim: Colors.black,
-      inverseSurface:
-          isLight ? QCopyColors.inverseSurfaceLight : QCopyColors.inverseSurfaceDark,
+      inverseSurface: isLight
+          ? QCopyColors.inverseSurfaceLight
+          : QCopyColors.inverseSurfaceDark,
       onInverseSurface: isLight
           ? QCopyColors.onInverseSurfaceLight
           : QCopyColors.onInverseSurfaceDark,
-      inversePrimary:
-          isLight ? QCopyColors.inversePrimaryLight : QCopyColors.inversePrimaryDark,
+      inversePrimary: isLight
+          ? QCopyColors.inversePrimaryLight
+          : QCopyColors.inversePrimaryDark,
       // Keep elevated surfaces neutral: the M3 default tint is `primary`,
       // which would wash every raised component blue.
       surfaceTint: Colors.transparent,
@@ -877,16 +898,18 @@ abstract final class QCopyTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            isLight ? QCopyColors.inverseSurfaceLight : QCopyColors.inverseSurfaceDark,
+        backgroundColor: isLight
+            ? QCopyColors.inverseSurfaceLight
+            : QCopyColors.inverseSurfaceDark,
         contentTextStyle: TextStyle(
           color: isLight
               ? QCopyColors.onInverseSurfaceLight
               : QCopyColors.onInverseSurfaceDark,
           fontSize: QCopyTypographyCompact.bodySm,
         ),
-        actionTextColor:
-            isLight ? QCopyColors.inversePrimaryLight : QCopyColors.inversePrimaryDark,
+        actionTextColor: isLight
+            ? QCopyColors.inversePrimaryLight
+            : QCopyColors.inversePrimaryDark,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: elevated,
@@ -901,7 +924,8 @@ abstract final class QCopyTheme {
         dragHandleSize: Size(QCopyCompactDimens.sheetHandleWidth,
             QCopyCompactDimens.sheetHandleHeight),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(QCopyRadius.xl)),
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(QCopyRadius.xl)),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
@@ -918,8 +942,9 @@ abstract final class QCopyTheme {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color:
-              isLight ? QCopyColors.inverseSurfaceLight : QCopyColors.inverseSurfaceDark,
+          color: isLight
+              ? QCopyColors.inverseSurfaceLight
+              : QCopyColors.inverseSurfaceDark,
           borderRadius: BorderRadius.circular(QCopyRadius.sm),
         ),
         textStyle: TextStyle(
@@ -1024,7 +1049,8 @@ abstract final class QCopyTheme {
   }
 
   /// Returns the status color for a connection state label (spec §2.1).
-  static Color statusColor(ConnectionStatusColor status, Brightness brightness) {
+  static Color statusColor(
+      ConnectionStatusColor status, Brightness brightness) {
     final isLight = brightness == Brightness.light;
     switch (status) {
       case ConnectionStatusColor.online:
@@ -1059,7 +1085,9 @@ Color qcopyToneColor(QCopyTone tone, Brightness brightness) {
   final isLight = brightness == Brightness.light;
   switch (tone) {
     case QCopyTone.neutral:
-      return isLight ? QCopyColors.fgSecondaryLight : QCopyColors.fgSecondaryDark;
+      return isLight
+          ? QCopyColors.fgSecondaryLight
+          : QCopyColors.fgSecondaryDark;
     case QCopyTone.brand:
       return isLight ? QCopyColors.brandLight : QCopyColors.brandDark;
     case QCopyTone.info:
