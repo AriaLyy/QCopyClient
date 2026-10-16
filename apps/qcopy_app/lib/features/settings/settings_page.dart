@@ -16,6 +16,7 @@
 /// (200ms, ease-in-out; snaps to zero under reduce-motion).
 library;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -84,6 +85,10 @@ class SettingsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final isDesktop = Platform.isWindows || Platform.isMacOS;
+    // POST_NOTIFICATIONS permission exists on Android only (iOS reserved);
+    // this mirrors the mobileNotificationsProvider gate so the desktop page
+    // never renders the section against a provider that throws.
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
 
     return AnimatedTheme(
       data: theme,
@@ -129,8 +134,10 @@ class SettingsPage extends ConsumerWidget {
                           FingerprintSection(
                             onRepair: () => _confirmAndRepair(context, ref),
                           ),
-                          SizedBox(height: QCopySpacing.space5),
-                          const NotificationSection(),
+                          if (isAndroid) ...[
+                            SizedBox(height: QCopySpacing.space5),
+                            const NotificationSection(),
+                          ],
                           SizedBox(height: QCopySpacing.space5),
                           const AppearanceSection(),
                           SizedBox(height: QCopySpacing.space5),
