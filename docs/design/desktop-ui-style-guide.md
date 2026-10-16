@@ -340,29 +340,25 @@ wide（≥640 且高度容得下侧栏）          narrow
 `bubbleRadius`，行读 `rowHeight`。移动端既有行规格（64/76）由
 `QCopyCompactDimens` 显式保留，不被档位悄悄压扁。
 
-### 11.4 收敛进度与遗留（2026-10-16 收尾）
+### 11.4 收敛进度与遗留（2026-10-16 收尾，行已合并）
 
-已收敛（三面共用同一实现，形状由档位区分）：搜索框、筛选控件（统一为
-`QCopyFilterMenu`，files 的自绘芯片行与 assistant 的私有下拉都已退场）、
-section 头、行选中/hover 装饰、两行文本体、行内动作按钮、空态四件套与骨架、
-横幅；裸 hex / 裸字号 / 裸动效时长 / 裸图标尺寸在 features 与 presentation 层清零。
+已收敛（三面共用同一实现，形状由档位区分）：**列表行**（`QCopyItemRow`：内容格
+只有一份——文本预览、图片预览+降级占位、文件卡片+进度/状态；排版分 `list` 与
+`bubble(mine/other)` 两个变体；行高统一走档位，56/64 固定值退役）、搜索框、
+筛选控件（`QCopyFilterMenu`）、section 头、行选中/hover 装饰、两行文本体、
+行内动作按钮、空态四件套与骨架、横幅；裸 hex / 裸字号 / 裸动效时长 /
+裸图标尺寸在 features 与 presentation 层清零。
 
-仍遗留（按影响排序，需产品决策或单独一轮）：
+仍遗留（按影响排序）：
 
-1. **三个行 widget 仍是三个**：assistant 的聊天气泡流与文件卡片、history 的
-   56px 剪贴板行、files 的 64px 文件行。它们已共用 `qcopy_tile_parts` 的子件，
-   但行本身没有合成单一 `QCopyItemRow`。合并要同时决定：聊天是否保留气泡流
-   （移动端阅读体验）还是与桌面一致走列表行。
-2. **窗口外壳各写一份**：history 弹窗（380×480 + 入场动画 + 阴影）与 files 窗口
+1. **窗口外壳各写一份**：history 弹窗（380×480 + 入场动画 + 阴影）与 files 窗口
    （720×560 + AppBar + 底部状态条）没有共同的“桌面浮窗/窗口骨架”组件。
-3. **files 行高仍是规格的 64px**，没有走档位 `rowHeight`（44）；改动会影响移动端
-   既有 64/76 规格，需先统一行规。
-4. **局部实现未收敛**：files 行内溢出菜单（手写 PopupMenu）、files loading 顶部
-   `LinearProgressIndicator`（测试依赖其存在）、assistant 文件卡片内部
-   `图标盒 + 进度条` 的自带 Row、`assistant_input_bar` 与 `assistant_search_dialog`。
-5. **两套向导**：移动端 QR 扫码向导（相机能力）与桌面配置引导向导。步骤内容与
+2. **局部实现未收敛**：files 行内溢出菜单虽已并入 `menuActions` 槽（渲染仍走
+   手写 PopupMenu）、files loading 顶部 `LinearProgressIndicator`（测试依赖）、
+   `assistant_input_bar` 与 `assistant_search_dialog` 的独立实现。
+3. **两套向导**：移动端 QR 扫码向导（相机能力）与桌面配置引导向导。步骤内容与
    按钮语义（下一步/重试/取消、指纹确认口令）应共享，只有相机取景允许独立。
-6. **相对时间未本地化**：history 用 `now/3m/2h`，files 用
+4. **相对时间未本地化**：history 用 `now/3m/2h`，files 用
    `just now / N min ago`，都没走 ARB（`fileListTime*` 键已存在但未统一使用）。
 
 
