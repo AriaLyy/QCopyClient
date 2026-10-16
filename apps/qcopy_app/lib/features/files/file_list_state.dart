@@ -9,7 +9,6 @@
 // without a widget harness.
 library;
 
-import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 

@@ -17,6 +17,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,6 @@ import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
-import 'package:qcopy_app/features/assistant/widgets/assistant_chat_bubble.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_sending_section.dart'
     show AssistantSendingSection;
 import 'package:qcopy_app/features/assistant/widgets/assistant_filter_dropdown.dart';
@@ -42,6 +42,7 @@ import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Home page of the app: the chat-style file assistant (route `/assistant`).
@@ -355,24 +356,175 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             color: Theme.of(context).colorScheme.onErrorContainer),
       ),
       onDismissed: (_) => _delete(l10n, item),
-      child: AssistantChatBubble(
+      child: QCopyItemRow(
         key: rowKey,
-        item: item,
-        isMine: myDeviceId != null && item.sourceDevice == myDeviceId,
+        layout: QCopyItemRowLayout.bubble,
+        direction: myDeviceId != null && item.sourceDevice == myDeviceId
+            ? QCopyItemDirection.mine
+            : QCopyItemDirection.other,
+        keySeed: item.dedupHash,
         animateEntrance: _freshHashes.contains(item.dedupHash),
         highlighted: _activeFocusHash == item.dedupHash,
-        downloadState: downloads[item.dedupHash],
-        previewBytes: preview,
-        onCopy: () => _copy(l10n, item),
-        onOpen: () => _openItem(item, preview),
+        data: _bubbleData(l10n, item, downloads[item.dedupHash], preview),
+        semanticLabel: _bubbleLabel(l10n, item, downloads[item.dedupHash]),
+        // Text bubbles route through onAction(copy) with the pulse; image /
+        // file bubbles open (download first when nothing is local).
+        onTap: () => _openItem(item, preview),
         onLongPress: () => _openMenu(l10n, item),
-        onDownload: () => unawaited(_downloadThenSaveAs(item)),
-        onCancelDownload: () =>
-            ref.read(mobileDownloadServiceProvider).cancel(item),
-        onRetryDownload: () =>
-            ref.read(mobileDownloadServiceProvider).download(item),
+        onAction: (action) => switch (action) {
+          QCopyItemAction.copy => _copy(l10n, item),
+          QCopyItemAction.download => unawaited(_downloadThenSaveAs(item)),
+          QCopyItemAction.cancel => unawaited(
+              ref.read(mobileDownloadServiceProvider).cancel(item),
+            ),
+          QCopyItemAction.retry => unawaited(
+              ref.read(mobileDownloadServiceProvider).download(item),
+            ),
+          _ => {},
+        },
       ),
     );
+  }
+
+  /// Maps one history record (plus its kernel download snapshot and preview
+  /// bytes) onto the shared row's normalized data — the row itself never
+  /// learns about [DownloadState] (2026-10 consolidation).
+  QCopyItemRowData _bubbleData(
+    AppLocalizations l10n,
+    RecentItem item,
+    DownloadState? download,
+    List<int>? preview,
+  ) {
+    final label = clipDisplayLabel(item);
+    final isFile = item.type == ClipItemType.fileSmall ||
+        item.type == ClipItemType.fileLarge;
+    final List<int>? previewBytes =
+        (preview != null && preview.isNotEmpty) ? preview : null;
+    final status = download == null
+        ? null
+        : switch (download.status) {
+            DownloadStatus.idle => null,
+            DownloadStatus.queued => QCopyItemStatus(
+                label: l10n.itemFileQueued,
+                icon: Icons.schedule,
+                tone: QCopyTone.brand,
+              ),
+            DownloadStatus.running => QCopyItemStatus(
+                label: l10n.itemFileDownloading(
+                  ((download.fraction ?? 0) * 100).round(),
+                ),
+                icon: Icons.download,
+                tone: QCopyTone.brand,
+                progress: (download.fraction ?? 0).clamp(0.0, 1.0),
+              ),
+            DownloadStatus.done => QCopyItemStatus(
+                label: l10n.itemFileDone,
+                icon: Icons.check_circle_outline,
+                tone: QCopyTone.success,
+              ),
+            DownloadStatus.failed => QCopyItemStatus(
+                label: l10n.itemFileFailed,
+                icon: Icons.error_outline,
+                tone: QCopyTone.danger,
+              ),
+          };
+    final primaryAction = isFile
+        ? switch (download?.status ?? DownloadStatus.idle) {
+            DownloadStatus.idle => QCopyItemAction.download,
+            DownloadStatus.running => QCopyItemAction.cancel,
+            DownloadStatus.failed => QCopyItemAction.retry,
+            DownloadStatus.queued || DownloadStatus.done => null,
+          }
+        : null;
+    return QCopyItemRowData(
+      type: item.type,
+      primary: label,
+      // The bubble meta line carries the time only — the sender identity
+      // stays in the screen-reader label.
+      secondary: _formatTs(item.serverTs),
+      primaryMono: isFile,
+      kind: switch (item.type) {
+        ClipItemType.image => FileClipKind.image,
+        ClipItemType.fileSmall ||
+        ClipItemType.fileLarge =>
+          FileMetadata.fromItem(item).kind,
+        ClipItemType.text => FileClipKind.other,
+      },
+      imagePreview:
+          previewBytes == null ? null : Uint8List.fromList(previewBytes),
+      imageLabel: label.isEmpty ? null : label,
+      status: status,
+      primaryAction: primaryAction,
+    );
+  }
+
+  /// PRD §5: the whole bubble reads as ONE coherent screen-reader
+  /// announcement — payload (or type), the from-device phrase (chat
+  /// redesign copyability contract), time, pin state and the file download
+  /// state.
+  String _bubbleLabel(
+    AppLocalizations l10n,
+    RecentItem item,
+    DownloadState? download,
+  ) {
+    final label = clipDisplayLabel(item);
+    final isFile = item.type == ClipItemType.fileSmall ||
+        item.type == ClipItemType.fileLarge;
+    return [
+      if (label.isEmpty) _bubbleTypeLabel(l10n, item) else label,
+      _sourcePhrase(l10n, item),
+      _formatTs(item.serverTs),
+      if (item.pinned) l10n.a11yItemPinnedState,
+      if (isFile) _fileStateLabel(l10n, download),
+    ].join(', ');
+  }
+
+  /// PRD §5: the from-device phrase — this device's sends vs other
+  /// devices' messages — spoken with the copyability contract.
+  String _sourcePhrase(AppLocalizations l10n, RecentItem item) {
+    final isMine = item.sourceDevice == ref.read(myDeviceIdProvider);
+    return switch (item.type) {
+      ClipItemType.text => isMine
+          ? l10n.bubbleA11yMineText
+          : l10n.bubbleA11yOtherText(item.sourceDevice ?? ''),
+      ClipItemType.image => isMine
+          ? l10n.bubbleA11yMineImage
+          : l10n.bubbleA11yOtherImage(item.sourceDevice ?? ''),
+      ClipItemType.fileSmall || ClipItemType.fileLarge => isMine
+          ? l10n.bubbleA11yMineFile
+          : l10n.bubbleA11yOtherFile(item.sourceDevice ?? ''),
+    };
+  }
+
+  /// PRD §5: the file download state spoken for screen readers (file rows).
+  String _fileStateLabel(AppLocalizations l10n, DownloadState? download) {
+    return switch (download?.status ?? DownloadStatus.idle) {
+      DownloadStatus.idle => l10n.itemFileDownload,
+      DownloadStatus.queued => l10n.itemFileQueued,
+      DownloadStatus.running => l10n.itemFileDownloading(
+          ((download?.fraction ?? 0) * 100).round(),
+        ),
+      DownloadStatus.done => l10n.itemFileDone,
+      DownloadStatus.failed => l10n.itemFileFailed,
+    };
+  }
+
+  String _bubbleTypeLabel(AppLocalizations l10n, RecentItem item) {
+    return switch (item.type) {
+      ClipItemType.image => l10n.itemImageLabel,
+      ClipItemType.fileSmall || ClipItemType.fileLarge => '',
+      ClipItemType.text => '',
+    };
+  }
+
+  String _formatTs(int millis) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(millis);
+    final now = DateTime.now();
+    final sameDay =
+        dt.year == now.year && dt.month == now.month && dt.day == now.day;
+    String two(int v) => v.toString().padLeft(2, '0');
+    final clock = '${two(dt.hour)}:${two(dt.minute)}';
+    return sameDay ? clock : '${two(dt.month)}-${two(dt.day)} $clock';
   }
 
   // -- Actions ------------------------------------------------------------------

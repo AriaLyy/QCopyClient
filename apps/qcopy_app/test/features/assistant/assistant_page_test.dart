@@ -29,7 +29,7 @@ import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
-import 'package:qcopy_app/features/assistant/widgets/assistant_chat_bubble.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -417,15 +417,18 @@ const mineItem = RecentItem(
 
 void main() {
   group('chat stream rendering (2026-10 redesign)', () {
-    /// Reads the chat-alignment flag of the bubble rendering [hash].
-    bool isMine(WidgetTester tester, String hash) => tester
-        .widget<AssistantChatBubble>(
-          find.ancestor(
-            of: find.byKey(Key('bubble_$hash')),
-            matching: find.byType(AssistantChatBubble),
-          ),
-        )
-        .isMine;
+    /// Reads the chat-alignment flag of the bubble rendering [hash] — the
+    /// shared row carries it as [QCopyItemRow.direction].
+    bool isMine(WidgetTester tester, String hash) =>
+        tester
+            .widget<QCopyItemRow>(
+              find.ancestor(
+                of: find.byKey(Key('bubble_$hash')),
+                matching: find.byType(QCopyItemRow),
+              ),
+            )
+            .direction ==
+        QCopyItemDirection.mine;
 
     testWidgets(
         'renders every history item as a chat bubble; an unloaded '
@@ -775,7 +778,7 @@ void main() {
       // starting from the meta line: the selectable text region OWNS
       // in-text gestures (drag = text selection), so the swipe affordance
       // lives on the rest of the bubble (padding, meta line, file/image
-      // content) — see AssistantChatBubble's doc.
+      // content) — see QCopyItemRow's bubble layout doc.
       await tester.timedDrag(
         find.byKey(const Key('bubble_meta_t1')),
         const Offset(500, 0),

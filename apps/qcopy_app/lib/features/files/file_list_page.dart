@@ -21,7 +21,6 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,14 +30,15 @@ import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show downloadCacheStoreProvider, previewBytesProvider;
+import 'package:qcopy_app/features/files/widgets/file_status_badge.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
-import 'package:qcopy_app/features/files/widgets/file_list_tile.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_filter_menu.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -293,7 +293,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
 
   void _scrollToSelected(int total) {
     if (!_scrollController.hasClients) return;
-    final target = _selectedIndex * kFileListRowHeight;
+    // One file-row step per index (an estimate on purpose — the interleaved
+    // section headers make exactness impossible); clamped to the viewport.
+    final target = _selectedIndex * QCopyDesktopDimens.fileTileHeight;
     if (_disableAnimations) {
       _scrollController.jumpTo(
         target.clamp(0.0, _scrollController.position.maxScrollExtent),
@@ -506,23 +508,107 @@ class _FileListPageState extends ConsumerState<FileListPage>
         absoluteIndex == _selectedIndex || item.dedupHash == _highlightKey;
     // Image-kind files show their real thumbnail; the bytes only exist for
     // clips that arrived with an inline preview, so watch lazily by kind.
-    final preview = FileMetadata.fromItem(item).kind == FileClipKind.image
+    final meta = FileMetadata.fromItem(item);
+    final preview = meta.kind == FileClipKind.image
         ? ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull
         : null;
+    final downloading = dlState.status == DownloadStatus.downloading;
 
-    return FileListTile(
+    // The transfer status lives in the meta line (where the eye already is);
+    // the row picks the colour and the bottom-edge bar up from [status].
+    final status = switch (dlState.status) {
+      DownloadStatus.queued => QCopyItemStatus(
+          label: l10n.fileListStatusQueued,
+          icon: Icons.schedule,
+          tone: QCopyTone.brand,
+          progress: 0,
+        ),
+      DownloadStatus.downloading => QCopyItemStatus(
+          label: l10n.fileListStatusDownloading(
+            (dlState.progress * 100).round(),
+          ),
+          icon: Icons.download,
+          tone: QCopyTone.brand,
+          progress: dlState.progress,
+        ),
+      DownloadStatus.failed => QCopyItemStatus(
+          label: _errorText(dlState, l10n),
+          icon: Icons.error_outline,
+          tone: QCopyTone.danger,
+        ),
+      _ => null,
+    };
+
+    // One primary command per row, driven by the lifecycle.
+    final primaryAction = switch (dlState.status) {
+      DownloadStatus.notDownloaded => QCopyItemAction.download,
+      DownloadStatus.failed => QCopyItemAction.retry,
+      DownloadStatus.downloaded => QCopyItemAction.open,
+      DownloadStatus.downloading ||
+      DownloadStatus.queued =>
+        QCopyItemAction.cancel,
+    };
+
+    final data = QCopyItemRowData(
+      type: item.type,
+      primary: meta.filename,
+      secondary: status?.label ??
+          [
+            _relativeTime(item.serverTs, l10n),
+            if ((item.sourceDevice ?? '').isNotEmpty)
+              l10n.fileListFromDevice(_shortDevice(item.sourceDevice!)),
+          ].join(' · '),
+      primaryMono: true,
+      kind: meta.kind,
+      imagePreview: preview == null ? null : Uint8List.fromList(preview),
+      status: status,
+      pinned: item.pinned,
+      primaryAction: primaryAction,
+      primaryActionEnabled:
+          dlState.status != DownloadStatus.failed || dlState.isRetryable,
+      menuActions: {
+        item.pinned ? QCopyItemAction.unpin : QCopyItemAction.pin,
+        if (dlState.status == DownloadStatus.downloaded) QCopyItemAction.saveAs,
+        QCopyItemAction.delete,
+      },
+      trailingLabel: downloading
+          ? '${(dlState.progress * 100).round()}%'
+          : (meta.sizeLabel ?? '—'),
+    );
+
+    return QCopyItemRow(
       key: ValueKey(item.dedupHash),
-      item: item,
-      downloadState: dlState,
+      data: data,
+      keySeed: item.dedupHash,
       selected: isSelected,
-      previewBytes: preview == null ? null : Uint8List.fromList(preview),
-      onDownload: () => _startDownload(item.dedupHash),
-      onCancel: () => _cancelDownload(item.dedupHash),
-      onRetry: () => _retryDownload(item.dedupHash),
-      onOpen: () => _openItem(item),
-      onSaveAs: () => _offerSaveAs(item),
-      onTogglePin: () => _togglePin(item),
-      onDelete: () => _deleteItem(item),
+      // PRD §5: the row reads as ONE coherent screen-reader announcement —
+      // filename, size, meta line and the download-state phrase.
+      semanticLabel: [
+        meta.filename,
+        if (meta.sizeLabel != null) meta.sizeLabel!,
+        _relativeTime(item.serverTs, l10n),
+        if ((item.sourceDevice ?? '').isNotEmpty)
+          l10n.fileListFromDevice(_shortDevice(item.sourceDevice!)),
+        FileStatusBadge.semanticsLabelFor(dlState, l10n),
+      ].join(', '),
+      // Row tap = the primary action, exactly like the pre-consolidation row.
+      onTap: () => switch (dlState.status) {
+        DownloadStatus.notDownloaded => _startDownload(item.dedupHash),
+        DownloadStatus.failed when dlState.isRetryable =>
+          _retryDownload(item.dedupHash),
+        DownloadStatus.downloaded => _openItem(item),
+        _ => {},
+      },
+      onAction: (action) => switch (action) {
+        QCopyItemAction.download => _startDownload(item.dedupHash),
+        QCopyItemAction.cancel => _cancelDownload(item.dedupHash),
+        QCopyItemAction.retry => _retryDownload(item.dedupHash),
+        QCopyItemAction.open => _openItem(item),
+        QCopyItemAction.saveAs => _offerSaveAs(item),
+        QCopyItemAction.pin || QCopyItemAction.unpin => _togglePin(item),
+        QCopyItemAction.delete => _deleteItem(item),
+        _ => {},
+      },
     );
   }
 
@@ -552,4 +638,33 @@ class _FileListPageState extends ConsumerState<FileListPage>
       FileFilterType.other => l10n.fileListFilterOther,
     };
   }
+}
+
+/// Coarse relative age, localized (the row used to hardcode English "2 hr
+/// ago" into a Chinese UI).
+String _relativeTime(int ts, AppLocalizations l10n) {
+  final diff = DateTime.now().millisecondsSinceEpoch - ts;
+  if (diff < 60000) return l10n.fileListTimeJustNow;
+  if (diff < 3600000) return l10n.fileListTimeMinutesAgo(diff ~/ 60000);
+  if (diff < 86400000) return l10n.fileListTimeHoursAgo(diff ~/ 3600000);
+  return l10n.fileListTimeDaysAgo(diff ~/ 86400000);
+}
+
+/// Device ids arrive as uuids; the first 8 chars disambiguate at a glance and
+/// keep the meta line short enough to survive a narrow window.
+String _shortDevice(String device) {
+  final cleaned = device.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  if (cleaned.length <= 8) return device;
+  return device.substring(0, 8);
+}
+
+/// Localized failure reason for a failed download (contract §5.2 codes).
+String _errorText(FileDownloadState state, AppLocalizations l10n) {
+  return switch (state.errorCode) {
+    'NOT_FOUND' => l10n.fileListErrorNotFound,
+    'QUOTA_EXCEEDED' => l10n.fileListErrorQuota,
+    'INTEGRITY_FAIL' => l10n.fileListErrorIntegrity,
+    'TIMEOUT' => l10n.fileListErrorTimeout,
+    _ => l10n.fileListErrorNetwork,
+  };
 }

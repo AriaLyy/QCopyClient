@@ -1,6 +1,8 @@
-// The history row's 56 px height is a fixed spec, so an enlarged system font
-// must degrade the text instead of painting the yellow/black overflow stripes
-// (the bug this locks out shipped twice: 1 px at ~1.2 scale, 10 px at ~1.5).
+// The history row degrades enlarged system text instead of painting the
+// yellow/black overflow stripes (the bug this locks out shipped twice: 1 px
+// at ~1.2 scale, 10 px at ~1.5). Since the 2026-10 consolidation the row is
+// the shared QCopyItemRow (list layout): it grows with the text instead of
+// clipping, and its height floor comes from the history dimension token.
 library;
 
 import 'dart:ui' show PointerDeviceKind;
@@ -9,9 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/usecases/text_clip_kind.dart';
-import 'package:qcopy_app/features/history/popup/widgets/history_list_tile.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 RecentItem _text(String payload) => RecentItem(
@@ -46,11 +49,21 @@ Future<void> _pumpTile(
           body: QCopyStyleScope.fluent(
             child: SizedBox(
               width: 380,
-              child: HistoryListTile(
-                item: item,
-                onSelect: () {},
-                onTogglePin: onTogglePin ?? () {},
-                onDelete: () {},
+              child: QCopyItemRow(
+                data: QCopyItemRowData(
+                  type: item.type,
+                  primary: item.payload ?? '',
+                  secondary: 'qcopy_app · 4m',
+                  pinned: false,
+                  actions: const {
+                    QCopyItemAction.pin,
+                    QCopyItemAction.delete,
+                  },
+                ),
+                onTap: () {},
+                onAction: (action) {
+                  if (action == QCopyItemAction.pin) onTogglePin?.call();
+                },
               ),
             ),
           ),
@@ -64,8 +77,8 @@ Future<void> _pumpTile(
 void main() {
   for (final scale in [1.0, 1.5, 2.0, 3.0]) {
     testWidgets(
-        'text scale $scale keeps the row at 56 px and overflows '
-        'nothing', (tester) async {
+        'text scale $scale keeps the row on the history height floor and '
+        'overflows nothing', (tester) async {
       final reported = <String>[];
       final previous = FlutterError.onError;
       FlutterError.onError = (details) => reported.add('${details.exception}');
@@ -74,7 +87,12 @@ void main() {
       await _pumpTile(tester, _text('Install system packages'), scale: scale);
 
       expect(reported, isEmpty, reason: 'overflow painted at scale $scale');
-      expect(tester.getSize(find.byType(HistoryListTile)).height, 56);
+      // The row grew with the text instead of clipping it; it never shrinks
+      // below the history dimension token.
+      expect(
+        tester.getSize(find.byType(QCopyItemRow)).height,
+        greaterThanOrEqualTo(QCopyDesktopDimens.historyTileHeight),
+      );
     });
   }
 
@@ -95,7 +113,7 @@ void main() {
     final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await pointer.addPointer(location: Offset.zero);
     addTearDown(pointer.removePointer);
-    await pointer.moveTo(tester.getCenter(find.byType(HistoryListTile)));
+    await pointer.moveTo(tester.getCenter(find.byType(QCopyItemRow)));
     await tester.pumpAndSettle();
 
     expect(tester.getTopLeft(find.text('https://ccswitch.io/zh/')), before,

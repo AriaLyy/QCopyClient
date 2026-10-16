@@ -1,18 +1,18 @@
 // Chat bubble image-preview contract (2026-10): real picture when preview
 // bytes exist (thumbnail / inline payload / own send), glyph placeholder
-// otherwise.
+// otherwise. Since the 2026-10 consolidation the bubble is the shared
+// QCopyItemRow in the bubble layout — the contract below is unchanged.
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/core/di/sync_providers.dart';
-import 'package:qcopy_app/features/assistant/widgets/assistant_chat_bubble.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
-import 'package:qcopy_app/services/image_preview_store.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// A real 1x1 PNG so Image.memory decodes.
@@ -22,53 +22,54 @@ final List<int> png1x1 = base64Decode(
 );
 
 void main() {
-  /// Memory-only store: a throwing base-dir resolver keeps every operation
-  /// inside the memory map. Real file IO inside `testWidgets` (FakeAsync
-  /// zone) deadlocks — persistence itself is covered by the store unit tests
-  /// (plain `test()`), which run outside that zone.
-  ImagePreviewStore memoryStore() => ImagePreviewStore(
-        resolveBaseDir: () async =>
-            throw StateError('memory-only store in widget tests'),
-      );
-
   Future<void> pumpBubble(
     WidgetTester tester, {
     required RecentItem item,
-    required ImagePreviewStore store,
     List<int>? directPreview,
     VoidCallback? onOpen,
     VoidCallback? onCopy,
   }) async {
+    final label = clipDisplayLabel(item);
+    final isFile = item.type == ClipItemType.fileSmall ||
+        item.type == ClipItemType.fileLarge;
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [imagePreviewStoreProvider.overrideWithValue(store)],
-        child: MaterialApp(
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: ListView(
-              children: [
-                AssistantChatBubble(
-                  item: item,
-                  isMine: false,
-                  onCopy: onCopy ?? () {},
-                  onLongPress: () {},
-                  onOpen: onOpen,
-                  previewBytes: directPreview,
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              QCopyItemRow(
+                layout: QCopyItemRowLayout.bubble,
+                direction: QCopyItemDirection.other,
+                keySeed: item.dedupHash,
+                data: QCopyItemRowData(
+                  type: item.type,
+                  primary: label,
+                  secondary: '00:00',
+                  primaryMono: isFile,
+                  kind: FileMetadata.fromItem(item).kind,
+                  imagePreview: directPreview == null
+                      ? null
+                      : Uint8List.fromList(directPreview),
+                  imageLabel: label.isEmpty ? null : label,
+                  primaryAction: isFile ? QCopyItemAction.download : null,
                 ),
-              ],
-            ),
+                onTap: onOpen,
+                onAction: (action) {
+                  if (action == QCopyItemAction.copy) onCopy?.call();
+                },
+              ),
+            ],
           ),
         ),
       ),
     );
-    // One frame for the build, one for the preview FutureProvider.
-    await tester.pump();
     await tester.pump();
   }
 
@@ -78,7 +79,6 @@ void main() {
     var copies = 0;
     await pumpBubble(
       tester,
-      store: memoryStore(),
       directPreview: png1x1,
       onOpen: () => opens++,
       onCopy: () => copies++,
@@ -103,7 +103,6 @@ void main() {
     var copies = 0;
     await pumpBubble(
       tester,
-      store: memoryStore(),
       onOpen: () => opens++,
       onCopy: () => copies++,
       item: const RecentItem(
@@ -130,7 +129,6 @@ void main() {
       (tester) async {
     await pumpBubble(
       tester,
-      store: memoryStore(),
       directPreview: png1x1,
       item: const RecentItem(
         dedupHash: 'i1',
@@ -151,7 +149,6 @@ void main() {
       'placeholder', (tester) async {
     await pumpBubble(
       tester,
-      store: memoryStore(),
       item: const RecentItem(
         dedupHash: 'i-none',
         type: ClipItemType.image,
@@ -170,7 +167,6 @@ void main() {
       'picture + filename', (tester) async {
     await pumpBubble(
       tester,
-      store: memoryStore(),
       directPreview: png1x1,
       item: const RecentItem(
         dedupHash: 'f-img',
@@ -190,7 +186,6 @@ void main() {
       (tester) async {
     await pumpBubble(
       tester,
-      store: memoryStore(),
       item: const RecentItem(
         dedupHash: 'f-doc',
         type: ClipItemType.fileSmall,

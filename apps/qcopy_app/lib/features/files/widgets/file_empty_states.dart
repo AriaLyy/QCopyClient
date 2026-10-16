@@ -6,7 +6,7 @@
 // points (tests and the page refer to these types) but no longer owns a
 // second implementation of a skeleton / empty / error / offline view. Row and
 // leading metrics come from the desktop dimension tokens so the skeleton
-// mirrors a real `FileListTile`.
+// mirrors a real `QCopyItemRow` list row.
 library;
 
 import 'package:flutter/material.dart';

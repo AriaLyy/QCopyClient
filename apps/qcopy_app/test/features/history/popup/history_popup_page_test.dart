@@ -20,7 +20,7 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_states.dart';
-import 'package:qcopy_app/features/history/popup/widgets/history_list_tile.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_state_views.dart';
@@ -276,7 +276,7 @@ void main() {
       );
 
       // Hover to reveal the pin button, then tap it.
-      final tile = find.byType(HistoryListTile);
+      final tile = find.byType(QCopyItemRow);
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: tester.getCenter(tile));
       await gesture.moveTo(tester.getCenter(tile));
@@ -313,7 +313,7 @@ void main() {
       );
 
       // Hover over the "delete me" tile.
-      final deleteTile = find.widgetWithText(HistoryListTile, 'delete me');
+      final deleteTile = find.widgetWithText(QCopyItemRow, 'delete me');
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: tester.getCenter(deleteTile));
       await gesture.moveTo(tester.getCenter(deleteTile));

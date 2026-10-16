@@ -30,10 +30,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
-import 'package:qcopy_app/features/history/popup/widgets/history_list_tile.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_states.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -358,14 +359,7 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
               // Pinned items.
               if (pinned.isNotEmpty && index >= 1 && index <= pinned.length) {
                 final item = pinned[index - 1];
-                return HistoryListTile(
-                  key: ValueKey(item.dedupHash),
-                  item: item,
-                  selected: index - 1 == _selectedIndex,
-                  onSelect: () => _selectItem(item),
-                  onTogglePin: () => _togglePin(item),
-                  onDelete: () => _deleteItem(item),
-                );
+                return _clipRow(item, index - 1 == _selectedIndex, l10n);
               }
               // Recent section header.
               final recentHeaderOffset = pinned.isEmpty ? 0 : pinned.length + 1;
@@ -377,14 +371,7 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
               if (recentIndex >= 0 && recentIndex < recent.length) {
                 final item = recent[recentIndex];
                 final absoluteIndex = pinned.length + recentIndex;
-                return HistoryListTile(
-                  key: ValueKey(item.dedupHash),
-                  item: item,
-                  selected: absoluteIndex == _selectedIndex,
-                  onSelect: () => _selectItem(item),
-                  onTogglePin: () => _togglePin(item),
-                  onDelete: () => _deleteItem(item),
-                );
+                return _clipRow(item, absoluteIndex == _selectedIndex, l10n);
               }
               return const SizedBox.shrink();
             },
@@ -394,4 +381,88 @@ class _HistoryPopupPageState extends ConsumerState<HistoryPopupPage>
       ],
     );
   }
+
+  /// Maps one [RecentItem] onto the shared row (2026-10 consolidation: the
+  /// row widget itself lives in `qcopy_item_row.dart` now).
+  Widget _clipRow(RecentItem item, bool selected, AppLocalizations l10n) {
+    final isFile = item.type == ClipItemType.fileSmall ||
+        item.type == ClipItemType.fileLarge;
+    final primary = _primaryLabel(item, l10n);
+    final secondary = _secondaryLabel(item, l10n);
+    final data = QCopyItemRowData(
+      type: item.type,
+      primary: primary,
+      secondary: secondary,
+      primaryMono: isFile,
+      kind: switch (item.type) {
+        ClipItemType.image => FileClipKind.image,
+        ClipItemType.fileSmall ||
+        ClipItemType.fileLarge =>
+          FileMetadata.fromItem(item).kind,
+        ClipItemType.text => FileClipKind.other,
+      },
+      pinned: item.pinned,
+      actions: {
+        item.pinned ? QCopyItemAction.unpin : QCopyItemAction.pin,
+        QCopyItemAction.delete,
+      },
+    );
+    return QCopyItemRow(
+      key: ValueKey(item.dedupHash),
+      data: data,
+      selected: selected,
+      semanticLabel: [
+        primary,
+        secondary,
+        if (item.pinned) l10n.a11yItemPinnedState,
+      ].join(', '),
+      onTap: () => _selectItem(item),
+      onAction: (action) => switch (action) {
+        QCopyItemAction.pin || QCopyItemAction.unpin => _togglePin(item),
+        QCopyItemAction.delete => _deleteItem(item),
+        _ => {},
+      },
+    );
+  }
+}
+
+/// Primary line of a clip row: preview text / image label / filename
+/// (spec §7.1). Shared with the row's screen-reader label (PRD §5).
+String _primaryLabel(RecentItem item, AppLocalizations l10n) {
+  switch (item.type) {
+    case ClipItemType.text:
+      return item.payload ?? '';
+    case ClipItemType.image:
+      return l10n.historyImageGeneric;
+    case ClipItemType.fileSmall:
+    case ClipItemType.fileLarge:
+      final name = clipDisplayLabel(item);
+      return name.isEmpty ? l10n.historyFileNotDownloaded : name;
+  }
+}
+
+/// Secondary meta line of a clip row: source app + time (+ not-downloaded
+/// state for large files). Shared with the row's screen-reader label.
+String _secondaryLabel(RecentItem item, AppLocalizations l10n) {
+  final parts = <String>[];
+  if (item.sourceApp != null) parts.add(item.sourceApp!);
+  parts.add(_formatTime(item.clientTs));
+  if (item.type == ClipItemType.fileLarge && item.payload == null) {
+    parts.add(l10n.historyFileNotDownloaded);
+  }
+  return parts.join(' · ');
+}
+
+/// Relative time formatter ( simplistic — full intl relative time is a
+/// future enhancement; spec §11 says "刚刚 / 3 分钟前" etc.).
+String _formatTime(int ms) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final diff = now - ms;
+  final oneMinute = const Duration(minutes: 1).inMilliseconds;
+  final oneHour = const Duration(hours: 1).inMilliseconds;
+  final oneDay = const Duration(days: 1).inMilliseconds;
+  if (diff < oneMinute) return 'now';
+  if (diff < oneHour) return '${diff ~/ oneMinute}m';
+  if (diff < oneDay) return '${diff ~/ oneHour}h';
+  return '${diff ~/ oneDay}d';
 }
