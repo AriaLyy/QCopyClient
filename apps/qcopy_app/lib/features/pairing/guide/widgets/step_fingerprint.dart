@@ -12,6 +12,7 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 
 /// Step 2: fingerprint verification (AC-T22-2 / BR-P10).
 class StepFingerprint extends ConsumerWidget {
@@ -28,7 +29,7 @@ class StepFingerprint extends ConsumerWidget {
     final fpDisplay = state.fingerprintDisplay ?? '-------- --------';
 
     return Padding(
-      padding: const EdgeInsets.all(QCopySpacing.space4),
+      padding: EdgeInsets.all(QCopyStyleProfile.of(context).gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -51,7 +52,8 @@ class StepFingerprint extends ConsumerWidget {
               ),
               decoration: BoxDecoration(
                 color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(QCopyRadius.lg),
+                borderRadius: BorderRadius.circular(
+                    QCopyStyleProfile.of(context).cardRadius),
                 border: Border.all(
                   color: theme.brightness == Brightness.light
                       ? QCopyColors.borderSubtleLight

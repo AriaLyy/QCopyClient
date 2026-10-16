@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Step 0: mDNS hub discovery (AC-T22-1).
@@ -43,68 +44,68 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
     final state = ref.watch(pairingGuideNotifierProvider);
 
     return Padding(
-      padding: const EdgeInsets.all(QCopySpacing.space4),
+      padding: EdgeInsets.all(QCopyStyleProfile.of(context).gutter),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.pairingGuideSelectHub,
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: QCopySpacing.space4),
-          if (state.isDiscovering)
-            _SearchingView(l10n: l10n)
-          else if (state.discoveredServers.isEmpty)
-            _EmptyView(l10n: l10n)
-          else
-            // Shrink-wrapped: the surrounding scroll view provides scrolling
-            // and this column has unbounded height there (Expanded is illegal).
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              itemCount: state.discoveredServers.length,
-              itemBuilder: (context, index) {
-                final server = state.discoveredServers[index];
-                return _ServerTile(
-                  server: server,
-                  onTap: () => _selectServer(server),
-                );
-              },
+          children: [
+            Text(
+              l10n.pairingGuideSelectHub,
+              style: theme.textTheme.titleMedium,
             ),
-          if (!state.isDiscovering) ...[
-            const SizedBox(height: QCopySpacing.space3),
-            const Divider(),
-            const SizedBox(height: QCopySpacing.space3),
-            OutlinedButton.icon(
-              // T-110: explicit refresh — mDNS may miss the hub (service
-              // starting late, Bonjour backend missing on Windows).
-              onPressed: () => ref
-                  .read(pairingGuideNotifierProvider.notifier)
-                  .startDiscovery(),
-              icon: const Icon(Icons.refresh, size: 18),
-              label: Text(l10n.pairingGuideRefresh),
-            ),
-            const SizedBox(height: QCopySpacing.space2),
-            OutlinedButton.icon(
-              onPressed: _enterManually,
-              icon: const Icon(Icons.edit, size: 18),
-              label: Text(l10n.pairingGuideManualInput),
-            ),
-            if (state.discoveredServers.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: QCopySpacing.space2),
-                child: Text(
-                  l10n.pairingGuideManualInputHint,
-                  style: theme.textTheme.labelSmall,
-                  textAlign: TextAlign.center,
-                ),
+            const SizedBox(height: QCopySpacing.space4),
+            if (state.isDiscovering)
+              _SearchingView(l10n: l10n)
+            else if (state.discoveredServers.isEmpty)
+              _EmptyView(l10n: l10n)
+            else
+              // Shrink-wrapped: the surrounding scroll view provides scrolling
+              // and this column has unbounded height there (Expanded is illegal).
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                itemCount: state.discoveredServers.length,
+                itemBuilder: (context, index) {
+                  final server = state.discoveredServers[index];
+                  return _ServerTile(
+                    server: server,
+                    onTap: () => _selectServer(server),
+                  );
+                },
               ),
+            if (!state.isDiscovering) ...[
+              const SizedBox(height: QCopySpacing.space3),
+              const Divider(),
+              const SizedBox(height: QCopySpacing.space3),
+              OutlinedButton.icon(
+                // T-110: explicit refresh — mDNS may miss the hub (service
+                // starting late, Bonjour backend missing on Windows).
+                onPressed: () => ref
+                    .read(pairingGuideNotifierProvider.notifier)
+                    .startDiscovery(),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(l10n.pairingGuideRefresh),
+              ),
+              const SizedBox(height: QCopySpacing.space2),
+              OutlinedButton.icon(
+                onPressed: _enterManually,
+                icon: const Icon(Icons.edit, size: 18),
+                label: Text(l10n.pairingGuideManualInput),
+              ),
+              if (state.discoveredServers.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: QCopySpacing.space2),
+                  child: Text(
+                    l10n.pairingGuideManualInputHint,
+                    style: theme.textTheme.labelSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
     );
   }
 
@@ -196,7 +197,8 @@ class _ServerTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: QCopySpacing.space2),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(QCopyRadius.lg),
+        borderRadius:
+            BorderRadius.circular(QCopyStyleProfile.of(context).cardRadius),
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: QCopySpacing.space4,
@@ -204,7 +206,8 @@ class _ServerTile extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(QCopyRadius.lg),
+            borderRadius:
+                BorderRadius.circular(QCopyStyleProfile.of(context).cardRadius),
             border: Border.all(
               color: theme.brightness == Brightness.light
                   ? QCopyColors.borderSubtleLight

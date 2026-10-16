@@ -269,7 +269,90 @@ SnackBar 3s、debounce 200、各类 throttle —— 但数值统一为 200/500/1
 
 ---
 
-## 10. 整改落地记录（2026-10-16，同日完成）
+## 11. 一套代码 + 自适应（最终架构，2026-10-16 二次纠偏）
+
+§9/§10 完成后仍遗留一个根本问题：**各端各留一套界面**（移动 assistant、桌面
+history 弹窗、桌面 files 三套列表；移动 QR 引导与桌面 5 步引导两套向导）。
+本节覆盖 §3 的“按平台切主题”表述，作为最终结论。
+
+### 11.1 三条硬规则
+
+1. **一个界面只有一棵 widget 树。** 同一页面在手机上和在最大化窗口里必须是同一
+   份代码；差异只能来自**可用宽度**（`LayoutBuilder` 断点），不能来自
+   `Platform.isX`。仓库里 UI 层允许存在的平台分支只有能力型差异：
+   移动端摄像头 QR 扫码页、桌面“开机自启/最小化到托盘”设置分组、系统托盘与
+   全局热键。
+2. **风格族属于界面，不属于平台。** `QCopyStyleFamily` 只有两档，手机端同样适用：
+   - `fluent`（Windows-Fluent 派生）＝聊天与列表族界面：assistant（聊天）、
+     clip history、file list；
+   - `macos`（Apple 派生）＝配置与引导族界面：settings、pairing guide、
+     manual pairing、revoked。
+   页面根部一次声明：`QCopyStyleScope.fluent(child: …)` /
+   `QCopyStyleScope.macos(child: …)`；其内部 `LayoutBuilder` 把宽度交给档位。
+3. **组件只有一套实现，形状由档位给。** `QCopySearchField` /
+   `QCopyFilterMenu` / `QCopySectionHeader` / `QCopyBanner` /
+   `qcopy_state_views` / `qcopy_tile_parts` 全部通过
+   `QCopyStyleProfile.of(context)` 读数；禁止在组件里写 `if (平台)` 或再复制一份
+   私有实现。
+
+### 11.2 档位给什么
+
+`QCopyStyleProfile` 由 `(family, width)` 解析，界面代码只读名字：
+
+| 类别 | 成员 | fluent | macos |
+|---|---|---|---|
+| 形状 | `rowRadius` / `cardRadius` / `controlRadius` / `menuRadius` / `searchRadius` / `bubbleRadius` | 6 / 8 / 6 / 8 / 6 / 8 | 8 / 10 / 7 / 6 / 8 / 12 |
+| 选中 | `rowSelectedAlpha` / `selectionIndicatorWidth` / `rowHoverAlpha` | 0.10 / 3px / 0.05 | 0.14 / 无 / 0.06 |
+| 描边 | `cardStrokeAlpha` / `listSeparatorInset` / `sectionHeaderSize` | 0.06 / 16 / 12 | 0.12 / 48 / 11 |
+| 宽度派生 | `density` | compact `<480`、regular `<640`、wide `≥640` | 同 |
+| 尺寸 | `rowHeight` | 40 / 44 / 44 | 36 / 40 / 44 |
+| | `controlHeight` | 40 / 32 / 32 | 40 / 28 / 28 |
+| | `menuItemHeight` | 44 / 32 / 32 | 44 / 24 / 24 |
+| | `gutter` / `contentMaxWidth` / `touchTarget` | 16·20·24 / ∞·560·720 / 48·32·32 | 同 |
+| 结构 | `showsRail`（是否并排导航栏） | 仅 wide | 仅 wide |
+
+主题层仍保留 `desktopLightTheme/desktopDarkTheme`（正文 14 vs 16、命中区
+32 vs 48）——那是**排版密度**，不是界面分叉；族内所有平台共用同一角色映射。
+
+### 11.3 两个重设计的界面族
+
+**配置/引导族（macos）** —— 设置页为唯一实现，靠宽度变形：
+
+```
+wide（≥640 且高度容得下侧栏）          narrow
+┌──────────┬───────────────────┐      ┌───────────────────┐
+│ 源列表侧栏 │  inset-grouped 卡片 │      │ inset-grouped 卡片 │
+│ (不滚动)   │  （卡片不再重复组标题）│      │ （卡片自带组标题）  │
+│ 状态 ●     │                    │      │ ⓘ 状态            │
+│ 中枢       │  点侧栏 → 滚动定位   │      │ 卡片…             │
+└──────────┴───────────────────┘      └───────────────────┘
+```
+
+- 侧栏**不是** Scrollable，也不切换页面：内容区永远是同一个 `ListView`，所有
+  分组常驻树中（点开过探针、半截输入等瞬时状态不会因换页而丢失），点侧栏只是
+  `Scrollable.ensureVisible` 定位。
+- 有侧栏时卡片自带标题由 `SettingsPaneChrome(showGroupHeaders: false)` 关掉——
+  侧栏已命名该组，标题重复打印既不像 System Settings，也会让读屏念两遍。
+- 高度不足以放下整条侧栏时自动退回窄形态，而不是把侧栏变成第二个滚动区。
+
+**聊天/列表族（fluent）** —— assistant、history 弹窗、files 三面的搜索框、筛选
+菜单、行选中/hover、两行文本、空态四件套共用同一实现；气泡圆角等形状读
+`bubbleRadius`，行读 `rowHeight`。移动端既有行规格（64/76）由
+`QCopyCompactDimens` 显式保留，不被档位悄悄压扁。
+
+### 11.4 遗留（下一轮）
+
+- assistant 与 history/files 的**列表行实现**仍是三个 widget（气泡流 vs 两种
+  列表行），已共用 `qcopy_tile_parts` 的子件，但还没收敛成单一 `QCopyItemRow`。
+- files 行高仍按 §7.6.2 的 64px 规格，未走档位 44px（等移动端与桌面行规统一）。
+- files 行内溢出菜单、loading 顶部进度条仍是局部实现。
+- 引导页与移动 QR 向导是两套向导（能力差异可解释，但步骤内容/按钮语义应共享）。
+
+
+## 10. 整改落地记录（2026-10-16，第一轮）
+
+> 本节记录第一轮“桌面端风格统一”。其中“按平台切密度主题”的做法已被上面 §11 的
+> 最终架构取代：界面不再按平台分叉，只按宽度自适应。
 
 §9 全部五步已实现，`flutter analyze` 对整改代码零警告、全量测试通过。要点与偏差：
 

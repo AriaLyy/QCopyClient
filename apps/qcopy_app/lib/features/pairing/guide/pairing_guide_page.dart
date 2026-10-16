@@ -19,6 +19,7 @@ import 'package:qcopy_app/features/pairing/guide/widgets/step_fingerprint.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_handshake.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_host_input.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_indicator.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// The pairing guide page (T-22).
@@ -99,36 +100,73 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
       }
     });
 
-    return Scaffold(
-      backgroundColor:
-          theme.brightness == Brightness.light
-              ? QCopyColors.bgWindowLight
-              : QCopyColors.bgWindowDark,
-      appBar: AppBar(
-        title: Text(l10n.pairingGuideTitle),
-        automaticallyImplyLeading: false,
-        elevation: 0,
-      ),
-      body: Column(
-        children: [
-          PairingStepIndicator(currentStep: state.step),
-          const Divider(height: 1),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              // Swipe is disabled — all transitions go through the notifier.
-              physics: const NeverScrollableScrollPhysics(),
+    return QCopyStyleScope.macos(
+      child: Builder(
+        builder: (context) {
+          final style = QCopyStyleProfile.of(context);
+          return Scaffold(
+            backgroundColor: theme.brightness == Brightness.light
+                ? QCopyColors.bgWindowLight
+                : QCopyColors.bgWindowDark,
+            appBar: AppBar(
+              title: Text(l10n.pairingGuideTitle),
+              automaticallyImplyLeading: false,
+              elevation: 0,
+            ),
+            body: Column(
               children: [
-                const StepDiscovery(),
-                const StepHostInput(),
-                const StepFingerprint(),
-                StepHandshakeResult(
-                  key: ValueKey('handshake-${state.step.name}'),
+                PairingStepIndicator(currentStep: state.step),
+                const Divider(height: 1),
+                Expanded(
+                  // macOS assistant window: one centred, hairline-stroked card
+                  // holding the current step; the measure follows the width so
+                  // a phone-sized window simply fills the column.
+                  child: Padding(
+                    padding: EdgeInsets.all(style.gutter),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: style.contentMaxWidth,
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            borderRadius:
+                                BorderRadius.circular(style.cardRadius),
+                            border: Border.all(
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: style.cardStrokeAlpha,
+                              ),
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(style.cardRadius),
+                            child: PageView(
+                              controller: _pageController,
+                              // Swipe is disabled — all transitions go through
+                              // the notifier.
+                              physics: const NeverScrollableScrollPhysics(),
+                              children: [
+                                const StepDiscovery(),
+                                const StepHostInput(),
+                                const StepFingerprint(),
+                                StepHandshakeResult(
+                                  key: ValueKey('handshake-${state.step.name}'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

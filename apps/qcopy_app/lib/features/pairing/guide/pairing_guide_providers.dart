@@ -256,8 +256,8 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
       step: PairingStep.handshake,
       isHandshaking: true,
     );
-    logPipeline('pairing.guide',
-        'fingerprint confirmed by user, sending AUTH_PROOF');
+    logPipeline(
+        'pairing.guide', 'fingerprint confirmed by user, sending AUTH_PROOF');
 
     try {
       final client = ref.read(lanPairingClientProvider);
@@ -281,9 +281,10 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
         await trust.restAddressStore.write('http://$hostText:$apiPort');
       }
       await trust.serverCertStore.write(result.serverCertPem);
-      logPipeline('pairing.guide',
+      logPipeline(
+          'pairing.guide',
           'trust material persisted (device id, gateway address, cert'
-          '${apiPort != null ? ', REST address' : ''})');
+              '${apiPort != null ? ', REST address' : ''})');
 
       state = state.copyWith(
         step: PairingStep.success,

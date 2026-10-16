@@ -108,9 +108,8 @@ class _SuccessView extends ConsumerWidget {
         isLight ? QCopyColors.successLight : QCopyColors.successDark;
 
     final deviceId = state.result?.deviceId ?? '';
-    final deviceIdShort = deviceId.length > 12
-        ? '${deviceId.substring(0, 12)}…'
-        : deviceId;
+    final deviceIdShort =
+        deviceId.length > 12 ? '${deviceId.substring(0, 12)}…' : deviceId;
 
     return Center(
       child: Padding(
@@ -133,8 +132,7 @@ class _SuccessView extends ConsumerWidget {
                   color: successColor.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.check_circle,
-                    size: 48, color: successColor),
+                child: Icon(Icons.check_circle, size: 48, color: successColor),
               ),
             ),
             const SizedBox(height: QCopySpacing.space6),
@@ -147,8 +145,7 @@ class _SuccessView extends ConsumerWidget {
             ),
             const SizedBox(height: QCopySpacing.space2),
             Text(l10n.pairingGuideFingerprintSaved,
-                style: theme.textTheme.labelSmall,
-                textAlign: TextAlign.center),
+                style: theme.textTheme.labelSmall, textAlign: TextAlign.center),
             const SizedBox(height: QCopySpacing.space6),
             FilledButton(
               onPressed: () => _finish(context, ref),
@@ -204,8 +201,7 @@ class _FailureView extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: QCopySpacing.space6),
-            Text(l10n.pairingGuideFailed,
-                style: theme.textTheme.headlineSmall),
+            Text(l10n.pairingGuideFailed, style: theme.textTheme.headlineSmall),
             const SizedBox(height: QCopySpacing.space3),
             Text(
               message,

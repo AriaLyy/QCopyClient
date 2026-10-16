@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 
 /// Step 1: host:port + pairing ID input (AC-T22-1).
 class StepHostInput extends ConsumerStatefulWidget {
@@ -55,7 +56,7 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(QCopySpacing.space4),
+      padding: EdgeInsets.all(QCopyStyleProfile.of(context).gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -65,7 +66,8 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
           TextField(
             controller: _hostController,
             focusNode: _hostFocus,
-            onChanged: ref.read(pairingGuideNotifierProvider.notifier).setHostPort,
+            onChanged:
+                ref.read(pairingGuideNotifierProvider.notifier).setHostPort,
             style: TextStyle(fontFamily: QCopyTypography.monoFontFamily),
             decoration: InputDecoration(
               hintText: l10n.pairingGuideHostHint,

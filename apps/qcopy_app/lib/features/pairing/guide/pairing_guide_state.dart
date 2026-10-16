@@ -119,7 +119,8 @@ class PairingGuideState {
   // -- Computed helpers --
 
   /// Whether the fingerprint is confirmed (match selected).
-  bool get isFingerprintConfirmed => fingerprintConfirm == FingerprintConfirm.match;
+  bool get isFingerprintConfirmed =>
+      fingerprintConfirm == FingerprintConfirm.match;
 
   /// Whether the host:port and pairing code are both valid for the Next button.
   bool get canProceedFromHostInput =>
@@ -177,12 +178,10 @@ class PairingGuideState {
           clearConnectError ? null : (connectError ?? this.connectError),
       fingerprintConfirm: fingerprintConfirm ?? this.fingerprintConfirm,
       isHandshaking: isHandshaking ?? this.isHandshaking,
-      failureCode:
-          clearFailureCode ? null : (failureCode ?? this.failureCode),
+      failureCode: clearFailureCode ? null : (failureCode ?? this.failureCode),
       failureReason: failureReason ?? this.failureReason,
-      blockedMinutes: clearBlockedMinutes
-          ? null
-          : (blockedMinutes ?? this.blockedMinutes),
+      blockedMinutes:
+          clearBlockedMinutes ? null : (blockedMinutes ?? this.blockedMinutes),
       result: result ?? this.result,
     );
   }
