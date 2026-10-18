@@ -2,7 +2,8 @@
 # QCopy unified client launcher (T-107 follow-up).
 #
 # Usage:
-#   ./run.sh <platform> [mode]
+#   ./run.sh <platform> [mode]   (Git Bash)
+#   run.cmd <platform> [mode]    (cmd / PowerShell - forwards to this script)
 #
 #   platform: windows | macos | android
 #   mode:     debug (default) | release
@@ -15,6 +16,11 @@
 #   ./run.sh macos                # (macOS host only)
 #   ./run.sh macos release        # build release .app and pack a .dmg
 set -euo pipefail
+
+# Via run.cmd, bash inherits a bare Windows PATH without Git's /usr/bin -
+# coreutils (sed/head/ls) used here and inside the flutter wrapper would
+# resolve to nothing or Windows namesakes.
+export PATH="/usr/bin:/bin:$PATH"
 
 cd "$(dirname "$0")"
 

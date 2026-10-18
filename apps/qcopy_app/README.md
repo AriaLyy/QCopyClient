@@ -33,7 +33,7 @@ lib/
 ## 启动脚本
 
 ```bash
-./run.sh <platform> [mode]     # 或 run.bat <platform> [mode]
+./run.sh <platform> [mode]     # cmd/PowerShell 用: run.cmd <platform> [mode]
 ```
 
 | 示例 | 行为 |
