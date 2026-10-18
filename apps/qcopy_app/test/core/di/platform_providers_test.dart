@@ -113,6 +113,9 @@ class _FakeQrScanner implements QrScannerController {
   Future<bool> requestCameraAccess() async => true;
 
   @override
+  Future<void> stop() async {}
+
+  @override
   void toggleTorch(bool on) {}
 }
 

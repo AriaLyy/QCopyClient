@@ -568,4 +568,165 @@ void main() {
       expect(s.fingerprintDisplay, 'a1b2c3d4 e5f6a7b8');
     });
   });
+
+  group('mobile QR path: applyScannedPairing', () {
+    test('address comes from the selected hub, never from the QR', () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container = _container(client: client);
+      final notifier = await _read(container);
+      notifier.selectServer(_server()); // 192.168.1.10:9443 (gateway)
+
+      await notifier.applyScannedPairing(_qr());
+
+      // The QR's own host/port (REST 8443) must not retarget the dial.
+      expect(client.lastHost, '192.168.1.10');
+      expect(client.lastPort, 9443);
+      expect(client.lastPairCode, 'ABCD2345');
+      expect(_state(container).step, PairingStep.fingerprint);
+    });
+
+    test('a lone discovered hub supplies the address when none is selected',
+        () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container =
+          _container(client: client, mdns: _FakeMdns([_server()]));
+      final notifier = await _read(container);
+      await notifier.startDiscovery();
+
+      await notifier.applyScannedPairing(_qr());
+
+      expect(client.lastHost, '192.168.1.10');
+      expect(client.lastPort, 9443);
+      expect(_state(container).step, PairingStep.fingerprint);
+    });
+
+    test('ambiguous discovery parks the pairing material on the input step',
+        () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container = _container(
+          client: client,
+          mdns: _FakeMdns([
+            _server(id: 'a1b2c3d4'),
+            _server(id: 'ffff000011112222'),
+          ]));
+      final notifier = await _read(container);
+      await notifier.startDiscovery();
+
+      await notifier.applyScannedPairing(_qr());
+
+      final s = _state(container);
+      expect(client.startCalls, 0);
+      expect(s.step, PairingStep.hostInput);
+      expect(s.hostPortError, isNotNull);
+      expect(s.pairingCode, 'ABCD2345');
+    });
+
+    test('the 6-digit code is derived from the QR seed at dial time', () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container = _container(client: client);
+      final notifier = await _read(container);
+      notifier.selectServer(_server());
+
+      await notifier.applyScannedPairing(_qr());
+
+      // Tolerate a step boundary crossed while the wizard was dialling.
+      final now = DateTime.now();
+      final accepted = <String>[];
+      for (final skew in [-1, 0, 1]) {
+        accepted.add(await const TotpGenerator().generate(
+          secret: _base32('JBSWY3DPEHPK3PXP'),
+          at: now.add(Duration(seconds: skew * 30)),
+        ));
+      }
+      expect(accepted, contains(client.lastTotp));
+      expect(client.lastTotp, hasLength(6));
+    });
+
+    test('QR without a seed keeps the typed TOTP (manual/dashboard path)',
+        () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container = _container(client: client);
+      final notifier = await _read(container);
+      notifier.selectServer(_server());
+      notifier.setTotp('654321');
+
+      await notifier.applyScannedPairing(_qr(secret: null));
+
+      expect(client.lastTotp, '654321');
+    });
+
+    test('a QR reference fingerprint matching the challenge raises no warning',
+        () async {
+      final container = _container();
+      final notifier = await _read(container);
+      notifier.selectServer(_server());
+
+      await notifier.applyScannedPairing(_qr(fp: _kFingerprint));
+
+      expect(_state(container).qrFingerprintMismatch, isFalse);
+    });
+
+    test('a QR reference fingerprint disagreeing with the hub warns', () async {
+      final container = _container();
+      final notifier = await _read(container);
+      notifier.selectServer(_server());
+
+      await notifier.applyScannedPairing(_qr(fp: 'deadbeefdeadbeef'));
+
+      final s = _state(container);
+      expect(s.step, PairingStep.fingerprint);
+      expect(s.qrFingerprintMismatch, isTrue);
+    });
+
+    test('a fresh discovery drops stale scan material', () async {
+      final container =
+          _container(mdns: _FakeMdns([_server()]));
+      final notifier = await _read(container);
+      await notifier.startDiscovery();
+      await notifier.applyScannedPairing(_qr());
+
+      notifier.retryFromDiscovery();
+      await notifier.startDiscovery();
+
+      final s = _state(container);
+      expect(s.scannedTotpSecret, isNull);
+      expect(s.scannedFingerprint, isNull);
+      expect(s.qrFingerprintMismatch, isFalse);
+    });
+  });
 }
+
+const _kBase32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+/// RFC 4648 base32 decoder for the test's own TOTP expectation.
+List<int> _base32(String input) {
+  var bits = 0;
+  var value = 0;
+  final out = <int>[];
+  for (final char in input.toUpperCase().split('')) {
+    if (char == '=') continue;
+    value = (value << 5) | _kBase32Alphabet.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      out.add((value >> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return out;
+}
+
+/// A scanned `qcopy://pair` payload as the hub dashboard emits it.
+QrPayload _qr({
+  String code = 'ABCD2345',
+  String? secret = 'JBSWY3DPEHPK3PXP',
+  String fp = 'ffffffffffffffff',
+}) =>
+    QrPayload(
+      host: '10.0.0.9',
+      port: 8443,
+      pairingId: code,
+      totpSecret: secret,
+      fp: fp,
+      ttl: 300,
+      proto: 'v1',
+    );

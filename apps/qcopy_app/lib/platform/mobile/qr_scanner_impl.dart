@@ -57,6 +57,16 @@ class MobileQrScanner implements QrScannerController {
   }
 
   @override
+  Future<void> stop() async {
+    try {
+      await _controller.stop();
+    } on MobileScannerException {
+      // Stopping a controller that never started (or that the OS already
+      // tore down) leaves nothing to release.
+    }
+  }
+
+  @override
   void toggleTorch(bool on) {
     unawaited(_controller.toggleTorch());
   }

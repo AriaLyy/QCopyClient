@@ -17,6 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart' show hostIsDesktopArm;
+import 'package:qcopy_app/features/pairing/guide/widgets/qr_scan_page.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_discovery.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_fingerprint.dart';
@@ -246,12 +248,36 @@ class _GuideActions extends StatelessWidget {
           onPressed: state.isDiscovering ? null : notifier.startDiscovery,
           child: Text(l10n.pairingGuideRefresh),
         );
-        actions.add(
-          FilledButton(
-            onPressed: notifier.enterManually,
-            child: Text(l10n.pairingGuideManualInput),
-          ),
-        );
+        if (hostIsDesktopArm) {
+          actions.add(
+            FilledButton(
+              onPressed: notifier.enterManually,
+              child: Text(l10n.pairingGuideManualInput),
+            ),
+          );
+        } else {
+          // Mobile pairs two ways: read the dashboard's pairing QR, or type
+          // it. Scanning waits for the discovery window to close because the
+          // scanned code is dialled at the address that step settled on.
+          actions.add(
+            FilledButton(
+              onPressed: state.isDiscovering
+                  ? null
+                  : () async {
+                        final payload = await showQrScanPage(context);
+                        if (payload == null) return;
+                        await notifier.applyScannedPairing(payload);
+                      },
+              child: Text(l10n.pairingGuideScanQr),
+            ),
+          );
+          actions.add(
+            OutlinedButton(
+              onPressed: notifier.enterManually,
+              child: Text(l10n.pairingGuideManualInput),
+            ),
+          );
+        }
       case PairingStep.hostInput:
         leading = _BackButton(onPressed: notifier.retryFromDiscovery);
         actions.add(

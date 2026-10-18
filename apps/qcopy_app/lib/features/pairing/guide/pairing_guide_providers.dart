@@ -121,7 +121,8 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
     state = state.copyWith(
         isDiscovering: true,
         discoveredServers: const [],
-        clearLanAccess: true);
+        clearLanAccess: true,
+        clearScan: true);
 
     final mdns = ref.read(pairingGuideMdnsProvider);
     List<DiscoveredServer> results;
@@ -165,6 +166,54 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
       hostPort: '${server.ip}:${server.port}',
       clearHostPortError: true,
     );
+  }
+
+  /// Mobile QR path: applies a scanned `qcopy://pair` payload.
+  ///
+  /// Address policy: host:port always comes from the previous step — the hub
+  /// the user selected (already in [PairingGuideState.hostPort]) or, while
+  /// still on the discovery step, the single hub that answered mDNS. The QR
+  /// contributes only the pairing code, the TOTP seed and the reference
+  /// fingerprint, because a code printed for one network segment must not
+  /// silently retarget the device to another address.
+  ///
+  /// With an address resolved this dials immediately, landing on the
+  /// fingerprint step; without one (multi-hub or nothing discovered) the
+  /// pairing material is carried to the input step for the user to pin.
+  Future<void> applyScannedPairing(QrPayload payload) async {
+    final current = state;
+    var address = current.hostPort.trim();
+    if (address.isEmpty && current.discoveredServers.length == 1) {
+      final hub = current.discoveredServers.single;
+      address = '${hub.ip}:${hub.port}';
+      _apiPort = hub.apiPort;
+    }
+
+    logPipeline('pairing.guide',
+        'qr scanned: code=${payload.pairingId} address=${address.isEmpty ? '<none>' : address} '
+        'totpSecret=${payload.totpSecret == null ? '<absent>' : 'present'}');
+
+    if (address.isEmpty) {
+      state = current.copyWith(
+        step: PairingStep.hostInput,
+        pairingCode: payload.pairingId,
+        scannedTotpSecret: payload.totpSecret,
+        scannedFingerprint: payload.fp,
+        hostPortError: 'required',
+      );
+      return;
+    }
+
+    state = current.copyWith(
+      step: PairingStep.hostInput,
+      hostPort: address,
+      clearHostPortError: true,
+      pairingCode: payload.pairingId,
+      clearPairingCodeError: true,
+      scannedTotpSecret: payload.totpSecret,
+      scannedFingerprint: payload.fp,
+    );
+    await startPairing();
   }
 
   /// Jumps to step 1 without a pre-filled address (no mDNS api_port known).
@@ -238,23 +287,36 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
 
     try {
       final client = ref.read(lanPairingClientProvider);
+      // A scanned QR carries the seed, so the 6-digit code is derived at dial
+      // time — a wizard left open across a 30 s boundary never submits a stale
+      // window. The manual path keeps typing the value off the dashboard.
+      final secret = current.scannedTotpSecret;
+      final totp = (secret == null || secret.isEmpty)
+          ? current.totp.trim()
+          : await const TotpGenerator().generate(secret: _base32Decode(secret));
       final challenge = await client.startPairing(
         host: parsed.$1,
         port: parsed.$2,
         pairCode: code,
         deviceName: ref.read(deviceNameProvider),
         platform: ref.read(platformNameProvider),
-        totp: current.totp.trim(),
+        totp: totp,
       );
       _challenge = challenge;
 
+      final qrFp = current.scannedFingerprint;
+      final qrMismatch = qrFp != null &&
+          qrFp.isNotEmpty &&
+          challenge.fingerprint.toLowerCase() != qrFp.toLowerCase();
       logPipeline('pairing.guide',
-          'AUTH_CHALLENGE received, fingerprint=${challenge.fingerprint}');
+          'AUTH_CHALLENGE received, fingerprint=${challenge.fingerprint}'
+          '${qrMismatch ? ' != qr fp=$qrFp' : ''}');
       state = state.copyWith(
         step: PairingStep.fingerprint,
         isConnecting: false,
         serverFingerprint: challenge.fingerprint,
         fingerprintConfirm: FingerprintConfirm.none,
+        qrFingerprintMismatch: qrMismatch,
       );
     } on LanPairingException catch (e) {
       logPipelineError('pairing.lan', e);
@@ -436,3 +498,26 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
 final pairingGuideNotifierProvider =
     NotifierProvider<PairingGuideNotifier, PairingGuideState>(
         PairingGuideNotifier.new);
+
+const String _kBase32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+/// Decodes the QR's RFC 4648 base32 `totp_secret` into raw bytes (`=` padding
+/// ignored). Throws [FormatException] on any character outside the alphabet —
+/// the hub emits uppercase, and [QrPayloadParser] already rejected empties.
+List<int> _base32Decode(String input) {
+  var bits = 0;
+  var value = 0;
+  final out = <int>[];
+  for (final char in input.toUpperCase().split('')) {
+    if (char == '=') continue;
+    final index = _kBase32Alphabet.indexOf(char);
+    if (index < 0) throw FormatException('invalid base32 character: $char');
+    value = (value << 5) | index;
+    bits += 5;
+    if (bits >= 8) {
+      out.add((value >> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return out;
+}

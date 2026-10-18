@@ -52,6 +52,9 @@ class PairingGuideState {
     this.discoveredServers = const [],
     this.isDiscovering = false,
     this.lanAccess,
+    this.scannedTotpSecret,
+    this.scannedFingerprint,
+    this.qrFingerprintMismatch = false,
     this.hostPort = '',
     this.hostPortError,
     this.pairingCode = '',
@@ -82,6 +85,20 @@ class PairingGuideState {
   /// Null / granted means nothing to report; a non-granted value replaces the
   /// generic troubleshooting panel with the permission row.
   final LanAccess? lanAccess;
+
+  /// TOTP seed carried by the scanned `qcopy://pair` QR (mobile scan path).
+  /// Memory-only: the 6-digit code is derived at connect time, so a user who
+  /// lingers on the wizard never submits a stale 30 s window.
+  final String? scannedTotpSecret;
+
+  /// Reference fingerprint (`fp`, hex16 of the hub certificate) read from the
+  /// scanned QR, compared against the AUTH_CHALLENGE fingerprint.
+  final String? scannedFingerprint;
+
+  /// Set when the scanned QR's [scannedFingerprint] disagrees with the
+  /// fingerprint the hub actually presented — surfaced as a warning on the
+  /// fingerprint step rather than a hard abort (BR-P10 keeps it the user's call).
+  final bool qrFingerprintMismatch;
 
   /// The hub gateway `host:port` input text (step 1).
   final String hostPort;
@@ -165,6 +182,9 @@ class PairingGuideState {
     List<DiscoveredServer>? discoveredServers,
     bool? isDiscovering,
     LanAccess? lanAccess,
+    String? scannedTotpSecret,
+    String? scannedFingerprint,
+    bool? qrFingerprintMismatch,
     String? hostPort,
     String? hostPortError,
     String? pairingCode,
@@ -187,12 +207,21 @@ class PairingGuideState {
     bool clearFailureCode = false,
     bool clearBlockedMinutes = false,
     bool clearLanAccess = false,
+    bool clearScan = false,
   }) {
     return PairingGuideState(
       step: step ?? this.step,
       discoveredServers: discoveredServers ?? this.discoveredServers,
       isDiscovering: isDiscovering ?? this.isDiscovering,
       lanAccess: clearLanAccess ? null : (lanAccess ?? this.lanAccess),
+      scannedTotpSecret: clearScan
+          ? null
+          : (scannedTotpSecret ?? this.scannedTotpSecret),
+      scannedFingerprint: clearScan
+          ? null
+          : (scannedFingerprint ?? this.scannedFingerprint),
+      qrFingerprintMismatch:
+          clearScan ? false : (qrFingerprintMismatch ?? this.qrFingerprintMismatch),
       hostPort: hostPort ?? this.hostPort,
       hostPortError:
           clearHostPortError ? null : (hostPortError ?? this.hostPortError),

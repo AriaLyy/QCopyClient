@@ -310,9 +310,13 @@ class GuideActionBar extends StatelessWidget {
                 const SizedBox(width: QCopySpacing.space3),
               ],
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: _spaced(actions),
+                // Wraps rather than overflows: a localized label can make two
+                // actions too wide for the row, and the bar must stay readable.
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: QCopySpacing.space3,
+                  runSpacing: QCopySpacing.space2,
+                  children: actions,
                 ),
               ),
             ],
@@ -320,14 +324,5 @@ class GuideActionBar extends StatelessWidget {
         },
       ),
     );
-  }
-
-  static List<Widget> _spaced(List<Widget> items) {
-    final out = <Widget>[];
-    for (var i = 0; i < items.length; i++) {
-      if (i > 0) out.add(const SizedBox(width: QCopySpacing.space3));
-      out.add(items[i]);
-    }
-    return out;
   }
 }

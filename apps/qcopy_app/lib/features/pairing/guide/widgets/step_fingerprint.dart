@@ -77,6 +77,14 @@ class StepFingerprint extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: QCopySpacing.space4),
+        if (state.qrFingerprintMismatch) ...[
+          QCopyBanner(
+            tone: QCopyTone.warning,
+            icon: Icons.warning_amber_outlined,
+            message: l10n.pairingGuideFingerprintQrMismatch,
+          ),
+          const SizedBox(height: QCopySpacing.space3),
+        ],
         QCopyBanner(
           tone: QCopyTone.info,
           icon: Icons.verified_user_outlined,

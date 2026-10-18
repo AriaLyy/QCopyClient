@@ -1716,6 +1716,42 @@
   "@pairingGuideLanAccessSettingsHint": {
     "description": "Shown when the permission is permanently denied."
   },
+  "pairingGuideScanQr": "Scan QR code",
+  "@pairingGuideScanQr": {
+    "description": "Discovery action that opens the camera to scan the hub's pairing QR (mobile only)."
+  },
+  "qrScanTitle": "Scan the pairing QR code",
+  "@qrScanTitle": {
+    "description": "Title of the fullscreen QR scan page."
+  },
+  "qrScanHint": "Point the camera at the pairing QR code on the hub dashboard.",
+  "@qrScanHint": {
+    "description": "Guidance shown while the camera preview is live."
+  },
+  "qrScanCameraDenied": "Camera permission not granted",
+  "@qrScanCameraDenied": {
+    "description": "Title of the panel shown when camera access is denied."
+  },
+  "qrScanCameraDeniedHint": "Enable the camera under System settings > Apps > QCopy > Permissions, then try again.",
+  "@qrScanCameraDeniedHint": {
+    "description": "Recovery hint for the denied-camera state."
+  },
+  "qrScanRetry": "Try again",
+  "@qrScanRetry": {
+    "description": "Button that re-requests camera access."
+  },
+  "qrScanUseManual": "Enter manually instead",
+  "@qrScanUseManual": {
+    "description": "Button on the denied-camera state that returns to the wizard (manual entry)."
+  },
+  "qrScanInvalidHint": "That was not a QCopy pairing QR — aim at the code on the hub dashboard.",
+  "@qrScanInvalidHint": {
+    "description": "Shown after a code was read but it did not parse as a QCopy pairing payload."
+  },
+  "pairingGuideFingerprintQrMismatch": "Does not match the QR reference code — verify the hub before confirming.",
+  "@pairingGuideFingerprintQrMismatch": {
+    "description": "Warning on the fingerprint step when the AUTH_CHALLENGE fingerprint differs from the fp carried in the scanned QR."
+  },
   "pairingGuideCopyAddress": "Copy address",
   "@pairingGuideCopyAddress": {
     "description": "Accessibility label for the copy-address button."

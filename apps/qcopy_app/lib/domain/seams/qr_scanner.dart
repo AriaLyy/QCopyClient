@@ -20,6 +20,10 @@ abstract class QrScannerController {
   /// host:port fallback (PM decision 3).
   Future<bool> requestCameraAccess();
 
+  /// Releases the camera for this scan session without destroying the
+  /// controller, so a second scan can start it again.
+  Future<void> stop();
+
   /// Toggles the torch (null-op on hardware without one).
   void toggleTorch(bool on);
 }
