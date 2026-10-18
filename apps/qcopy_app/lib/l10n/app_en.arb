@@ -1700,6 +1700,22 @@
   "@pairingGuideEmptyActions": {
     "description": "Lead-in to the manual entry action from the empty state."
   },
+  "pairingGuideLanAccessTitle": "QCopy cannot reach your local network",
+  "@pairingGuideLanAccessTitle": {
+    "description": "Title of the discovery panel shown when the local-network permission is not granted."
+  },
+  "pairingGuideLanAccessBody": "Android blocks the mDNS traffic that hub discovery relies on until local network access is allowed.",
+  "@pairingGuideLanAccessBody": {
+    "description": "Explanation of why discovery returns nothing without local network access."
+  },
+  "pairingGuideLanAccessAction": "Allow local network access",
+  "@pairingGuideLanAccessAction": {
+    "description": "Button label that raises the local network permission prompt."
+  },
+  "pairingGuideLanAccessSettingsHint": "The prompt will not appear again — grant it under System settings > Apps > QCopy > Permissions.",
+  "@pairingGuideLanAccessSettingsHint": {
+    "description": "Shown when the permission is permanently denied."
+  },
   "pairingGuideCopyAddress": "Copy address",
   "@pairingGuideCopyAddress": {
     "description": "Accessibility label for the copy-address button."

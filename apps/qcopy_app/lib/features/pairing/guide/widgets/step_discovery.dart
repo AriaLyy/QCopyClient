@@ -55,7 +55,16 @@ class _StepDiscoveryState extends ConsumerState<StepDiscovery> {
           const SizedBox(height: QCopySpacing.space4),
           _SkeletonList(pulsing: !reduceMotion),
         ] else if (state.discoveredServers.isEmpty) ...[
-          _TroubleshootPanel(l10n: l10n),
+          if (state.localNetworkBlocked)
+            _LanAccessPanel(
+              l10n: l10n,
+              permanentlyDenied: state.localNetworkPermanentlyDenied,
+              onAllow: () => ref
+                  .read(pairingGuideNotifierProvider.notifier)
+                  .requestLocalNetwork(),
+            )
+          else
+            _TroubleshootPanel(l10n: l10n),
         ] else ...[
           Text(
             l10n.pairingGuideHubCountFound(state.discoveredServers.length),
@@ -421,6 +430,43 @@ class _TroubleshootPanel extends StatelessWidget {
             message: l10n.pairingGuideEmptyActions,
             detail: l10n.pairingGuideManualInputHint,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Empty state when the host refused local network access: the hub is fine,
+/// the OS is not, and only the permission can fix it.
+class _LanAccessPanel extends StatelessWidget {
+  const _LanAccessPanel({
+    required this.l10n,
+    required this.permanentlyDenied,
+    required this.onAllow,
+  });
+
+  final AppLocalizations l10n;
+  final bool permanentlyDenied;
+  final VoidCallback onAllow;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GuidePanel(
+      leading: const Icon(Icons.privacy_tip_outlined, size: 18),
+      title: l10n.pairingGuideLanAccessTitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.pairingGuideLanAccessBody, style: theme.textTheme.bodySmall),
+          const SizedBox(height: QCopySpacing.space4),
+          if (permanentlyDenied)
+            GuideFactRow(
+              icon: Icons.settings_outlined,
+              label: l10n.pairingGuideLanAccessSettingsHint,
+            )
+          else
+            FilledButton(onPressed: onAllow, child: Text(l10n.pairingGuideLanAccessAction)),
         ],
       ),
     );

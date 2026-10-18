@@ -11,7 +11,7 @@
 // adapters since T-26 (keystore via the overridable secureStorageBackendProvider
 // sub-seam), AndroidNotifications since T-27 (plus mobileNotificationsProvider
 // for the mobile-only extension surface), MobileQrScanner since T-32 and
-// ShareReceiverImpl since T-29 (receive_sharing_intent), BonsoirMdns +
+// ShareReceiverImpl since T-29 (receive_sharing_intent), LanMdns +
 // FilePickerImpl since T-33.
 library;
 
@@ -22,7 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/mobile/android_clipboard.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
-import 'package:qcopy_app/platform/mobile/bonsoir_mdns.dart';
+import 'package:qcopy_app/platform/discovery/lan_mdns.dart';
+import 'package:qcopy_app/platform/discovery/mdns_discovery_repository.dart';
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
 import 'package:qcopy_app/platform/mobile/share_receiver_impl.dart';
 import 'package:qcopy_app/platform/shared/file_picker_impl.dart';
@@ -338,9 +339,12 @@ void main() {
 
       expect(container.read(shareReceiverProvider),
           isA<ShareReceiverImpl>());
-      // T-33: mDNS resolves the real BonsoirMdns adapter, and the kernel
-      // DiscoveryRepository seam wraps it (AC-T33-3 injection wiring).
-      expect(container.read(mdnsProvider), isA<BonsoirMdns>());
+      // mDNS resolves the converged LanMdns with the Android backend pair —
+      // raw sockets racing system NSD, both counted in the discover log — and
+      // the kernel DiscoveryRepository seam wraps it (AC-T33-3 wiring).
+      expect(container.read(mdnsProvider), isA<LanMdns>());
+      expect((container.read(mdnsProvider) as LanMdns).backendIds,
+          containsAllInOrder(['raw', 'nsd']));
       expect(container.read(discoveryRepositoryProvider),
           isA<MdnsDiscoveryRepository>());
       // 📎 attach: the seam resolves, so the assistant input bar no longer

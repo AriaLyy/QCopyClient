@@ -10,6 +10,7 @@ import 'package:qcopy_app/core/di/desktop_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart'
     show secureStorageBackendProvider, keystoreProvider;
 import 'package:qcopy_app/core/router/window_intent.dart';
+import 'package:qcopy_app/platform/discovery/lan_mdns.dart';
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
 import 'package:qcopy_app/services/broadcast_handler.dart';
@@ -44,9 +45,11 @@ void main() {
       expect(keystore, isA<KeyStoreInterface>());
     });
 
-    test('mdnsProvider resolves to BonjourMdns (real impl, T-13)', () {
+    test('mdnsProvider resolves to LanMdns over the system Bonjour backend',
+        () {
       final mdns = container.read(mdnsProvider);
-      expect(mdns.runtimeType.toString(), contains('BonjourMdns'));
+      expect(mdns, isA<LanMdns>());
+      expect((mdns as LanMdns).backendIds, ['bonsoir']);
       expect(mdns, isA<MdnsInterface>());
     });
 

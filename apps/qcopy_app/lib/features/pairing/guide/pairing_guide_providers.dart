@@ -15,6 +15,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/platform/discovery/local_network_access.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/host_port_validator.dart';
@@ -117,7 +118,10 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
   /// Starts mDNS discovery and populates [PairingGuideState.discoveredServers].
   Future<void> startDiscovery() async {
     logPipeline('pairing.guide', 'discovery started');
-    state = state.copyWith(isDiscovering: true, discoveredServers: const []);
+    state = state.copyWith(
+        isDiscovering: true,
+        discoveredServers: const [],
+        clearLanAccess: true);
 
     final mdns = ref.read(pairingGuideMdnsProvider);
     List<DiscoveredServer> results;
@@ -129,10 +133,27 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
     }
 
     logPipeline('pairing.guide', 'discovery done: ${results.length} hub(s)');
+    // An empty list is ambiguous on Android: no hub, or the OS refused local
+    // network access and every socket was EPERM'd. Ask the entitlement seam so
+    // the UI can tell the two apart instead of blaming the hub.
+    final lanAccess = results.isEmpty
+        ? await ref.read(localNetworkAccessProvider).status()
+        : null;
     state = state.copyWith(
       isDiscovering: false,
       discoveredServers: results,
+      lanAccess: lanAccess,
+      clearLanAccess: results.isNotEmpty,
     );
+  }
+
+  /// Asks the host for local network access (Android only from target SDK 37;
+  /// a no-op elsewhere) and rescans when the user allows it.
+  Future<void> requestLocalNetwork() async {
+    final access = await ref.read(localNetworkAccessProvider).request();
+    logPipeline('pairing.guide', 'local network request -> $access');
+    state = state.copyWith(lanAccess: access);
+    if (access.isGranted) await startDiscovery();
   }
 
   /// Pre-fills the gateway address from a discovered hub and advances to

@@ -11,14 +11,15 @@
 /// * Windows / macOS — keystore ([SecureKeystore] over
 ///   [DesktopSecretStore]), clipboard ([PollingClipboard] over the
 ///   per-host FFI pasteboard backend), notifications ([DesktopNotification]
-///   over local_notifier) and mDNS ([BonjourMdns]).
+///   over local_notifier) and mDNS ([LanMdns] over the Bonjour backend).
 /// * Android branch — keystore, clipboard, notifications, share receiver,
 ///   QR scanner and mDNS resolve the real adapters ([AndroidKeystore] via the
 ///   [secureStorageBackendProvider] sub-seam, [AndroidClipboard],
 ///   [AndroidNotifications] plus [mobileNotificationsProvider] for the
 ///   mobile-only extension surface, [ShareReceiverImpl] via
 ///   receive_sharing_intent (T-29), [MobileQrScanner] via mobile_scanner,
-///   [BonsoirMdns] via bonsoir NSD (T-33) exposed both directly through
+///   [LanMdns] racing the raw-socket and NSD backends (T-33) exposed both
+///   directly through
 ///   [mdnsProvider] and through the kernel [discoveryRepositoryProvider]),
 ///   plus the pairing trust stores ([SecureTrustStore] →
 ///   [fingerprintStoreProvider] / [deviceIdStoreProvider]) and the 📎 file
@@ -38,7 +39,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_clipboard.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
-import 'package:qcopy_app/platform/mobile/bonsoir_mdns.dart';
+import 'package:qcopy_app/platform/discovery/access/android_local_network.dart';
+import 'package:qcopy_app/platform/discovery/backends/bonsoir_backend.dart';
+import 'package:qcopy_app/platform/discovery/backends/raw_mdns_backend.dart';
+import 'package:qcopy_app/platform/discovery/lan_mdns.dart';
+import 'package:qcopy_app/platform/discovery/local_network_access.dart';
+import 'package:qcopy_app/platform/discovery/mdns_discovery_repository.dart';
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/platform/mobile/share_receiver_impl.dart';
@@ -47,7 +53,6 @@ import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart' show DeviceIdStore;
-import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
 import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/darwin_pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
@@ -197,19 +202,48 @@ final mobileNotificationsProvider = Provider<AndroidNotifications>((ref) {
   return _throwIosReserved();
 });
 
-/// Injects the Android [MdnsInterface] implementation (real adapter: T-33).
+/// Host's local-network entitlement ([AndroidLocalNetworkAccess] prompts from
+/// target SDK 37; desktop has nothing to ask). Read by the pairing guide to
+/// distinguish "the user has not allowed LAN access" from "no hub answered",
+/// and by [mdnsProvider] so both see the same answer.
+final localNetworkAccessProvider = Provider<LocalNetworkAccess>((ref) {
+  if (_hostTarget() == TargetPlatform.windows ||
+      _hostTarget() == TargetPlatform.macOS) {
+    return const AlwaysGrantedLocalNetwork();
+  }
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    return const AndroidLocalNetworkAccess();
+  }
+  return _throwIosReserved();
+});
+
+/// Injects the [MdnsInterface] implementation — one [LanMdns], per-host
+/// backends.
 ///
-/// Resolves [BonsoirMdns]: NSD `_qcopy._tcp.local` browsing via the `bonsoir`
-/// plugin. Construction is pure — platform channels are only touched inside
-/// `discover()` (lazy) — so resolving this provider needs no channel mocks in
-/// tests; tests override it with a fake [MdnsInterface] anyway (LSP).
+/// The host difference is real, so it is modelled instead of averaged out:
+/// * Windows / macOS — the system Bonjour responder ([BonsoirBackend]); the OS
+///   owns the local-network entitlement there, so no gate is consulted.
+/// * Android — the raw-socket mDNS backend and the system NSD backend race in
+///   the same window, and their per-backend counters are logged
+///   (`mdns.discover … raw=N nsd=M`). System NSD on Android 16 / MIUI was
+///   reported as the failing path, but that claim rests on an in-app
+///   `/proc/net/igmp` probe the SELinux policy denies outright, so the two
+///   transports are measured against each other rather than one being
+///   declared the winner. Android is also the only host with a local-network
+///   runtime permission ([AndroidLocalNetworkAccess], enforced from target
+///   SDK 37).
+/// * iOS — reserved; when the Runner lands it is `[BonsoirBackend]` plus the
+///   `NSLocalNetworkUsageDescription` bundle key, with no new Dart arm.
 final mdnsProvider = Provider<MdnsInterface>((ref) {
   if (_hostTarget() == TargetPlatform.windows ||
       _hostTarget() == TargetPlatform.macOS) {
-    return BonjourMdns();
+    return LanMdns(backends: const [BonsoirBackend()]);
   }
   if (defaultTargetPlatform == TargetPlatform.android) {
-    return BonsoirMdns();
+    return LanMdns(
+      backends: const [RawMdnsBackend(), BonsoirBackend(id: 'nsd')],
+      access: ref.watch(localNetworkAccessProvider),
+    );
   }
   return _throwIosReserved();
 });

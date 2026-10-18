@@ -2,6 +2,14 @@
     <!-- Baseline network permission for the sync session (full channel list
          lands with T-27/T-29/T-32; INTERNET is part of the shell scaffold). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 附近设备搜索功能（mDNS 发现中枢）；CHANGE_WIFI_MULTICAST_STATE 为
+         安装级权限，声明即授予，运行时配合 MulticastLock 生效 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <!-- Android 16/17 本地网络保护（LNP）：targetSdk 35 下系统隐式授予本地
+         网络访问，本声明惰性；升 targetSdk 36（opt-in 测试）与 37（强制
+         运行时权限）时生效。见 docs: Local Network Protection。 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
     <!-- T-32: QR scan path of the pairing guide (mobile_scanner). -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- T-27: runtime notification permission on Android 13+ (API 33);

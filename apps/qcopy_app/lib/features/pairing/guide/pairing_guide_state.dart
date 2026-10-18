@@ -8,6 +8,7 @@
 // This file is pure Dart (zero Flutter dependency).
 library;
 
+import 'package:qcopy_app/platform/discovery/local_network_access.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Steps in the pairing guide (UI design §6.1).
@@ -50,6 +51,7 @@ class PairingGuideState {
     this.step = PairingStep.discovery,
     this.discoveredServers = const [],
     this.isDiscovering = false,
+    this.lanAccess,
     this.hostPort = '',
     this.hostPortError,
     this.pairingCode = '',
@@ -75,6 +77,11 @@ class PairingGuideState {
 
   /// Whether mDNS discovery is in-flight (step 0).
   final bool isDiscovering;
+
+  /// Local-network entitlement seen on the last discovery round (step 0).
+  /// Null / granted means nothing to report; a non-granted value replaces the
+  /// generic troubleshooting panel with the permission row.
+  final LanAccess? lanAccess;
 
   /// The hub gateway `host:port` input text (step 1).
   final String hostPort;
@@ -128,6 +135,15 @@ class PairingGuideState {
 
   // -- Computed helpers --
 
+  /// Whether the last discovery round was blocked by the local-network
+  /// entitlement rather than by an absent hub.
+  bool get localNetworkBlocked =>
+      lanAccess != null && !lanAccess!.isGranted;
+
+  /// Whether the host will not show the permission dialog again.
+  bool get localNetworkPermanentlyDenied =>
+      lanAccess == LanAccess.permanentlyDenied;
+
   /// Whether the host:port and pairing code are both valid for the Next button.
   bool get canProceedFromHostInput =>
       hostPort.isNotEmpty &&
@@ -148,6 +164,7 @@ class PairingGuideState {
     PairingStep? step,
     List<DiscoveredServer>? discoveredServers,
     bool? isDiscovering,
+    LanAccess? lanAccess,
     String? hostPort,
     String? hostPortError,
     String? pairingCode,
@@ -169,11 +186,13 @@ class PairingGuideState {
     bool clearConnectError = false,
     bool clearFailureCode = false,
     bool clearBlockedMinutes = false,
+    bool clearLanAccess = false,
   }) {
     return PairingGuideState(
       step: step ?? this.step,
       discoveredServers: discoveredServers ?? this.discoveredServers,
       isDiscovering: isDiscovering ?? this.isDiscovering,
+      lanAccess: clearLanAccess ? null : (lanAccess ?? this.lanAccess),
       hostPort: hostPort ?? this.hostPort,
       hostPortError:
           clearHostPortError ? null : (hostPortError ?? this.hostPortError),

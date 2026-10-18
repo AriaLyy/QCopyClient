@@ -26,7 +26,8 @@ import 'package:qcopy_app/platform/desktop/clipboard_poller.dart';
 import 'package:qcopy_app/platform/desktop/global_hotkey.dart';
 import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart';
 import 'package:qcopy_app/platform/desktop/secure_keystore.dart';
-import 'package:qcopy_app/platform/desktop/bonjour_mdns.dart';
+import 'package:qcopy_app/platform/discovery/backends/bonsoir_backend.dart';
+import 'package:qcopy_app/platform/discovery/lan_mdns.dart';
 import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
 import 'package:qcopy_app/platform/desktop/local_notifier_backend.dart';
 import 'package:qcopy_app/platform/desktop/status_item_tray.dart';
@@ -74,10 +75,11 @@ final desktopKeystoreProvider = Provider<KeyStoreInterface>((ref) {
 
 /// Injects the [MdnsInterface] implementation (T-13).
 ///
-/// Resolves to [BonjourMdns] using Bonjour via the `bonsoir` plugin
-/// (cross-platform; Windows arm verified in T-42).
+/// [LanMdns] over the system Bonjour responder — the same implementation the
+/// mobile app resolves on desktop hosts, via
+/// `platform_providers.dart:mdnsProvider`.
 final mdnsProvider = Provider<MdnsInterface>((ref) {
-  return BonjourMdns();
+  return LanMdns(backends: const [BonsoirBackend()]);
 });
 
 // ---------------------------------------------------------------------------
