@@ -44,6 +44,27 @@ enum FingerprintConfirm {
   mismatch,
 }
 
+/// UI-facing classification of a pairing failure (UI §6.3 message routing).
+///
+/// Mapped from [LanPairingErrorCode] — the wire codes stay in the kernel,
+/// this enum only picks the failure-screen copy.
+enum PairingFailureCode {
+  /// The pairing code was rejected (wrong/unknown code).
+  invalidCode,
+
+  /// The code was already consumed.
+  used,
+
+  /// The code (or invitation ttl) expired.
+  expired,
+
+  /// IP blocked by the failure ladder.
+  blocked,
+
+  /// Everything else — network/protocol/malformed.
+  unknown,
+}
+
 /// Immutable view-state for the pairing guide page (T-22).
 class PairingGuideState {
   /// Creates a pairing guide state snapshot.
@@ -52,7 +73,7 @@ class PairingGuideState {
     this.discoveredServers = const [],
     this.isDiscovering = false,
     this.lanAccess,
-    this.scannedTotpSecret,
+    this.scannedTotp,
     this.scannedFingerprint,
     this.qrFingerprintMismatch = false,
     this.hostPort = '',
@@ -86,10 +107,11 @@ class PairingGuideState {
   /// generic troubleshooting panel with the permission row.
   final LanAccess? lanAccess;
 
-  /// TOTP seed carried by the scanned `qcopy://pair` QR (mobile scan path).
-  /// Memory-only: the 6-digit code is derived at connect time, so a user who
-  /// lingers on the wizard never submits a stale 30 s window.
-  final String? scannedTotpSecret;
+  /// Current 6-digit TOTP code carried by the scanned `qcopy://pair` QR.
+  /// Memory-only. The seed is no longer transported, so this cannot be
+  /// re-derived later: a wizard left open past the step (+ the server's ±1
+  /// step grace) must rescan rather than submit a stale code.
+  final String? scannedTotp;
 
   /// Reference fingerprint (`fp`, hex16 of the hub certificate) read from the
   /// scanned QR, compared against the AUTH_CHALLENGE fingerprint.
@@ -139,7 +161,7 @@ class PairingGuideState {
   final bool isHandshaking;
 
   /// Failure error code (step 3x) for message routing.
-  final PairingErrorCode? failureCode;
+  final PairingFailureCode? failureCode;
 
   /// Failure reason text (step 3x).
   final String? failureReason;
@@ -182,7 +204,7 @@ class PairingGuideState {
     List<DiscoveredServer>? discoveredServers,
     bool? isDiscovering,
     LanAccess? lanAccess,
-    String? scannedTotpSecret,
+    String? scannedTotp,
     String? scannedFingerprint,
     bool? qrFingerprintMismatch,
     String? hostPort,
@@ -196,7 +218,7 @@ class PairingGuideState {
     String? connectError,
     FingerprintConfirm? fingerprintConfirm,
     bool? isHandshaking,
-    PairingErrorCode? failureCode,
+    PairingFailureCode? failureCode,
     String? failureReason,
     int? blockedMinutes,
     LanPairingResult? result,
@@ -214,9 +236,9 @@ class PairingGuideState {
       discoveredServers: discoveredServers ?? this.discoveredServers,
       isDiscovering: isDiscovering ?? this.isDiscovering,
       lanAccess: clearLanAccess ? null : (lanAccess ?? this.lanAccess),
-      scannedTotpSecret: clearScan
+      scannedTotp: clearScan
           ? null
-          : (scannedTotpSecret ?? this.scannedTotpSecret),
+          : (scannedTotp ?? this.scannedTotp),
       scannedFingerprint: clearScan
           ? null
           : (scannedFingerprint ?? this.scannedFingerprint),

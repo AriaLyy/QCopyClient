@@ -170,14 +170,27 @@ Map<String, dynamic>? _broadcastFromRecord(Map<String, dynamic> payload) {
   final id = payload['id'];
   if (id is! String) return null;
 
+  final wireType = _clipTypeWire(payload[lanKeyType]);
   final body = <String, dynamic>{};
-  final text = payload[lanKeyPayload];
-  if (text is String) body['text'] = text;
-  final blobKey = payload['blob_storage_key'];
+  final inline = payload[lanKeyPayload];
+  if (inline is String) {
+    // One string column, two dialects: UTF-8 for text/url records and BASE64
+    // for the inline image / file_small ones (`clipboard.rs:26`). Only the
+    // first is the body's text — mislabelling a picture as text is what made
+    // every received image render as a bare file row.
+    body[wireType == ClipType.text.wireName ? 'text' : 'thumbnail_b64'] =
+        inline;
+  }
+  // The record carries these flat; the body wants them nested. Dropping them
+  // left every received file clip nameless ('file', no size, no kind).
+  for (final key in const [lanKeyFilename, lanKeyMime, lanKeySize]) {
+    if (payload[key] != null) body[key] = payload[key];
+  }
+  final blobKey = payload['blob_storage_key'] ?? payload[lanKeyStorageKey];
   if (blobKey is String) body[lanKeyStorageKey] = blobKey;
 
   return <String, dynamic>{
-    lanKeyType: _clipTypeWire(payload[lanKeyType]),
+    lanKeyType: wireType,
     lanKeyPayload: body,
     'source_device': payload['source_device'] as String? ?? '',
     // Not carried on the gateway: the hub identifies the origin by

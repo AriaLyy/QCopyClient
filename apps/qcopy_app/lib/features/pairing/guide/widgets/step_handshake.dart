@@ -19,7 +19,6 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
-import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Leaves the guide after a successful pair.
 ///
@@ -27,7 +26,7 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 /// startup gate *replaced* the root with the guide, so there is nothing to
 /// pop; re-enter the gate instead — with the trust material just persisted
 /// it runs the bootstrap and activates the resident session chain.
-void finishPairingRun(BuildContext context, WidgetRef ref) {
+Future<void> finishPairingRun(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
   if (navigator.canPop()) {
     navigator.pop();
@@ -37,7 +36,23 @@ void finishPairingRun(BuildContext context, WidgetRef ref) {
       'pairing.guide', 'done → re-entering startup gate (first-run root)');
   ref.invalidate(needsPairingProvider);
   ref.invalidate(startupBootstrapProvider);
-  navigator.pushNamedAndRemoveUntil(Routes.boot, (route) => false);
+  // The fresh read must land BEFORE the gate mounts: invalidation disposes the
+  // provider at the end of the frame, so a same-frame push hands the gate the
+  // boot-time "unpaired" snapshot and it bounces straight back to the guide.
+  bool needsPairing;
+  try {
+    needsPairing = await ref.read(needsPairingProvider.future);
+  } catch (e, st) {
+    // Host seams unavailable (broken store): the conservative answer routes
+    // back to the guide rather than stranding the user on a dead success
+    // screen pretending the app is paired.
+    logPipelineError('pairing.guide', e, st);
+    needsPairing = true;
+  }
+  logPipeline(
+      'pairing.guide', 'post-pairing gate read: needsPairing=$needsPairing');
+  if (!context.mounted) return;
+  Navigator.of(context).pushNamedAndRemoveUntil(Routes.boot, (route) => false);
 }
 
 /// Step 3/3x: handshake / success / failure composite view.
@@ -430,16 +445,14 @@ class _FailureView extends StatelessWidget {
 
   String _failureMessage(PairingGuideState s, AppLocalizations l10n) {
     switch (s.failureCode) {
-      case PairingErrorCode.spake2Fail:
+      case PairingFailureCode.invalidCode:
         return l10n.pairingGuideFailSpake2;
-      case PairingErrorCode.sigFail:
-        return l10n.pairingGuideFailSig;
-      case PairingErrorCode.used:
-      case PairingErrorCode.expired:
+      case PairingFailureCode.used:
+      case PairingFailureCode.expired:
         return l10n.pairingGuideFailUsed;
-      case PairingErrorCode.blocked:
+      case PairingFailureCode.blocked:
         return l10n.pairingGuideFailBlocked(s.blockedMinutes ?? 5);
-      case PairingErrorCode.unknown:
+      case PairingFailureCode.unknown:
         // Network error — if the reason looks like a socket/timeout, show
         // the network message; otherwise show unknown.
         if (s.failureReason != null &&

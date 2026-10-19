@@ -57,12 +57,7 @@ export 'data/filetransfer/file_router.dart';
 export 'data/filetransfer/file_uploader.dart';
 export 'data/filetransfer/file_downloader.dart';
 
-export 'data/pairing/spake2_pairing.dart';
-export 'data/pairing/dart_spake2_client.dart';
-export 'data/pairing/http_pairing_transport.dart';
-export 'domain/crypto/spake2_ed25519.dart';
 export 'data/pairing/lan_pairing_client.dart';
-export 'data/pairing/totp_generator.dart';
 export 'domain/usecases/pair_device.dart';
 export 'data/filetransfer/file_transfer_exceptions.dart';
 export 'platform/tray_interface.dart';

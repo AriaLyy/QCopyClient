@@ -135,8 +135,7 @@ class SecureTrustStore {
   final SecureServerCertStore serverCertStore;
 
   /// Removes the fingerprint, device_id, both hub addresses and the server
-  /// certificate (keeps the ed25519 key pair — the kernel PairingService
-  /// reuses it on the next pairing).
+  /// certificate (keeps the ed25519 key pair — pairing and AUTH reuse it).
   Future<void> clearTrust() async {
     await backend.delete(SecureFingerprintStore._storageKey);
     await backend.delete(SecureDeviceIdStore._storageKey);

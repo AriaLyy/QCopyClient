@@ -170,6 +170,9 @@ void main() {
       String? payload = 'from desktop',
       String? blobStorageKey,
       bool pinned = false,
+      String? filename,
+      String? mime,
+      int? size,
     }) =>
         {
           'proto': 'v1',
@@ -184,6 +187,9 @@ void main() {
             'type': type,
             'payload': payload,
             'blob_storage_key': blobStorageKey,
+            if (filename != null) 'filename': filename,
+            if (mime != null) 'mime': mime,
+            if (size != null) 'size': size,
             'dedup_hash': 'dh-1',
             'pinned': pinned,
             'expires_at': 1700086400500,
@@ -236,6 +242,49 @@ void main() {
       ))).payload as BroadcastClipPayload;
       expect(clip.body.text, isNull);
       expect(clip.body.storageKey, 'sha256hex');
+    });
+
+    // The record's flat file columns and its dual-purpose inline slot. Before
+    // this, filename/mime/size were dropped (every received file row read
+    // 'file') and a base64 image slot decoded as TEXT, so a received picture
+    // could never preview.
+    test('record file columns ride into the body', () {
+      final clip = codec.decode(jsonEncode(hubRecord(
+        type: 'file_large',
+        payload: null,
+        blobStorageKey: 'sha256hex',
+        filename: 'report.pdf',
+        mime: 'application/pdf',
+        size: 20480,
+      ))).payload as BroadcastClipPayload;
+
+      expect(clip.body.filename, 'report.pdf');
+      expect(clip.body.mime, 'application/pdf');
+      expect(clip.body.size, 20480);
+      expect(clip.body.text, isNull);
+    });
+
+    test('inline base64 of an image-shaped record is a thumbnail, not text',
+        () {
+      final clip = codec.decode(jsonEncode(hubRecord(
+        type: 'file_small',
+        payload: 'aGk=',
+        filename: 'shot.png',
+        mime: 'image/png',
+        size: 2,
+      ))).payload as BroadcastClipPayload;
+
+      expect(clip.type, ClipType.fileSmall);
+      expect(clip.body.thumbnailB64, 'aGk=');
+      expect(clip.body.text, isNull);
+      expect(clip.body.mime, 'image/png');
+
+      final imageClip = codec.decode(jsonEncode(hubRecord(
+        type: 'image',
+        payload: 'aGk=',
+      ))).payload as BroadcastClipPayload;
+      expect(imageClip.body.thumbnailB64, 'aGk=');
+      expect(imageClip.body.text, isNull);
     });
 
     test('a contract-shaped broadcast (no id field) is passed through untouched',

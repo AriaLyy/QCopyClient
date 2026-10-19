@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/router/startup_gate.dart' show needsPairingProvider;
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
@@ -42,6 +43,9 @@ Future<ProviderContainer> _pumpGuide(
   final container = ProviderContainer(overrides: [
     pairingGuideNotifierProvider.overrideWith(() => _GuideNotifierSpy()),
     pairingGuideMdnsProvider.overrideWith((ref) => _FakeMdns()),
+    // The Done path re-reads the pairing verdict before re-entering the gate;
+    // the host VM has no trust seams, so pin the post-pairing answer here.
+    needsPairingProvider.overrideWith((ref) => false),
   ]);
   addTearDown(container.dispose);
 

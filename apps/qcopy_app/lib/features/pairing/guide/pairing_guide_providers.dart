@@ -170,39 +170,35 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
 
   /// Mobile QR path: applies a scanned `qcopy://pair` payload.
   ///
-  /// Address policy: host:port always comes from the previous step — the hub
-  /// the user selected (already in [PairingGuideState.hostPort]) or, while
-  /// still on the discovery step, the single hub that answered mDNS. The QR
-  /// contributes only the pairing code, the TOTP seed and the reference
-  /// fingerprint, because a code printed for one network segment must not
-  /// silently retarget the device to another address.
+  /// The scan entry lives on the discovery step, so nothing has been picked
+  /// yet and **the QR is the address source**: contract §7 puts the LAN
+  /// gateway port in `port` (the value mDNS advertises, and what PAIR_BY_CODE
+  /// dials) and the REST port in `api_port`. When discovery already answered
+  /// for that host its record is preferred, so the address and the REST port
+  /// stay the pair the wizard would have used anyway.
   ///
-  /// With an address resolved this dials immediately, landing on the
-  /// fingerprint step; without one (multi-hub or nothing discovered) the
-  /// pairing material is carried to the input step for the user to pin.
+  /// A payload without a code (a hub predating the `totp=` field) parks on the
+  /// input step with everything else filled, because the code cannot be
+  /// derived locally — the seed deliberately never leaves the hub.
   Future<void> applyScannedPairing(QrPayload payload) async {
     final current = state;
-    var address = current.hostPort.trim();
-    if (address.isEmpty && current.discoveredServers.length == 1) {
-      final hub = current.discoveredServers.single;
-      address = '${hub.ip}:${hub.port}';
-      _apiPort = hub.apiPort;
+    DiscoveredServer? hub;
+    for (final server in current.discoveredServers) {
+      if (server.ip == payload.host) {
+        hub = server;
+        break;
+      }
     }
+    final port = hub?.port ?? payload.port;
+    final address = '${payload.host}:$port';
+    // Discovery wins when it matched; otherwise the QR's own `api_port` fills
+    // the REST address (pre-split payloads simply omit it, as before).
+    _apiPort = hub?.apiPort ?? payload.apiPort;
 
     logPipeline('pairing.guide',
-        'qr scanned: code=${payload.pairingId} address=${address.isEmpty ? '<none>' : address} '
-        'totpSecret=${payload.totpSecret == null ? '<absent>' : 'present'}');
-
-    if (address.isEmpty) {
-      state = current.copyWith(
-        step: PairingStep.hostInput,
-        pairingCode: payload.pairingId,
-        scannedTotpSecret: payload.totpSecret,
-        scannedFingerprint: payload.fp,
-        hostPortError: 'required',
-      );
-      return;
-    }
+        'qr scanned: code=${payload.pairingId} address=$address'
+        '${hub == null ? ' (qr port, no discovery match)' : ' (gateway from discovery)'} '
+        'totp=${payload.totp == null ? '<absent>' : 'present'}');
 
     state = current.copyWith(
       step: PairingStep.hostInput,
@@ -210,9 +206,14 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
       clearHostPortError: true,
       pairingCode: payload.pairingId,
       clearPairingCodeError: true,
-      scannedTotpSecret: payload.totpSecret,
+      scannedTotp: payload.totp,
       scannedFingerprint: payload.fp,
     );
+
+    if (payload.totp == null || payload.totp!.isEmpty) {
+      // Nothing to dial with: the hub still has to be told the code by hand.
+      return;
+    }
     await startPairing();
   }
 
@@ -287,13 +288,14 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
 
     try {
       final client = ref.read(lanPairingClientProvider);
-      // A scanned QR carries the seed, so the 6-digit code is derived at dial
-      // time — a wizard left open across a 30 s boundary never submits a stale
-      // window. The manual path keeps typing the value off the dashboard.
-      final secret = current.scannedTotpSecret;
-      final totp = (secret == null || secret.isEmpty)
+      // A scanned QR carries the current code directly; the manual path uses
+      // what the user typed off the dashboard. The seed never reaches here, so
+      // the code cannot be re-derived at dial time — lingering past the step
+      // (+ the hub's ±1 step grace) means rescanning.
+      final scanned = current.scannedTotp;
+      final totp = (scanned == null || scanned.isEmpty)
           ? current.totp.trim()
-          : await const TotpGenerator().generate(secret: _base32Decode(secret));
+          : scanned.trim();
       final challenge = await client.startPairing(
         host: parsed.$1,
         port: parsed.$2,
@@ -364,8 +366,9 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
       final trust = ref.read(guideTrustStoreProvider);
       await trust.deviceIdStore.write(result.deviceId);
       await trust.hubAddressStore.write(current.hostPort);
-      // The REST address (file transfer) is only known for discovered hubs;
-      // manual entries rely on the startup self-heal to fill it via mDNS.
+      // The REST address (file transfer) comes from mDNS discovery or the
+      // scanned QR's `api_port`; a purely hand-typed address has neither and
+      // relies on the startup self-heal to fill it via mDNS.
       final parsed = _parseHostPort(current.hostPort);
       final apiPort = _apiPort;
       if (parsed != null && apiPort != null) {
@@ -391,7 +394,7 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
       state = state.copyWith(
         step: PairingStep.failure,
         isHandshaking: false,
-        failureCode: PairingErrorCode.unknown,
+        failureCode: PairingFailureCode.unknown,
         failureReason: e.toString(),
       );
     }
@@ -464,22 +467,22 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
   }
 
   /// Maps LAN wire errors onto the failure-view message routing (UI §6.3).
-  PairingErrorCode _mapErrorCode(LanPairingErrorCode code) {
+  PairingFailureCode _mapErrorCode(LanPairingErrorCode code) {
     switch (code) {
       case LanPairingErrorCode.invalidCode:
         // "配对码不符" copy.
-        return PairingErrorCode.spake2Fail;
+        return PairingFailureCode.invalidCode;
       case LanPairingErrorCode.used:
-        return PairingErrorCode.used;
+        return PairingFailureCode.used;
       case LanPairingErrorCode.expired:
-        return PairingErrorCode.expired;
+        return PairingFailureCode.expired;
       case LanPairingErrorCode.blocked:
-        return PairingErrorCode.blocked;
+        return PairingFailureCode.blocked;
       case LanPairingErrorCode.malformed:
       case LanPairingErrorCode.protocol:
-        return PairingErrorCode.unknown;
+        return PairingFailureCode.unknown;
       case LanPairingErrorCode.network:
-        return PairingErrorCode.unknown;
+        return PairingFailureCode.unknown;
     }
   }
 
@@ -499,25 +502,3 @@ final pairingGuideNotifierProvider =
     NotifierProvider<PairingGuideNotifier, PairingGuideState>(
         PairingGuideNotifier.new);
 
-const String _kBase32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-/// Decodes the QR's RFC 4648 base32 `totp_secret` into raw bytes (`=` padding
-/// ignored). Throws [FormatException] on any character outside the alphabet —
-/// the hub emits uppercase, and [QrPayloadParser] already rejected empties.
-List<int> _base32Decode(String input) {
-  var bits = 0;
-  var value = 0;
-  final out = <int>[];
-  for (final char in input.toUpperCase().split('')) {
-    if (char == '=') continue;
-    final index = _kBase32Alphabet.indexOf(char);
-    if (index < 0) throw FormatException('invalid base32 character: $char');
-    value = (value << 5) | index;
-    bits += 5;
-    if (bits >= 8) {
-      out.add((value >> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return out;
-}

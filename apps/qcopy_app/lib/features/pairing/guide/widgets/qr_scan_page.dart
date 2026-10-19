@@ -1,9 +1,10 @@
 // Mobile QR scan surface for the pairing guide.
 //
-// The camera permission is raised here: [QrScannerController.requestCameraAccess]
-// drives mobile_scanner's start(), which is what surfaces the OS dialog. A
-// denial must not dead-end the wizard, so it lands on a guidance state with
-// retry + manual-entry escape instead of an error.
+// The camera is opened by the MobileScanner widget itself, which is what
+// raises the OS permission prompt; the page only observes the outcome through
+// [QrScannerController.requestCameraAccess]. A denial must not dead-end the
+// wizard, so it lands on a guidance state with retry + manual-entry escape
+// instead of an error.
 //
 // The page only ever produces a parsed [QrPayload] — address policy lives in
 // the notifier, and a foreign QR (another app's code) is ignored in place so
@@ -11,6 +12,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,6 +53,11 @@ class _QrScanPageState extends ConsumerState<QrScanPage> {
   _ScanPhase _phase = _ScanPhase.requesting;
   bool _sawForeignCode = false;
 
+  /// Bumped by the retry action so the preview remounts — the plugin's widget
+  /// is what starts the camera, and a denied session only re-prompts on a new
+  /// mount.
+  int _session = 0;
+
   /// Captured in [initState]: `dispose` must not touch `ref` (the element is
   /// already defunct there), but it still has to free the camera.
   late final QrScannerController _scanner;
@@ -59,14 +66,13 @@ class _QrScanPageState extends ConsumerState<QrScanPage> {
   void initState() {
     super.initState();
     _scanner = ref.read(qrScannerProvider);
-    _requestCamera();
+    _watchPermission();
   }
 
-  Future<void> _requestCamera() async {
-    setState(() {
-      _phase = _ScanPhase.requesting;
-      _sawForeignCode = false;
-    });
+  /// The preview is mounted while this awaits, because the `MobileScanner`
+  /// widget is what opens the camera and raises the OS prompt; the phase only
+  /// flips to [denied] once the plugin reports `permissionDenied`.
+  Future<void> _watchPermission() async {
     final granted = await _scanner.requestCameraAccess();
     if (!mounted) return;
     setState(() => _phase = granted ? _ScanPhase.scanning : _ScanPhase.denied);
@@ -75,12 +81,27 @@ class _QrScanPageState extends ConsumerState<QrScanPage> {
     }
   }
 
+  void _retry() {
+    setState(() {
+      _phase = _ScanPhase.requesting;
+      _sawForeignCode = false;
+      _session++;
+    });
+    _watchPermission();
+  }
+
   void _onDetection(String raw) {
     if (_phase != _ScanPhase.scanning || !mounted) return;
     try {
       final payload = QrPayloadParser.parse(raw);
       logPipeline(_tag,
           'scanned code=${payload.pairingId} fp=${payload.fp} ttl=${payload.ttl}');
+      // Gate re-entry before popping: mobile_scanner keeps emitting the same
+      // code while the route unwinds, and a second pop would remove the page
+      // *beneath* this one — the black screen after a successful scan.
+      _phase = _ScanPhase.requesting;
+      unawaited(_sub?.cancel());
+      _sub = null;
       Navigator.of(context).pop(payload);
     } on QrPayloadParseException catch (e) {
       // Some other QR on screen: keep scanning and say so once.
@@ -100,74 +121,209 @@ class _QrScanPageState extends ConsumerState<QrScanPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.qrScanTitle)),
-      body: switch (_phase) {
-        _ScanPhase.requesting =>
-          const Center(child: CircularProgressIndicator()),
-        _ScanPhase.denied => _Denied(
-            l10n: l10n,
-            onRetry: _requestCamera,
-            onManual: () => Navigator.of(context).pop(),
-          ),
-        _ScanPhase.scanning => _Preview(
-            scanner: _scanner,
-            hint: l10n.qrScanHint,
-            warning: _sawForeignCode ? l10n.qrScanInvalidHint : null,
-          ),
-      },
+      backgroundColor: Colors.black,
+      // Full-bleed camera with the controls floated over it: a scan surface
+      // that shrinks the preview into a box reads as broken, not as a scanner.
+      body: _phase == _ScanPhase.denied
+          ? _Denied(
+              l10n: l10n,
+              onRetry: _retry,
+              onManual: () => Navigator.of(context).pop(),
+            )
+          : _Preview(
+              key: ValueKey(_session),
+              scanner: _scanner,
+              title: l10n.qrScanTitle,
+              hint: l10n.qrScanHint,
+              warning: _sawForeignCode ? l10n.qrScanInvalidHint : null,
+              onClose: () => Navigator.of(context).pop(),
+            ),
     );
   }
 }
 
+/// Fullscreen finder: live preview, a dimmed scrim with a square cutout,
+/// corner brackets, and the guidance text inside that square.
 class _Preview extends StatelessWidget {
   const _Preview({
+    super.key,
     required this.scanner,
+    required this.title,
     required this.hint,
     required this.warning,
+    required this.onClose,
   });
 
   final QrScannerController scanner;
+  final String title;
   final String hint;
   final String? warning;
+  final VoidCallback onClose;
+
+  /// Side of the finder square, as a fraction of the shorter screen edge.
+  static const double _finderFraction = 0.66;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final size = MediaQuery.of(context).size;
+    final side = math.min(size.width, size.height) * _finderFraction;
+    // Slightly above centre so the text under the icon stays inside the box
+    // and the thumb has room for the close affordance.
+    final window = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height * 0.44),
+      width: side,
+      height: side,
+    );
     final impl = scanner is MobileQrScanner ? scanner as MobileQrScanner : null;
-    return Column(
+
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Expanded(
-          child: ColoredBox(
-            color: Colors.black,
-            // Hosts without the mobile_scanner controller (unit tests, a
-            // future non-camera backend) get the frame without a preview.
-            child: impl == null
-                ? const Center(
-                    child: Icon(Icons.qr_code_scanner,
-                        size: 64, color: Colors.white38))
-                : MobileScanner(controller: impl.controller),
+        ColoredBox(
+          color: Colors.black,
+          // Hosts without the mobile_scanner controller (unit tests, a future
+          // non-camera backend) get the finder frame without a preview.
+          child: impl == null
+              ? const SizedBox.expand()
+              : MobileScanner(controller: impl.controller),
+        ),
+        CustomPaint(painter: _FinderPainter(window: window)),
+        Positioned(
+          left: window.left,
+          right: size.width - window.right,
+          top: window.top + side * 0.34,
+          child: Column(
+            children: [
+              const Icon(Icons.center_focus_weak,
+                  size: 44, color: Colors.white),
+              const SizedBox(height: QCopySpacing.space3),
+              Text(
+                hint,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+            ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(QCopySpacing.space4),
-            child: Text(
-              warning ?? hint,
-              textAlign: TextAlign.center,
-              style: warning == null
-                  ? theme.textTheme.bodySmall
-                  : theme.textTheme.bodySmall?.copyWith(
-                      color: theme.brightness == Brightness.light
-                          ? QCopyColors.dangerLight
-                          : QCopyColors.dangerDark,
-                    ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: onClose,
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                ),
+                Expanded(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 15),
+                  ),
+                ),
+                // Keeps the centred title truly centred against the back arrow.
+                const SizedBox(width: 48),
+              ],
             ),
           ),
         ),
+        if (warning != null)
+          Positioned(
+            left: 32,
+            right: 32,
+            top: window.bottom + QCopySpacing.space5,
+            child: Text(
+              warning!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: QCopyColors.warningDark, fontSize: 13),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// Scrim with a rounded cutout for the finder square, plus its four corner
+/// brackets.
+class _FinderPainter extends CustomPainter {
+  const _FinderPainter({required this.window});
+
+  final Rect window;
+
+  static const double _radius = 18;
+  static const double _arm = 26;
+  static const double _stroke = 2.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scrim = Path()
+      ..addRect(Offset.zero & size)
+      ..addRRect(RRect.fromRectAndRadius(window, const Radius.circular(_radius)))
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(scrim, Paint()..color = const Color(0xB3000000));
+
+    final bracket = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (final corner in _corners(window)) {
+      canvas.drawPath(corner, bracket);
+    }
+  }
+
+  /// The four L-shaped brackets: a straight arm, a turn on the finder radius,
+  /// then the other arm.
+  List<Path> _corners(Rect r) {
+    final rr = Radius.circular(_radius);
+    final t = _radius - _stroke / 2;
+
+    Path corner(void Function(Path p) draw) {
+      final p = Path();
+      draw(p);
+      return p;
+    }
+
+    return [
+      // top-left
+      corner((p) => p
+        ..moveTo(r.left, r.top + t + _arm)
+        ..lineTo(r.left, r.top + t)
+        ..arcToPoint(Offset(r.left + t, r.top), radius: rr, clockwise: true)
+        ..lineTo(r.left + t + _arm, r.top)),
+      // top-right
+      corner((p) => p
+        ..moveTo(r.right - t - _arm, r.top)
+        ..lineTo(r.right - t, r.top)
+        ..arcToPoint(Offset(r.right, r.top + t), radius: rr, clockwise: true)
+        ..lineTo(r.right, r.top + t + _arm)),
+      // bottom-right
+      corner((p) => p
+        ..moveTo(r.right, r.bottom - t - _arm)
+        ..lineTo(r.right, r.bottom - t)
+        ..arcToPoint(Offset(r.right - t, r.bottom), radius: rr, clockwise: true)
+        ..lineTo(r.right - t - _arm, r.bottom)),
+      // bottom-left
+      corner((p) => p
+        ..moveTo(r.left + t + _arm, r.bottom)
+        ..lineTo(r.left + t, r.bottom)
+        ..arcToPoint(Offset(r.left, r.bottom - t), radius: rr, clockwise: true)
+        ..lineTo(r.left, r.bottom - t - _arm)),
+    ];
+  }
+
+  @override
+  bool shouldRepaint(_FinderPainter old) => old.window != window;
 }
 
 class _Denied extends StatelessWidget {

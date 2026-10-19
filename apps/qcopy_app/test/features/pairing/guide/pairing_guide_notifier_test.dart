@@ -201,10 +201,10 @@ LanPairingResult _result() => const LanPairingResult(
 
 /// Mirrors the real hub mDNS TXT: `port` = LAN gateway (9443),
 /// `api_port` = REST endpoint used for file transfer after pairing.
-DiscoveredServer _server({String id = 'a1b2c3d4'}) {
+DiscoveredServer _server({String id = 'a1b2c3d4', String ip = '192.168.1.10'}) {
   return DiscoveredServer(
     hostname: 'QCopy-$id',
-    ip: '192.168.1.10',
+    ip: ip,
     port: 9443,
     serverId: id,
     apiPort: 19444,
@@ -389,7 +389,7 @@ void main() {
 
       final s = _state(container);
       expect(s.step, PairingStep.failure);
-      expect(s.failureCode, PairingErrorCode.spake2Fail);
+      expect(s.failureCode, PairingFailureCode.invalidCode);
       expect(s.connectError, isNull);
     });
 
@@ -409,7 +409,7 @@ void main() {
 
       final s = _state(container);
       expect(s.step, PairingStep.failure);
-      expect(s.failureCode, PairingErrorCode.expired);
+      expect(s.failureCode, PairingFailureCode.expired);
     });
   });
 
@@ -502,7 +502,7 @@ void main() {
 
       final s = _state(container);
       expect(s.step, PairingStep.failure);
-      expect(s.failureCode, PairingErrorCode.blocked);
+      expect(s.failureCode, PairingFailureCode.blocked);
       expect(s.blockedMinutes, 5);
     });
   });
@@ -570,22 +570,7 @@ void main() {
   });
 
   group('mobile QR path: applyScannedPairing', () {
-    test('address comes from the selected hub, never from the QR', () async {
-      final client = _FakePairingClient(challenge: _challenge(), result: _result());
-      final container = _container(client: client);
-      final notifier = await _read(container);
-      notifier.selectServer(_server()); // 192.168.1.10:9443 (gateway)
-
-      await notifier.applyScannedPairing(_qr());
-
-      // The QR's own host/port (REST 8443) must not retarget the dial.
-      expect(client.lastHost, '192.168.1.10');
-      expect(client.lastPort, 9443);
-      expect(client.lastPairCode, 'ABCD2345');
-      expect(_state(container).step, PairingStep.fingerprint);
-    });
-
-    test('a lone discovered hub supplies the address when none is selected',
+    test('the QR host is dialled, at the gateway port discovery reported',
         () async {
       final client = _FakePairingClient(challenge: _challenge(), result: _result());
       final container =
@@ -593,66 +578,73 @@ void main() {
       final notifier = await _read(container);
       await notifier.startDiscovery();
 
-      await notifier.applyScannedPairing(_qr());
+      await notifier.applyScannedPairing(_qr(host: '192.168.1.10'));
 
+      // The payload advertises the REST port; PAIR_BY_CODE dials the gateway,
+      // so the discovery record's port wins for the same host.
       expect(client.lastHost, '192.168.1.10');
       expect(client.lastPort, 9443);
+      expect(client.lastPairCode, 'ABCD2345');
       expect(_state(container).step, PairingStep.fingerprint);
     });
 
-    test('ambiguous discovery parks the pairing material on the input step',
+    test('an unknown QR host dials the gateway port the payload carries',
         () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container = _container(client: client);
+      final notifier = await _read(container);
+
+      await notifier.applyScannedPairing(_qr(host: '10.0.0.9'));
+
+      expect(client.lastHost, '10.0.0.9');
+      expect(client.lastPort, 9443);
+    });
+
+    test('a payload without a code parks on the input step, nothing dialled',
+        () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container =
+          _container(client: client, mdns: _FakeMdns([_server()]));
+      final notifier = await _read(container);
+      await notifier.startDiscovery();
+
+      await notifier.applyScannedPairing(_qr(host: '192.168.1.10', totp: null));
+
+      final s = _state(container);
+      expect(client.startCalls, 0);
+      expect(s.step, PairingStep.hostInput);
+      expect(s.hostPort, '192.168.1.10:9443');
+      expect(s.pairingCode, 'ABCD2345');
+    });
+
+    test('multi-hub discovery still dials the host the QR named', () async {
       final client = _FakePairingClient(challenge: _challenge(), result: _result());
       final container = _container(
           client: client,
           mdns: _FakeMdns([
             _server(id: 'a1b2c3d4'),
-            _server(id: 'ffff000011112222'),
+            _server(id: 'ffff000011112222', ip: '10.0.0.7'),
           ]));
       final notifier = await _read(container);
       await notifier.startDiscovery();
 
-      await notifier.applyScannedPairing(_qr());
+      await notifier.applyScannedPairing(_qr(host: '10.0.0.7'));
 
-      final s = _state(container);
-      expect(client.startCalls, 0);
-      expect(s.step, PairingStep.hostInput);
-      expect(s.hostPortError, isNotNull);
-      expect(s.pairingCode, 'ABCD2345');
+      expect(client.lastHost, '10.0.0.7');
+      expect(client.lastPort, 9443);
     });
 
-    test('the 6-digit code is derived from the QR seed at dial time', () async {
-      final client = _FakePairingClient(challenge: _challenge(), result: _result());
-      final container = _container(client: client);
-      final notifier = await _read(container);
-      notifier.selectServer(_server());
-
-      await notifier.applyScannedPairing(_qr());
-
-      // Tolerate a step boundary crossed while the wizard was dialling.
-      final now = DateTime.now();
-      final accepted = <String>[];
-      for (final skew in [-1, 0, 1]) {
-        accepted.add(await const TotpGenerator().generate(
-          secret: _base32('JBSWY3DPEHPK3PXP'),
-          at: now.add(Duration(seconds: skew * 30)),
-        ));
-      }
-      expect(accepted, contains(client.lastTotp));
-      expect(client.lastTotp, hasLength(6));
-    });
-
-    test('QR without a seed keeps the typed TOTP (manual/dashboard path)',
+    test('the scanned code is dialled verbatim — the QR carries no seed',
         () async {
       final client = _FakePairingClient(challenge: _challenge(), result: _result());
       final container = _container(client: client);
       final notifier = await _read(container);
       notifier.selectServer(_server());
-      notifier.setTotp('654321');
 
-      await notifier.applyScannedPairing(_qr(secret: null));
+      await notifier.applyScannedPairing(_qr(totp: '246810'));
 
-      expect(client.lastTotp, '654321');
+      expect(client.lastTotp, '246810');
+      expect(_state(container).scannedTotp, '246810');
     });
 
     test('a QR reference fingerprint matching the challenge raises no warning',
@@ -689,43 +681,29 @@ void main() {
       await notifier.startDiscovery();
 
       final s = _state(container);
-      expect(s.scannedTotpSecret, isNull);
+      expect(s.scannedTotp, isNull);
       expect(s.scannedFingerprint, isNull);
       expect(s.qrFingerprintMismatch, isFalse);
     });
   });
 }
 
-const _kBase32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-/// RFC 4648 base32 decoder for the test's own TOTP expectation.
-List<int> _base32(String input) {
-  var bits = 0;
-  var value = 0;
-  final out = <int>[];
-  for (final char in input.toUpperCase().split('')) {
-    if (char == '=') continue;
-    value = (value << 5) | _kBase32Alphabet.indexOf(char);
-    bits += 5;
-    if (bits >= 8) {
-      out.add((value >> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return out;
-}
-
-/// A scanned `qcopy://pair` payload as the hub dashboard emits it.
+/// A scanned `qcopy://pair` payload as the hub dashboard emits it: the current
+/// 6-digit code, never the seed.
 QrPayload _qr({
+  String host = '10.0.0.9',
   String code = 'ABCD2345',
-  String? secret = 'JBSWY3DPEHPK3PXP',
+  String? totp = '246810',
+  int port = 9443,
+  int? apiPort = 8443,
   String fp = 'ffffffffffffffff',
 }) =>
     QrPayload(
-      host: '10.0.0.9',
-      port: 8443,
+      host: host,
+      port: port,
+      apiPort: apiPort,
       pairingId: code,
-      totpSecret: secret,
+      totp: totp,
       fp: fp,
       ttl: 300,
       proto: 'v1',

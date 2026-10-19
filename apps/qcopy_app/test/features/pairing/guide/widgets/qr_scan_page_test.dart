@@ -15,8 +15,8 @@ import 'package:qcopy_app/features/pairing/guide/widgets/qr_scan_page.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-const _validQr = 'qcopy://pair?host=10.0.0.9&port=8443'
-    '&pairing_id=ABCD2345&totp_secret=JBSWY3DPEHPK3PXP'
+const _validQr = 'qcopy://pair?host=10.0.0.9&port=9443&api_port=8443'
+    '&pairing_id=ABCD2345&totp=246810'
     '&fp=aaaaaaaaaaaaaaaa&ttl=300&proto=v1';
 
 class _FakeScanner implements QrScannerController {
@@ -123,7 +123,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(scan.result()?.pairingId, 'ABCD2345');
-      expect(scan.result()?.totpSecret, 'JBSWY3DPEHPK3PXP');
+      expect(scan.result()?.port, 9443);
+      expect(scan.result()?.restPort, 8443);
+      expect(scan.result()?.totp, '246810');
       expect(scan.result()?.fp, 'aaaaaaaaaaaaaaaa');
       // The camera is freed when the route is really gone, i.e. after the
       // pop transition finishes unmounting the page.

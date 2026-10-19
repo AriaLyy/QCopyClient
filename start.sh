@@ -118,24 +118,15 @@ run_android() {
 case "$TARGET" in
   macos)
     if [[ "$(uname -s)" != "Darwin" ]]; then echo "macOS 目标需要在 macOS 主机执行。"; exit 1; fi
-    # 配对第 5 步的 SPAKE2 由 Rust 垫片提供（native/qcopy_spake2），缺就先建。
-    shim="$APP/native/macos/libqcopy_spake2.dylib"
-    if [[ ! -f "$shim" ]]; then
-      echo ">> 未找到 SPAKE2 垫片，构建中"
-      bash "$APP/tool/build_spake2.sh"
-    fi
 
     if [[ "$MODE" == "release" ]]; then
       "$FLUTTER_BIN" build macos --release
       app=$(ls -d build/macos/Build/Products/Release/*.app 2>/dev/null | head -1)
       [[ -n "$app" ]] || { echo "未找到 release .app 产物"; exit 1; }
-      # 塞进 bundle：Dart 侧按 Contents/Frameworks 顺序搜索垫片。
-      mkdir -p "$app/Contents/Frameworks"
-      cp "$shim" "$app/Contents/Frameworks/"
       echo ">> 启动 $app"
       open "$app"
     else
-      exec "$FLUTTER_BIN" run -d macos "--dart-define=QCOPY_SPAKE2_PATH=$shim"
+      exec "$FLUTTER_BIN" run -d macos
     fi
     ;;
 

@@ -17,7 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
-import 'package:qcopy_app/core/di/platform_providers.dart' show hostIsDesktopArm;
+import 'package:qcopy_app/core/di/platform_providers.dart'
+    show hostIsDesktopArm;
 import 'package:qcopy_app/features/pairing/guide/widgets/qr_scan_page.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/guide_frame.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_discovery.dart';
@@ -127,6 +128,12 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
         backgroundColor: theme.brightness == Brightness.light
             ? QCopyColors.bgWindowLight
             : QCopyColors.bgWindowDark,
+        // The keyboard height is handled explicitly below (viewInsets padding):
+        // OEM builds (HyperOS among them) have been seen reporting insets
+        // unreliably through the resize path, and owning the number makes the
+        // wizard behave identically everywhere. Desktop hosts report 0, so
+        // this is a no-op there.
+        resizeToAvoidBottomInset: false,
         body: CallbackShortcuts(
           bindings: <ShortcutActivator, VoidCallback>{
             const SingleActivator(LogicalKeyboardKey.escape): _close,
@@ -135,41 +142,48 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
             autofocus: true,
             child: SafeArea(
               child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: QCopyGuideDimens.maxContentWidth +
-                        QCopySpacing.space5 * 2,
+                child: Padding(
+                  // Lifts the whole wizard above the IME; the step's scroll
+                  // view then reveals the focused field inside what's left.
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.of(context).viewInsets.bottom,
                   ),
-                  child: Column(
-                    children: [
-                      _GuideTitleBar(title: l10n.pairingGuideTitle),
-                      PairingStepIndicator(
-                        currentStep: state.step,
-                        isFailure: state.step == PairingStep.failure,
-                      ),
-                      Expanded(
-                        child: PageView(
-                          controller: _pageController,
-                          // Swipe is disabled — all transitions go through the
-                          // notifier, so a half-typed form can't be scrolled
-                          // away.
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [
-                            const StepDiscovery(),
-                            const StepHostInput(),
-                            const StepFingerprint(),
-                            StepHandshakeResult(
-                              key: ValueKey('handshake-${state.step.name}'),
-                            ),
-                          ],
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: QCopyGuideDimens.maxContentWidth +
+                          QCopySpacing.space5 * 2,
+                    ),
+                    child: Column(
+                      children: [
+                        _GuideTitleBar(title: l10n.pairingGuideTitle),
+                        PairingStepIndicator(
+                          currentStep: state.step,
+                          isFailure: state.step == PairingStep.failure,
                         ),
-                      ),
-                      _GuideActions(
-                        state: state,
-                        notifier: notifier,
-                        onDone: () => finishPairingRun(context, ref),
-                      ),
-                    ],
+                        Expanded(
+                          child: PageView(
+                            controller: _pageController,
+                            // Swipe is disabled — all transitions go through the
+                            // notifier, so a half-typed form can't be scrolled
+                            // away.
+                            physics: const NeverScrollableScrollPhysics(),
+                            children: [
+                              const StepDiscovery(),
+                              const StepHostInput(),
+                              const StepFingerprint(),
+                              StepHandshakeResult(
+                                key: ValueKey('handshake-${state.step.name}'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _GuideActions(
+                          state: state,
+                          notifier: notifier,
+                          onDone: () => finishPairingRun(context, ref),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -264,10 +278,10 @@ class _GuideActions extends StatelessWidget {
               onPressed: state.isDiscovering
                   ? null
                   : () async {
-                        final payload = await showQrScanPage(context);
-                        if (payload == null) return;
-                        await notifier.applyScannedPairing(payload);
-                      },
+                      final payload = await showQrScanPage(context);
+                      if (payload == null) return;
+                      await notifier.applyScannedPairing(payload);
+                    },
               child: Text(l10n.pairingGuideScanQr),
             ),
           );
