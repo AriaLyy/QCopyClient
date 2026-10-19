@@ -35,6 +35,7 @@ import 'package:qcopy_app/features/assistant/widgets/assistant_placeholders.dart
 import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
+import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
 import 'package:qcopy_app/presentation/shared/widgets/missed_files_banner.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
@@ -221,15 +222,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                     _buildStream(context, l10n, state, myDeviceId, downloads),
               ),
             ),
-          ],
-        ),
-        // A4 sending partition pinned above the composer so in-flight sends
-        // stay visible even with an empty cache (chat "sending…" position).
-        // AnimatedSize: the partition grows/shrinks with every send — animating
-        // it keeps the composer from jumping (the reported send "flash").
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+            // The composer lives INSIDE the body on purpose: Scaffold only
+            // shrinks the body by the keyboard and leaves bottomNavigationBar
+            // pinned at the screen bottom — on a phone the IME covered it
+            // completely. As a body row it rides the resize and stays above
+            // the keyboard (desktop has no IME; layout is unchanged there).
+            //
+            // A4 sending partition pinned above the composer so in-flight
+            // sends stay visible even with an empty cache (chat "sending…"
+            // position). AnimatedSize: the partition grows/shrinks with every
+            // send — animating it keeps the composer from jumping (the
+            // reported send "flash").
             AnimatedSize(
               duration: const Duration(milliseconds: 150),
               curve: Curves.easeOut,
@@ -332,9 +335,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     Map<String, DownloadState> downloads,
   ) {
     final rowKey = _rowKeys.putIfAbsent(item.dedupHash, GlobalKey.new);
-    // Image preview (thumbnail / inline payload / own send), null when the
-    // clip has none — the bubble degrades to its glyph placeholder.
-    final preview = ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull;
+    // Image preview: the stored bytes when they exist, otherwise (image-shaped
+    // records only) pulled through the lazy download. Null = the bubble's
+    // glyph placeholder.
+    final preview = ref.watch(bubblePreviewProvider(item)).valueOrNull;
     return Dismissible(
       key: Key('dismiss_${item.dedupHash}'),
       direction: DismissDirection.horizontal,
@@ -562,15 +566,20 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  /// 点击文件 / 图片 → 系统默认程序打开（一次点击完成，无需二次操作）。
+  /// 点击文件 / 图片：图片 → 全屏查看器（会话内左右翻页 + 双指缩放，不再
+  /// 跳系统相册）；其它文件 → 系统默认程序打开（一次点击完成，无需二次操作）。
   ///
-  /// Inline content (image previews) opens straight from the local cache; a
+  /// Inline content (image previews) resolves straight from the local cache; a
   /// file that was never downloaded is fetched first and opens the moment it
   /// lands. Failures are reported, never faked into success.
   Future<void> _openItem(RecentItem item, List<int>? preview) async {
     final l10n = AppLocalizations.of(context)!;
     final name = _displayName(item);
     if (preview != null && preview.isNotEmpty) {
+      if (isImageShapedClip(item)) {
+        await _showImageViewer(item);
+        return;
+      }
       final ok =
           await ref.read(openClipProvider).openBytes(preview, filename: name);
       if (!ok) _showOpenFailed(l10n);
@@ -587,6 +596,30 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     }
     // Not local yet: download it, then open on arrival (single tap).
     unawaited(_downloadThenOpen(item, name));
+  }
+
+  /// 本会话的图片画廊：聊天顺序（旧 → 新），字节由 [bubblePreviewProvider]
+  /// 解析，查看器内没拉到的那张可以就地补拉。
+  Future<void> _showImageViewer(RecentItem initial) async {
+    final items =
+        ref.read(assistantNotifierProvider).valueOrNull?.items ??
+            const <RecentItem>[];
+    final images = [
+      for (final item in items)
+        if (isImageShapedClip(item)) item,
+    ];
+    if (images.isEmpty) return;
+    await showImageViewer(
+      context,
+      entries: [
+        for (final item in images)
+          ImageViewerEntry(item: item, caption: _displayName(item)),
+      ],
+      initialIndex: images.indexOf(initial).clamp(0, images.length - 1),
+      loader: (item) => ref.read(bubblePreviewProvider(item).future),
+      onDownload: (item) =>
+          ref.read(mobileDownloadServiceProvider).download(item),
+    );
   }
 
   /// Streams one download to its terminal state, then opens the file.

@@ -174,12 +174,82 @@ final downloadStatesProvider =
   });
 });
 
-/// Preview bytes for one item's chat bubble, from the persistent
+/// Persisted preview bytes of one record, read straight from the
 /// [ImagePreviewStore] (memory-backed after the first read).
 final previewBytesProvider =
     FutureProvider.family<List<int>?, String>((ref, dedupHash) {
   return ref.watch(imagePreviewStoreProvider).read(dedupHash);
 });
+
+/// Chat-bubble preview bytes: the store hit first, then — for image-shaped
+/// records only — the content already sitting in the download cache, then a
+/// wait for a user-triggered download to finish.
+///
+/// Why the cache is consulted at all: a received image arrives as metadata
+/// (the hub re-broadcasts the record, and an over-threshold image was uploaded
+/// rather than inlined), so the preview store starts empty. Before this, even
+/// a completed download left the bubble on the file card forever, because the
+/// downloaded bytes never reached [ImagePreviewStore].
+///
+/// AC-T35-1 still holds: nothing here starts a transfer.
+final bubblePreviewProvider =
+    FutureProvider.family<List<int>?, RecentItem>((ref, item) async {
+  final downloader = ref.watch(mobileDownloadServiceProvider);
+  // Subscribed FIRST and kept until the end: [states] is a broadcast stream,
+  // so a `done` that fires while nobody listens would be lost — and a
+  // download the user starts while the two reads below are in flight still
+  // has to land here.
+  final settled = Completer<DownloadStatus>();
+  final sub = downloader.states.listen((state) {
+    if (state.key != item.dedupHash) return;
+    if (state.status == DownloadStatus.done ||
+        state.status == DownloadStatus.failed ||
+        state.status == DownloadStatus.idle) {
+      if (!settled.isCompleted) settled.complete(state.status);
+    }
+  });
+  ref.onDispose(() {
+    unawaited(sub.cancel());
+    if (!settled.isCompleted) settled.complete(DownloadStatus.idle);
+  });
+
+  final previews = ref.watch(imagePreviewStoreProvider);
+  final stored = await ref.watch(previewBytesProvider(item.dedupHash).future);
+  if (stored != null && stored.isNotEmpty) return stored;
+  if (!isImageShapedClip(item)) return null;
+
+  final local =
+      await _localImageBytes(ref.watch(downloadCacheStoreProvider), item);
+  if (local != null) {
+    await previews.write(item.dedupHash, local);
+    return local;
+  }
+
+  // Nothing on this device yet: wait for the download the file card starts.
+  if (await settled.future != DownloadStatus.done) return null;
+  final path = await downloader.localPath(item);
+  if (path == null) return null;
+  final bytes = await File(path).readAsBytes();
+  if (bytes.isEmpty) return null;
+  await previews.write(item.dedupHash, bytes);
+  return bytes;
+});
+
+/// The bytes of an image-shaped record already present in the download cache,
+/// or null when the content is not on this device.
+Future<List<int>?> _localImageBytes(
+  DownloadCacheStore cache,
+  RecentItem item,
+) async {
+  final key = downloadStorageKeyOf(item);
+  try {
+    if (!await cache.has(key)) return null;
+    final bytes = await File(await cache.pathFor(key)).readAsBytes();
+    return bytes.isEmpty ? null : bytes;
+  } on Object {
+    return null; // unreadable cache degrades to the placeholder / file card
+  }
+}
 
 /// Shared on-disk download cache. The open-on-tap flow resolves a completed
 /// download's path here too (content-addressed, one source of truth).

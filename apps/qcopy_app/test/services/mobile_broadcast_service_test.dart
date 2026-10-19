@@ -16,8 +16,11 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -88,6 +91,8 @@ class _Harness {
     this.mergeWindow = const Duration(milliseconds: 10),
     this.summaryThreshold = 2,
     this.dedupWindow = const Duration(seconds: 10),
+    ClipLedger? ledger,
+    Future<void> Function(RecentItem item)? autoFetchImage,
   }) : guard = DedupGuard(
           window: dedupWindow,
           now: () => _clock,
@@ -107,6 +112,8 @@ class _Harness {
       labels: _testLabels,
       fileMergeWindow: mergeWindow,
       summaryThreshold: summaryThreshold,
+      ledger: ledger,
+      autoFetchImage: autoFetchImage,
     );
     service.outcomes.listen(outcomes.add);
     service.start();
@@ -204,6 +211,8 @@ BroadcastClipPayload _filePayload(
   int? size,
   String? storageKey,
   String? dataB64,
+  String? thumbnailB64,
+  String mime = 'application/zip',
   String? dedupHash,
 }) {
   return BroadcastClipPayload(
@@ -211,9 +220,10 @@ BroadcastClipPayload _filePayload(
     body: ClipBody(
       filename: filename,
       size: size,
-      mime: 'application/zip',
+      mime: mime,
       storageKey: storageKey,
       dataB64: dataB64,
+      thumbnailB64: thumbnailB64,
     ),
     sourceDevice: 'desktop-1',
     sourceApp: 'qcopy-desktop',
@@ -798,4 +808,184 @@ void main() {
       expect(humanizeByteCount(18 * 1024 * 1024), '18 MB');
     });
   });
+
+  // 2026-10: a received picture has to BE a picture. The hub keeps file
+  // content in a blob and the broadcast carries only its storage key, so the
+  // pipeline pulls image content itself instead of leaving a download row.
+  group('landed images are pulled, not parked', () {
+    late Directory dir;
+    late ClipLedger ledger;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('qcopy_pull');
+      ledger = ClipLedger(
+        previews: ImagePreviewStore(resolveBaseDir: () async => dir),
+      );
+    });
+
+    tearDown(() async {
+      await ledger.dispose();
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    });
+
+    test('an image file clip with nothing renderable goes to the download',
+        () async {
+      final pulled = <RecentItem>[];
+      final h = _Harness(
+        ledger: ledger,
+        autoFetchImage: (item) async => pulled.add(item),
+      );
+
+      await h.emit(_env(
+          MessageType.broadcastClip,
+          _filePayload(ClipType.fileLarge,
+              filename: 'shot.png',
+              mime: 'image/png',
+              size: 4 << 20,
+              storageKey: 'blob-1',
+              dedupHash: 'img-1'),
+          1));
+
+      expect(pulled, hasLength(1));
+      expect(pulled.single.dedupHash, 'img-1');
+      expect(pulled.single.type, ClipItemType.fileLarge);
+    });
+
+    test('a non-image file is never pulled', () async {
+      var pulls = 0;
+      final h = _Harness(
+        ledger: ledger,
+        autoFetchImage: (item) async => pulls++,
+      );
+
+      await h.emit(_env(
+          MessageType.broadcastClip,
+          _filePayload(ClipType.fileLarge,
+              filename: 'report.zip', size: 99, storageKey: 'blob-2'),
+          1));
+
+      expect(pulls, 0);
+    });
+
+    test('bytes that arrived inline are already renderable — no pull',
+        () async {
+      var pulls = 0;
+      final h = _Harness(
+        ledger: ledger,
+        autoFetchImage: (item) async => pulls++,
+      );
+
+      await h.emit(_env(
+          MessageType.broadcastClip,
+          _filePayload(ClipType.fileSmall,
+              filename: 'shot.png',
+              mime: 'image/png',
+              thumbnailB64: base64Encode(utf8.encode('pixels')),
+              storageKey: 'blob-3',
+              dedupHash: 'img-3'),
+          1));
+
+      expect(pulls, 0);
+      expect(
+          await ImagePreviewStore(resolveBaseDir: () async => dir)
+              .read('img-3'),
+          utf8.encode('pixels'));
+    });
+
+    test('a refused pull leaves the clip landed (the file card is the fallback)',
+        () async {
+      final h = _Harness(
+        ledger: ledger,
+        autoFetchImage: (item) async => throw StateError('OFFLINE'),
+      );
+
+      await h.emit(_env(
+          MessageType.broadcastClip,
+          _filePayload(ClipType.fileSmall,
+              filename: 'shot.png',
+              mime: 'image/png',
+              storageKey: 'blob-4',
+              dedupHash: 'img-4'),
+          1));
+      await h.flushWindow();
+
+      expect(h.outcomes.any((o) => o is BroadcastFailed), isFalse,
+          reason: 'the failure is logged, not surfaced as a failed clip');
+    });
+  });
+
+  // §2.6 掉线补推: the hub replays offline-period records as plain
+  // BROADCAST_CLIP frames (at-least-once). Records this device already
+  // landed must not re-materialize (no clipboard write, toast or fetch).
+  group('§2.6 catch-up replay dedup', () {
+    test('a replayed record already in the store is fully silent', () async {
+      final store = _SeedableStore()..landed.add('replay-1');
+      final h = _Harness(ledger: ClipLedger(store: store));
+
+      await h.emit(_env(MessageType.broadcastClip,
+          _textPayload('stale', dedupHash: 'replay-1'), 1));
+
+      expect(h.clipboard.writes, isEmpty);
+      expect(h.outcomes.single, isA<BroadcastSkipped>());
+    });
+
+    test('a genuinely new record in the same replay still lands', () async {
+      final store = _SeedableStore()..landed.add('other-old');
+      final h = _Harness(ledger: ClipLedger(store: store));
+
+      await h.emit(_env(MessageType.broadcastClip,
+          _textPayload('fresh', dedupHash: 'replay-new'), 1));
+
+      expect(h.clipboard.writes, ['fresh']);
+      expect(h.outcomes.whereType<BroadcastTextWritten>(), hasLength(1));
+    });
+
+    test('a replayed image never reaches the auto-fetch', () async {
+      final store = _SeedableStore()..landed.add('img-old');
+      var pulls = 0;
+      final h = _Harness(
+        ledger: ClipLedger(store: store),
+        autoFetchImage: (item) async => pulls++,
+      );
+
+      await h.emit(_env(
+          MessageType.broadcastClip,
+          _filePayload(ClipType.fileLarge,
+              filename: 'shot.png',
+              mime: 'image/png',
+              size: 4 << 20,
+              storageKey: 'blob-old',
+              dedupHash: 'img-old'),
+          1));
+
+      expect(pulls, 0);
+      expect(h.outcomes.single, isA<BroadcastSkipped>());
+    });
+  });
+}
+
+/// In-memory [LocalStore] with a pre-seedable landed set (RecentLookupStore).
+class _SeedableStore implements LocalStore, RecentLookupStore {
+  final landed = <String>{};
+
+  @override
+  Future<int?> getCursor() async => null;
+
+  @override
+  Future<void> setCursor(int serverTs) async {}
+
+  @override
+  Future<List<RecentItem>> getRecent(int limit) async => const [];
+
+  @override
+  Future<void> upsert(RecentItem record) async => landed.add(record.dedupHash);
+
+  @override
+  Future<void> delete(String dedupHash) async => landed.remove(dedupHash);
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<bool> hasRecent(String dedupHash) async => landed.contains(dedupHash);
 }

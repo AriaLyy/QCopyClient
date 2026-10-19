@@ -65,9 +65,6 @@ final shareFeedbackLabelsProvider = Provider<ShareFeedbackLabels>((ref) {
   );
 });
 
-/// One dedup guard shared by every send (one window across the app).
-final shareDedupGuardProvider = Provider<DedupGuard>((ref) => DedupGuard());
-
 /// REST file transport for uploads above the inline shunt threshold.
 ///
 /// T-37 wiring: the kernel's dio-backed [DioFileHttpTransfer] (contract
@@ -131,7 +128,7 @@ final clipSendServiceProvider = Provider<ClipSendService>((ref) {
       ),
     ),
     sourceDevice: config.deviceId,
-    dedupGuard: ref.watch(shareDedupGuardProvider),
+    dedupGuard: ref.watch(dedupGuardProvider),
     // Images land in the local content cache BEFORE the hub is contacted.
     contentCache: ref.watch(imagePreviewStoreProvider),
     // Every send boundary (route / cache / upload / push / ACK) on the

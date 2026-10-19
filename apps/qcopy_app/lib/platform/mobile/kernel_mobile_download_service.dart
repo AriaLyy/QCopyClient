@@ -6,8 +6,10 @@
 /// * Trigger-only — nothing in this service auto-starts; downloads begin
 ///   exclusively from [download] (list-row / notification [下载] taps).
 /// * Lifecycle — idle → queued → running{n}% → done/failed snapshots on the
-///   [states] stream, keyed by `RecentItem.dedupHash` (= the storage key of
-///   a file_large blob, contract §4.3.1 content addressing).
+///   [states] stream, keyed by `RecentItem.dedupHash` (the UI identity). The
+///   BLOB fetched and cached is keyed by the clip's `storage_key` — for a
+///   relayed clip that is NOT the dedup hash (the hub hashes
+///   device|client_ts|content into dedup_hash and the content into the key).
 /// * Concurrency — at most [maxConcurrent] (2) parallel transfers, FIFO
 ///   queue, same key strictly serial, cooperative cancel between pages.
 /// * Transport — REST-only via the shared [RestDownloadEngine] (platform/
@@ -27,6 +29,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/platform/shared/rest_download_engine.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
@@ -64,10 +67,17 @@ class MobileDownloadDeps {
 
 /// One queued/active download.
 class _DownloadTask {
-  _DownloadTask(this.key, this.item);
+  _DownloadTask(this.key, this.storageKey, this.item);
 
-  /// Storage key (= item dedup hash) — also the queue identity.
+  /// Queue identity + the key the UI states stream reports under.
   final String key;
+
+  /// The blob key to FETCH and to cache under. NOT always [key]: for a
+  /// relayed clip the hub's `dedup_hash` is sha256(device|client_ts|content),
+  /// while the blob lives under sha256(content) — that key rides in the item's
+  /// file metadata. Only this device's own sends hash content into both.
+  /// Fetching by the wrong one answers 410 FILE_MISSING.
+  final String storageKey;
 
   /// The originating list item.
   final RecentItem item;
@@ -75,6 +85,12 @@ class _DownloadTask {
   /// Set by cancel; checked between pages and before every cache write.
   bool cancelled = false;
 }
+
+/// The blob key of [item]: its file metadata's `storage_key`, falling back to
+/// the dedup hash (own-send mirrors carry no metadata JSON, and there the two
+/// are the same content digest).
+String downloadStorageKeyOf(RecentItem item) =>
+    FileMetadata.decodePayload(item.payload)?.storageKey ?? item.dedupHash;
 
 /// Kernel-backed [MobileDownloadService] (task interface: download / cancel /
 /// retry / states).
@@ -127,7 +143,7 @@ class KernelMobileDownloadService extends MobileDownloadService {
   /// sandbox is unwired — which the caller reports as an open failure.
   @override
   Future<String?> localPath(RecentItem item) async {
-    final key = item.dedupHash;
+    final key = downloadStorageKeyOf(item);
     try {
       return await _cache.has(key) ? await _cache.pathFor(key) : null;
     } on Object {
@@ -141,7 +157,7 @@ class KernelMobileDownloadService extends MobileDownloadService {
   Future<void> download(RecentItem item) async {
     final key = item.dedupHash;
     if (_tasks.containsKey(key)) return; // queued/active — same-key serial
-    final task = _DownloadTask(key, item);
+    final task = _DownloadTask(key, downloadStorageKeyOf(item), item);
     _tasks[key] = task;
 
     // Terminal failure: retry is refused with zero network calls (AC-T35-4).
@@ -154,7 +170,7 @@ class KernelMobileDownloadService extends MobileDownloadService {
 
     // Cache hit: open-from-cache semantics — done, zero network (AC-T35-3).
     try {
-      if (await _cache.has(key)) {
+      if (await _cache.has(task.storageKey)) {
         _tasks.remove(key);
         _emit(DownloadState(key: key, status: DownloadStatus.done));
         return;
@@ -202,20 +218,23 @@ class KernelMobileDownloadService extends MobileDownloadService {
 
   Future<void> _run(_DownloadTask task) async {
     final key = task.key;
+    // Staged/partial cleanup is keyed by the BLOB key (what the engine wrote
+    // the cache under), never by the queue identity.
+    final blobKey = task.storageKey;
     try {
       await _transfer(task);
     } on FileNotFoundException {
-      await _clearQuietly(key);
+      await _clearQuietly(blobKey);
       _terminalCodes[key] = 'NOT_FOUND';
       _emitFailed(key, 'NOT_FOUND');
     } on QuotaExceededException {
-      await _clearQuietly(key);
+      await _clearQuietly(blobKey);
       _terminalCodes[key] = 'QUOTA_EXCEEDED';
       _emitFailed(key, 'QUOTA_EXCEEDED');
     } on FileIntegrityException {
       // Corrupted transfer: notice + automatic cleanup (AC-T35-4). A retry
       // re-downloads from scratch (only NOT_FOUND/QUOTA are non-retryable).
-      await _clearQuietly(key);
+      await _clearQuietly(blobKey);
       _emitFailed(key, 'INTEGRITY_FAIL');
     } on RestDownloadCancelledException {
       // cancel() already emitted idle; the shared engine's cancel token (fed
@@ -260,7 +279,7 @@ class KernelMobileDownloadService extends MobileDownloadService {
       chunkBytes: restChunkBytes,
     );
     await engine.download(
-      storageKey: key,
+      storageKey: task.storageKey,
       expectedBytes: _declaredSize(task.item),
       onProgress: (received, total) => _emitRunning(key, received, total),
       cancelToken: RestDownloadCancelToken(predicate: () => task.cancelled),

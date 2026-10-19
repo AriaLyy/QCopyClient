@@ -23,6 +23,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show mobileDownloadServiceProvider;
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -107,6 +109,10 @@ final mobileBroadcastServiceProvider = Provider<MobileBroadcastService>((ref) {
     // Received clips land in the cache + live feed (assistant chat shows
     // them in place, not only after the next resync).
     ledger: ref.watch(clipLedgerProvider),
+    // A landed picture is pulled through the shared download engine, so the
+    // chat renders the image instead of a file row (the hub's broadcast
+    // carries only its storage key). Read lazily: no dependency edge here.
+    autoFetchImage: (item) => ref.read(mobileDownloadServiceProvider).download(item),
   );
   unawaited(service.start());
   ref.onDispose(() => unawaited(service.stop()));

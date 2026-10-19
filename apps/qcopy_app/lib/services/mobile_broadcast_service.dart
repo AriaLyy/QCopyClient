@@ -35,6 +35,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -350,6 +351,7 @@ class MobileBroadcastService {
     Duration fileMergeWindow = kDefaultFileMergeWindow,
     int summaryThreshold = kDefaultSummaryThreshold,
     ClipLedger? ledger,
+    Future<void> Function(RecentItem item)? autoFetchImage,
   })  : _incoming = incoming,
         _clipboard = clipboard,
         _notification = notification,
@@ -362,7 +364,8 @@ class MobileBroadcastService {
         _labels = labels ?? BroadcastNotificationLabels.defaults,
         _fileMergeWindow = fileMergeWindow,
         _summaryThreshold = summaryThreshold,
-        _ledger = ledger;
+        _ledger = ledger,
+        _autoFetchImage = autoFetchImage;
 
   final Stream<MessageEnvelope> _incoming;
   final ClipboardInterface _clipboard;
@@ -379,6 +382,11 @@ class MobileBroadcastService {
   /// When set, an accepted broadcast is mirrored into the local cache + live
   /// feed so open surfaces (assistant chat) show the received clip in place.
   final ClipLedger? _ledger;
+
+  /// Pulls the content of a landed image that arrived without inline bytes.
+  /// Null (the default) keeps the receive pipeline transfer-free — the chat
+  /// then shows the file card until the user taps 下载.
+  final Future<void> Function(RecentItem item)? _autoFetchImage;
 
   late final StreamController<BroadcastOutcome> _outcomesController =
       StreamController<BroadcastOutcome>.broadcast();
@@ -466,14 +474,38 @@ class MobileBroadcastService {
   Future<void> _process(BroadcastClipPayload payload) async {
     try {
       final hash = await _resolveHash(payload);
+      // Second, sender-aligned key: the push path hashes `utf8(text)`, while
+      // `_resolveHash` prefers the hub's wire hint — and a hub-stamped hint
+      // hashes its own canonical form, which does NOT equal the push hash.
+      // The measured failure: push e7380746…, echo resolved 92446dff…, so the
+      // echo landed as a foreign item. Matching on content as well closes it
+      // regardless of what the hub stamps.
+      final contentHash = payload.type == ClipType.text
+          ? await _hasher.hashBytes(utf8.encode(payload.body.text ?? ''))
+          : hash;
 
-      if (_dedupGuard.shouldSkip(hash)) {
+      if (_dedupGuard.shouldSkip(hash) ||
+          _dedupGuard.shouldSkip(contentHash)) {
+        _emit(BroadcastSkipped(hash: hash));
+        return;
+      }
+      // Contract §2.6 掉线补推: the hub replays offline-period records as
+      // plain BROADCAST_CLIP frames (at-least-once). A record already landed
+      // here must stay fully silent — no clipboard write, toast, notification
+      // or image fetch. Both keys are consulted: a receipt stored under the
+      // content-hash fallback must still match a replay carrying the hint.
+      var alreadyLanded = await _ledger?.hasLanded(hash) ?? false;
+      if (!alreadyLanded && contentHash != hash) {
+        alreadyLanded = await _ledger?.hasLanded(contentHash) ?? false;
+      }
+      if (alreadyLanded) {
         _emit(BroadcastSkipped(hash: hash));
         return;
       }
       // Breaks the loop both ways: a repeated hub broadcast is suppressed,
       // and the instant-read watcher (T-30) will not re-push this content.
       _dedupGuard.markSeen(hash);
+      _dedupGuard.markSeen(contentHash);
 
       var landed = false;
       switch (payload.type) {
@@ -494,46 +526,49 @@ class MobileBroadcastService {
   }
 
   /// Mirrors an accepted broadcast into the ledger (cache + live feed).
-  Future<void> _recordLedger(BroadcastClipPayload payload, String hash) async {
+  Future<void> _recordLedger(
+    BroadcastClipPayload payload,
+    String hash,
+  ) async {
     final ledger = _ledger;
     if (ledger == null) return;
-    await ledger.record(
-      RecentItem(
-        dedupHash: hash,
-        type: switch (payload.type) {
-          ClipType.text => ClipItemType.text,
-          ClipType.image => ClipItemType.image,
-          ClipType.fileSmall => ClipItemType.fileSmall,
-          ClipType.fileLarge => ClipItemType.fileLarge,
-        },
-        payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
-        serverTs: payload.serverTs,
-        clientTs: payload.clientTs,
-        sourceDevice: payload.sourceDevice,
-        sourceApp: payload.sourceApp,
-      ),
-      preview: _previewOf(payload),
+    final item = RecentItem(
+      dedupHash: hash,
+      type: switch (payload.type) {
+        ClipType.text => ClipItemType.text,
+        ClipType.image => ClipItemType.image,
+        ClipType.fileSmall => ClipItemType.fileSmall,
+        ClipType.fileLarge => ClipItemType.fileLarge,
+      },
+      payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+      serverTs: payload.serverTs,
+      clientTs: payload.clientTs,
+      sourceDevice: payload.sourceDevice,
+      sourceApp: payload.sourceApp,
     );
+    final preview = imagePreviewOfClip(payload);
+    await ledger.record(item, preview: preview);
+    _pullImageContent(item, preview, hash);
   }
 
-  /// The renderable preview of an image-shaped clip, when one rode inline
-  /// (wire thumbnail for image/*, inline payload for image/* file_small).
-  static List<int>? _previewOf(BroadcastClipPayload payload) {
-    switch (payload.type) {
-      case ClipType.image:
-        final thumb = payload.body.thumbnailB64;
-        if (thumb != null && thumb.isNotEmpty) return base64Decode(thumb);
-      case ClipType.fileSmall:
-      case ClipType.fileLarge:
-        final mime = payload.body.mime ?? '';
-        final data = payload.body.dataB64;
-        if (mime.startsWith('image/') && data != null && data.isNotEmpty) {
-          return base64Decode(data);
-        }
-      case ClipType.text:
-        break;
-    }
-    return null;
+  /// A landed picture has to be a picture, not a download button.
+  ///
+  /// The hub keeps file content in a blob and the broadcast carries only its
+  /// storage key, so an image clip lands with nothing renderable unless the
+  /// sender inlined it. When it did not, hand the record to the shared download
+  /// engine — the chat bubble renders the picture as the bytes land.
+  /// Fire-and-forget: a slow or refused pull must not stall the receive loop,
+  /// and the file card stays as the honest fallback.
+  void _pullImageContent(
+    RecentItem item,
+    List<int>? preview,
+    String hash,
+  ) {
+    final pull = _autoFetchImage;
+    if (pull == null || preview != null || !isImageShapedClip(item)) return;
+    unawaited(pull(item).catchError((Object error) {
+      logPipeline('broadcast.in', 'image auto-fetch failed hash=$hash: $error');
+    }));
   }
 
   /// Handles a text broadcast; `false` when it was empty or the clipboard

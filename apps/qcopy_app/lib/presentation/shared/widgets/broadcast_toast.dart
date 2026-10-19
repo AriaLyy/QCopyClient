@@ -111,35 +111,47 @@ class _ToastCard extends StatelessWidget {
       label: message,
       child: Padding(
         padding: const EdgeInsets.all(QCopySpacing.space4),
-        child: Material(
-          elevation: 4,
-          borderRadius: BorderRadius.circular(QCopyRadius.lg),
-          color: theme.colorScheme.surfaceContainerHigh,
-          child: Padding(
-            padding: const EdgeInsets.only(
-              left: QCopySpacing.space3,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.content_paste_go_outlined,
-                    size: QCopyIconSize.md, color: theme.colorScheme.primary),
-                const SizedBox(width: QCopySpacing.space2),
-                Text(message,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.onSurface)),
-                IconButton(
-                  icon: const Icon(Icons.close, size: QCopyIconSize.md),
-                  tooltip: l10n.toastDismissTooltip,
-                  onPressed: onDismiss,
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(QCopyRadius.lg),
+            color: theme.colorScheme.surfaceContainerHigh,
+            child: Padding(
+              padding: const EdgeInsets.only(left: QCopySpacing.space3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.content_paste_go_outlined,
+                      size: QCopyIconSize.md, color: theme.colorScheme.primary),
+                  const SizedBox(width: QCopySpacing.space2),
+                  Flexible(
+                    child: Text(message,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: theme.colorScheme.onSurface)),
                   ),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                ),
-              ],
+                  // No Tooltip: this host is mounted at MaterialApp.builder,
+                  // above the Navigator, so there is no Overlay ancestor for
+                  // one — the tooltip would throw on tap and the resulting
+                  // error box blows the row out. The name lives in Semantics.
+                  Semantics(
+                    button: true,
+                    label: l10n.toastDismissTooltip,
+                    child: IconButton(
+                      icon: const Icon(Icons.close, size: QCopyIconSize.md),
+                      onPressed: onDismiss,
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

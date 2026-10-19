@@ -122,6 +122,15 @@ final appStartupCoordinatorProvider = Provider<AppStartupCoordinator>((ref) {
 /// share).
 final startupAppliedProvider = StateProvider<bool>((ref) => false);
 
+/// Whether the resident chain has been activated with real credentials.
+///
+/// Kept apart from [startupAppliedProvider] on purpose: on a first run the
+/// gate fires one apply with an UNPAIRED result (desktop tray/hotkeys only),
+/// and the pairing guide's done-path fires a second one with real
+/// credentials — the run-once guard must not collapse that second, paired
+/// apply, or the session (and with it clipboard sync) never starts.
+final startupActivatedProvider = StateProvider<bool>((ref) => false);
+
 /// One-shot startup bootstrap (T-37): reads the persisted trust material
 /// (device id + hub address) and opens the local store. Any failure degrades
 /// to [AppStartupResult.unpaired] — the gate then routes by the pairing
@@ -175,7 +184,7 @@ class StartupApplier {
   /// REST record (legacy pairing) — persists it and hot-swaps the loaded
   /// session config so the file path stops guessing the contract default.
   ///
-  /// The pairing transport speaks plain HTTP (kernel `http_pairing_transport`),
+  /// The REST endpoints (pairing, file upload/download) speak plain HTTP,
   /// so the healed record carries the http scheme. Hubs that do not advertise
   /// `api_port` (or advertise it equal to the gateway port — not a valid
   /// dual-port deployment) are skipped. Never throws.
@@ -224,18 +233,24 @@ class StartupApplier {
   /// must not block the rest), and the guard flag is set before any work so
   /// concurrent invocations collapse to one run.
   Future<void> apply(AppStartupResult result) async {
-    if (_read(startupAppliedProvider)) {
-      logPipeline('startup.apply', 'skipped — already applied this run');
-      return;
-    }
-    _read(startupAppliedProvider.notifier).state = true;
-
     final credentials = result.credentials;
     if (credentials == null) {
+      if (_read(startupAppliedProvider)) {
+        logPipeline('startup.apply', 'skipped — already applied this run');
+        return;
+      }
+      _read(startupAppliedProvider.notifier).state = true;
       logPipeline('startup.apply',
           'unpaired result — slots stay empty, resident services stay silent');
       return; // unpaired: everything stays silent.
     }
+    if (_read(startupActivatedProvider)) {
+      logPipeline('startup.apply', 'skipped — resident chain already live');
+      return;
+    }
+    _read(startupActivatedProvider.notifier).state = true;
+    _read(startupAppliedProvider.notifier).state = true;
+
     logPipeline('startup.apply',
         'paired device=${credentials.deviceId} hub=${credentials.host}:${credentials.port}');
 

@@ -551,6 +551,10 @@
   "@toastDismissTooltip": {
     "description": "Semantic label for the foreground toast close button."
   },
+  "imageViewerClose": "Close",
+  "@imageViewerClose": {
+    "description": "Semantic label for the fullscreen image viewer close button."
+  },
   "bannerMissedFilesTitle": "{count} new files are kept here while notifications are off",
   "@bannerMissedFilesTitle": {
     "description": "A12 degraded-mode banner title listing how many file receipts were kept in-app.",

@@ -31,6 +31,49 @@ String clipDisplayLabel(RecentItem item) {
   return FileMetadata.fromItem(item).filename;
 }
 
+/// The renderable preview bytes of a landed clip, when one rode inline.
+///
+/// Wire `thumbnail_b64` for image clips, and for image-shaped file clips the
+/// inline bytes (`data_b64`) or the hub record's base64 `payload` slot. Both
+/// receive paths (mobile service, desktop handler) decode through here — the
+/// drift between two copies of this rule is what made received pictures render
+/// as file rows. A malformed base64 from a peer degrades to no preview, never
+/// to a failed clip.
+List<int>? imagePreviewOfClip(BroadcastClipPayload payload) {
+  final String? encoded;
+  switch (payload.type) {
+    case ClipType.image:
+      encoded = payload.body.thumbnailB64;
+    case ClipType.fileSmall:
+    case ClipType.fileLarge:
+      final mime = payload.body.mime ?? '';
+      encoded = mime.startsWith('image/')
+          ? payload.body.dataB64 ?? payload.body.thumbnailB64
+          : null;
+    case ClipType.text:
+      encoded = null;
+  }
+  if (encoded == null || encoded.isEmpty) return null;
+  try {
+    return base64Decode(encoded);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Whether one record's content is a picture the surfaces can render inline.
+///
+/// Mime first, filename extension as the fallback ([FileClipKind]) — a peer
+/// that sends no mime still gets a picture, not a file box. The receive
+/// pipeline (auto-fetch the content) and the chat bubble (hydrate the preview)
+/// both ask this one question, so they cannot drift apart.
+bool isImageShapedClip(RecentItem item) => switch (item.type) {
+      ClipItemType.image => true,
+      ClipItemType.fileSmall || ClipItemType.fileLarge =>
+        FileMetadata.fromItem(item).kind == FileClipKind.image,
+      ClipItemType.text => false,
+    };
+
 /// Structured file metadata stored in [RecentItem.payload].
 ///
 /// [RecentItem] has one nullable string column, so file metadata is

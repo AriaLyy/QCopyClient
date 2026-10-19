@@ -68,6 +68,28 @@ class ClipLedger {
     if (!_feed.isClosed) _feed.add(ClipLanded(item: item, preview: preview));
   }
 
+  /// Whether a clip with [dedupHash] already landed on this device.
+  ///
+  /// Consulted by the receive pipelines before materializing a broadcast
+  /// (contract §2.6: the hub's offline catch-up replays missed records as
+  /// plain BROADCAST_CLIP frames — at-least-once, so already-landed records
+  /// must be suppressed). False when the store is absent or lacks the point
+  /// lookup capability; the pipelines then keep their pre-lookup behaviour.
+  Future<bool> hasLanded(String dedupHash) async {
+    // RecentLookupStore is a sibling interface, not a subtype — the
+    // capability probe needs an explicit cast (same as QueueSnapshotStore).
+    final lookup =
+        _store is RecentLookupStore ? _store as RecentLookupStore : null;
+    if (lookup == null) return false;
+    try {
+      return await lookup.hasRecent(dedupHash);
+    } on Object {
+      // A failed lookup must not block the receive loop — treat as unseen
+      // (the store upsert still collapses the row itself).
+      return false;
+    }
+  }
+
   /// Releases the feed.
   Future<void> dispose() => _feed.close();
 }

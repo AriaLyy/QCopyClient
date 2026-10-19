@@ -112,32 +112,49 @@ class _RouteRedirect extends ConsumerStatefulWidget {
 }
 
 class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
+  bool _redirected = false;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final result = widget.applyResult;
-      if (result != null) {
-        // Slots are set synchronously inside apply() before its first
-        // await, so the destination route builds against a live graph.
-        unawaited(ref.read(startupApplierProvider).apply(result));
-      }
-      // Unpaired lands on the wizard on every host (T-104). Paired desktop
-      // lands on the ASSISTANT (the main chat/send surface): landing on the
-      // history popup made the app look like it quits on launch, because the
-      // popup hides on blur (D-F03) — the popup stays reachable as a SUMMON
-      // surface via tray / Ctrl+K.
-      final target =
-          widget.needsPairing ? Routes.pairingGuide : Routes.assistant;
-      final creds = widget.applyResult?.credentials;
-      logPipeline(
-        'startup.gate',
-        'redirect → $target (needsPairing=${widget.needsPairing} '
-            'bootstrap=${creds == null ? 'unpaired/null' : '${creds.host}:${creds.port}'})',
-      );
-      Navigator.of(context).pushReplacementNamed(target);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _navigateOnce());
+  }
+
+  @override
+  void didUpdateWidget(covariant _RouteRedirect oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The pairing verdict can flip while this instance is on screen: the
+    // guide's "done" path invalidates [needsPairingProvider], and a stale
+    // boot-time snapshot may have routed here first. Re-arm so the gate
+    // follows the fresh answer instead of leaving the user on the wizard.
+    if (oldWidget.needsPairing != widget.needsPairing) {
+      _redirected = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _navigateOnce());
+    }
+  }
+
+  void _navigateOnce() {
+    if (_redirected || !mounted) return;
+    _redirected = true;
+    final result = widget.applyResult;
+    if (result != null) {
+      // Slots are set synchronously inside apply() before its first
+      // await, so the destination route builds against a live graph.
+      unawaited(ref.read(startupApplierProvider).apply(result));
+    }
+    // Unpaired lands on the wizard on every host (T-104). Paired desktop
+    // lands on the ASSISTANT (the main chat/send surface): landing on the
+    // history popup made the app look like it quits on launch, because the
+    // popup hides on blur (D-F03) — the popup stays reachable as a SUMMON
+    // surface via tray / Ctrl+K.
+    final target = widget.needsPairing ? Routes.pairingGuide : Routes.assistant;
+    final creds = widget.applyResult?.credentials;
+    logPipeline(
+      'startup.gate',
+      'redirect → $target (needsPairing=${widget.needsPairing} '
+          'bootstrap=${creds == null ? 'unpaired/null' : '${creds.host}:${creds.port}'})',
+    );
+    Navigator.of(context).pushReplacementNamed(target);
   }
 
   @override

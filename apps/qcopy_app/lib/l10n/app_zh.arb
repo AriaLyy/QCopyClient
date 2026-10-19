@@ -551,6 +551,10 @@
   "@toastDismissTooltip": {
     "description": "前台轻 Toast 关闭按钮的语义标签。"
   },
+  "imageViewerClose": "关闭",
+  "@imageViewerClose": {
+    "description": "全屏图片查看器关闭按钮的语义标签。"
+  },
   "bannerMissedFilesTitle": "通知未开启，已在此为你保留了 {count} 个新文件",
   "@bannerMissedFilesTitle": {
     "description": "A12 降级横幅标题：通知被拒期间保留的文件数。",

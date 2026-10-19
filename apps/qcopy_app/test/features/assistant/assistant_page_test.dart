@@ -29,6 +29,7 @@ import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/mobile_broadcast_service.dart';
@@ -447,6 +448,21 @@ void main() {
       expect(isMine(tester, 'p1'), isFalse);
     });
 
+    // Regression (2026-10-18): every remote receipt overflowed on the phone.
+    // The 800x600 default test surface hides narrow-layout breakage, so the
+    // transcript gets pinned to a real phone width here.
+    testWidgets('received rows lay out clean at phone width', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _pump(tester,
+          items: const [textItem, newerTextItem, imageItem, fileItem]);
+
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'alignment rule: this device\'s sends align right, other '
         'devices\' items align left', (tester) async {
@@ -676,8 +692,8 @@ void main() {
     });
 
     testWidgets(
-        'tapping an image bubble opens it with the system viewer '
-        'from the local preview (AC-T31-2)', (tester) async {
+        'tapping an image bubble opens the in-app fullscreen viewer '
+        'from the local preview (AC-T31-2, 2026-10 viewer)', (tester) async {
       final previews = ImagePreviewStore(
         resolveBaseDir: () async =>
             throw StateError('memory-only store in widget tests'),
@@ -700,10 +716,18 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // The picture is already local → straight to the OS viewer, and the
-      // text-only clipboard is never touched.
-      expect(opener.openedBytes, ['IMG_0001.png']);
+      // The picture is already local → the fullscreen viewer opens on it
+      // (the OS viewer route is gone), and the text-only clipboard is never
+      // touched.
+      expect(find.byType(ImageViewerPage), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+      expect(opener.openedBytes, isEmpty);
       expect(harness.clipboard.written, isEmpty);
+
+      // Closing hands control back to the chat.
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageViewerPage), findsNothing);
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();

@@ -3,7 +3,7 @@
 //
 // The seam (domain/seams/qr_scanner.dart) stays protocol-blind: this class
 // only surfaces raw decoded strings and camera access; qcopy://pair parsing
-// and validation live in the kernel QrPayloadParser via MobilePairingFlow.
+// and validation live in the kernel QrPayloadParser.
 //
 // Runs only on a real device/emulator (platform channels); host-VM tests
 // exercise the seam through fakes (see pairing providers tests). Real-device
@@ -21,12 +21,11 @@ class MobileQrScanner implements QrScannerController {
   /// a configured instance; production takes the default).
   MobileQrScanner({MobileScannerController? controller})
       : _controller = controller ??
-            MobileScannerController(
-              // Permission + start are driven explicitly by
-              // [requestCameraAccess] so the guidance state (PM decision 3)
-              // can react to denial before any preview attaches.
-              autoStart: false,
-            );
+            // autoStart stays at the plugin default (true): in debug builds
+            // the MobileScanner widget force-stops any camera the app opened
+            // before it mounted (its hot-restart guard) and then starts its
+            // own, so a manual pre-start here leaves a black preview.
+            MobileScannerController();
 
   final MobileScannerController _controller;
 
@@ -42,17 +41,33 @@ class MobileQrScanner implements QrScannerController {
         ];
       });
 
+  /// Reports the outcome of the camera permission the running `MobileScanner`
+  /// widget triggers, instead of opening the camera itself.
+  ///
+  /// The plugin's controller is a `ValueNotifier`; it settles once the native
+  /// side has either started (granted) or reported `permissionDenied`. A host
+  /// that never shows the widget (a unit test, or a page that decides to fall
+  /// back first) times out into the same "not granted" answer, which routes
+  /// the user to the manual path rather than hanging the wizard.
   @override
   Future<bool> requestCameraAccess() async {
+    final settled = Completer<bool>();
+
+    void listener() {
+      final state = _controller.value;
+      if (!state.isInitialized && state.error == null) return;
+      if (!settled.isCompleted) settled.complete(state.hasCameraPermission);
+    }
+
+    _controller.addListener(listener);
+    listener();
     try {
-      await _controller.start();
-      return true;
-    } on MobileScannerException {
-      // Permission denial routes to the manual-fallback guidance state
-      // (PM decision 3). Any other camera failure (missing hardware,
-      // controller state) surfaces the same guidance — manual entry is the
-      // only path that keeps working without a camera.
-      return false;
+      return await settled.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => false,
+      );
+    } finally {
+      _controller.removeListener(listener);
     }
   }
 

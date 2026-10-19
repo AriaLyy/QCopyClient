@@ -150,4 +150,26 @@ void main() {
       expect(await store.getQueueSnapshot(), isNull);
     });
   });
+
+  group('§2.6 RecentLookupStore.hasRecent', () {
+    RecentItem item(String hash, {int serverTs = 1000}) => RecentItem(
+          dedupHash: hash,
+          type: ClipItemType.text,
+          payload: 'x',
+          serverTs: serverTs,
+          clientTs: serverTs,
+        );
+
+    test('an unknown hash is not recent', () async {
+      expect(await store.hasRecent('nope'), isFalse);
+    });
+
+    test('true after upsert, false again after delete', () async {
+      await store.upsert(item('seen'));
+      expect(await store.hasRecent('seen'), isTrue);
+
+      await store.delete('seen');
+      expect(await store.hasRecent('seen'), isFalse);
+    });
+  });
 }

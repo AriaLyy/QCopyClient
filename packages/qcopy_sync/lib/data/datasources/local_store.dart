@@ -177,12 +177,24 @@ abstract class QueueSnapshotStore {
   Future<void> setQueueSnapshot(String? json);
 }
 
+/// Optional capability of a [LocalStore]: point lookup of a landed clip by
+/// dedup_hash (contract §2.6 掉线补推 — replayed BROADCAST_CLIP frames must
+/// not re-materialize on records this device already holds).
+///
+/// Kept as a SEPARATE interface for the same reason as [QueueSnapshotStore]:
+/// the receive pipelines capability-detect it (`store is RecentLookupStore`)
+/// and only then consult it, so existing fakes stay source-compatible.
+abstract class RecentLookupStore {
+  /// Whether a recent item keyed [dedupHash] is already persisted.
+  Future<bool> hasRecent(String dedupHash);
+}
+
 /// Desktop [LocalStore] backed by sqflite_common_ffi (pure-Dart SQLite).
 ///
 /// The database file lives in the application-support directory in production.
 /// For tests an in-memory path ([inMemoryDatabasePath]) can be supplied via
 /// [factory] + [dbPath].
-class SqfliteLocalStore implements LocalStore, QueueSnapshotStore {
+class SqfliteLocalStore implements LocalStore, QueueSnapshotStore, RecentLookupStore {
   SqfliteLocalStore._(this._db);
 
   final Database _db;
@@ -325,6 +337,18 @@ class SqfliteLocalStore implements LocalStore, QueueSnapshotStore {
       where: 'dedup_hash = ?',
       whereArgs: [dedupHash],
     );
+  }
+
+  @override
+  Future<bool> hasRecent(String dedupHash) async {
+    final rows = await _db.query(
+      _tableRecent,
+      columns: ['dedup_hash'],
+      where: 'dedup_hash = ?',
+      whereArgs: [dedupHash],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
   }
 
   @override

@@ -19,6 +19,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
@@ -45,6 +46,7 @@ void main() {
     BroadcastHandler buildHandler({
       Duration fileMergeWindow = const Duration(milliseconds: 300),
       void Function(String message)? onToast,
+      ClipLedger? ledger,
     }) {
       return BroadcastHandler(
         incoming: incoming.stream,
@@ -54,6 +56,7 @@ void main() {
         hasher: hasher,
         fileMergeWindow: fileMergeWindow,
         onToast: onToast,
+        ledger: ledger,
       );
     }
 
@@ -405,6 +408,66 @@ void main() {
     });
 
     // ------------------------------------------------------------------
+    // §2.6 掉线补推: replayed records already landed must stay silent
+    // ------------------------------------------------------------------
+
+    test(
+        '§2.6: a catch-up replay of an already-landed record writes nothing '
+        'and fires no toast', () async {
+      final toasts = <String>[];
+      final store = _SeedableStore()..landed.add('replayed-hash');
+      final handler = buildHandler(
+        ledger: ClipLedger(store: store),
+        onToast: toasts.add,
+      );
+      handler.start();
+
+      incoming.add(broadcastEnvelope(
+          textPayload('stale text', dedupHash: 'replayed-hash')));
+      await handlerIdle();
+
+      expect(clipboard.writes, isEmpty);
+      expect(toasts, isEmpty);
+      expect(notification.fileCalls, isEmpty);
+      expect(handler.lastResult, BroadcastResult.skipped);
+      handler.stop();
+    });
+
+    test('§2.6: a genuinely new record in the same replay still lands',
+        () async {
+      final store = _SeedableStore()..landed.add('other-old');
+      final handler = buildHandler(ledger: ClipLedger(store: store));
+      handler.start();
+
+      incoming.add(broadcastEnvelope(
+          textPayload('fresh text', dedupHash: 'replay-new')));
+      await handlerIdle();
+
+      expect(clipboard.writes, ['fresh text']);
+      expect(handler.lastResult, BroadcastResult.writtenToClipboard);
+      handler.stop();
+    });
+
+    test(
+        '§2.6: a replay carrying the wire hint matches a receipt stored '
+        'under the content-hash fallback', () async {
+      final contentHash = await hasher.hashBytes(utf8.encode('seed text'));
+      final store = _SeedableStore()..landed.add(contentHash);
+      final handler = buildHandler(ledger: ClipLedger(store: store));
+      handler.start();
+
+      // The hub's canonical hash differs from the content sha256, but the
+      // text is identical — the content-hash fallback must catch it.
+      incoming.add(broadcastEnvelope(
+          textPayload('seed text', dedupHash: 'hub-canonical-hash')));
+      await handlerIdle();
+
+      expect(clipboard.writes, isEmpty);
+      expect(handler.lastResult, BroadcastResult.skipped);
+      handler.stop();
+    });
+
+    // ------------------------------------------------------------------
     // Edge cases: non-BROADCAST messages, empty, lifecycle
     // ------------------------------------------------------------------
 
@@ -567,6 +630,32 @@ class FakeClipboard implements ClipboardInterface {
 
   @override
   Stream<int> get changeCount => _controller.stream;
+}
+
+/// In-memory [LocalStore] with a pre-seedable landed set (RecentLookupStore).
+class _SeedableStore implements LocalStore, RecentLookupStore {
+  final landed = <String>{};
+
+  @override
+  Future<int?> getCursor() async => null;
+
+  @override
+  Future<void> setCursor(int serverTs) async {}
+
+  @override
+  Future<List<RecentItem>> getRecent(int limit) async => const [];
+
+  @override
+  Future<void> upsert(RecentItem record) async => landed.add(record.dedupHash);
+
+  @override
+  Future<void> delete(String dedupHash) async => landed.remove(dedupHash);
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<bool> hasRecent(String dedupHash) async => landed.contains(dedupHash);
 }
 
 /// A single notification invocation record.

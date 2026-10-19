@@ -41,6 +41,8 @@ import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show mobileDownloadServiceProvider;
 import 'package:qcopy_app/services/broadcast_handler.dart';
 import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_app/services/window_preferences.dart';
@@ -280,6 +282,10 @@ final desktopBroadcastHandlerProvider = Provider<BroadcastHandler>((ref) {
     // Received clips land in the cache + live feed (assistant chat shows
     // them in place, not only after the next resync).
     ledger: ref.watch(clipLedgerProvider),
+    // Same rule as the mobile pipeline: a landed image is pulled through the
+    // download engine so the chat shows the picture, not a file row.
+    autoFetchImage: (item) =>
+        ref.read(mobileDownloadServiceProvider).download(item),
   );
   ref.onDispose(handler.stop);
   return handler;

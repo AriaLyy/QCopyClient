@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'download_service_test_utils.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -36,6 +37,43 @@ void main() {
     expect(await h.cache.has(key), isTrue);
     final cached = File(await h.cache.pathFor(key));
     expect(await cached.length(), 100);
+  });
+
+  // Regression (2026-10-18 下载失败): a RELAYED clip's dedup hash is the HUB's
+  // sha256(device|client_ts|content), not the blob key — the real key rides in
+  // the item's file metadata. The service used to fetch the dedup hash and got
+  // 410 FILE_MISSING from the hub.
+  test('a relayed clip fetches its metadata storage key, not the dedup hash',
+      () async {
+    final content = List<int>.generate(64, (i) => i);
+    final blobKey = await keyOf(content);
+    const dedupHash =
+        '72393366ba906c2b800c334f465a19de7beb4549cb1aa900887d815169e8f8ca';
+    final item = RecentItem(
+      dedupHash: dedupHash,
+      type: ClipItemType.fileSmall,
+      payload: FileMetadata(
+        filename: 'clipboard-image',
+        mime: 'image/png',
+        size: content.length,
+        storageKey: blobKey,
+      ).encodePayload(),
+      serverTs: 100,
+      clientTs: 90,
+    );
+    final h = await DownloadHarness.pump(content: content);
+    addTearDown(h.dispose);
+
+    await h.service.download(item);
+    await h.flush();
+
+    expect(h.lastFor(dedupHash)!.status, DownloadStatus.done);
+    expect(h.http.callsFor(blobKey), isNotEmpty, reason: 'fetched the blob key');
+    expect(h.http.callsFor(dedupHash), isEmpty,
+        reason: 'the dedup hash is not a blob key — fetching it is the 410');
+    // Cached under the BLOB key, and localPath resolves through the same key.
+    expect(await h.cache.has(blobKey), isTrue);
+    expect(await h.service.localPath(item), await h.cache.pathFor(blobKey));
   });
 
   test('AC-T35-2 max 2 parallel: third task waits queued, starts on slot '

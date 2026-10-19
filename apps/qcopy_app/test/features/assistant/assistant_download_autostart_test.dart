@@ -1,13 +1,20 @@
-// T-35 (AC-T35-1): downloads are TRIGGER-ONLY. Receiving / browsing
-// file_large items never starts a transfer — only the list-row badge tap
-// (or the notification [下载] deep link, which lands on this same page)
-// calls the download service exactly once.
+// T-35 (AC-T35-1): BROWSING is trigger-only. Opening the chat / the file list
+// never starts a transfer — only the list-row badge tap (or the notification
+// [下载] deep link, which lands on this same page) calls the download service
+// exactly once.
 //
-// Structural note: the receive pipeline (MobileBroadcastService) and the
-// notification tap router (T-34) hold no reference to the download service
-// — a file notification's tap merely routes here — so the page-load
-// assertions below cover the whole auto-download surface.
+// The one exception is deliberate (2026-10, direct image display): the RECEIVE
+// pipeline pulls a landed picture, because a broadcast carries only the blob's
+// storage key and the user asked for the image, not a download row. That pull
+// happens once, at landing, inside MobileBroadcastService / BroadcastHandler —
+// no surface (page, provider, row) starts a transfer, which is what these
+// page-load assertions pin.
+//
+// Structural note: the preview path (bubblePreviewProvider) only READS what is
+// already local and waits for a download someone else started.
 library;
+
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -20,6 +27,7 @@ import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Minimal store fake (same shape as the T-31 page-test harness).
@@ -67,12 +75,31 @@ const fileLargeItem = RecentItem(
   sourceApp: 'watcher',
 );
 
-Future<void> _pump(WidgetTester tester, FakeMobileDownloadService downloads) {
-  final store = _FakeLocalStore(const [fileLargeItem]);
+/// The case the chat-preview path (bubblePreviewProvider) added: an image
+/// whose bytes are NOT on this device. Previewing it must still not pull.
+final imageFileItem = RecentItem(
+  dedupHash: 'im1',
+  type: ClipItemType.fileLarge,
+  payload:
+      '{"filename":"screenshot.png","mime":"image/png","size":70,"storage_key":"im1"}',
+  serverTs: 200,
+  clientTs: 200,
+  sourceDevice: 'win-pc',
+  sourceApp: 'watcher',
+);
+
+Future<void> _pump(
+  WidgetTester tester,
+  FakeMobileDownloadService downloads, {
+  List<RecentItem> items = const [fileLargeItem],
+  DownloadCacheStore? cache,
+}) {
+  final store = _FakeLocalStore(items);
   final container = ProviderContainer(overrides: [
     syncLocalStoreProvider.overrideWithValue(store),
     mobileDownloadServiceProvider.overrideWithValue(downloads),
     resumeClipReaderProvider.overrideWithValue(_InertReader()),
+    if (cache != null) downloadCacheStoreProvider.overrideWithValue(cache),
   ]);
   addTearDown(container.dispose);
   return tester.pumpWidget(
@@ -102,6 +129,26 @@ void main() {
       await tester.pump();
 
       expect(find.text('report.zip'), findsOneWidget);
+      expect(downloads.downloadedHashes, isEmpty);
+    });
+
+    testWidgets('browsing an image-shaped file_large makes zero calls',
+        (tester) async {
+      // The chat preview path (bubblePreviewProvider) reads local bytes for
+      // image records — it must still never pull them.
+      final dir = Directory.systemTemp.createTempSync('qcopy_autostart_img');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final downloads = FakeMobileDownloadService();
+      await _pump(
+        tester,
+        downloads,
+        items: [imageFileItem],
+        cache: DownloadCacheStore(resolveBaseDir: () async => dir),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('screenshot.png'), findsOneWidget);
       expect(downloads.downloadedHashes, isEmpty);
     });
 
