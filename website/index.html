@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy — 手机复制，电脑粘贴</title>
+<meta name="description" content="QCopy 在你的手机与电脑之间即时同步剪贴板和文件。自建中枢统一管设备，局域网直连、口令配对、指纹校验，无需注册。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='8' y='3' width='13' height='13' rx='3' fill='%232563EB'/%3E%3Crect x='3' y='8' width='13' height='13' rx='3' fill='%234C8DFF'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="logo" href="#top" aria-label="QCopy 首页">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="3" fill="#2563EB"/><rect x="3" y="8" width="13" height="13" rx="3" fill="#4C8DFF"/></svg>
+      <span>QCopy</span>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#features">功能</a>
+      <a href="#preview">实机预览</a>
+      <a href="#how">快速上手</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="#download">免费下载</a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="container hero-inner">
+      <span class="pill">v0.9 公测中 · 免费使用</span>
+      <h1>手机复制<span class="accent">,电脑粘贴</span></h1>
+      <p class="hero-sub">QCopy 由两部分组成：跑在你自己机器上的<b>中枢</b>,和装在各设备上的<b>终端</b>。<br>复制的内容点对点直达，设备由你在仪表板统一管。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="#download">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+          免费下载
+        </a>
+        <a class="btn btn-ghost btn-lg" href="#faq">查看文档
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      <p class="hero-platform">终端支持 macOS 12+ · Windows 10+ · Android 8+ · 中枢 Docker 一键起</p>
+    </div>
+  </section>
+
+  <!-- 交互式产品预览：中枢 + 终端 -->
+  <section class="preview" id="preview">
+    <div class="container">
+      <h2 class="section-title">中枢和终端，都能直接上手</h2>
+      <p class="section-sub">下面是一台虚拟中枢和一台虚拟终端。中枢侧栏、终端的搜索与配对向导都能点，和真的用起来一样。</p>
+
+      <div class="preview-chips" role="tablist" aria-label="预览场景">
+        <button class="chip is-active" role="tab" aria-selected="true" data-chip="hub">中枢 · 管理仪表板</button>
+        <button class="chip" role="tab" aria-selected="false" data-chip="assistant">终端 · 助手页</button>
+        <button class="chip" role="tab" aria-selected="false" data-chip="files">终端 · 文件窗口</button>
+        <button class="chip" role="tab" aria-selected="false" data-chip="pairing">终端 · 配对引导</button>
+      </div>
+
+      <div class="window-wrap">
+        <div class="window-glow" aria-hidden="true"></div>
+        <div class="window" id="appWindow" data-scene="hub">
+          <div class="window-bar">
+            <span class="tl tl-red" aria-hidden="true"></span>
+            <span class="tl tl-yellow" aria-hidden="true"></span>
+            <span class="tl tl-green" aria-hidden="true"></span>
+            <span class="window-title" id="windowTitle">QCopy 管理后台</span>
+            <span class="window-status status-hub"><i class="dot dot-green" aria-hidden="true"></i>中枢在线 · 2 台设备在线</span>
+            <span class="window-status status-client"><i class="dot dot-green" aria-hidden="true"></i>已连接 · 小米 14</span>
+          </div>
+
+          <!-- ============ 中枢场景(浅色) ============ -->
+          <div class="screen screen-hub" data-scene="hub">
+            <aside class="mock-sidebar">
+              <div class="mock-brand">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="3" fill="#4f46e5"/><rect x="3" y="8" width="13" height="13" rx="3" fill="#818cf8"/></svg>
+                <span>QCopy 中枢</span>
+              </div>
+              <nav class="mock-nav" aria-label="中枢导航">
+                <button class="mock-nav-item is-active" data-view="hub-dashboard">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg>
+                  仪表板
+                </button>
+                <button class="mock-nav-item" data-view="hub-history">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></svg>
+                  剪贴板历史
+                </button>
+                <button class="mock-nav-item" data-view="hub-devices">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                  设备管理
+                </button>
+                <button class="mock-nav-item" data-view="hub-pairing">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h3v3h-3zM20 17v3h-3"/></svg>
+                  配对管理
+                </button>
+                <button class="mock-nav-item" data-view="hub-calendar">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                  日历视图
+                </button>
+                <button class="mock-nav-item" data-view="hub-settings">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 15h3M11 15h9"/><circle cx="9" cy="15" r="2"/></svg>
+                  系统设置
+                </button>
+              </nav>
+              <div class="mock-server">
+                <i class="dot dot-green" aria-hidden="true"></i>
+                <div><strong>hub-qcopy-01</strong><span>9443 · 运行 14 天</span></div>
+              </div>
+            </aside>
+
+            <div class="mock-main">
+              <!-- 仪表板 -->
+              <section class="mock-view is-active" data-view="hub-dashboard" aria-label="中枢仪表板预览">
+                <div class="hub-head">
+                  <h3>仪表板</h3>
+                  <button class="hub-refresh" aria-label="刷新仪表板数据">
+                    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+                    刷新
+                  </button>
+                </div>
+                <div class="hub-kpis">
+                  <div class="kpi"><span class="kpi-label">在线设备数</span><span class="kpi-value">2</span><span class="kpi-foot">共 3 台已配对</span></div>
+                  <div class="kpi"><span class="kpi-label">今日剪贴板</span><span class="kpi-value" id="kpiToday">47</span><span class="kpi-foot">较昨日 +12</span></div>
+                  <div class="kpi"><span class="kpi-label">待处理配对</span><span class="kpi-value">0</span><span class="kpi-foot">邀请码有效期 5 分钟</span></div>
+                  <div class="kpi"><span class="kpi-label">总剪贴板数</span><span class="kpi-value">1,286</span><span class="kpi-foot">保留 30 天</span></div>
+                </div>
+                <div class="hub-charts">
+                  <div class="hub-card hub-card--trend">
+                    <p class="hub-card-title">近 7 日同步量</p>
+                    <svg viewBox="0 0 240 90" preserveAspectRatio="none" class="hub-trend" role="img" aria-label="近 7 日同步量折线图，整体上升">
+                      <path class="hub-trend-area" d="M10,61 L47,51 L83,66 L120,42 L157,30 L193,45 L230,19 L230,80 L10,80 Z"/>
+                      <polyline class="hub-trend-line" points="10,61 47,51 83,66 120,42 157,30 193,45 230,19"/>
+                    </svg>
+                    <div class="hub-trend-axis"><span>周一</span><span>周日</span></div>
+                  </div>
+                  <div class="hub-card hub-card--pie">
+                    <p class="hub-card-title">设备分布</p>
+                    <div class="hub-pie-wrap">
+                      <svg viewBox="0 0 100 100" class="hub-pie" role="img" aria-label="设备分布：MacBook Pro 58%,小米 14 42%">
+                        <circle cx="50" cy="50" r="40" fill="none" stroke="#eef2ff" stroke-width="14"/>
+                        <circle class="pie-seg pie-seg-a" cx="50" cy="50" r="40" fill="none" stroke="#4f46e5" stroke-width="14" stroke-dasharray="145.8 251.3" transform="rotate(-90 50 50)"/>
+                        <circle class="pie-seg pie-seg-b" cx="50" cy="50" r="40" fill="none" stroke="#0ea5e9" stroke-width="14" stroke-dasharray="105.5 251.3" stroke-dashoffset="-145.8" transform="rotate(-90 50 50)"/>
+                      </svg>
+                      <ul class="hub-legend">
+                        <li><i style="background:#4f46e5"></i>MacBook Pro · 58%</li>
+                        <li><i style="background:#0ea5e9"></i>小米 14 · 42%</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+                <div class="hub-card hub-card--table">
+                  <p class="hub-card-title">最近活动</p>
+                  <table class="hub-table">
+                    <thead><tr><th scope="col">时间</th><th scope="col">设备</th><th scope="col">类型</th><th scope="col">内容</th></tr></thead>
+                    <tbody>
+                      <tr><td class="c-time">14:32</td><td>小米 14</td><td><span class="tag tag-text">文本</span></td><td class="c-val">会议改到明天上午 10 点…</td></tr>
+                      <tr><td class="c-time">14:28</td><td>MacBook Pro</td><td><span class="tag tag-code">代码</span></td><td class="c-val">git push origin feature/…</td></tr>
+                      <tr><td class="c-time">14:25</td><td>小米 14</td><td><span class="tag tag-img">图片</span></td><td class="c-val">IMG_0421.png · 284 KB</td></tr>
+                      <tr><td class="c-time">13:47</td><td>小米 14</td><td><span class="tag tag-link">链接</span></td><td class="c-val">https://qcopy.local/…</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <!-- 剪贴板历史 -->
+              <section class="mock-view" data-view="hub-history" aria-label="剪贴板历史预览" hidden>
+                <div class="hub-head"><h3>剪贴板历史</h3><span class="hub-head-note">按设备与类型筛选</span></div>
+                <div class="hub-card hub-card--table">
+                  <table class="hub-table">
+                    <thead><tr><th scope="col">时间</th><th scope="col">来源设备</th><th scope="col">类型</th><th scope="col">内容</th></tr></thead>
+                    <tbody>
+                      <tr><td class="c-time">14:32</td><td>小米 14</td><td><span class="tag tag-text">文本</span></td><td class="c-val">会议改到明天上午 10 点，会议室 B12</td></tr>
+                      <tr><td class="c-time">14:28</td><td>MacBook Pro</td><td><span class="tag tag-code">代码</span></td><td class="c-val">git push origin feature/pairing-unify</td></tr>
+                      <tr><td class="c-time">14:25</td><td>小米 14</td><td><span class="tag tag-img">图片</span></td><td class="c-val">IMG_0421.png · 284 KB</td></tr>
+                      <tr><td class="c-time">13:47</td><td>小米 14</td><td><span class="tag tag-link">链接</span></td><td class="c-val">https://qcopy.local/guide/pairing</td></tr>
+                      <tr><td class="c-time">13:05</td><td>MacBook Pro</td><td><span class="tag tag-text">文本</span></td><td class="c-val">一定 RGB(79, 70, 229) 是这次的强调色</td></tr>
+                      <tr><td class="c-time">11:52</td><td>小米 14</td><td><span class="tag tag-text">文本</span></td><td class="c-val">收件人：list@qcopy.local</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <!-- 设备管理 -->
+              <section class="mock-view" data-view="hub-devices" aria-label="设备管理预览" hidden>
+                <div class="hub-head"><h3>设备管理</h3><span class="hub-head-note">吊销后该终端需重新扫码配对</span></div>
+                <div class="hub-card hub-card--table">
+                  <table class="hub-table">
+                    <thead><tr><th scope="col">设备</th><th scope="col">平台</th><th scope="col">状态</th><th scope="col">最近活跃</th><th scope="col">操作</th></tr></thead>
+                    <tbody id="deviceRows">
+                      <tr>
+                        <td>MacBook Pro<div class="c-fp">3F:9A:C2:7E</div></td>
+                        <td>macOS 15</td>
+                        <td><span class="st st-on"><i class="dot dot-green" aria-hidden="true"></i>在线</span></td>
+                        <td class="c-time">刚刚</td>
+                        <td><button class="hub-btn-danger" data-device="MacBook Pro">吊销</button></td>
+                      </tr>
+                      <tr>
+                        <td>小米 14<div class="c-fp">B4:17:0D:E9</div></td>
+                        <td>Android 15</td>
+                        <td><span class="st st-on"><i class="dot dot-green" aria-hidden="true"></i>在线</span></td>
+                        <td class="c-time">1 分钟前</td>
+                        <td><button class="hub-btn-danger" data-device="小米 14">吊销</button></td>
+                      </tr>
+                      <tr>
+                        <td>ThinkPad X1<div class="c-fp">6C:A2:55:31</div></td>
+                        <td>Windows 11</td>
+                        <td><span class="st st-off"><i class="dot dot-gray" aria-hidden="true"></i>离线</span></td>
+                        <td class="c-time">3 天前</td>
+                        <td><button class="hub-btn-danger" data-device="ThinkPad X1">吊销</button></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <!-- 配对管理 -->
+              <section class="mock-view" data-view="hub-pairing" aria-label="配对管理预览" hidden>
+                <div class="hub-head"><h3>配对管理</h3><span class="hub-head-note">每个邀请码只能配对一台设备</span></div>
+                <div class="hub-card hub-empty">
+                  <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h3v3h-3zM20 17v3h-3"/></svg>
+                  <p class="hub-empty-title">暂无待处理的配对请求</p>
+                  <p class="hub-empty-desc">终端点「配对」生成二维码后，请求会实时出现在这里，核对指纹即可放行。</p>
+                </div>
+              </section>
+
+              <!-- 日历视图 -->
+              <section class="mock-view" data-view="hub-calendar" aria-label="日历视图预览" hidden>
+                <div class="hub-head"><h3>日历视图</h3><span class="hub-head-note">2026 年 10 月 · 每日同步条数</span></div>
+                <div class="hub-card hub-card--cal">
+                  <div class="hub-cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+                  <div class="hub-cal" id="hubCal"></div>
+                  <div class="hub-cal-legend"><span>少</span><i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><span>多</span></div>
+                </div>
+              </section>
+
+              <!-- 系统设置 -->
+              <section class="mock-view" data-view="hub-settings" aria-label="系统设置预览" hidden>
+                <div class="hub-head"><h3>系统设置</h3><span class="hub-head-note">点开关试试</span></div>
+                <div class="hub-card hub-card--set">
+                  <div class="set-row">
+                    <div><p class="set-name">保留剪贴板历史</p><p class="set-desc">超期的记录由中枢自动清理</p></div>
+                    <div class="hub-selects"><button class="hub-seg is-active">30 天</button><button class="hub-seg">90 天</button><button class="hub-seg">永久</button></div>
+                  </div>
+                  <div class="set-row">
+                    <div><p class="set-name">允许跨网段中转</p><p class="set-desc">局域网不通时经中枢转发，内容全程加密</p></div>
+                    <button class="toggle is-on" role="switch" aria-checked="true" aria-label="允许跨网段中转"></button>
+                  </div>
+                  <div class="set-row">
+                    <div><p class="set-name">新设备需管理员放行</p><p class="set-desc">配对请求在仪表板确认后才生效</p></div>
+                    <button class="toggle is-on" role="switch" aria-checked="true" aria-label="新设备需管理员放行"></button>
+                  </div>
+                  <div class="set-row">
+                    <div><p class="set-name">文件落盘中转</p><p class="set-desc">终端离线时，文件暂存中枢等待补推</p></div>
+                    <button class="toggle" role="switch" aria-checked="false" aria-label="文件落盘中转"></button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <!-- ============ 终端场景(暗色,照 apps/qcopy_app 真实结构) ============ -->
+          <div class="screen screen-client" data-scene="client" hidden>
+            <div class="term">
+
+              <!-- /assistant 助手页:AppBar 只有状态圆点,无字标 -->
+              <section class="mock-view is-active" data-view="assistant" aria-label="终端助手页预览">
+                <div class="term-appbar">
+                  <button class="term-status-dot" aria-label="连接详情:已连接 · 小米 14"><i class="dot dot-green"></i></button>
+                  <span class="term-appbar-space"></span>
+                  <div class="term-actions">
+                    <button class="term-icon" id="openHistory" aria-label="搜索历史"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+                    <button class="term-icon" aria-label="筛选"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
+                    <button class="term-icon" data-view="settings" aria-label="设置"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg></button>
+                  </div>
+                </div>
+
+                <div class="chat" id="chat">
+                  <div class="missed-banner">
+                    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 4.3 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/></svg>
+                    通知未开启，已在此为你保留了 2 个新文件
+                  </div>
+
+                  <div class="bubble peer">
+                    <div class="bubble-body">https://github.com/qcopy/qcopy/releases/tag/v0.9.2</div>
+                    <span class="bubble-ts">14:25</span>
+                  </div>
+                  <div class="bubble own">
+                    <div class="bubble-body">收到，我把改动推到 feature 分支了</div>
+                    <span class="bubble-ts">14:28</span>
+                  </div>
+                  <div class="bubble peer">
+                    <div class="bubble-file">
+                      <span class="bf-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></span>
+                      <span class="bf-name">合同扫描件.pdf</span>
+                      <span class="bf-size">2.4 MB</span>
+                      <button class="bf-dl">下载</button>
+                    </div>
+                    <span class="bubble-ts">14:30</span>
+                  </div>
+                  <div class="bubble peer">
+                    <div class="bubble-img"><span>PNG · 284 KB</span></div>
+                    <span class="bubble-ts">14:31</span>
+                  </div>
+                </div>
+
+                <div class="sending-row"><i class="spin" aria-hidden="true"></i>发送中 · 1 项 · 离线队列将在恢复后自动补推</div>
+
+                <div class="composer">
+                  <input id="composerInput" type="text" placeholder="输入要发送的文本…" aria-label="输入要发送的文本">
+                  <button class="term-icon" aria-label="更多发送方式"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+                  <button class="term-icon send" id="composerSend" aria-label="发送"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></button>
+                </div>
+
+                <!-- /history 弹窗 380×480,无标题栏 -->
+                <div class="pop" id="historyPop" role="dialog" aria-label="剪贴板历史" hidden>
+                  <div class="pop-search"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索剪贴板…</div>
+                  <p class="pop-group">已置顶 (1)</p>
+                  <div class="pop-row is-pinned"><span class="pop-text">西安咸阳机场 T5 · 登机口 32B</span><span class="pop-meta">2h</span></div>
+                  <p class="pop-group">近期</p>
+                  <div class="pop-row"><span class="pop-text">收件人：list@qcopy.local</span><span class="pop-meta">now</span></div>
+                  <div class="pop-row"><span class="pop-text">一定 RGB(76, 141, 255) 才是这次的强调色</span><span class="pop-meta">3m</span></div>
+                  <div class="pop-row"><span class="pop-text">https://github.com/qcopy/qcopy/releases</span><span class="pop-meta">5m</span></div>
+                  <div class="pop-row"><span class="pop-text">Wi-Fi 密码：qcopy-guest-2026</span><span class="pop-meta">1h</span></div>
+                  <p class="pop-offline">离线模式 · 仅显示本地缓存</p>
+                  <button class="pop-close" id="closeHistory" aria-label="关闭">×</button>
+                </div>
+              </section>
+
+              <!-- /files 文件窗口 720×560 -->
+              <section class="mock-view" data-view="files" aria-label="终端文件窗口预览" hidden>
+                <div class="term-appbar">
+                  <button class="term-icon" data-view="assistant" aria-label="关闭"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                  <span class="term-title">文件</span>
+                  <span class="term-appbar-space"></span>
+                  <div class="term-actions">
+                    <button class="term-icon" aria-label="筛选：全部"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"/><path d="m19 15 2 2-2 2" opacity=".55"/></svg></button>
+                  </div>
+                </div>
+                <div class="term-search"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索文件…</div>
+
+                <p class="pop-group">已置顶 (1)</p>
+                <div class="frow">
+                  <span class="frow-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V6a2 2 0 0 1 2-2h5l2 2h5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="9.5" cy="10.5" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/></svg></span>
+                  <span class="frow-main"><span class="frow-name mono">设计稿-首页-v3.fig</span><span class="frow-meta">刚刚 · 来自 8F2A41C0</span></span>
+                  <span class="frow-tail">18.2 MB</span>
+                  <button class="term-icon" aria-label="打开"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M20 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg></button>
+                </div>
+
+                <p class="pop-group">近期</p>
+                <div class="frow" id="transferRow">
+                  <span class="frow-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></span>
+                  <span class="frow-main"><span class="frow-name mono" id="transferRowName">产品发布会-剪辑版.mp4</span><span class="frow-meta">正在下载 · 来自 8F2A41C0</span></span>
+                  <span class="frow-tail pct" id="transferPct">0%</span>
+                  <button class="term-icon" aria-label="取消下载"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                  <i class="frow-progress"><b id="transferBar"></b></i>
+                </div>
+                <div class="frow">
+                  <span class="frow-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></span>
+                  <span class="frow-main"><span class="frow-name mono">合同扫描件.pdf</span><span class="frow-meta">3 分钟前 · 来自 8F2A41C0</span></span>
+                  <span class="frow-tail">2.4 MB</span>
+                  <button class="term-icon" aria-label="打开"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M20 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg></button>
+                </div>
+              </section>
+
+              <!-- /pairing/guide 任务窗:标题行 + 四段进度轨 + 步骤体 + 底部操作栏 -->
+              <section class="mock-view" data-view="pairing" aria-label="终端配对引导预览" hidden>
+                <div class="gwin">
+                  <div class="gtitlebar">
+                    <span class="gt-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><path d="M9 13h6M9 17h4"/></svg></span>
+                    <span class="gt-name">配对引导</span>
+                  </div>
+
+                  <div class="grail" id="guideSteps" role="group" aria-label="配对进度">
+                    <button class="gseg" data-step="1">
+                      <span class="gs-top"><svg class="gs-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg><span class="gs-check" aria-hidden="true"></span><span class="gs-label">发现</span></span>
+                      <i class="gs-bar"></i>
+                    </button>
+                    <button class="gseg" data-step="2">
+                      <span class="gs-top"><svg class="gs-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg><span class="gs-check" aria-hidden="true"></span><span class="gs-label">地址</span></span>
+                      <i class="gs-bar"></i>
+                    </button>
+                    <button class="gseg" data-step="3">
+                      <span class="gs-top"><svg class="gs-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 0-5 5v1a5 5 0 0 0 10 0V9a5 5 0 0 0-5-5z"/><path d="M12 12v5M8.5 19a4 4 0 0 1 3.5-2"/></svg><span class="gs-check" aria-hidden="true"></span><span class="gs-label">指纹</span></span>
+                      <i class="gs-bar"></i>
+                    </button>
+                    <button class="gseg" data-step="4">
+                      <span class="gs-top"><svg class="gs-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 0 1 4-4h1"/><path d="M16 12a4 4 0 0 1-4 4h-1"/><path d="M3 12h5M16 12h5"/></svg><span class="gs-check" aria-hidden="true"></span><span class="gs-label">握手</span></span>
+                      <i class="gs-bar"></i>
+                    </button>
+                  </div>
+
+                  <div class="gbody">
+                    <!-- 1 发现 -->
+                    <div class="gpane" data-pane="1">
+                      <p class="gtitle">选择 QCopy 中枢</p>
+                      <p class="glead">选择附近发现的中枢，或手动输入它的地址。</p>
+                      <p class="gfound">发现 1 个中枢</p>
+                      <button class="hub-card-row">
+                        <span class="hc-badge"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg></span>
+                        <span class="hc-main">
+                          <span class="hc-name">hub-qcopy-01</span>
+                          <span class="hc-sub">192.168.1.24:9443</span>
+                        </span>
+                        <span class="hc-chip">局域网发现</span>
+                        <span class="hc-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
+                      </button>
+                    </div>
+
+                    <!-- 2 地址 -->
+                    <div class="gpane" data-pane="2" hidden>
+                      <p class="gtitle">输入中枢地址与配对码</p>
+                      <p class="glead">填写中枢地址，以及仪表板上显示的配对码。</p>
+                      <div class="gpanel">
+                        <div class="gfield">
+                          <div class="gflabel"><b>中枢地址</b><span>IP 或主机名 + 端口</span></div>
+                          <div class="ginput"><input type="text" class="mono" value="192.168.1.24:9443" aria-label="中枢地址"><button class="gi-suffix" aria-label="粘贴"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/></svg></button></div>
+                        </div>
+                        <div class="gfield">
+                          <div class="gflabel"><b>配对码</b><span>来自配对邀请弹窗</span></div>
+                          <div class="ginput"><input type="text" class="mono" value="4KQ28X17" aria-label="配对码" placeholder="中枢日志中的 8 位一次性配对码"><button class="gi-suffix" aria-label="粘贴"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/></svg></button></div>
+                        </div>
+                        <div class="gfield">
+                          <div class="gflabel"><b>动态码</b><span>仪表板 6 位码 · 邀请配对必填</span></div>
+                          <div class="ginput"><input type="text" class="mono" value="482913" aria-label="动态码"></div>
+                        </div>
+                      </div>
+                      <p class="gbanner info"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h16M4 18h10"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/></svg>配对码在启动中枢时生成，可在中枢日志中查看，5 分钟内有效</p>
+                    </div>
+
+                    <!-- 3 指纹 -->
+                    <div class="gpane" data-pane="3" hidden>
+                      <p class="gtitle">核对你看到的指纹</p>
+                      <p class="glead">继续之前，请先与仪表板上的指纹核对一致。</p>
+                      <div class="gpanel">
+                        <div class="gp-head">
+                          <span class="gp-badge brand"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 0-5 5v1a5 5 0 0 0 10 0V9a5 5 0 0 0-5-5z"/><path d="M12 12v5M8.5 19a4 4 0 0 1 3.5-2"/></svg></span>
+                          <b>中枢指纹（前 8 字节）</b>
+                          <button class="gi-suffix" aria-label="复制指纹"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
+                        </div>
+                        <div class="gfp"><b>3F</b><b>9A</b><b>C2</b><b>7E</b></div>
+                        <div class="gfactrow">
+                          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+                          <span class="gf-label">中枢地址<small class="mono">192.168.1.24:9443</small></span>
+                        </div>
+                      </div>
+                      <p class="gbanner warn"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 3 19h18z"/><path d="M12 10v4M12 16h.01"/></svg>与二维码中的核对码不一致，请核实中枢后再确认。</p>
+                      <p class="gbanner info"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span>请前往仪表板「设备管理」核对显示的指纹前 8 字节是否一致<small>指纹只在你的两台设备上可见，一致才说明你连的是自己的中枢。</small></span></p>
+                    </div>
+
+                    <!-- 4 握手 / 成功 -->
+                    <div class="gpane" data-pane="4" hidden>
+                      <div class="gdone-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div>
+                      <p class="gtitle center">配对成功!</p>
+                      <p class="glead center">指纹已保存, 后续连接将自动校验</p>
+                      <div class="gpanel">
+                        <div class="gp-head">
+                          <span class="gp-badge success"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span>
+                          <b>已配对的中枢</b>
+                          <button class="gp-copytext">复制地址</button>
+                        </div>
+                        <div class="gfactrow"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg><span class="gf-label">中枢地址<small class="mono">192.168.1.24:9443</small></span></div>
+                        <div class="gfactrow"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 15h8"/></svg><span class="gf-label">设备 ID<small class="mono">QP-7F3K2</small></span></div>
+                        <div class="gfactrow"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a5 5 0 0 0-5 5v1a5 5 0 0 0 10 0V9a5 5 0 0 0-5-5z"/><path d="M12 12v5"/></svg><span class="gf-label">指纹<small class="mono">3F:9A:C2:7E</small></span></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="guide-actions">
+                    <button class="gtext" id="guidePrev">重新搜索</button>
+                    <span class="grow"></span>
+                    <button class="gtext danger" id="guideAbort" hidden>不一致(将中止)</button>
+                    <button class="gfilled" id="guideNext">手动输入地址</button>
+                  </div>
+                </div>
+              </section>
+              <!-- /settings 设置页 -->
+              <section class="mock-view" data-view="settings" aria-label="终端设置页预览" hidden>
+                <div class="term-appbar">
+                  <button class="term-icon" data-view="assistant" aria-label="返回"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+                  <span class="term-title">设置</span>
+                </div>
+                <div class="set-scroll">
+                  <p class="set-group-title">连接状态</p>
+                  <div class="set-card">
+                    <div class="set-row"><div><p class="set-name">已连接 · 小米 14</p><p class="set-desc">中枢地址 192.168.1.24:9443 · 设备 ID QP-7F3K2</p></div><span class="st-pill on">在线</span></div>
+                    <div class="set-row"><div><p class="set-name">离线待同步</p><p class="set-desc">恢复连接后自动补推</p></div><span class="set-val">0 条</span></div>
+                  </div>
+
+                  <p class="set-group-title">中枢</p>
+                  <div class="set-card">
+                    <div class="set-row"><div><p class="set-name">中枢地址</p><input class="set-input mono" type="text" value="192.168.1.24:9443" aria-label="中枢地址"></div></div>
+                    <div class="set-row"><div><p class="set-name">测试连接</p><p class="set-desc">上次探测：2 秒前 · 成功</p></div><button class="gbtn">探测</button></div>
+                    <p class="set-foot">改动即时生效，没有保存按钮。</p>
+                  </div>
+
+                  <p class="set-group-title">指纹与信任</p>
+                  <div class="set-card">
+                    <div class="set-row"><div><p class="set-name">当前信任指纹（前 8 字节）</p><p class="set-desc mono">3F:9A:C2:7E</p></div><button class="gbtn">复制</button></div>
+                    <div class="set-row"><div><p class="set-name">重新配对</p><p class="set-desc">换机或重装后重新走一遍引导</p></div><button class="gbtn" data-view="pairing">开始配对</button></div>
+                  </div>
+
+                  <p class="set-group-title">外观主题</p>
+                  <div class="set-card">
+                    <div class="set-row"><div><p class="set-name">主题</p></div><div class="seg"><button class="seg-i">随系统</button><button class="seg-i">浅色</button><button class="seg-i is-active">深色</button></div></div>
+                    <div class="set-row"><div><p class="set-name">界面语言</p></div><div class="seg"><button class="seg-i">随系统</button><button class="seg-i is-active">简体中文</button><button class="seg-i">English</button></div></div>
+                  </div>
+
+                  <p class="set-group-title">启动与窗口</p>
+                  <div class="set-card">
+                    <div class="set-row"><div><p class="set-name">登录时自动启动 QCopy</p></div><button class="toggle is-on" role="switch" aria-checked="true" aria-label="登录时自动启动 QCopy"></button></div>
+                    <div class="set-row"><div><p class="set-name">关闭时最小化到托盘</p></div><button class="toggle" role="switch" aria-checked="false" aria-label="关闭时最小化到托盘"></button></div>
+                  </div>
+
+                  <p class="set-group-title">关于</p>
+                  <div class="set-card">
+                    <div class="set-row"><div><p class="set-name">QCopy</p></div><span class="set-val">版本 0.9.2</span></div>
+                  </div>
+                </div>
+              </section>
+
+            </div>
+          </div>
+
+          <div class="mock-toast" id="mockToast" role="status">已复制到本机剪贴板</div>
+        </div>
+      </div>
+      <p class="preview-hint">演示数据仅作展示 · 实际界面以安装版为准</p>
+    </div>
+  </section>
+
+  <!-- 功能 -->
+  <section class="features" id="features">
+    <div class="container">
+      <h2 class="section-title">为"复制粘贴"这件事做到极致</h2>
+      <p class="section-sub">不改变你的使用习惯，只在内容需要跨设备时出现。</p>
+      <div class="feature-grid">
+        <article class="feature-card reveal">
+          <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m9 13 2 2 4-4"/></svg></div>
+          <h3>剪贴板即时同步</h3>
+          <p>文本、链接、图片在设备间秒级到达，复制即用，无需任何手动转发。</p>
+        </article>
+        <article class="feature-card reveal">
+          <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></div>
+          <h3>文件快传</h3>
+          <p>文件拖进窗口，直达隔壁设备。掉线期间错过的新文件，重连后自动补推。</p>
+        </article>
+        <article class="feature-card reveal">
+          <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></div>
+          <h3>局域网直连</h3>
+          <p>基于 mDNS 自动发现，终端之间点对点传输，内容不经过第三方云端。</p>
+        </article>
+        <article class="feature-card reveal">
+          <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+          <h3>安全配对</h3>
+          <p>一次性口令配对(SPAKE2),配对后逐字核对设备指纹，陌生设备无法接入。</p>
+        </article>
+        <article class="feature-card reveal">
+          <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></svg></div>
+          <h3>剪贴板历史</h3>
+          <p>最近复制的文本、链接与文件随时回看，一键重新复制，不怕手滑丢失。</p>
+        </article>
+        <article class="feature-card reveal">
+          <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="2"/><path d="M2 18h10"/><rect x="17" y="9" width="5" height="11" rx="1.5"/></svg></div>
+          <h3>中枢统一管设备</h3>
+          <p>自建中枢的仪表板汇总在线设备、同步量与历史，淘汰旧设备只需一步吊销。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 快速上手 -->
+  <section class="how" id="how">
+    <div class="container">
+      <h2 class="section-title">三步开始</h2>
+      <div class="how-grid">
+        <article class="how-card reveal">
+          <span class="how-num">1</span>
+          <div class="how-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg></div>
+          <h3>起中枢、装终端</h3>
+          <p>中枢用 Docker 一条命令起；终端装在 macOS / Windows / Android 上。</p>
+        </article>
+        <article class="how-card reveal">
+          <span class="how-num">2</span>
+          <div class="how-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h3v3h-3zM20 17v3h-3"/></svg></div>
+          <h3>扫码配对</h3>
+          <p>终端生成二维码，手机扫码并输入一次性口令，核对指纹后完成配对。</p>
+        </article>
+        <article class="how-card reveal">
+          <span class="how-num">3</span>
+          <div class="how-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></div>
+          <h3>复制粘贴</h3>
+          <p>和平时一样复制粘贴，内容已经在你的所有设备上等着你。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq" id="faq">
+    <div class="container faq-inner">
+      <h2 class="section-title">常见问题</h2>
+      <details class="faq-item reveal">
+        <summary>需要注册账号吗?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p>不需要。终端与中枢之间用一次性口令配对，QCopy 不要求手机号或邮箱。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>剪贴板数据会经过云端吗?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p>不会上传到我们的服务器。同一局域网内终端点对点直传；跨网段场景可以自建中枢，数据仍然只落在你自己的机器上。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>中枢必须自己部署吗?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p>同一局域网内可以只用终端直连；需要跨网段、离线补推或统一管理设备时，再 Docker 起一个中枢即可，仪表板会实时显示设备与同步量。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>支持哪些系统?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p>终端目前支持 macOS 12+、Windows 10+ 与 Android 8+,中枢支持 Docker 与 Linux 裸机部署。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>换设备或重装系统后怎么办?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p>在中枢仪表板「设备管理」吊销旧设备，再重新扫码配对即可。剪贴板历史保存在各设备本地，不受影响。</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- 下载 -->
+  <section class="download" id="download">
+    <div class="container">
+      <div class="download-card reveal">
+        <h2>现在，复制一次试试</h2>
+        <p>免费下载 QCopy,让剪贴板跟着你走。</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="#">下载桌面终端</a>
+          <a class="btn btn-ghost btn-lg" href="#">下载 Android 终端</a>
+          <a class="btn btn-ghost btn-lg" href="#">中枢 Docker 部署</a>
+        </div>
+        <p class="hero-platform">终端支持 macOS 12+ · Windows 10+ · Android 8+</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="3" fill="#2563EB"/><rect x="3" y="8" width="13" height="13" rx="3" fill="#4C8DFF"/></svg>
+      <span>QCopy</span>
+    </div>
+    <p>跨设备剪贴板与文件同步</p>
+    <nav aria-label="页脚链接">
+      <a href="#features">功能</a>
+      <a href="#faq">文档</a>
+      <a href="#download">下载</a>
+    </nav>
+    <p class="footer-copy">© 2026 QCopy</p>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
