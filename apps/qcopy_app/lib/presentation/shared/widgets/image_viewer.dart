@@ -1,7 +1,7 @@
 /// 全屏图片查看器（2026-10：点聊天里的图片直接看，不再借道系统相册）。
 ///
-/// PageView 左右滑动在本会话的图片间翻页，InteractiveViewer 双指缩放 /
-/// 拖动；缩放比大于 1 时横向拖动归图片（翻页停用），回到 1:1 恢复翻页。
+/// PageView 左右滑动在本会话的图片间翻页，photo_view 双指缩放 / 拖动；
+/// 缩放比大于 1 时横向拖动归图片（翻页停用），回到 1:1 恢复翻页。
 /// 还没拉到字节的图片显示文件名 + 下载，字节落地后原页就地成图。
 ///
 /// 组件不认识 Riverpod：字节与下载都由宿主注入（[ImageViewerBytesLoader] /
@@ -10,6 +10,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:photo_view/photo_view.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_sync/qcopy_sync.dart' hide ConnectionState;
@@ -92,10 +93,6 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
   /// Per-page bytes, memoised so swiping back never re-flashes a load.
   final Map<int, Future<List<int>?>> _loads = <int, Future<List<int>?>>{};
 
-  /// Which pages are currently zoomed in — the current page's flag decides
-  /// whether horizontal drags page the gallery or pan the picture.
-  final Set<int> _zoomedPages = <int>{};
-
   /// Whether the current page's bytes are local (drives the chrome 补拉 bar).
   bool _currentHasBytes = false;
 
@@ -131,17 +128,9 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
     _load(index);
   }
 
-  void _setPageZoomed(int index, bool zoomed) {
-    if (_zoomedPages.contains(index) == zoomed) return;
-    setState(() {
-      zoomed ? _zoomedPages.add(index) : _zoomedPages.remove(index);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final zoomed = _zoomedPages.contains(_index);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: CallbackShortcuts(
@@ -153,82 +142,92 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
           autofocus: true,
           child: Scaffold(
             backgroundColor: Colors.black,
-            body: Stack(
-              children: [
-                Positioned.fill(
-                  child: PageView.builder(
-                    controller: _controller,
-                    itemCount: widget.entries.length,
-                    physics: zoomed
-                        ? const NeverScrollableScrollPhysics()
-                        : const PageScrollPhysics(),
-                    onPageChanged: (index) {
-                      setState(() => _index = index);
-                      _load(index);
-                    },
-                    itemBuilder: (context, index) {
-                      // Cache-extent neighbours are built before their page
-                      // change fires — resolve their bytes here, not only on
-                      // arrival.
-                      _load(index);
-                      return _GalleryPage(
-                        key: ValueKey(widget.entries[index].item.dedupHash),
-                        entry: widget.entries[index],
-                        bytes: _loads[index]!,
-                        onZoomChanged: (zoomed) =>
-                            _setPageZoomed(_index, zoomed),
-                      );
-                    },
-                  ),
-                ),
-                SafeArea(
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: l10n.imageViewerClose,
-                        color: Colors.white,
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                      const Spacer(),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 16),
-                        child: Text(
-                          '${_index + 1} / ${widget.entries.length}',
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // The 补拉 action lives in the chrome, not inside the paged
-                // surface: a same-position button no matter which page is
-                // showing, and no gesture arena against the PageView.
-                if (!_currentHasBytes)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.all(QCopySpacing.space4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            TextButton.icon(
-                              onPressed: _downloadCurrent,
-                              icon: const Icon(Icons.download_outlined),
-                              label: Text(l10n.itemFileDownload),
-                            ),
-                          ],
-                        ),
+            // SizedBox.expand, not just Scaffold.body: a Stack with a small
+            // non-positioned child (the 48px chrome row) would otherwise size
+            // itself to THAT child under loose constraints — which shrank the
+            // whole gallery viewport to the height of the top bar.
+            body: SizedBox.expand(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    // The scope tells each PhotoView which axis the host
+                    // scrolls along, so photo_view hands a horizontal drag to
+                    // the PageView only while the picture still fits (or has
+                    // panned to its own edge) and keeps it for panning while
+                    // enlarged — the handoff InteractiveViewer could not make.
+                    child: PhotoViewGestureDetectorScope(
+                      axis: Axis.horizontal,
+                      child: PageView.builder(
+                        controller: _controller,
+                        itemCount: widget.entries.length,
+                        physics: const PageScrollPhysics(),
+                        onPageChanged: (index) {
+                          setState(() => _index = index);
+                          _load(index);
+                        },
+                        itemBuilder: (context, index) {
+                          // Cache-extent neighbours are built before their page
+                          // change fires — resolve their bytes here, not only on
+                          // arrival.
+                          _load(index);
+                          return _GalleryPage(
+                            key: ValueKey(widget.entries[index].item.dedupHash),
+                            entry: widget.entries[index],
+                            bytes: _loads[index]!,
+                          );
+                        },
                       ),
                     ),
                   ),
-              ],
+                  SafeArea(
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: l10n.imageViewerClose,
+                          color: Colors.white,
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        const Spacer(),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 16),
+                          child: Text(
+                            '${_index + 1} / ${widget.entries.length}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // The 补拉 action lives in the chrome, not inside the paged
+                  // surface: a same-position button no matter which page is
+                  // showing, and no gesture arena against the PageView.
+                  if (!_currentHasBytes)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(QCopySpacing.space4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                onPressed: _downloadCurrent,
+                                icon: const Icon(Icons.download_outlined),
+                                label: Text(l10n.itemFileDownload),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -244,12 +243,10 @@ class _GalleryPage extends StatelessWidget {
     super.key,
     required this.entry,
     required this.bytes,
-    required this.onZoomChanged,
   });
 
   final ImageViewerEntry entry;
   final Future<List<int>?> bytes;
-  final ValueChanged<bool> onZoomChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -285,65 +282,33 @@ class _GalleryPage extends StatelessWidget {
             ),
           );
         }
-        return _ZoomableImage(
-            bytes: Uint8List.fromList(data), onZoomChanged: onZoomChanged);
+        return _ZoomableImage(bytes: Uint8List.fromList(data));
       },
     );
   }
 }
 
-/// Pinch-zoom / pan wrapper. Reports zoom transitions so the host can stop
-/// the PageView from stealing horizontal drags while the picture is enlarged.
-class _ZoomableImage extends StatefulWidget {
-  const _ZoomableImage({required this.bytes, required this.onZoomChanged});
+/// Pinch-zoom / pan surface. photo_view's recognizer is built to live inside a
+/// scrolling parent: the framework [InteractiveViewer]'s scale recognizer loses
+/// the gesture arena to the PageView's drag, which truncates — on a real
+/// finger, kills — every pinch as soon as there is a neighbour to page to.
+class _ZoomableImage extends StatelessWidget {
+  const _ZoomableImage({required this.bytes});
 
   final Uint8List bytes;
-  final ValueChanged<bool> onZoomChanged;
-
-  @override
-  State<_ZoomableImage> createState() => _ZoomableImageState();
-}
-
-class _ZoomableImageState extends State<_ZoomableImage> {
-  final TransformationController _tc = TransformationController();
-  bool _lastZoomed = false;
-
-  @override
-  void dispose() {
-    _tc.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _tc,
-      builder: (context, _) {
-        final zoomed = _tc.value.getMaxScaleOnAxis() > 1.01;
-        if (zoomed != _lastZoomed) {
-          _lastZoomed = zoomed;
-          // The transition can fire from inside this build — never call the
-          // host's setState synchronously here.
-          final callback = widget.onZoomChanged;
-          WidgetsBinding.instance.addPostFrameCallback((_) => callback(zoomed));
-        }
-        return InteractiveViewer(
-          transformationController: _tc,
-          maxScale: 5,
-          // Pan only while enlarged: at 1:1 a horizontal drag must fall
-          // through to the PageView (the viewer's pan recognizer would eat
-          // it and paging would die).
-          panEnabled: _lastZoomed,
-          boundaryMargin: const EdgeInsets.all(double.infinity),
-          child: Center(
-            child: Image.memory(
-              widget.bytes,
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
-            ),
-          ),
-        );
-      },
+    return PhotoView(
+      imageProvider: MemoryImage(bytes),
+      backgroundDecoration: const BoxDecoration(color: Colors.black),
+      // photo_view reads a bare number as an absolute scale (1.0 = natural
+      // pixels), so the resting state anchors on "contained" — fitted into the
+      // viewport — and the ceiling is 5x that, not 5x the picture's own size.
+      initialScale: PhotoViewComputedScale.contained,
+      minScale: PhotoViewComputedScale.contained,
+      maxScale: PhotoViewComputedScale.contained * 5,
+      gaplessPlayback: true,
     );
   }
 }

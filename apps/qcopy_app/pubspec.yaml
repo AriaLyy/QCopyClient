@@ -23,6 +23,9 @@ dependencies:
   cryptography: ^2.7.0
   flutter_secure_storage: ^9.2.2
   path_provider: ^2.1.5
+  # 全屏图片查看器的缩放面：photo_view 的识别器专为「嵌在 PageView 里」设计，
+  # 框架的 InteractiveViewer 会把双指 pinch 输掉给翻页拖拽（见 image_viewer.dart）。
+  photo_view: ^0.15.0
 
   # --- desktop platform arms (Windows / macOS) ---
   window_manager: ^0.4.3
