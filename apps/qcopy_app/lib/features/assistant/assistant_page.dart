@@ -78,19 +78,25 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   Timer? _focusResetTimer;
 
-  /// Completers of in-flight [_downloadThenSaveAs] waits; released (false)
-  /// on dispose so a never-settling download can't strand the future.
-  final Set<Completer<bool>> _saveAsWaiters = {};
+  /// Completers of in-flight [_downloadToLocalPath] waits; released (false) on
+  /// dispose so a never-settling download can't strand the caller (open /
+  /// save-as / share all wait on one).
+  final Set<Completer<bool>> _downloadWaiters = {};
+
+  /// One near-field share at a time: the card button and the long-press menu
+  /// both reach [_shareItem], and a second pending share_plus call tears the
+  /// first sheet down and reports it as a failure.
+  bool _shareInFlight = false;
 
   @override
   void dispose() {
     _focusResetTimer?.cancel();
-    // Release any save-as waiters whose download never reached a terminal
+    // Release any download waiters whose transfer never reached a terminal
     // state — a disposed page must not keep futures suspended.
-    for (final waiter in _saveAsWaiters) {
+    for (final waiter in _downloadWaiters) {
       if (!waiter.isCompleted) waiter.complete(false);
     }
-    _saveAsWaiters.clear();
+    _downloadWaiters.clear();
     _rowKeys.clear();
     super.dispose();
   }
@@ -378,6 +384,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         onAction: (action) => switch (action) {
           QCopyItemAction.copy => _copy(l10n, item),
           QCopyItemAction.download => unawaited(_downloadThenSaveAs(item)),
+          QCopyItemAction.share => unawaited(_shareItem(item)),
           QCopyItemAction.cancel => unawaited(
               ref.read(mobileDownloadServiceProvider).cancel(item),
             ),
@@ -440,6 +447,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             DownloadStatus.queued || DownloadStatus.done => null,
           }
         : null;
+    // Near-field share (Quick Share) rides the file card's control slot. It
+    // stays hidden while bytes are in flight — there is nothing local to hand
+    // the OS until the transfer settles.
+    final atRest = download == null ||
+        (download.status != DownloadStatus.running &&
+            download.status != DownloadStatus.queued);
     return QCopyItemRowData(
       type: item.type,
       primary: label,
@@ -459,6 +472,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       imageLabel: label.isEmpty ? null : label,
       status: status,
       primaryAction: primaryAction,
+      actions: {
+        if (isFile && atRest && _canShareNearby) QCopyItemAction.share,
+      },
     );
   }
 
@@ -622,10 +638,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  /// Streams one download to its terminal state, then opens the file.
-  Future<void> _downloadThenOpen(RecentItem item, String name) async {
+  /// Longest a tap-initiated flow waits on a lazy download (open / share).
+  static const Duration _downloadWaitWindow = Duration(minutes: 10);
+
+  /// Streams [item]'s lazy download to its terminal state and returns the
+  /// verified local path — null when the transfer failed, timed out, or the
+  /// page went away (the waiters in [_downloadWaiters] are released on
+  /// dispose). Open / save-as / share all gate on this one landing.
+  Future<String?> _downloadToLocalPath(RecentItem item,
+      {Duration? timeout}) async {
     final service = ref.read(mobileDownloadServiceProvider);
     final settled = Completer<bool>();
+    _downloadWaiters.add(settled);
     final sub = service.states.listen((state) {
       if (state.key != item.dedupHash || settled.isCompleted) return;
       if (state.status == DownloadStatus.done) settled.complete(true);
@@ -633,22 +657,38 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     });
     try {
       await service.download(item);
-      final arrived = await settled.future.timeout(
-        const Duration(minutes: 10),
-        onTimeout: () => false,
-      );
-      final path = arrived ? await service.localPath(item) : null;
-      final ok = path == null
-          ? false
-          : await ref
-              .read(openClipProvider)
-              .openLocalFile(path, filename: name);
-      if (!ok && mounted) _showOpenFailed(AppLocalizations.of(context)!);
+      final arrived = timeout == null
+          ? await settled.future
+          : await settled.future.timeout(timeout, onTimeout: () => false);
+      return arrived ? await service.localPath(item) : null;
     } on Object {
-      if (mounted) _showOpenFailed(AppLocalizations.of(context)!);
+      return null;
     } finally {
-      await sub.cancel();
+      _downloadWaiters.remove(settled);
+      // Cancelled, never awaited: a broadcast subscription's teardown rides
+      // the stream's own event queue, and the caller's open / save / share
+      // must not stall behind it.
+      unawaited(sub.cancel());
     }
+  }
+
+  /// Streams one download to its terminal state, then opens the file.
+  Future<void> _downloadThenOpen(RecentItem item, String name) async {
+    // Resolved before the waits: dispose() releases a pending waiter, and `ref`
+    // is off-limits once the page is gone.
+    final openClip = ref.read(openClipProvider);
+    final path =
+        await _downloadToLocalPath(item, timeout: _downloadWaitWindow);
+    var ok = false;
+    if (path != null) {
+      try {
+        ok = await openClip.openLocalFile(path, filename: name);
+      } on Object {
+        // A failed copy / refused launch is a failure, never a silent crash.
+        ok = false;
+      }
+    }
+    if (!ok && mounted) _showOpenFailed(AppLocalizations.of(context)!);
   }
 
   /// Streams one download to its terminal state, then offers the verified
@@ -656,50 +696,88 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// A dialog cancel leaves the cache copy in place (tap-open keeps
   /// working); a failed transfer rides the card's own retry state.
   Future<void> _downloadThenSaveAs(RecentItem item) async {
-    final service = ref.read(mobileDownloadServiceProvider);
-    final settled = Completer<bool>();
-    _saveAsWaiters.add(settled);
-    final sub = service.states.listen((state) {
-      if (state.key != item.dedupHash || settled.isCompleted) return;
-      if (state.status == DownloadStatus.done) settled.complete(true);
-      if (state.status == DownloadStatus.failed) settled.complete(false);
-    });
+    final name = _displayName(item);
+    final path = await _downloadToLocalPath(item);
+    if (!mounted) return;
+    if (path == null) {
+      _showSnackBar(AppLocalizations.of(context)!.fileSaveFailedSnackbar);
+      return;
+    }
     try {
-      await service.download(item);
-      final arrived = await settled.future;
-      if (!arrived || !mounted) return;
-      final path = await service.localPath(item);
-      if (path == null || !mounted) return;
-      final name = _displayName(item);
       final saved = await ref
           .read(filePickerProvider)
           .saveFileAs(fileName: name, sourcePath: path);
       if (saved != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.fileSavedTo(name)),
-          ),
-        );
+        _showSnackBar(AppLocalizations.of(context)!.fileSavedTo(name));
       }
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.fileSaveFailedSnackbar),
-          ),
-        );
+        _showSnackBar(AppLocalizations.of(context)!.fileSaveFailedSnackbar);
       }
-    } finally {
-      _saveAsWaiters.remove(settled);
-      await sub.cancel();
     }
   }
 
-  void _showOpenFailed(AppLocalizations l10n) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.openFailedSnackbar)),
-    );
+  // -- Near-field share (AirDrop equivalent) ---------------------------------
+
+  /// Whether this host offers a system near-field share surface at all
+  /// (platform-constant; the desktop arms resolve null).
+  bool get _canShareNearby => ref.read(nearbyShareProvider) != null;
+
+  /// 隔空分享: hands the clip to the OS share sheet, which is where Android's
+  /// Quick Share lists the devices physically nearby (and where iOS AirDrop
+  /// will live). This is the exit for a device the hub has never met — QCopy's
+  /// own transport is not involved.
+  ///
+  /// A clip that was never downloaded lands first (single tap, like opening).
+  /// The cache blob is content-addressed and extension-less, so it is
+  /// materialised under the clip's real filename — in a directory of its own,
+  /// because two clips can share a name and the receiver must get THIS clip's
+  /// bytes under it. The OS reports nothing about the recipient's choice, so a
+  /// presented sheet is as far as the feedback goes; success stays unannounced.
+  Future<void> _shareItem(RecentItem item) async {
+    if (_shareInFlight) return; // one sheet at a time (a second call tears the first down)
+    _shareInFlight = true;
+    try {
+      // Both seams resolve before the waits: `ref` is off-limits after a
+      // dispose, and the download wait below is exactly what dispose releases.
+      final share = ref.read(nearbyShareProvider);
+      final openClip = ref.read(openClipProvider);
+      if (share == null) return; // no surface on this host — the affordance hides too
+      final name = _displayName(item);
+      final service = ref.read(mobileDownloadServiceProvider);
+      final path = await service.localPath(item) ??
+          await _downloadToLocalPath(item, timeout: _downloadWaitWindow);
+      if (!mounted) return;
+      if (path == null) {
+        // The bytes never arrived; that is not a share-sheet problem.
+        _showSnackBar(AppLocalizations.of(context)!.shareNotLocalSnackbar);
+        return;
+      }
+      String? named;
+      try {
+        named = await openClip.materialise(path,
+            filename: name, folder: item.dedupHash);
+      } on Object {
+        named = null;
+      }
+      final presented = named == null ? false : await share.shareFile(named);
+      if (!presented && mounted) {
+        _showSnackBar(AppLocalizations.of(context)!.shareFailedSnackbar);
+      }
+    } finally {
+      _shareInFlight = false;
+    }
   }
+
+  /// SnackBar on the page's messenger — a no-op once the page is gone.
+  void _showSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showOpenFailed(AppLocalizations l10n) =>
+      _showSnackBar(l10n.openFailedSnackbar);
 
   void _delete(AppLocalizations l10n, RecentItem item) {
     final notifier = ref.read(assistantNotifierProvider.notifier);
@@ -743,6 +821,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _copy(l10n, item);
+                },
+              ),
+            if (item.type != ClipItemType.text && _canShareNearby)
+              ListTile(
+                leading: const Icon(Icons.ios_share),
+                title: Text(l10n.itemShareAction),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_shareItem(item));
                 },
               ),
             ListTile(

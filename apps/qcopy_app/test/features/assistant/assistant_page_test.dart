@@ -22,6 +22,7 @@ import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/seams/file_opener.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
+import 'package:qcopy_app/domain/seams/nearby_share.dart';
 import 'package:qcopy_app/domain/usecases/open_clip.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
@@ -235,6 +236,11 @@ class _RecordingOpenClip extends OpenClip {
   /// `name|path` pairs handed to [openLocalFile] (downloaded content).
   final List<String> openedLocal = [];
 
+  /// `name|path` pairs handed to [materialise] (the named copy a near-field
+  /// share hands to the OS); [materialiseResult] is what the double returns.
+  final List<String> materialised = [];
+  String? materialiseResult = '/sandbox/qcopy_open/report.zip';
+
   /// What the "system" answers (false = no viewer / launch refused).
   bool ok = true;
 
@@ -248,6 +254,29 @@ class _RecordingOpenClip extends OpenClip {
   Future<bool> openLocalFile(String sourcePath,
       {required String filename}) async {
     openedLocal.add('$filename|$sourcePath');
+    return ok;
+  }
+
+  @override
+  Future<String?> materialise(String sourcePath,
+      {required String filename, String? folder}) async {
+    materialised.add('$filename|${folder ?? ''}|$sourcePath');
+    return materialiseResult;
+  }
+}
+
+/// Near-field share double: records what the page handed to the system sheet
+/// (Quick Share on Android, AirDrop on iOS) without touching the channel.
+class _RecordingNearbyShare implements NearbyShare {
+  /// Paths handed to [shareFile], in call order.
+  final List<String> shared = [];
+
+  /// What the OS answers (false = the sheet never opened).
+  bool ok = true;
+
+  @override
+  Future<bool> shareFile(String path) async {
+    shared.add(path);
     return ok;
   }
 }
@@ -301,6 +330,10 @@ Future<_Harness> _pump(
   SyncSessionConfig? sessionConfig,
   ImagePreviewStore? previews,
   OpenClip? openClip,
+  NearbyShare? nearbyShare,
+  // Tests run with the Android target platform, where the seam resolves the
+  // real share_plus adapter; this forces the desktop arm (no share surface).
+  bool shareSurfaceAbsent = false,
   CursorReplayResult replay = const CursorReplayResult(
       records: [], finalCursor: 0, fullRefetchTriggered: false, success: true),
 }) async {
@@ -323,6 +356,10 @@ Future<_Harness> _pump(
       loadedSessionConfigProvider.overrideWith((ref) => sessionConfig),
     if (previews != null) imagePreviewStoreProvider.overrideWithValue(previews),
     if (openClip != null) openClipProvider.overrideWithValue(openClip),
+    if (nearbyShare != null)
+      nearbyShareProvider.overrideWithValue(nearbyShare)
+    else if (shareSurfaceAbsent)
+      nearbyShareProvider.overrideWithValue(null),
     assistantResyncProvider.overrideWithValue(() async {
       resync.calls++;
       return resync.result;
@@ -909,6 +946,139 @@ void main() {
 
       expect(harness.resync.calls, 1);
       expect(find.text('replayed text'), findsOneWidget);
+    });
+  });
+
+  group('near-field share (Android Quick Share / iOS AirDrop)', () {
+    testWidgets(
+        'a local file card shares through the system sheet, under the clip\'s '
+        'real filename (the receiver types it by extension)', (tester) async {
+      final share = _RecordingNearbyShare();
+      final opener = _RecordingOpenClip();
+      final harness = await _pump(
+        tester,
+        items: const [fileItem],
+        openClip: opener,
+        nearbyShare: share,
+      );
+      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
+
+      await tester.tap(find.byKey(const Key('fileCardShareAction_f1')));
+      await tester.pump();
+      await tester.pump();
+
+      // One directory per clip: two clips can share a filename, and the
+      // receiver must get THIS clip's bytes under it.
+      expect(opener.materialised, ['report.zip|f1|/sandbox/qcopy_downloads/f1']);
+      expect(share.shared, ['/sandbox/qcopy_open/report.zip']);
+    });
+
+    testWidgets('tapping share on a clip that was never downloaded lands it first',
+        (tester) async {
+      final share = _RecordingNearbyShare();
+      final harness = await _pump(
+        tester,
+        items: const [fileItem],
+        openClip: _RecordingOpenClip(),
+        nearbyShare: share,
+      );
+
+      await tester.tap(find.byKey(const Key('fileCardShareAction_f1')));
+      await tester.pump();
+
+      expect(harness.downloads.downloadedHashes, ['f1']);
+      expect(share.shared, isEmpty);
+
+      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
+      harness.downloads.emitDone('f1');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(share.shared, ['/sandbox/qcopy_open/report.zip']);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the affordance steps back while the bytes are in flight',
+        (tester) async {
+      final share = _RecordingNearbyShare();
+      final harness = await _pump(
+        tester,
+        items: const [fileItem],
+        openClip: _RecordingOpenClip(),
+        nearbyShare: share,
+      );
+      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
+
+      expect(find.byKey(const Key('fileCardShareAction_f1')), findsOneWidget);
+
+      harness.downloads.emitProgress('f1', 0.4);
+      await tester.pump();
+      expect(find.byKey(const Key('fileCardShareAction_f1')), findsNothing);
+
+      harness.downloads.emitDone('f1');
+      await tester.pump();
+      expect(find.byKey(const Key('fileCardShareAction_f1')), findsOneWidget);
+      expect(share.shared, isEmpty);
+    });
+
+    testWidgets('a host with no system share surface renders no affordance',
+        (tester) async {
+      await _pump(
+        tester,
+        items: const [fileItem],
+        openClip: _RecordingOpenClip(),
+        shareSurfaceAbsent: true,
+      );
+
+      expect(find.byKey(const Key('fileCardShareAction_f1')), findsNothing);
+    });
+
+    testWidgets('a refused sheet is reported, never dressed up as a delivery',
+        (tester) async {
+      final share = _RecordingNearbyShare()..ok = false;
+      final harness = await _pump(
+        tester,
+        items: const [fileItem],
+        openClip: _RecordingOpenClip(),
+        nearbyShare: share,
+      );
+      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
+
+      await tester.tap(find.byKey(const Key('fileCardShareAction_f1')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.textContaining("Couldn't open the system share sheet"),
+          findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the long-press menu offers share for files, never for text',
+        (tester) async {
+      final share = _RecordingNearbyShare();
+      await _pump(
+        tester,
+        items: const [textItem, fileItem],
+        openClip: _RecordingOpenClip(),
+        nearbyShare: share,
+      );
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_t1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Share to nearby'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Share to nearby'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
     });
   });
 

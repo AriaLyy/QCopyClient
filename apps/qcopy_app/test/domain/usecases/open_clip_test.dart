@@ -72,6 +72,54 @@ void main() {
     expect(opener.paths, isEmpty);
   });
 
+  group('materialise (the named copy a near-field share hands over)', () {
+    test('copies the cache blob under the real name and launches nothing',
+        () async {
+      final blob = File('${temp.path}/by-storage-key');
+      await blob.writeAsBytes([1, 2]);
+      final opener = _RecordingOpener();
+
+      final path =
+          await clipOver(opener).materialise(blob.path, filename: 'deck.pptx');
+
+      // Quick Share / AirDrop type and name the file by that extension.
+      expect(path, endsWith('deck.pptx'));
+      expect(await File(path!).readAsBytes(), [1, 2]);
+      expect(opener.paths, isEmpty); // materialising is not launching
+    });
+
+    test('a vanished source yields null', () async {
+      final opener = _RecordingOpener();
+
+      expect(
+        await clipOver(
+            opener).materialise('${temp.path}/nope', filename: 'g.zip'),
+        isNull,
+      );
+      expect(opener.paths, isEmpty);
+    });
+
+    test('folder keeps two same-named clips from overwriting each other',
+        () async {
+      final a = File('${temp.path}/blob-a')..createSync();
+      await a.writeAsBytes([1, 1]);
+      final b = File('${temp.path}/blob-b');
+      await b.writeAsBytes([2, 2]);
+      final clip = clipOver(_RecordingOpener());
+
+      final pathA =
+          await clip.materialise(a.path, filename: 'report.zip', folder: 'h1');
+      final pathB =
+          await clip.materialise(b.path, filename: 'report.zip', folder: 'h2');
+
+      expect(pathA, isNot(pathB));
+      expect(File(pathA!).readAsBytesSync(), [1, 1]);
+      expect(File(pathB!).readAsBytesSync(), [2, 2]);
+      // Only the basename reaches the receiver, so the name stays clean.
+      expect(pathA, endsWith('report.zip'));
+    });
+  });
+
   test('a refused launch is reported as a failure', () async {
     final opener = _RecordingOpener()..ok = false;
 
@@ -112,6 +160,11 @@ void main() {
       expect(OpenClip.sanitizeFilename('a:b*c?.txt'), 'a_b_c_.txt');
       expect(OpenClip.sanitizeFilename('   '), 'file');
       expect(OpenClip.sanitizeFilename(''), 'file');
+      // A bare "." / ".." would resolve to a DIRECTORY and the copy would
+      // throw; the payload name comes from the hub, so it is not trusted.
+      expect(OpenClip.sanitizeFilename('.'), 'file');
+      expect(OpenClip.sanitizeFilename('..'), 'file');
+      expect(OpenClip.sanitizeFilename('a\u0000b.txt'), 'a_b.txt');
     });
 
     test('over-long names keep their tail (and their extension)', () {

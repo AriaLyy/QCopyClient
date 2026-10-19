@@ -25,6 +25,7 @@ import 'package:qcopy_app/platform/mobile/android_notifications.dart';
 import 'package:qcopy_app/platform/discovery/lan_mdns.dart';
 import 'package:qcopy_app/platform/discovery/mdns_discovery_repository.dart';
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
+import 'package:qcopy_app/platform/mobile/share_plus_nearby_share.dart';
 import 'package:qcopy_app/platform/mobile/share_receiver_impl.dart';
 import 'package:qcopy_app/platform/shared/file_picker_impl.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
@@ -382,6 +383,36 @@ void main() {
           throwsA(isA<UnimplementedError>().having(
               (e) => e.message, 'reserved iOS message', contains('iOS'))));
       debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
+  group('nearby share seam (optional capability, never a throw)', () {
+    test('Android binds the system share sheet (Quick Share target)', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(nearbyShareProvider),
+          isA<SharePlusNearbyShare>());
+    });
+
+    test('desktop arms and the reserved iOS host resolve no surface', () {
+      // Nullable rather than the reserved UnimplementedError: the transcript
+      // reads this provider while building every bubble, and a throw over one
+      // optional affordance would take the whole page down.
+      for (final host in [
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.iOS,
+      ]) {
+        debugDefaultTargetPlatformOverride = host;
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+        expect(container.read(nearbyShareProvider), isNull, reason: '$host');
+      }
     });
   });
 }

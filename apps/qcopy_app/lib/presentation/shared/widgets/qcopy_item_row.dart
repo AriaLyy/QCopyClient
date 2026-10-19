@@ -23,7 +23,7 @@
 ///
 /// Everything visual comes from [QCopyStyleProfile] and the UI tokens; the
 /// stable test handles (`bubble_<hash>` / `bubble_meta_<hash>` /
-/// `bubble_highlight_<hash>` / `file-action-<hash>`) are derived from
+/// `bubble_highlight_<hash>` / `file-action-<hash>` / `fileCardShareAction_<hash>`) are derived from
 /// [QCopyItemRow.keySeed].
 library;
 
@@ -56,6 +56,9 @@ enum QCopyItemAction {
   unpin,
   delete,
   saveAs,
+
+  /// Hand the file to the OS near-field share surface (Quick Share / AirDrop).
+  share,
 }
 
 /// Normalized transfer lifecycle for the row's file cell: copy + icon + tone
@@ -448,7 +451,11 @@ class _QCopyItemRowState extends State<QCopyItemRow>
               borderRadius: BorderRadius.circular(style.cardRadius),
               border: Border.all(color: scheme.outlineVariant),
             ),
-            child: _FileCardCell(data: data, onAction: _fireAction),
+            child: _FileCardCell(
+              data: data,
+              onAction: _fireAction,
+              seed: seed,
+            ),
           ),
           SizedBox(height: QCopySpacing.space1),
           meta,
@@ -1163,10 +1170,17 @@ class _BubbleContentCell extends StatelessWidget {
 /// blue / images violet / archives orange), carried by the page-provided
 /// [QCopyItemRowData.kind].
 class _FileCardCell extends StatelessWidget {
-  const _FileCardCell({required this.data, required this.onAction});
+  const _FileCardCell({
+    required this.data,
+    required this.onAction,
+    this.seed,
+  });
 
   final QCopyItemRowData data;
   final ValueChanged<QCopyItemAction> onAction;
+
+  /// Row key seed, passed down so the share affordance gets a per-record key.
+  final String? seed;
 
   @override
   Widget build(BuildContext context) {
@@ -1240,7 +1254,7 @@ class _FileCardCell extends StatelessWidget {
             ],
           ),
         ),
-        _FileCardControl(data: data, onAction: onAction),
+        _FileCardControl(data: data, onAction: onAction, seed: seed),
       ],
     );
   }
@@ -1248,28 +1262,33 @@ class _FileCardCell extends StatelessWidget {
 
 /// File-card control slot: download / retry affordances; while running the
 /// WeChat-style vertical thermometer (progress fills bottom-up) + cancel.
+/// Shares the file to the OS near-field surface when the page offers it.
 class _FileCardControl extends StatelessWidget {
-  const _FileCardControl({required this.data, required this.onAction});
+  const _FileCardControl({
+    required this.data,
+    required this.onAction,
+    this.seed,
+  });
 
   final QCopyItemRowData data;
   final ValueChanged<QCopyItemAction> onAction;
 
+  /// Key seed of the record this card renders (see [QCopyItemRow.keySeed]).
+  final String? seed;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    switch (data.primaryAction) {
-      case QCopyItemAction.download:
-        return TextButton(
+    final state = switch (data.primaryAction) {
+      QCopyItemAction.download => TextButton(
           onPressed: () => onAction(QCopyItemAction.download),
           child: Text(l10n.itemFileDownload),
-        );
-      case QCopyItemAction.retry:
-        return TextButton(
+        ),
+      QCopyItemAction.retry => TextButton(
           onPressed: () => onAction(QCopyItemAction.retry),
           child: Text(l10n.itemFileFailed),
-        );
-      case QCopyItemAction.cancel:
-        return Row(
+        ),
+      QCopyItemAction.cancel => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             _Thermometer(progress: data.status?.progress ?? 0),
@@ -1279,11 +1298,24 @@ class _FileCardControl extends StatelessWidget {
               onPressed: () => onAction(QCopyItemAction.cancel),
             ),
           ],
-        );
-      default:
+        ),
+      _ =>
         // queued / done speak through the status line instead.
-        return const SizedBox.shrink();
-    }
+        const SizedBox.shrink(),
+    };
+    if (!data.actions.contains(QCopyItemAction.share)) return state;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        state,
+        QCopyTileActionButton(
+          key: seed == null ? null : Key('fileCardShareAction_$seed'),
+          icon: Icons.ios_share,
+          tooltip: l10n.itemShareAction,
+          onPressed: () => onAction(QCopyItemAction.share),
+        ),
+      ],
+    );
   }
 }
 

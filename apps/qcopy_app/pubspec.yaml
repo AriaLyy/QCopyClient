@@ -62,6 +62,12 @@ dependencies:
   open_filex: ^4.7.0
   multicast_dns: ^0.3.3
 
+  # AirDrop-equivalent hand-off: hand a local clip to the system share sheet,
+  # which is where Android's Quick Share (13+) / Nearby Share surfaces nearby
+  # devices. iOS binds the same seam to UIActivityViewController's AirDrop.
+  # Pinned to 12.x — 13+ requires Dart ^3.10 / Flutter >=3.38 (toolchain 3.27).
+  share_plus: ^12.0.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

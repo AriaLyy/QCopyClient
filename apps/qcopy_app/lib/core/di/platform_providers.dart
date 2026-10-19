@@ -47,9 +47,11 @@ import 'package:qcopy_app/platform/discovery/local_network_access.dart';
 import 'package:qcopy_app/platform/discovery/mdns_discovery_repository.dart';
 import 'package:qcopy_app/platform/mobile/qr_scanner_impl.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
+import 'package:qcopy_app/platform/mobile/share_plus_nearby_share.dart';
 import 'package:qcopy_app/platform/mobile/share_receiver_impl.dart';
 import 'package:qcopy_app/platform/shared/file_picker_impl.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
+import 'package:qcopy_app/domain/seams/nearby_share.dart';
 import 'package:qcopy_app/domain/seams/qr_scanner.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/domain/usecases/pair_via_qr.dart' show DeviceIdStore;
@@ -308,4 +310,18 @@ final filePickerProvider = Provider<FilePickerService>((ref) {
     return FilePickerImpl();
   }
   return _throwIosReserved();
+});
+
+/// Injects the [NearbyShare] surface (AirDrop equivalent: system share sheet →
+/// Android Quick Share / iOS AirDrop).
+///
+/// Android resolves the share_plus adapter; the desktop arms and the reserved
+/// iOS Runner resolve **null**. Nullable instead of [_throwIosReserved] on
+/// purpose: the transcript reads this provider while building every bubble, so
+/// a throw over one optional affordance would take the whole page down.
+final nearbyShareProvider = Provider<NearbyShare?>((ref) {
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    return const SharePlusNearbyShare();
+  }
+  return null;
 });

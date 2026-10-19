@@ -777,6 +777,10 @@
   "@itemDeleteAction": {
     "description": "Context-menu action deleting an item."
   },
+  "itemShareAction": "分享到附近设备",
+  "@itemShareAction": {
+    "description": "File-card / context-menu action handing the clip to the OS near-field share surface (Android Quick Share, iOS AirDrop)."
+  },
   "menuCancel": "取消",
   "@menuCancel": {
     "description": "Context-menu dismissal action."
@@ -788,6 +792,14 @@
   "openFailedSnackbar": "无法打开该文件，可能还没下载完成",
   "@openFailedSnackbar": {
     "description": "SnackBar when tapping a file/image bubble and the system viewer could not be launched (A-ARCH-4: never fake success)."
+  },
+  "shareFailedSnackbar": "无法拉起系统分享面板，文件仍在本机缓存中",
+  "@shareFailedSnackbar": {
+    "description": "SnackBar when the near-field share surface (Quick Share / AirDrop) refused the file — never claim a completed transfer."
+  },
+  "shareNotLocalSnackbar": "没能把文件取到本机，请确认与中枢的连接后再分享",
+  "@shareNotLocalSnackbar": {
+    "description": "SnackBar when a share tap found the clip still un-downloaded (the lazy fetch did not land) — names the real cause instead of blaming the share sheet."
   },
   "fileSavedTo": "已保存到「{name}」",
   "@fileSavedTo": {
