@@ -60,8 +60,35 @@ detect_jdk() {
   return 1
 }
 
+# 同一台手机会同时挂 mDNS 名式和 IP:port 式两个句柄，不带 -s 的 adb 直接
+# "more than one device"。取句柄规则与 run-android.sh 一致：优先用 mDNS 广播
+# 重连出来的新鲜 IP:port（名式句柄含空格，解析 adb devices 容易切错）。
+adb_serial() {
+  local t n ip
+  for t in $(adb mdns services 2>/dev/null | awk -F'\t' '/_adb-tls-connect\._tcp/ {print $NF}'); do
+    if adb connect "$t" >/dev/null 2>&1 &&
+       [[ "$(adb -s "$t" get-state 2>/dev/null | tr -d '\r')" == "device" ]]; then
+      echo "$t"
+      return 0
+    fi
+  done
+  # 广播过期时（手机换过端口、mDNS 已静默）adb 里往往还挂着上一次 connect 的
+  # IP:port 句柄，它比名式句柄新鲜；名式句柄含空格，解析 adb devices 容易切错。
+  ip=$(adb devices | tr -d '\r' | grep $'\tdevice$' | sed $'s/\t.*//' |
+    grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$' | head -1)
+  if [[ -n "$ip" ]] &&
+     [[ "$(adb -s "$ip" get-state 2>/dev/null | tr -d '\r')" == "device" ]]; then
+    echo "$ip"
+    return 0
+  fi
+  n=$(adb devices | tr -d '\r' | grep -c $'\tdevice$' || true)
+  (( n > 0 )) || { echo "没有在线的 Android 设备（adb devices 确认授权/无线调试）。" >&2; return 1; }
+  (( n == 1 )) || { echo "多个设备且无无线句柄——用 ANDROID_SERIAL=<id> 指定，或只保留一台连接。" >&2; return 1; }
+  adb devices | tr -d '\r' | grep $'\tdevice$' | sed $'s/\t.*//'
+}
+
 launch_android() {
-  local jdk apk
+  local jdk apk serial
   jdk=$(detect_jdk) || {
     echo "未找到 JDK 17/21——apk 构建需要(Java 25 会被 Gradle 拒绝)。"
     echo "请设置 JAVA_HOME 后重试。"
@@ -76,14 +103,15 @@ launch_android() {
     (cd android && ./gradlew assembleDebug "-Dorg.gradle.java.home=$jdk")
     apk="build/app/outputs/apk/debug/app-debug.apk"
   fi
-  # gradlew runs inside android/ — normalize the artifact path.
-  apk="android/${apk#android/}"
+  # android/build.gradle 把 rootProject.buildDir 设成 "../build"，产物落在
+  # app 根的 build/ 下（相对当前目录即正确路径），不要再加 android/ 前缀。
+  serial=$(adb_serial) || exit 1
 
-  echo ">> 安装 $apk"
-  adb install -r "$apk"
+  echo ">> 安装 $apk 到 $serial"
+  adb -s "$serial" install -r "$apk"
 
   echo ">> 启动 dev.qcopy.qcopy_app"
-  adb shell am start -n "dev.qcopy.qcopy_app/.MainActivity"
+  adb -s "$serial" shell am start -n "dev.qcopy.qcopy_app/.MainActivity"
 }
 
 case "$PLATFORM" in
