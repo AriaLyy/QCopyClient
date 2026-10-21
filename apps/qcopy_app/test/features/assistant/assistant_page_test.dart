@@ -23,6 +23,7 @@ import 'package:qcopy_app/domain/seams/file_opener.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/seams/nearby_share.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/open_clip.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
@@ -770,15 +771,106 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    /// Taps a file bubble (which opens its action sheet) and one tile of it.
+    Future<void> tapFileSheetTile(WidgetTester tester, IconData tile) async {
+      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(tile));
+      await tester.pump();
+      await tester.pump();
+    }
+
     testWidgets(
-        'tapping a file bubble downloads it first, then opens it '
-        '(one tap, no second step)', (tester) async {
+        'an image-shaped FILE clip (a clipboard-image delivered as a file) '
+        'still opens the in-app viewer on tap', (tester) async {
+      // Regression (2026-10-21): routing every file clip to the action sheet
+      // swallowed the viewer for the clips that RENDER as a picture.
+      final pictureFile = RecentItem(
+        dedupHash: 'pf1',
+        type: ClipItemType.fileSmall,
+        payload: const FileMetadata(
+          filename: 'clipboard-image.png',
+          mime: 'image/png',
+          size: 68,
+          storageKey: 'sk-pf1',
+        ).encodePayload(),
+        serverTs: 120,
+        clientTs: 120,
+        sourceDevice: 'win-pc',
+        sourceApp: 'watcher',
+      );
+      final previews = ImagePreviewStore(
+        resolveBaseDir: () async =>
+            throw StateError('memory-only store in widget tests'),
+      );
+      await previews.write(
+          'pf1',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+            '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          ));
+      await _pump(
+        tester,
+        items: [pictureFile],
+        previews: previews,
+        openClip: _RecordingOpenClip(),
+        nearbyShare: _RecordingNearbyShare(),
+      );
+
+      // The viewer animates on open (photo_view) — pump frames, don't settle.
+      await tester.tap(find.text('clipboard-image.png'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(ImageViewerPage), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('long-pressing that same clip offers the sheet with 隔空分享',
+        (tester) async {
+      final pictureFile = RecentItem(
+        dedupHash: 'pf1',
+        type: ClipItemType.fileSmall,
+        payload: const FileMetadata(
+          filename: 'clipboard-image.png',
+          mime: 'image/png',
+          size: 68,
+          storageKey: 'sk-pf1',
+        ).encodePayload(),
+        serverTs: 120,
+        clientTs: 120,
+        sourceDevice: 'win-pc',
+        sourceApp: 'watcher',
+      );
+      await _pump(
+        tester,
+        items: [pictureFile],
+        openClip: _RecordingOpenClip(),
+        nearbyShare: _RecordingNearbyShare(),
+      );
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_pf1')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+            of: find.byType(BottomSheet), matching: find.text('Share nearby')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'tapping a file bubble opens its action sheet; 打开 downloads it first, '
+        'then opens it', (tester) async {
       final opener = _RecordingOpenClip();
       final harness =
           await _pump(tester, items: const [fileItem], openClip: opener);
 
-      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
-      await tester.pump();
+      await tapFileSheetTile(tester, Icons.open_in_new);
 
       // Nothing cached → the download starts and nothing opens yet.
       expect(harness.downloads.downloadedHashes, ['f1']);
@@ -802,9 +894,7 @@ void main() {
           await _pump(tester, items: const [fileItem], openClip: opener);
       harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
 
-      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
-      await tester.pump();
-      await tester.pump();
+      await tapFileSheetTile(tester, Icons.open_in_new);
 
       expect(opener.openedLocal, hasLength(1));
       expect(find.textContaining("Couldn't open this file"), findsOneWidget);
@@ -950,9 +1040,23 @@ void main() {
   });
 
   group('near-field share (Android Quick Share / iOS AirDrop)', () {
+    /// The sheet's own tiles only (the file card behind it has a 下载 button).
+    Finder tile(WidgetTester tester, String label) => find.descendant(
+        of: find.byType(BottomSheet), matching: find.text(label));
+
+    /// Tap the file bubble → its action sheet → the 隔空分享 tile.
+    Future<void> shareViaSheet(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.ios_share));
+      await tester.pump();
+      await tester.pump();
+    }
+
     testWidgets(
-        'a local file card shares through the system sheet, under the clip\'s '
-        'real filename (the receiver types it by extension)', (tester) async {
+        'the action sheet hands a local file to the system sheet under the '
+        'clip\'s real filename (the receiver types it by extension)',
+        (tester) async {
       final share = _RecordingNearbyShare();
       final opener = _RecordingOpenClip();
       final harness = await _pump(
@@ -963,17 +1067,16 @@ void main() {
       );
       harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
 
-      await tester.tap(find.byKey(const Key('fileCardShareAction_f1')));
-      await tester.pump();
-      await tester.pump();
+      await shareViaSheet(tester);
 
-      // One directory per clip: two clips can share a filename, and the
+      // One directory per clip: two clips can carry the same filename and the
       // receiver must get THIS clip's bytes under it.
-      expect(opener.materialised, ['report.zip|f1|/sandbox/qcopy_downloads/f1']);
+      expect(
+          opener.materialised, ['report.zip|f1|/sandbox/qcopy_downloads/f1']);
       expect(share.shared, ['/sandbox/qcopy_open/report.zip']);
     });
 
-    testWidgets('tapping share on a clip that was never downloaded lands it first',
+    testWidgets('sharing a clip that was never downloaded lands it first',
         (tester) async {
       final share = _RecordingNearbyShare();
       final harness = await _pump(
@@ -983,15 +1086,13 @@ void main() {
         nearbyShare: share,
       );
 
-      await tester.tap(find.byKey(const Key('fileCardShareAction_f1')));
-      await tester.pump();
+      await shareViaSheet(tester);
 
       expect(harness.downloads.downloadedHashes, ['f1']);
       expect(share.shared, isEmpty);
 
       harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
       harness.downloads.emitDone('f1');
-      await tester.pump();
       await tester.pump();
       await tester.pump();
 
@@ -1001,30 +1102,48 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('the affordance steps back while the bytes are in flight',
+    testWidgets('a file tap lands on a sheet carrying 打开 / 隔空分享 / 下载',
         (tester) async {
-      final share = _RecordingNearbyShare();
-      final harness = await _pump(
+      await _pump(
         tester,
         items: const [fileItem],
         openClip: _RecordingOpenClip(),
-        nearbyShare: share,
+        nearbyShare: _RecordingNearbyShare(),
       );
-      harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
 
-      expect(find.byKey(const Key('fileCardShareAction_f1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pumpAndSettle();
 
-      harness.downloads.emitProgress('f1', 0.4);
-      await tester.pump();
-      expect(find.byKey(const Key('fileCardShareAction_f1')), findsNothing);
-
-      harness.downloads.emitDone('f1');
-      await tester.pump();
-      expect(find.byKey(const Key('fileCardShareAction_f1')), findsOneWidget);
-      expect(share.shared, isEmpty);
+      expect(tile(tester, 'Open'), findsOneWidget);
+      expect(tile(tester, 'Share nearby'), findsOneWidget);
+      expect(tile(tester, 'Download'), findsOneWidget);
     });
 
-    testWidgets('a host with no system share surface renders no affordance',
+    testWidgets('text gets no share tile; an image gets share but no 打开',
+        (tester) async {
+      await _pump(
+        tester,
+        items: const [textItem, imageItem],
+        openClip: _RecordingOpenClip(),
+        nearbyShare: _RecordingNearbyShare(),
+      );
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_t1')));
+      await tester.pumpAndSettle();
+      expect(tile(tester, 'Share nearby'), findsNothing);
+      expect(tile(tester, 'Open'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_i1')));
+      await tester.pumpAndSettle();
+      expect(tile(tester, 'Share nearby'), findsOneWidget);
+      expect(tile(tester, 'Download'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a host with no system share surface offers no tile',
         (tester) async {
       await _pump(
         tester,
@@ -1033,7 +1152,11 @@ void main() {
         shareSurfaceAbsent: true,
       );
 
-      expect(find.byKey(const Key('fileCardShareAction_f1')), findsNothing);
+      await tester.tap(find.byKey(const Key('bubble_meta_f1')));
+      await tester.pumpAndSettle();
+
+      expect(tile(tester, 'Share nearby'), findsNothing);
+      expect(tile(tester, 'Open'), findsOneWidget);
     });
 
     testWidgets('a refused sheet is reported, never dressed up as a delivery',
@@ -1047,9 +1170,7 @@ void main() {
       );
       harness.downloads.localPaths['f1'] = '/sandbox/qcopy_downloads/f1';
 
-      await tester.tap(find.byKey(const Key('fileCardShareAction_f1')));
-      await tester.pump();
-      await tester.pump();
+      await shareViaSheet(tester);
 
       expect(find.textContaining("Couldn't open the system share sheet"),
           findsOneWidget);
@@ -1058,26 +1179,28 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('the long-press menu offers share for files, never for text',
-        (tester) async {
+    testWidgets('a share tap that could not get the file onto the device '
+        'names that cause, not the share sheet', (tester) async {
       final share = _RecordingNearbyShare();
-      await _pump(
+      final harness = await _pump(
         tester,
-        items: const [textItem, fileItem],
+        items: const [fileItem],
         openClip: _RecordingOpenClip(),
         nearbyShare: share,
       );
 
-      await tester.longPress(find.byKey(const Key('bubble_meta_t1')));
-      await tester.pumpAndSettle();
-      expect(find.text('Share to nearby'), findsNothing);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      await shareViaSheet(tester);
+      // The transfer settles with nothing verifiable on disk (a cleared
+      // sandbox) → there is nothing to hand the OS.
+      harness.downloads.emitDone('f1');
+      await tester.pump();
+      await tester.pump();
 
-      await tester.longPress(find.byKey(const Key('bubble_meta_f1')));
-      await tester.pumpAndSettle();
-      expect(find.text('Share to nearby'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      expect(share.shared, isEmpty);
+      expect(find.textContaining("Couldn't bring this file down"),
+          findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });
   });

@@ -171,8 +171,7 @@ final clipboardProvider = Provider<ClipboardInterface>((ref) {
 final notificationProvider = Provider<NotificationInterface>((ref) {
   final host = _hostTarget();
   if (host == TargetPlatform.windows || host == TargetPlatform.macOS) {
-    final notifications = DesktopNotification(
-        backend: LocalNotifierBackend());
+    final notifications = DesktopNotification(backend: LocalNotifierBackend());
     // File-receipt tap → file list (AC-T18-2). This is the desktop
     // counterpart of Android's tap stream; the app shell consumes the intent
     // against the root navigator.
@@ -312,16 +311,15 @@ final filePickerProvider = Provider<FilePickerService>((ref) {
   return _throwIosReserved();
 });
 
-/// Injects the [NearbyShare] surface (AirDrop equivalent: system share sheet →
-/// Android Quick Share / iOS AirDrop).
+/// Injects the [NearbyShare] surface (AirDrop equivalent: the OS share sheet,
+/// where Android lists Quick Share peers, macOS/Windows list nearby devices).
 ///
-/// Android resolves the share_plus adapter; the desktop arms and the reserved
-/// iOS Runner resolve **null**. Nullable instead of [_throwIosReserved] on
-/// purpose: the transcript reads this provider while building every bubble, so
-/// a throw over one optional affordance would take the whole page down.
+/// Every arm with a share_plus implementation binds the adapter (Android,
+/// macOS, Windows); only the reserved iOS Runner resolves **null**. Nullable
+/// instead of [_throwIosReserved] on purpose: the transcript reads this
+/// provider while building every bubble, so a throw over one optional
+/// affordance would take the whole page down.
 final nearbyShareProvider = Provider<NearbyShare?>((ref) {
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    return const SharePlusNearbyShare();
-  }
-  return null;
+  if (defaultTargetPlatform == TargetPlatform.iOS) return null;
+  return const SharePlusNearbyShare();
 });

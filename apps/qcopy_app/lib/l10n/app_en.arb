@@ -777,9 +777,9 @@
   "@itemDeleteAction": {
     "description": "Context-menu action deleting an item."
   },
-  "itemShareAction": "Share to nearby",
+  "itemShareAction": "Share nearby",
   "@itemShareAction": {
-    "description": "File-card / context-menu action handing the clip to the OS near-field share surface (Android Quick Share, iOS AirDrop)."
+    "description": "File-card button / context-menu tile handing the clip to the OS near-field share surface (Android Quick Share, iOS AirDrop). Short enough to sit beside Download on the file card."
   },
   "menuCancel": "Cancel",
   "@menuCancel": {

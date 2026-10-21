@@ -397,22 +397,16 @@ void main() {
           isA<SharePlusNearbyShare>());
     });
 
-    test('desktop arms and the reserved iOS host resolve no surface', () {
+    test('only the reserved iOS host resolves no surface', () {
       // Nullable rather than the reserved UnimplementedError: the transcript
       // reads this provider while building every bubble, and a throw over one
       // optional affordance would take the whole page down.
-      for (final host in [
-        TargetPlatform.macOS,
-        TargetPlatform.windows,
-        TargetPlatform.iOS,
-      ]) {
-        debugDefaultTargetPlatformOverride = host;
-        final container = ProviderContainer();
-        addTearDown(container.dispose);
-        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-        expect(container.read(nearbyShareProvider), isNull, reason: '$host');
-      }
+      expect(container.read(nearbyShareProvider), isNull);
     });
   });
 }

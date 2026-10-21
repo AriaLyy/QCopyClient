@@ -377,14 +377,14 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         highlighted: _activeFocusHash == item.dedupHash,
         data: _bubbleData(l10n, item, downloads[item.dedupHash], preview),
         semanticLabel: _bubbleLabel(l10n, item, downloads[item.dedupHash]),
-        // Text bubbles route through onAction(copy) with the pulse; image /
-        // file bubbles open (download first when nothing is local).
-        onTap: () => _openItem(item, preview),
+        // Text bubbles route through onAction(copy) with the pulse; a FILE
+        // bubble opens its action sheet (打开 / 隔空分享 / 下载); an image
+        // bubble goes straight to the fullscreen viewer.
+        onTap: () => _tapBubble(l10n, item, preview),
         onLongPress: () => _openMenu(l10n, item),
         onAction: (action) => switch (action) {
           QCopyItemAction.copy => _copy(l10n, item),
           QCopyItemAction.download => unawaited(_downloadThenSaveAs(item)),
-          QCopyItemAction.share => unawaited(_shareItem(item)),
           QCopyItemAction.cancel => unawaited(
               ref.read(mobileDownloadServiceProvider).cancel(item),
             ),
@@ -447,12 +447,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             DownloadStatus.queued || DownloadStatus.done => null,
           }
         : null;
-    // Near-field share (Quick Share) rides the file card's control slot. It
-    // stays hidden while bytes are in flight — there is nothing local to hand
-    // the OS until the transfer settles.
-    final atRest = download == null ||
-        (download.status != DownloadStatus.running &&
-            download.status != DownloadStatus.queued);
     return QCopyItemRowData(
       type: item.type,
       primary: label,
@@ -472,9 +466,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       imageLabel: label.isEmpty ? null : label,
       status: status,
       primaryAction: primaryAction,
-      actions: {
-        if (isFile && atRest && _canShareNearby) QCopyItemAction.share,
-      },
     );
   }
 
@@ -582,8 +573,25 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  /// 点击文件 / 图片：图片 → 全屏查看器（会话内左右翻页 + 双指缩放，不再
-  /// 跳系统相册）；其它文件 → 系统默认程序打开（一次点击完成，无需二次操作）。
+  /// 点击气泡的分流（2026-10-21 交互定稿）：文件 → 弹操作菜单，「打开 /
+  /// 隔空分享 / 下载」都在那一次点击之后；看得见图的那一类（图片，以及带图片
+  /// 预览的图片型文件卡）→ 应用内全屏查看器，不弹菜单。文本由共享行自己走
+  /// onAction(copy)。
+  void _tapBubble(AppLocalizations l10n, RecentItem item, List<int>? preview) {
+    final showsPicture =
+        preview != null && preview.isNotEmpty && isImageShapedClip(item);
+    final isPlainFile = (item.type == ClipItemType.fileSmall ||
+            item.type == ClipItemType.fileLarge) &&
+        !showsPicture;
+    if (isPlainFile) {
+      unawaited(_openMenu(l10n, item));
+      return;
+    }
+    unawaited(_openItem(item, preview));
+  }
+
+  /// 打开（菜单项 / 图片分流）：图片 → 全屏查看器（会话内左右翻页 + 双指缩放，
+  /// 不再跳系统相册）；其它文件 → 系统默认程序打开。
   ///
   /// Inline content (image previews) resolves straight from the local cache; a
   /// file that was never downloaded is fetched first and opens the moment it
@@ -617,9 +625,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// 本会话的图片画廊：聊天顺序（旧 → 新），字节由 [bubblePreviewProvider]
   /// 解析，查看器内没拉到的那张可以就地补拉。
   Future<void> _showImageViewer(RecentItem initial) async {
-    final items =
-        ref.read(assistantNotifierProvider).valueOrNull?.items ??
-            const <RecentItem>[];
+    final items = ref.read(assistantNotifierProvider).valueOrNull?.items ??
+        const <RecentItem>[];
     final images = [
       for (final item in items)
         if (isImageShapedClip(item)) item,
@@ -677,8 +684,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     // Resolved before the waits: dispose() releases a pending waiter, and `ref`
     // is off-limits once the page is gone.
     final openClip = ref.read(openClipProvider);
-    final path =
-        await _downloadToLocalPath(item, timeout: _downloadWaitWindow);
+    final path = await _downloadToLocalPath(item, timeout: _downloadWaitWindow);
     var ok = false;
     if (path != null) {
       try {
@@ -735,14 +741,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// bytes under it. The OS reports nothing about the recipient's choice, so a
   /// presented sheet is as far as the feedback goes; success stays unannounced.
   Future<void> _shareItem(RecentItem item) async {
-    if (_shareInFlight) return; // one sheet at a time (a second call tears the first down)
+    // One sheet at a time: a second pending share_plus call tears the first
+    // one down and reports it as a failure.
+    if (_shareInFlight) return;
     _shareInFlight = true;
     try {
       // Both seams resolve before the waits: `ref` is off-limits after a
       // dispose, and the download wait below is exactly what dispose releases.
       final share = ref.read(nearbyShareProvider);
       final openClip = ref.read(openClipProvider);
-      if (share == null) return; // no surface on this host — the affordance hides too
+      // No surface on this host — the sheet does not offer the tile either.
+      if (share == null) return;
       final name = _displayName(item);
       final service = ref.read(mobileDownloadServiceProvider);
       final path = await service.localPath(item) ??
@@ -794,58 +803,85 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
+  /// The clip's action sheet — what a tap on a file bubble (or a long-press on
+  /// any bubble) offers. 打开 / 隔空分享 / 下载 lead for files so the near-field
+  /// hand-off is one tap from the transcript, not a gesture to be discovered.
   Future<void> _openMenu(AppLocalizations l10n, RecentItem item) {
     final notifier = ref.read(assistantNotifierProvider.notifier);
+    final isFile = item.type == ClipItemType.fileSmall ||
+        item.type == ClipItemType.fileLarge;
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      // A file clip carries five tiles, which overflows the sheet's 9/16
+      // height cap on a short screen — let it scroll instead.
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(
-              leading:
-                  Icon(item.pinned ? Icons.push_pin : Icons.push_pin_outlined),
-              title:
-                  Text(item.pinned ? l10n.itemUnpinAction : l10n.itemPinAction),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                unawaited(notifier.togglePin(item));
-              },
-            ),
-            if (item.type == ClipItemType.text)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isFile)
+                ListTile(
+                  leading: const Icon(Icons.open_in_new),
+                  title: Text(l10n.fileListButtonOpen),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_openItem(item, null));
+                  },
+                ),
+              if (item.type != ClipItemType.text && _canShareNearby)
+                ListTile(
+                  leading: const Icon(Icons.ios_share),
+                  title: Text(l10n.itemShareAction),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_shareItem(item));
+                  },
+                ),
+              if (isFile)
+                ListTile(
+                  leading: const Icon(Icons.download),
+                  title: Text(l10n.itemFileDownload),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_downloadThenSaveAs(item));
+                  },
+                ),
               ListTile(
-                leading: const Icon(Icons.content_copy),
-                title: Text(l10n.itemCopyAction),
+                leading: Icon(
+                    item.pinned ? Icons.push_pin : Icons.push_pin_outlined),
+                title: Text(
+                    item.pinned ? l10n.itemUnpinAction : l10n.itemPinAction),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _copy(l10n, item);
+                  unawaited(notifier.togglePin(item));
                 },
               ),
-            if (item.type != ClipItemType.text && _canShareNearby)
+              if (item.type == ClipItemType.text)
+                ListTile(
+                  leading: const Icon(Icons.content_copy),
+                  title: Text(l10n.itemCopyAction),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _copy(l10n, item);
+                  },
+                ),
               ListTile(
-                leading: const Icon(Icons.ios_share),
-                title: Text(l10n.itemShareAction),
+                leading: const Icon(Icons.delete_outline),
+                title: Text(l10n.itemDeleteAction),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  unawaited(_shareItem(item));
+                  _delete(l10n, item);
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: Text(l10n.itemDeleteAction),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _delete(l10n, item);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.close),
-              title: Text(l10n.menuCancel),
-              onTap: () => Navigator.of(sheetContext).pop(),
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.close),
+                title: Text(l10n.menuCancel),
+                onTap: () => Navigator.of(sheetContext).pop(),
+              ),
+            ],
+          ),
         ),
       ),
     );
