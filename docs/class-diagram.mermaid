@@ -1,0 +1,176 @@
+%% QCopy 方案 E · 类图（架构文档 arch-e-implementation-2026-10.md §5 提取）
+classDiagram
+    %% ===== 路由与外壳层 =====
+    class QCopyApp {
+        +build(ctx, ref) Widget
+        -$buildApp(desktop, ref) MaterialApp
+    }
+    class ShellRouteTracker {
+        <<ChangeNotifier>>
+        +topRouteName String?
+        +didPush(route, prev) void
+        +didPop(route, prev) void
+        +notifyListeners() void
+    }
+    class QCopyDesktopShell {
+        -_mode QCopyShellMode
+        +build(ctx) Widget
+    }
+    class ShellNavRail {
+        +width double
+        +selected ShellTab?
+        +onSelect(ShellTab) void
+        +chatCount int
+        +fileCount int
+    }
+    class ShellPairingCard {
+        +hubName String
+        +hubAddress String
+        +fingerprint8 String
+        +verifyResult VerifyState
+        +terminalCount int?
+    }
+    class ShellSyncStatus {
+        +onlineN int
+        +offlineN int
+    }
+    class QCopyShellMode {
+        <<enumeration>>
+        none
+        iconRail
+        tablet
+        desktop
+    }
+    class QCopyShellScope {
+        <<InheritedWidget>>
+        +mode QCopyShellMode
+        +maybeOf(ctx) QCopyShellScope?
+    }
+    class ShellTab {
+        <<enumeration>>
+        chat
+        files
+        settings
+    }
+
+    QCopyApp *-- ShellRouteTracker : navigatorObservers
+    QCopyApp --> QCopyDesktopShell : builder 包裹 Navigator
+    QCopyDesktopShell *-- ShellNavRail : mode != none
+    QCopyDesktopShell *-- QCopyShellScope : 注入子树
+    ShellNavRail --> ShellPairingCard : 五件套④
+    ShellNavRail --> ShellSyncStatus : 五件套⑤
+    ShellNavRail --> ShellTab : 选中项
+    QCopyDesktopShell ..> QCopyShellMode : resolveShellMode(width, host)
+    ShellNavRail ..> ShellRouteTracker : AnimatedBuilder 监听选中态
+
+    %% ===== 主题与 token =====
+    class QCopyStyleProfile {
+        <<ThemeExtension>>
+        +family QCopyStyleFamily
+        +width double
+        +density QCopyAdaptiveDensity
+        +showsRail bool
+        +bubbleMaxWidth double «派生: clamp(0.72w, 280, 600)»
+        +selectionIndicatorWidth double
+    }
+    class QCopyShellDimens {
+        <<abstract final>>
+        railDesktopWidth = 236
+        railTabletWidth = 212
+        railIconWidth = 72
+        panelHeightRatio = 0.58
+        panelHeightRatioTablet = 0.64
+        previewPushRatio = 0.5
+        previewCoverRatio = 0.64
+        panelStageSize = 1080x760
+    }
+    QCopyStyleProfile ..> QCopyShellScope : showsRail 读取
+    QCopyStyleProfile ..> QCopyShellDimens : 尺寸来源
+
+    %% ===== 共享上下文菜单 =====
+    class ClipItemAction {
+        <<enumeration>>
+        open
+        shareNearby
+        download
+        togglePin
+        copyText
+        delete
+    }
+    class ClipItemActionHandlers {
+        +onOpen(RecentItem) Future
+        +onShareNearby(RecentItem) Future
+        +onDownload(RecentItem) Future
+        +onTogglePin(RecentItem) Future
+        +onCopyText(RecentItem) void
+        +onDelete(RecentItem) Future
+    }
+    class QCopyContextMenu {
+        +showClipItemMenu(ctx, item, handlers, l10n) Future
+        -_actions List~ClipItemAction~
+    }
+    QCopyContextMenu ..> ClipItemAction : clipItemActionsFor(type, canShare)
+    QCopyContextMenu --> ClipItemActionHandlers : 执行回调
+    QCopyContextMenu ..> isDesktopHostProvider : 菜单/工作表分流
+
+    %% ===== 聊天页 =====
+    class AssistantPage {
+        -$openMenu(l10n, item) «改调 showClipItemMenu»
+        -$downloadThenSaveAs(item) «注入 handlers»
+        -$shareItem(item) «注入 handlers»
+    }
+    class AssistantInputBar {
+        +onSend(String) «Enter 上传到中枢»
+        +onSendImages(List~PickedFile~)
+        +onSendFiles(List~PickedFile~)
+        -$pickFiles() «「文件」按钮»
+    }
+    AssistantPage ..> QCopyContextMenu : 右键/长按
+    AssistantPage --> ClipItemActionHandlers : 提供
+
+    %% ===== 文件页 =====
+    class FileListPage {
+        +selectedHash StateProvider~String?~
+        -$openPreview(item) «桌面推挤/平板覆盖»
+    }
+    class FileTable {
+        +columns List~FileColumn~
+        +onRowTap(RecentItem) void
+        +onRowSecondaryTap(item, offset) void
+    }
+    class FilePreviewPane {
+        +item RecentItem
+        +onClose() void
+        +hostMode push|cover
+    }
+    FileListPage *-- FileTable
+    FileListPage *-- FilePreviewPane
+    FileTable ..> QCopyContextMenu : 右键
+    FileTable ..> ClipItemActionHandlers : 注入
+
+    %% ===== Ctrl+K 汇总面板 =====
+    class SummaryPanelPage {
+        +onClose() void
+        +onCopied() void
+        -$onKey(event) «←→/Enter/Ctrl+Enter/Del/Esc»
+        -$heightRatio() 0.58/0.64
+    }
+    class SummaryCard {
+        +item RecentItem
+        +selected bool
+        -_typeBandColor() «fileKind 三色»
+    }
+    class SummaryPanelState {
+        +typeTab PanelTab
+        +terminalFilter String?
+        +cursor int
+    }
+    class WindowIntentShell {
+        -$onIntent(intent) «popup: 存尺寸→1080x760→恢复»
+    }
+    SummaryPanelPage *-- SummaryCard : 横向卡片流
+    SummaryPanelPage --> SummaryPanelState : 本页 UI 态
+    SummaryPanelPage ..> clipHistoryNotifierProvider : selectAndCopy/togglePin/delete
+    SummaryPanelPage ..> QCopyContextMenu : 右键卡片
+    WindowIntentShell ..> SummaryPanelPage : pushNamed(Routes.history)
+    QCopyApp *-- WindowIntentShell : builder 链

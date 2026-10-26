@@ -15,6 +15,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_notifier/local_notifier.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:qcopy_app/core/di/debug_log.dart';
@@ -25,12 +26,15 @@ import 'package:qcopy_app/core/di/sync_providers.dart'
 import 'package:qcopy_app/core/router/app.dart'
     show QCopyApp, appNavigatorKey, shellRouteTracker;
 import 'package:qcopy_app/core/router/routes.dart' show Routes;
+import 'package:qcopy_app/platform/desktop/windows_start_menu_shortcut.dart';
 import 'package:qcopy_app/services/window_preferences.dart'
     show minimizeToTraySetting;
 
-/// Default window size for the boot window. Real surfaces (history popup,
-/// settings, files) manage their own geometry.
-const Size _kDefaultWindowSize = Size(480, 320);
+/// Default window size for the boot window. Sized to land on the desktop
+/// shell band (>= 1000) so the two-pane frame is visible from the first
+/// launch; real surfaces (history panel, settings, files) manage their own
+/// geometry.
+const Size _kDefaultWindowSize = Size(1180, 760);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +94,16 @@ Future<void> _initDesktopWindow() async {
 /// code path.
 Future<void> _initDesktopNotifier() async {
   try {
+    if (Platform.isWindows) {
+      // The shortcut carries the AUMID the taskbar/Toast identity resolves
+      // through; a stale one (exe moved/renamed) must go before the plugin's
+      // requireCreate pass so it is rebuilt against THIS exe.
+      await WindowsStartMenuShortcut(
+        appName: 'QCopy',
+        currentExePath: Platform.resolvedExecutable,
+        resolveBaseDir: getApplicationSupportDirectory,
+      ).ensureTargetsCurrentExe();
+    }
     await localNotifier.setup(appName: 'QCopy');
     logPipeline('boot', 'windows toast centre initialised');
   } catch (e, st) {

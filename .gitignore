@@ -24,3 +24,12 @@ apps/qcopy_miniprogram/dist/
 # Staged FFI build artifacts (tool/build_spake2.sh output)
 apps/qcopy_app/native/
 native/**/target/
+
+# 本地工具与会话产物（不入库；finish-pr.sh 内含 Gitea 令牌，勿提交）
+node_modules/
+.siyuan_tmp/
+.workbuddy/
+finish-pr.sh
+pr*.json
+pr*-body.md
+run-android-out.log

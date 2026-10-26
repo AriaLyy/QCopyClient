@@ -10,19 +10,24 @@
 /// Status source: the kernel `connectionStatusStreamProvider` (overridden
 /// at app startup with the live session stream — see
 /// `connectionStatusOverrides`). Detail values come from
-/// [connectionDetailProvider], filled by the app-startup wiring (T-37);
-/// until then rows show em-dash placeholders.
+/// [connectionDetailProvider], derived from the T-37 startup slots; unpaired
+/// rows show em-dash placeholders.
 library;
 
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show
+        loadedLocalStoreProvider,
+        loadedSessionConfigProvider,
+        syncSessionProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Non-status connection facts shown in the detail drawer.
 class ConnectionDetail {
-  /// Creates a detail snapshot; every field optional pre-wiring.
+  /// Creates a detail snapshot; unpaired fields stay null (em-dash rows).
   const ConnectionDetail({this.hubAddress, this.deviceId, this.queuedCount});
 
   /// Hub `host:port` the session dials.
@@ -35,11 +40,26 @@ class ConnectionDetail {
   final int? queuedCount;
 }
 
-/// Detail drawer facts; the app-startup wiring (T-37) binds this to the
-/// session config + offline queue. Default: all unknown (em-dash rows).
-final connectionDetailProvider = Provider<ConnectionDetail>(
-  (ref) => const ConnectionDetail(),
-);
+/// Detail drawer facts, derived from the T-37 startup slots: the loaded
+/// session config (hub `host:port` + device id) and the session's offline
+/// queue depth. Config slot empty (unpaired / bootstrap pending) → all
+/// unknown (em-dash rows); local store missing → config facts without a
+/// queue count, so the strip keeps rendering (progressive degradation).
+final connectionDetailProvider = Provider<ConnectionDetail>((ref) {
+  final config = ref.watch(loadedSessionConfigProvider);
+  if (config == null) return const ConnectionDetail();
+  // The queue depth is a plain getter on the session, so re-derive on every
+  // status emission (state flips, reconnect attempts) — this is what keeps
+  // the count following enqueue/drain instead of freezing at first read.
+  ref.watch(liveConnectionStatusProvider);
+  final store = ref.watch(loadedLocalStoreProvider);
+  return ConnectionDetail(
+    hubAddress: '${config.host}:${config.port}',
+    deviceId: config.deviceId,
+    queuedCount:
+        store == null ? null : ref.watch(syncSessionProvider).pendingQueueLength,
+  );
+});
 
 /// Live status snapshots (wraps the kernel provider so the widget reads an
 /// [AsyncValue] instead of subscribing by hand).
@@ -316,9 +336,14 @@ class _ConnectionDetailSheet extends ConsumerWidget {
               child: Text(l10n.drawerRepair),
             ),
             const SizedBox(height: QCopySpacing.space2),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.drawerClose),
+            // Content-sized, centered: a stretched TextButton paints its
+            // hover/focus overlay across the full sheet width — reads as a
+            // broken wide button (desktop pointer UX).
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l10n.drawerClose),
+              ),
             ),
           ],
         ),
@@ -347,12 +372,17 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ],
-        Text(
-          value,
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontFamily: QCopyTypography.monoFontFamily,
-            color: theme.colorScheme.onSurface,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        // Flexible, right-aligned: long facts (device UUID, mDNS host) must
+        // wrap on narrow windows instead of overflowing the row.
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontFamily: QCopyTypography.monoFontFamily,
+              color: theme.colorScheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],

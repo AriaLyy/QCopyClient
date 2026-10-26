@@ -96,6 +96,103 @@ class QCopyTileActionButton extends StatelessWidget {
   }
 }
 
+/// Leading kind chip: a tinted square carrying the kind glyph (or, for
+/// unknown file kinds, the uppercase extension).
+///
+/// One implementation for every list surface — the chat row's leading box and
+/// the files table's name cell both use it, so the tint recipe
+/// ([QCopyAlpha.faint] / [QCopyAlpha.soft] over [color]) cannot drift.
+class QCopyKindChip extends StatelessWidget {
+  /// Constructs the chip.
+  const QCopyKindChip({
+    required this.size,
+    required this.icon,
+    required this.color,
+    this.badge = '',
+    this.glyphSize = QCopyIconSize.md,
+    this.radius,
+    super.key,
+  });
+
+  /// Edge length of the square.
+  final double size;
+
+  /// Glyph shown when there is no [badge].
+  final IconData icon;
+
+  /// Kind colour — also the tint source for the chip background.
+  final Color color;
+
+  /// Mono extension label ('ZIP'), rendered instead of [icon] when set.
+  final String badge;
+
+  /// Glyph size inside the chip.
+  final double glyphSize;
+
+  /// Corner radius; defaults to the profile's control radius.
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = QCopyStyleProfile.of(context);
+    final isLight = theme.brightness == Brightness.light;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        // Tone-container ramp (tokens §5.1): lighter wash in light mode.
+        color: color.withValues(
+          alpha: isLight ? QCopyAlpha.faint : QCopyAlpha.soft,
+        ),
+        borderRadius: BorderRadius.circular(radius ?? style.controlRadius),
+      ),
+      child: badge.isNotEmpty
+          ? Text(
+              badge,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontFamily: QCopyTypography.monoFontFamily,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+                color: color,
+              ),
+            )
+          : Icon(icon, size: glyphSize, color: color),
+    );
+  }
+}
+
+/// Keyboard hint chip ('Ctrl K') parked at the trailing edge of a search
+/// field — F 预览① carries it in the rail field and the files toolbar alike.
+class QCopyKeyHint extends StatelessWidget {
+  /// Constructs the chip.
+  const QCopyKeyHint({required this.label, super.key});
+
+  /// The shortcut label (already localized; 'Ctrl K' in both locales).
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space1),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(QCopyRadius.xs),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: 10.5,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
 /// Two-line tile copy: primary line (title-sm, mono when carrying a
 /// filename/address) + secondary metadata line.
 class QCopyTileBody extends StatelessWidget {

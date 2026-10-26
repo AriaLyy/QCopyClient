@@ -26,6 +26,7 @@ import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:window_manager/window_manager.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show sessionEventsProvider;
+import 'package:qcopy_app/core/shell/shell_scaffold.dart';
 import 'package:qcopy_app/services/sync_session.dart'
     show SessionKeyUnavailable, SessionRevoked;
 import 'package:qcopy_app/core/di/share_providers.dart'
@@ -77,7 +78,19 @@ final appNavigatorKey = GlobalKey<NavigatorState>();
 final shellRouteTracker = ShellRouteTracker();
 
 /// The route-stack observer behind [shellRouteTracker].
-class ShellRouteTracker extends NavigatorObserver {
+///
+/// Scheme E (2026-10): the observer is also a [ChangeNotifier] — every stack
+/// mutation notifies, and the shell rail derives its selected tab from
+/// [topRouteName] through it (no shadow selection state: pairing / revoked /
+/// history surfaces automatically clear the rail).
+///
+/// Notifications are DEFERRED to the end of the frame: `didPush`/`didPop`
+/// fire while the Navigator is mid-build (initial-route mount, the startup
+/// gate's redirect), and a listener calling markNeedsBuild in that window is
+/// a framework assertion. Post-frame delivery keeps the rail exactly one
+/// frame behind the stack — invisible at 60fps, and `ensureVisualUpdate`
+/// guarantees the follow-up frame for out-of-frame intents (tray/hotkey).
+class ShellRouteTracker extends NavigatorObserver with ChangeNotifier {
   final List<Route<dynamic>> _stack = <Route<dynamic>>[];
 
   /// Name of the topmost route, or null while no route is mounted.
@@ -86,22 +99,32 @@ class ShellRouteTracker extends NavigatorObserver {
   int _lastIndexOf(Route<dynamic> route) =>
       _stack.lastIndexWhere((r) => identical(r, route));
 
+  void _scheduleNotify() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (hasListeners) notifyListeners();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _stack.removeWhere((r) => !identical(r.navigator, route.navigator));
     _stack.add(route);
+    _scheduleNotify();
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     final index = _lastIndexOf(route);
     if (index >= 0) _stack.removeAt(index);
+    _scheduleNotify();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     final index = _lastIndexOf(route);
     if (index >= 0) _stack.removeAt(index);
+    _scheduleNotify();
   }
 
   @override
@@ -113,6 +136,7 @@ class ShellRouteTracker extends NavigatorObserver {
     } else {
       _stack[index] = newRoute;
     }
+    _scheduleNotify();
   }
 }
 
@@ -203,15 +227,24 @@ class QCopyApp extends ConsumerWidget {
       // The assistant search popup is a SmartDialog, which needs its host
       // mounted above the Navigator (and below Localizations/Theme, which is
       // exactly where MaterialApp.builder runs).
+      //
+      // Scheme E: the persistent two-pane shell wraps the Navigator INSIDE
+      // the window-intent layer — tray/hotkey intents keep working over the
+      // shell, and the shell passes through untouched below the 480 band.
       builder: FlutterSmartDialog.init(
         builder: (context, child) {
           _scheduleNotificationLabelSync(context, ref);
           return WindowIntentShell(
             navigatorKey: appNavigatorKey,
-            child: NotificationTapRouter(
+            child: QCopyDesktopShell(
+              routeListenable: shellRouteTracker,
+              topRouteName: () => shellRouteTracker.topRouteName,
               navigatorKey: appNavigatorKey,
-              child:
-                  BroadcastToastHost(child: child ?? const SizedBox.shrink()),
+              child: NotificationTapRouter(
+                navigatorKey: appNavigatorKey,
+                child:
+                    BroadcastToastHost(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           );
         },

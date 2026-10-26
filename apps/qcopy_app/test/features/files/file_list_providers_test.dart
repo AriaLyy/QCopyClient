@@ -16,6 +16,8 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show clipLedgerProvider, loadedLocalStoreProvider;
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
@@ -603,6 +605,80 @@ void main() {
       // Optimistic local delete stands; the remote send failed fast.
       expect(store.items.map((i) => i.dedupHash), ['f2']);
       expect(c.read(fileListNotifierProvider).requireValue.fileItems.length, 1);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Bug 7 (2026-10): the file list must follow the clip ledger live
+  // -----------------------------------------------------------------------
+
+  group('FileListNotifier (ledger live feed)', () {
+    ProviderContainer _ledgerContainer(_FakeLocalStore store) {
+      final c = ProviderContainer(
+        overrides: [
+          fileListLocalStoreProvider.overrideWithValue(store),
+          fileDownloadServiceProvider.overrideWithValue(_FakeDownloadService()),
+        ],
+      );
+      addTearDown(c.dispose);
+      // The ledger persists into the same store the list reads.
+      c.read(loadedLocalStoreProvider.notifier).state = store;
+      return c;
+    }
+
+    test('a landed zip joins the list without a reload (Bug 7)', () async {
+      final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
+      final c = _ledgerContainer(store);
+
+      await _read(c);
+      expect(
+        c.read(fileListNotifierProvider).requireValue.fileItems
+            .map((i) => i.dedupHash),
+        ['f1'],
+      );
+
+      // The watcher's own upload lands through the ledger — it used to reach
+      // the chat page only, so an uploaded zip never showed up here.
+      final zip = _fileLarge(
+        hash: 'zip1',
+        filename: 'archive.zip',
+        mime: 'application/zip',
+        serverTs: 4000,
+      );
+      await c.read(clipLedgerProvider).record(zip);
+      await Future<void>.delayed(Duration.zero);
+
+      final state = c.read(fileListNotifierProvider).requireValue;
+      expect(
+        state.fileItems.map((i) => i.dedupHash),
+        ['zip1', 'f1'],
+        reason: 'serverTs DESC: the fresh upload leads the list',
+      );
+      // The ledger already persisted it; the live merge is display-only.
+      expect(store.items.map((i) => i.dedupHash), contains('zip1'));
+    });
+
+    test('a landed text clip stays out of the file list', () async {
+      final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
+      final c = _ledgerContainer(store);
+
+      await _read(c);
+
+      await c.read(clipLedgerProvider).record(
+        RecentItem(
+          dedupHash: 't1',
+          type: ClipItemType.text,
+          payload: 'hello',
+          serverTs: 5000,
+          clientTs: 5000,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final state = c.read(fileListNotifierProvider).requireValue;
+      expect(state.fileItems.map((i) => i.dedupHash), ['f1'],
+          reason: 'text/image clips belong to the chat list, not this one');
+      expect(state.items.map((i) => i.dedupHash), isNot(contains('t1')));
     });
   });
 }

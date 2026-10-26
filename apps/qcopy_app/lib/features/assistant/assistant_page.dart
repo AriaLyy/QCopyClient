@@ -9,11 +9,18 @@
 /// notification-tap focus) + the A4 sending partition pinned above the
 /// composer + the chat composer (text field + "+" send-entry sheet + send).
 ///
-/// Search and filter moved into the AppBar (chat redesign): the search icon
-/// opens the SmartDialog search popup, the filter icon opens the type-filter
-/// dropdown — both keep the same notifier state, only the placement changed.
-/// The M-F06 connection state no longer takes its own row; the TitleBar
-/// leading slot carries the [ConnectionStatusDot].
+/// Phone band (shell `none`): the AppBar carries the connection dot
+/// (leading), the search icon, the type-filter dropdown and the settings
+/// icon — the full pre-shell chrome, zero drift.
+///
+/// Shell band (rail mounted): NO AppBar and NO top strip of any kind — the
+/// chat pane is exactly the bubble stream (A12 banner included) + composer,
+/// from the pane's very top edge down (B4 2026-11 user report). Search
+/// (P1-3) and settings are rail entries already, and the type filter has
+/// its entry in the Ctrl+K summary panel's type tabs, so nothing needs
+/// relocating: the desktop / tablet pane stays chrome-free. The M-F06
+/// connection state keeps its TitleBar leading slot on the phone band only
+/// — the rail brand row owns the dot on desktop / tablet (B3 dedup).
 library;
 
 import 'dart:async';
@@ -34,8 +41,11 @@ import 'package:qcopy_app/features/assistant/widgets/assistant_input_bar.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_placeholders.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
+import 'package:qcopy_app/presentation/shared/widgets/image_viewer_overlay.dart';
 import 'package:qcopy_app/presentation/shared/widgets/missed_files_banner.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
@@ -44,6 +54,8 @@ import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
+import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_context_menu.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Home page of the app: the chat-style file assistant (route `/assistant`).
@@ -163,55 +175,68 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     // not loaded → every bubble degrades to "other device" (left).
     final myDeviceId = ref.watch(myDeviceIdProvider);
 
+    // B3 (2026-11 user report): with the shell rail mounted, the rail brand
+    // row already carries the live status dot — a second one here duplicated
+    // it on desktop / tablet. The page keeps its own dot only when NO rail
+    // exists (shell `none`: phones and sub-480 windows, AC5 zero-regression).
+    // B4: the same rail presence removes the whole AppBar — hence the dot,
+    // search, filter and settings below all live strictly in the phone band.
+    final shellMode = QCopyShellScope.modeOf(context);
+    final hasRail = shellMode != QCopyShellMode.none;
+
     _consumeFocus(focusKey);
     return QCopyStyleScope.fluent(
       child: Scaffold(
-        appBar: AppBar(
-          // Chat redesign: the TitleBar carries no app wordmark — the
-          // connection state is the dot in the leading slot.
-          leading: ConnectionStatusDot(
-            onRetry: () {
-              // Session-level reconnect lands with the app-startup wiring
-              // (T-37); pull-to-refresh below remains the manual fallback.
-            },
-            onRepair: () =>
-                Navigator.of(context).pushNamed(Routes.pairingGuide),
-          ),
-          actions: [
-            Semantics(
-              label: l10n.assistantSearchTooltip,
-              button: true,
-              child: IconButton(
-                key: const Key('assistant_search_toggle'),
-                icon: const Icon(Icons.search),
-                tooltip: l10n.assistantSearchTooltip,
-                onPressed: _openSearchDialog,
+        // Shell band: NO AppBar at all — `null` lets the body take the full
+        // pane height (no empty title strip above the bubbles). The phone
+        // band keeps the full legacy AppBar, untouched.
+        appBar: hasRail
+            ? null
+            : AppBar(
+                // Chat redesign: the TitleBar carries no app wordmark — the
+                // connection state is the dot in the leading slot (phone
+                // band only; the rail brand row owns it once a rail is
+                // mounted).
+                leading: ConnectionStatusDot(
+                  onRetry: () {
+                    // Session-level reconnect lands with the app-startup
+                    // wiring (T-37); pull-to-refresh below remains the
+                    // manual fallback.
+                  },
+                  onRepair: () =>
+                      Navigator.of(context).pushNamed(Routes.pairingGuide),
+                ),
+                actions: [
+                  Semantics(
+                    label: l10n.assistantSearchTooltip,
+                    button: true,
+                    child: IconButton(
+                      key: const Key('assistant_search_toggle'),
+                      icon: const Icon(Icons.search),
+                      tooltip: l10n.assistantSearchTooltip,
+                      onPressed: _openSearchDialog,
+                    ),
+                  ),
+                  // The type filter is a phone-band AppBar action only: the
+                  // shell band (desktop / tablet) keeps its chat pane
+                  // chrome-free, and filtering there is reachable through the
+                  // Ctrl+K summary panel's type tabs.
+                  AssistantFilterDropdown(
+                    filter: assistantData?.filter ?? AssistantFilter.all,
+                    onSelected: _applyFilter,
+                  ),
+                  Semantics(
+                    label: l10n.assistantSettingsTooltip,
+                    button: true,
+                    child: IconButton(
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: l10n.assistantSettingsTooltip,
+                      onPressed: () =>
+                          Navigator.of(context).pushNamed(Routes.settings),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            AssistantFilterDropdown(
-              filter: assistantData?.filter ?? AssistantFilter.all,
-              onSelected: (next) {
-                final current =
-                    ref.read(assistantNotifierProvider).valueOrNull?.filter;
-                if (current != null && next != current) {
-                  ref
-                      .read(assistantNotifierProvider.notifier)
-                      .applyFilter(next);
-                }
-              },
-            ),
-            Semantics(
-              label: l10n.assistantSettingsTooltip,
-              button: true,
-              child: IconButton(
-                icon: const Icon(Icons.settings_outlined),
-                tooltip: l10n.assistantSettingsTooltip,
-                onPressed: () =>
-                    Navigator.of(context).pushNamed(Routes.settings),
-              ),
-            ),
-          ],
-        ),
         body: Column(
           children: [
             const MissedFilesBanner(),
@@ -261,6 +286,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         ),
       ),
     );
+  }
+
+  /// 类型筛选: hands a dropdown choice to the shared notifier — the one
+  /// filter state the stream, the empty / no-results placeholders and the
+  /// Ctrl+K summary panel's tabs all read, so the surfaces can never
+  /// disagree. A no-op while the stream is still loading (nothing to
+  /// narrow) and for the already-active option.
+  void _applyFilter(AssistantFilter next) {
+    final current = ref.read(assistantNotifierProvider).valueOrNull?.filter;
+    if (current != null && next != current) {
+      ref.read(assistantNotifierProvider.notifier).applyFilter(next);
+    }
   }
 
   Widget _buildStream(
@@ -381,7 +418,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         // bubble opens its action sheet (打开 / 隔空分享 / 下载); an image
         // bubble goes straight to the fullscreen viewer.
         onTap: () => _tapBubble(l10n, item, preview),
-        onLongPress: () => _openMenu(l10n, item),
+        onLongPress: (position) => _openMenu(l10n, item, position),
         onAction: (action) => switch (action) {
           QCopyItemAction.copy => _copy(l10n, item),
           QCopyItemAction.download => unawaited(_downloadThenSaveAs(item)),
@@ -584,7 +621,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             item.type == ClipItemType.fileLarge) &&
         !showsPicture;
     if (isPlainFile) {
-      unawaited(_openMenu(l10n, item));
+      // No pointer position on the tap route: the desktop menu falls back
+      // to its centred placement (AC17's cursor anchor applies to the
+      // pointer routes — long-press / right-click, which carry a position).
+      unawaited(_openMenu(l10n, item, null));
       return;
     }
     unawaited(_openItem(item, preview));
@@ -632,7 +672,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         if (isImageShapedClip(item)) item,
     ];
     if (images.isEmpty) return;
-    await showImageViewer(
+    // rail 档走全应用蒙层（盖住左 rail），手机档仍是全屏路由（需求 4）。
+    await showAppImageViewer(
       context,
       entries: [
         for (final item in images)
@@ -725,10 +766,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   // -- Near-field share (AirDrop equivalent) ---------------------------------
 
-  /// Whether this host offers a system near-field share surface at all
-  /// (platform-constant; the desktop arms resolve null).
-  bool get _canShareNearby => ref.read(nearbyShareProvider) != null;
-
   /// 隔空分享: hands the clip to the OS share sheet, which is where Android's
   /// Quick Share lists the devices physically nearby (and where iOS AirDrop
   /// will live). This is the exit for a device the hub has never met — QCopy's
@@ -803,86 +840,36 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  /// The clip's action sheet — what a tap on a file bubble (or a long-press on
-  /// any bubble) offers. 打开 / 隔空分享 / 下载 lead for files so the near-field
-  /// hand-off is one tap from the transcript, not a gesture to be discovered.
-  Future<void> _openMenu(AppLocalizations l10n, RecentItem item) {
+  /// The clip's context menu — what a tap on a file bubble (or a long-press /
+  /// right-click on any bubble) offers. The action set is the SHARED one
+  /// (P0-6): desktop hosts get a cursor-positioned menu, touch hosts the
+  /// bottom sheet, both rendering `clipItemActionsFor` so the chat, the file
+  /// table and the summary panel can never drift apart. [position] is the
+  /// global pointer position (AC17: the desktop menu anchors at the cursor;
+  /// touch hosts ignore it). Null on the tap route — no pointer position
+  /// there, the menu uses the centred fallback.
+  Future<void> _openMenu(
+    AppLocalizations l10n,
+    RecentItem item,
+    Offset? position,
+  ) {
     final notifier = ref.read(assistantNotifierProvider.notifier);
-    final isFile = item.type == ClipItemType.fileSmall ||
-        item.type == ClipItemType.fileLarge;
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      // A file clip carries five tiles, which overflows the sheet's 9/16
-      // height cap on a short screen — let it scroll instead.
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (isFile)
-                ListTile(
-                  leading: const Icon(Icons.open_in_new),
-                  title: Text(l10n.fileListButtonOpen),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_openItem(item, null));
-                  },
-                ),
-              if (item.type != ClipItemType.text && _canShareNearby)
-                ListTile(
-                  leading: const Icon(Icons.ios_share),
-                  title: Text(l10n.itemShareAction),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_shareItem(item));
-                  },
-                ),
-              if (isFile)
-                ListTile(
-                  leading: const Icon(Icons.download),
-                  title: Text(l10n.itemFileDownload),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_downloadThenSaveAs(item));
-                  },
-                ),
-              ListTile(
-                leading: Icon(
-                    item.pinned ? Icons.push_pin : Icons.push_pin_outlined),
-                title: Text(
-                    item.pinned ? l10n.itemUnpinAction : l10n.itemPinAction),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(notifier.togglePin(item));
-                },
-              ),
-              if (item.type == ClipItemType.text)
-                ListTile(
-                  leading: const Icon(Icons.content_copy),
-                  title: Text(l10n.itemCopyAction),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _copy(l10n, item);
-                  },
-                ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: Text(l10n.itemDeleteAction),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _delete(l10n, item);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.close),
-                title: Text(l10n.menuCancel),
-                onTap: () => Navigator.of(sheetContext).pop(),
-              ),
-            ],
-          ),
-        ),
+    return showClipItemMenu(
+      context,
+      ref,
+      item: item,
+      position: position,
+      handlers: ClipItemActionHandlers(
+        onOpen: (_) => _openItem(item, null),
+        onShareNearby: (_) => _shareItem(item),
+        onDownload: (_) => _downloadThenSaveAs(item),
+        onTogglePin: (_) => notifier.togglePin(item),
+        onCopyText: (_) async {
+          _copy(l10n, item);
+        },
+        onDelete: (_) async {
+          _delete(l10n, item);
+        },
       ),
     );
   }

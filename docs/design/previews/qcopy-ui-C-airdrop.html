@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 桌面/平板 UI 重设计 · 方案 C · AirDrop 隔空投送面板</title>
+</head>
+<body style="margin:0">
+<div id="qroot" class="theme-light vp-desktop">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
+/* ===== 锚点：AirDrop / 隔空投送面板 — 单屏、无侧栏、无持久面板 ===== */
+#qroot{
+  --sans:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --page:#DDE3EC;
+  --canvas:#F7F8FA; --wash1:rgba(120,170,255,.30); --wash2:rgba(190,150,255,.22); --wash3:rgba(120,220,200,.16);
+  --tile:#FFFFFF; --tileHover:#FFFFFF; --hair:rgba(16,24,40,.07);
+  --ink:#0E141C; --meta:#6B7280; --meta2:#9AA3AF;
+  --accent:#2563EB; --accentSoft:#EAF1FE; --onAccent:#fff;
+  --ok:#22A06B; --warn:#C77700; --dgr:#D9414C; --violet:#7C5CF0;
+  --shadowS:0 1px 2px rgba(16,24,40,.05);
+  --shadowM:0 8px 24px rgba(16,24,40,.10);
+  --shadowL:0 22px 48px rgba(16,24,40,.16);
+  --scrim:rgba(16,22,32,.35);
+}
+#qroot.theme-dark{
+  --page:#06080C;
+  --canvas:#0C1016; --wash1:rgba(46,90,180,.30); --wash2:rgba(96,60,190,.22); --wash3:rgba(20,120,110,.16);
+  --tile:#161C25; --tileHover:#1A212C; --hair:rgba(255,255,255,.07);
+  --ink:#F2F5F9; --meta:#8A95A5; --meta2:#5F6B7B;
+  --accent:#4D8BF0; --accentSoft:#182233; --onAccent:#fff;
+  --ok:#3FBF85; --warn:#D89C4C; --dgr:#E8727C; --violet:#9C86F5;
+  --shadowS:0 1px 2px rgba(0,0,0,.4);
+  --shadowM:0 10px 28px rgba(0,0,0,.45);
+  --shadowL:0 24px 56px rgba(0,0,0,.6);
+  --scrim:rgba(2,4,8,.6);
+}
+#qroot{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:14px;min-height:100vh;-webkit-font-smoothing:antialiased;transition:background .2s}
+#qroot *{box-sizing:border-box}
+#qroot button{font-family:inherit;color:inherit}
+#qroot :focus-visible{outline:2.5px solid var(--accent);outline-offset:3px;border-radius:14px}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic.sm{width:16px;height:16px}
+
+/* ---------- 预览页外壳 ---------- */
+.pTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px 12px}
+.pTop h1{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.pTop .sub{margin:3px 0 0;font-size:11.5px;color:var(--meta);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.anchorTag{background:var(--accentSoft);color:var(--accent);font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+.pTr{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.seg{display:flex;background:var(--tile);border:1px solid var(--hair);border-radius:999px;padding:3px;gap:2px;box-shadow:var(--shadowS)}
+.seg button{border:none;background:transparent;padding:6px 13px;border-radius:999px;font-size:12px;color:var(--meta);cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600;transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--accent);color:var(--onAccent)}
+.stageOuter{padding:4px 16px;display:flex;justify-content:center}
+.stageHolder{position:relative;margin:0 auto}
+.stage{position:absolute;top:0;left:0;border-radius:18px;overflow:hidden;background:var(--canvas);
+  box-shadow:0 24px 60px rgba(8,18,30,.28),0 0 0 1px var(--hair);transform-origin:top left}
+
+/* ---------- 应用：单屏画布 ---------- */
+.air{position:absolute;inset:0;overflow:hidden;
+  background-color:var(--canvas);
+  background-image:
+    radial-gradient(58% 46% at 18% 8%,var(--wash1),transparent 62%),
+    radial-gradient(50% 44% at 86% 12%,var(--wash2),transparent 64%),
+    radial-gradient(62% 50% at 60% 100%,var(--wash3),transparent 66%);
+}
+.airInner{position:absolute;inset:0;display:flex;flex-direction:column;padding:26px 34px 22px}
+
+/* 顶部：极简单行 */
+.aTop{display:flex;align-items:center;gap:14px;flex:none}
+.wordmark{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.wordmark .mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;background:linear-gradient(150deg,#5B9BFF,#2563EB);box-shadow:var(--shadowS)}
+.wordmark .mark .ic{width:16px;height:16px;stroke-width:2}
+.chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:999px;background:var(--tile);border:1px solid var(--hair);box-shadow:var(--shadowS);font-size:13px;color:var(--meta)}
+.chip .ok{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(34,160,107,.16)}
+.aTop .sp{margin-left:auto}
+.ghost{width:36px;height:36px;border-radius:50%;border:none;background:transparent;color:var(--meta);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
+.ghost:hover{background:var(--tile);color:var(--ink);box-shadow:var(--shadowS)}
+
+/* 标题区 */
+.aHero{flex:none;margin:34px 0 26px}
+.aHero h2{margin:0;font-size:27px;font-weight:300;letter-spacing:-.02em;line-height:1.25}
+.aHero h2 b{font-weight:600}
+.aHero p{margin:9px 0 0;font-size:14.5px;color:var(--meta);font-weight:400}
+.aHero p .mono{font-family:var(--mono);font-size:13px}
+
+/* 设备卡片：AirDrop 的接收方 tiles */
+.devs{display:flex;gap:16px;flex-wrap:wrap;flex:none}
+.dev{width:170px;padding:22px 16px 18px;border-radius:22px;background:var(--tile);border:1px solid var(--hair);
+  box-shadow:var(--shadowM);display:flex;flex-direction:column;align-items:center;gap:11px;cursor:pointer;position:relative;
+  transition:transform .18s cubic-bezier(.2,.7,.3,1),box-shadow .18s}
+.dev:hover{transform:translateY(-4px);box-shadow:var(--shadowL)}
+.dev .av{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;color:#fff;position:relative}
+.dev .av .ic{width:26px;height:26px;stroke-width:1.6}
+.dev .av.g1{background:linear-gradient(150deg,#7FC4FF,#2563EB)}
+.dev .av.g2{background:linear-gradient(150deg,#B9A6FF,#6D28D9)}
+.dev .av.g3{background:linear-gradient(150deg,#8EE7C0,#0F9D58)}
+.dev .av.g4{background:linear-gradient(150deg,#FFC48A,#EA580C)}
+.dev .av.off{background:linear-gradient(150deg,#B6BEC9,#7A8593)}
+.dot{position:absolute;right:1px;bottom:1px;width:14px;height:14px;border-radius:50%;background:var(--ok);border:3px solid var(--tile)}
+.dot.off{background:var(--meta2)}
+.dev b{font-size:14px;font-weight:600;text-align:center;letter-spacing:-.005em}
+.dev span{font-size:12px;color:var(--meta);text-align:center;margin-top:-6px}
+.dev .pick{position:absolute;top:12px;right:12px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;opacity:0;transform:scale(.7);transition:.18s}
+.dev:hover .pick{opacity:1;transform:none}
+.pick .ic{width:14px;height:14px;stroke-width:2.6}
+.dev.me{background:transparent;border-style:dashed;box-shadow:none;cursor:default}
+.dev.me:hover{transform:none;box-shadow:none}
+.dev.me .av{background:transparent;color:var(--meta);border:1.5px dashed var(--meta2)}
+.dev.add{width:120px;justify-content:center;background:transparent;border:1.5px dashed var(--meta2);box-shadow:none;color:var(--meta);cursor:pointer;min-height:150px}
+.dev.add:hover{border-color:var(--accent);color:var(--accent);transform:none;box-shadow:none;background:var(--accentSoft)}
+.dev.add .plus{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:1.5px dashed currentColor}
+
+/* 拖放区 */
+.drop{margin-top:26px;flex:1;min-height:132px;border-radius:22px;border:1.5px dashed var(--meta2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:var(--meta);background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.10))}
+#qroot.theme-dark .drop{background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01))}
+.drop:hover,.drop.hot{border-color:var(--accent);color:var(--accent);background:var(--accentSoft)}
+.drop .ic{width:26px;height:26px}
+.drop b{font-size:15px;font-weight:500;letter-spacing:-.005em}
+.drop span{font-size:12.5px;color:var(--meta2)}
+.drop span kbd{font-family:var(--mono);font-size:11px;background:var(--tile);border:1px solid var(--hair);padding:1.5px 6px;border-radius:5px;color:var(--meta);box-shadow:var(--shadowS)}
+
+/* 最近内容：横向卡片流 */
+.recent{margin-top:26px;flex:none;min-height:0;display:flex;flex-direction:column}
+.rHead{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex:none}
+.rHead h3{margin:0;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--meta);text-transform:uppercase}
+.rHead .all{margin-left:auto;font-size:13px;color:var(--accent);font-weight:600;cursor:pointer;border:none;background:none}
+.rHead .all:hover{text-decoration:underline}
+.rStrip{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;flex:1;align-items:flex-start}
+.card{width:196px;flex:none;background:var(--tile);border:1px solid var(--hair);border-radius:16px;overflow:hidden;box-shadow:var(--shadowS);cursor:pointer;transition:transform .16s,box-shadow .16s}
+.card:hover{transform:translateY(-3px);box-shadow:var(--shadowM)}
+.cPrev{height:76px;display:flex;align-items:center;padding:0 12px;font-size:12px;color:var(--meta);line-height:1.45;overflow:hidden}
+.cPrev.mono{font-family:var(--mono);font-size:11px;color:var(--ink)}
+.cPrev.img{background:linear-gradient(150deg,#C9B7F5,#6D28D9);position:relative}
+.cPrev.img::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");mix-blend-mode:overlay;opacity:.5}
+.cPrev.img .ic{color:rgba(255,255,255,.75);width:22px;height:22px}
+.cPrev.doc{background:var(--accentSoft);color:var(--accent);font-weight:700;font-size:11.5px;letter-spacing:.04em}
+.cFoot{display:flex;align-items:center;gap:7px;padding:9px 12px 11px;border-top:1px solid var(--hair)}
+.cFoot b{font-size:12px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cFoot .t{font-size:11px;color:var(--meta2);font-variant-numeric:tabular-nums}
+.cFoot .d{width:18px;height:18px;border-radius:5px;display:grid;place-items:center}
+.cFoot .d .ic{width:11px;height:11px;stroke-width:2.2}
+.d.g1{background:var(--accentSoft);color:var(--accent)}
+.d.g2{background:rgba(124,92,240,.14);color:var(--violet)}
+.d.g3{background:rgba(15,157,88,.14);color:var(--ok)}
+.d.g4{background:rgba(234,88,12,.14);color:var(--warn)}
+
+/* 底部一行 */
+.aFoot{flex:none;display:flex;align-items:center;gap:14px;padding-top:16px;font-size:12.5px;color:var(--meta)}
+.aFoot .sep{width:1px;height:14px;background:var(--hair)}
+.aFoot .num{font-variant-numeric:tabular-nums}
+
+/* ---------- 平板 834×1116 ---------- */
+#qroot.vp-tablet .airInner{padding:22px 26px 20px}
+#qroot.vp-tablet .aHero{margin:26px 0 22px}
+#qroot.vp-tablet .aHero h2{font-size:24px}
+#qroot.vp-tablet .devs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+#qroot.vp-tablet .dev{width:auto}
+#qroot.vp-tablet .dev.add{grid-column:span 1;width:auto}
+#qroot.vp-tablet .drop{min-height:120px;margin-top:22px}
+#qroot.vp-tablet .card{width:186px}
+#qroot.vp-tablet .cPrev{height:80px}
+
+/* ---------- 说明 ---------- */
+.notes{max-width:1120px;margin:16px auto 0;padding:0 20px 8px}
+.nCard{background:var(--tile);border:1px solid var(--hair);border-radius:16px;padding:20px 22px;box-shadow:var(--shadowS)}
+.nHead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.nHead h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em}
+.nLead{margin:10px 0 16px;font-size:13px;line-height:1.85;color:var(--meta);max-width:80ch}
+.nGrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+@media (max-width:880px){.nGrid{grid-template-columns:1fr}}
+.nBlk h3{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--meta2)}
+.nBlk ul{margin:0;padding-left:16px}
+.nBlk li{font-size:12.5px;line-height:1.75;color:var(--meta);margin-bottom:5px}
+.nBlk.con li::marker{color:var(--dgr)}
+#qroot code{font-family:var(--mono);font-size:11.5px;background:var(--canvas);padding:1.5px 5px;border-radius:5px;color:var(--ink);border:1px solid var(--hair)}
+.nFoot{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair);font-size:12px;line-height:1.8;color:var(--meta2)}
+.hint{text-align:center;font-size:11.5px;color:var(--meta2);padding:14px 0 30px}
+@media (prefers-reduced-motion:reduce){#qroot *{transition:none!important;animation:none!important}}
+</style>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="a-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="3"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="a-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+  <symbol id="a-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .33 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.33 1.6 1.6 0 0 0-1 1.47V21a2 2 0 1 1-4 0v-.11a1.6 1.6 0 0 0-1-1.47 1.6 1.6 0 0 0-1.77.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.47-1H3a2 2 0 1 1 0-4h.11a1.6 1.6 0 0 0 1.47-1 1.6 1.6 0 0 0-.33-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 9 4.6a1.6 1.6 0 0 0 1-1.47V3a2 2 0 1 1 4 0v.11a1.6 1.6 0 0 0 1 1.47 1.6 1.6 0 0 0 1.77-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.6 1.6 0 0 0 19.4 9v.09a1.6 1.6 0 0 0 1.47 1H21a2 2 0 1 1 0 4h-.11a1.6 1.6 0 0 0-1.49 1z"/></symbol>
+  <symbol id="a-tablet" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M12 18h.01"/></symbol>
+  <symbol id="a-laptop" viewBox="0 0 24 24"><path d="M5 6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9H5z"/><path d="M2 19h20"/></symbol>
+  <symbol id="a-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="a-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M12 18h.01"/></symbol>
+  <symbol id="a-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="a-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="a-down" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></symbol>
+  <symbol id="a-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="a-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="a-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="a-term" viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></symbol>
+  <symbol id="a-monitor2" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/></symbol>
+</svg>
+
+<header class="pTop">
+  <div>
+    <h1>QCopy 桌面 / 平板 UI 重设计</h1>
+    <p class="sub"><span class="anchorTag">方案 C · 锚点 AirDrop 隔空投送</span><span>第 3 / 3 版</span><span>· 轻路线：无侧栏、无持久面板、单屏</span></p>
+  </div>
+  <div class="pTr">
+    <div class="seg" role="group" aria-label="视口">
+      <button data-vp="desktop" class="on" aria-pressed="true"><svg class="ic sm"><use href="#a-monitor"/></svg>桌面 1440×900</button>
+      <button data-vp="tablet" aria-pressed="false"><svg class="ic sm"><use href="#a-tablet"/></svg>平板 834×1116</button>
+    </div>
+    <div class="seg" role="group" aria-label="配色">
+      <button data-th="light" class="on" aria-pressed="true">浅色</button>
+      <button data-th="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="stageOuter">
+  <div class="stageHolder" id="stageHolder">
+    <div class="stage" id="stage">
+      <section class="air" aria-label="方案 C AirDrop 单屏">
+        <div class="airInner">
+
+          <div class="aTop">
+            <span class="wordmark"><span class="mark"><svg class="ic"><use href="#a-copy"/></svg></span>QCopy</span>
+            <span class="chip"><i class="ok"></i>Studio-NAS · 已连接</span>
+            <span class="sp"></span>
+            <button class="ghost" aria-label="搜索历史"><svg class="ic"><use href="#a-search"/></svg></button>
+            <button class="ghost" aria-label="设置"><svg class="ic"><use href="#a-gear"/></svg></button>
+          </div>
+
+          <div class="aHero">
+            <h2>把剪贴板<b>丢给</b>另一台设备</h2>
+            <p>局域网 <span class="mono">192.168.50.201</span> · 3 台设备在线 · 1 台离线</p>
+          </div>
+
+          <div class="devs">
+            <div class="dev">
+              <span class="pick"><svg class="ic"><use href="#a-check"/></svg></span>
+              <span class="av g1"><svg class="ic"><use href="#a-tablet"/></svg><i class="dot"></i></span>
+              <b>小米平板 6S Pro</b><span>在线 · 12.5"</span>
+            </div>
+            <div class="dev">
+              <span class="pick"><svg class="ic"><use href="#a-check"/></svg></span>
+              <span class="av g2"><svg class="ic"><use href="#a-laptop"/></svg><i class="dot"></i></span>
+              <b>MacBook Pro</b><span>在线 · macOS 15</span>
+            </div>
+            <div class="dev me">
+              <span class="av g3"><svg class="ic"><use href="#a-monitor"/></svg><i class="dot"></i></span>
+              <b>WIN-工作站</b><span>本机</span>
+            </div>
+            <div class="dev">
+              <span class="av off"><svg class="ic"><use href="#a-phone"/></svg><i class="dot off"></i></span>
+              <b>小米14</b><span>最后上线 昨天 22:41</span>
+            </div>
+            <div class="dev add">
+              <span class="plus"><svg class="ic"><use href="#a-plus"/></svg></span>
+              <b>添加设备</b>
+            </div>
+          </div>
+
+          <div class="drop" id="drop">
+            <svg class="ic"><use href="#a-down"/></svg>
+            <b>拖放文件到这里，或粘贴剪贴板</b>
+            <span>按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 发送到已选设备 · <kbd>Ctrl</kbd> + <kbd>K</kbd> 搜历史</span>
+          </div>
+
+          <div class="recent">
+            <div class="rHead"><h3>最近</h3><button class="all">查看全部 128 条</button></div>
+            <div class="rStrip">
+              <div class="card">
+                <div class="cPrev img"><svg class="ic"><use href="#a-image"/></svg></div>
+                <div class="cFoot"><span class="d g2"><svg class="ic"><use href="#a-image"/></svg></span><b>screenshot_contrast…</b><span class="t">14:02</span></div>
+              </div>
+              <div class="card">
+                <div class="cPrev">flutter.dev/docs/ui/layout/constraints</div>
+                <div class="cFoot"><span class="d g1"><svg class="ic"><use href="#a-link"/></svg></span><b>Understanding constraints</b><span class="t">14:32</span></div>
+              </div>
+              <div class="card">
+                <div class="cPrev mono">adb shell dumpsys package | grep versionName</div>
+                <div class="cFoot"><span class="d g3"><svg class="ic"><use href="#a-term"/></svg></span><b>终端命令</b><span class="t">14:10</span></div>
+              </div>
+              <div class="card">
+                <div class="cPrev doc">PDF · 4.2 MB</div>
+                <div class="cFoot"><span class="d g1"><svg class="ic"><use href="#a-type"/></svg></span><b>桌面端设计规范-v3</b><span class="t">13:47</span></div>
+              </div>
+              <div class="card">
+                <div class="cPrev">「PairingFailureCode 的 diff 我 review 完了，晚上合并进 guide」</div>
+                <div class="cFoot"><span class="d g4"><svg class="ic"><use href="#a-type"/></svg></span><b>周会纪要</b><span class="t">13:15</span></div>
+              </div>
+              <div class="card">
+                <div class="cPrev">•••••••••••• · 敏感内容，仅本机保留</div>
+                <div class="cFoot"><span class="d g4"><svg class="ic"><use href="#a-check"/></svg></span><b>NAS root 密码</b><span class="t">10-18</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="aFoot">
+            <span class="num">今日同步 24 条</span><i class="sep"></i>
+            <span class="num">上行 1.2 GB · 下行 3.4 GB</span><i class="sep"></i>
+            <span>平均 8.4 MB/s</span>
+          </div>
+
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<section class="notes">
+  <div class="nCard">
+    <div class="nHead"><h2>方案 C · 隔空投送面板（AirDrop 语言）</h2><span class="anchorTag">锚点：macOS AirDrop / LocalSend</span></div>
+    <p class="nLead">整屏只有一件事：选设备 → 丢内容。没有侧栏、没有常驻列表、没有详情面板；顶部一行字解决身份与连接状态，中间是设备大卡片（AirDrop 的接收方形态），下面一块拖放区，再下面一条横向「最近」卡片流做回溯，底部一行统计。留白和圆角承担视觉，文字退到最少。</p>
+    <div class="nGrid">
+      <div class="nBlk">
+        <h3>为什么它轻</h3>
+        <ul>
+          <li>零持久导航容器：设置与搜索收成右上两个 36px 圆钮，历史靠「查看全部」进入。</li>
+          <li>设备卡片 170px 见方、22px 圆角、hover 抬 4px——目标大但数量少，视线不被表格牵着走。</li>
+          <li>背景是三层柔和径向渐变，不用边框和分隔线划分区域。</li>
+        </ul>
+      </div>
+      <div class="nBlk">
+        <h3>平板适配（834×1116）</h3>
+        <ul>
+          <li>设备卡改三列网格，卡片宽度随栏自适应；触控目标 ≥60px 头像 + 整卡可点。</li>
+          <li>拖放区在触屏上改为「点击选择本机剪贴板」，同样一块区域。</li>
+          <li>「最近」保持横向滑动，一屏露出 4.5 张卡暗示可滑。</li>
+        </ul>
+      </div>
+      <div class="nBlk con">
+        <h3>代价</h3>
+        <ul>
+          <li>回溯与批量管理最弱：历史只有一条横向流，找三天前的内容必须进搜索。</li>
+          <li>「发送到哪台设备」是每次都要做的决策，高频互传同一台设备时比 A/B 多一步。</li>
+          <li>信息密度最低，1440 宽屏下半屏是留白——这是刻意的，但会被当成浪费。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="nFoot">三版放一起看：<b>A</b> 三栏工作台（密度最高）· <b>B</b> Telegram 会话流（叙事最强）· <b>C</b> AirDrop 面板（最轻、最单点）。C 与现有桌面 380×480 悬浮历史面板（<code>history_popup_page.dart</code>）是同一心智的放大版——如果选 C，悬浮面板可以直接做成它的紧凑态，而不是另一套 UI。</div>
+  </div>
+</section>
+
+<p class="hint">快捷键：<kbd>1</kbd> 视口切换 · <kbd>D</kbd> 深浅色 · 悬停设备卡出现选中标记</p>
+
+<script>
+(function(){
+const root=document.getElementById('qroot');
+const stage=document.getElementById('stage');
+const holder=document.getElementById('stageHolder');
+const SIZES={desktop:[1440,900],tablet:[834,1116]};
+const curVp=()=>root.classList.contains('vp-tablet')?'tablet':'desktop';
+const curTh=()=>root.classList.contains('theme-dark')?'dark':'light';
+function fit(){
+  const [w,h]=SIZES[curVp()];
+  stage.style.width=w+'px';stage.style.height=h+'px';
+  const availW=Math.max(320,document.querySelector('.stageOuter').clientWidth-40);
+  const availH=Math.max(420,window.innerHeight-150);
+  const s=Math.min(availW/w,availH/h,1);
+  stage.style.transform='scale('+s+')';
+  holder.style.width=w*s+'px';holder.style.height=h*s+'px';
+}
+function writeHash(vp,th){
+  const h='#vp='+(vp||curVp())+'&th='+(th||curTh());
+  if(location.hash!==h)history.replaceState(null,'',h);
+}
+function syncBtns(){
+  document.querySelectorAll('[data-vp]').forEach(b=>{const on=b.dataset.vp===curVp();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('[data-th]').forEach(b=>{const on=b.dataset.th===curTh();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+}
+function setVp(vp){root.classList.remove('vp-desktop','vp-tablet');root.classList.add('vp-'+vp);writeHash(vp);syncBtns();fit();}
+function setTheme(t){root.classList.remove('theme-light','theme-dark');root.classList.add('theme-'+t);writeHash(null,t);syncBtns();}
+document.querySelectorAll('[data-vp]').forEach(b=>b.addEventListener('click',()=>setVp(b.dataset.vp)));
+document.querySelectorAll('[data-th]').forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.th)));
+document.querySelectorAll('.dev:not(.me):not(.add)').forEach(d=>d.addEventListener('click',()=>{
+  document.querySelectorAll('.dev').forEach(x=>x.style.outline='');
+  d.style.outline='2.5px solid var(--accent)';d.style.outlineOffset='1px';
+}));
+const drop=document.getElementById('drop');
+document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('hot');});
+document.addEventListener('dragleave',()=>drop.classList.remove('hot'));
+document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('hot');});
+window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='1')setVp(curVp()==='desktop'?'tablet':'desktop');
+  if(k==='d')setTheme(curTh()==='light'?'dark':'light');
+});
+(function(){
+  const p=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(p.get('vp')==='tablet'){root.classList.remove('vp-desktop');root.classList.add('vp-tablet');}
+  if(p.get('th')==='dark'){root.classList.remove('theme-light');root.classList.add('theme-dark');}
+  syncBtns();
+})();
+window.addEventListener('resize',fit);
+fit();
+})();
+</script>
+</div>
+
+</body>
+</html>

@@ -20,6 +20,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 class WindowIntentShell extends StatefulWidget {
   const WindowIntentShell({
@@ -46,6 +47,10 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
   String? _activeRoute;
   bool _popupActive = false;
 
+  /// Window size saved when a popup intent staged the window at the summary
+  /// panel size (scheme E); restored when the panel route closes.
+  Size? _savedWindowSize;
+
   /// Desktop surfaces an intent may open.
   static const Set<String> _surfaces = {
     Routes.settings,
@@ -70,6 +75,11 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     // bring it forward or the pushed surface stays invisible.
     await _revealWindow();
 
+    // Scheme E: the summary panel is a screen-level surface — stage the
+    // window at the panel size for its lifetime and restore on close.
+    final isPopup = intent.kind == WindowKind.popup;
+    if (isPopup) await _stagePanelWindow();
+
     if (_activeRoute == intent.route) return;
 
     final wasPopup = _popupActive;
@@ -86,6 +96,32 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
         _popupActive = false;
         await _setAlwaysOnTop(false);
       }
+      if (isPopup) await _restorePanelWindow();
+    }
+  }
+
+  /// Saves the current window geometry and stages the window at the summary
+  /// panel's size (1080×760, centered). A failure degrades to "no staging" —
+  /// the panel still shows at whatever size the window has.
+  Future<void> _stagePanelWindow() async {
+    try {
+      _savedWindowSize ??= await windowManager.getSize();
+      await windowManager.setSize(QCopyShellDimens.panelStageSize);
+      await windowManager.center();
+    } catch (_) {
+      // Headless / unsupported environment — the surface shows anyway.
+    }
+  }
+
+  /// Restores the pre-staging window geometry (panel closed).
+  Future<void> _restorePanelWindow() async {
+    final size = _savedWindowSize;
+    _savedWindowSize = null;
+    if (size == null) return;
+    try {
+      await windowManager.setSize(size);
+    } catch (_) {
+      // Headless / unsupported — nothing to restore into.
     }
   }
 

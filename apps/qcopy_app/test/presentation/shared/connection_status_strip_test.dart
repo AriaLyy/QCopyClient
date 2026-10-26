@@ -196,6 +196,46 @@ void main() {
     });
 
     testWidgets(
+        'close action is content-sized and centered — not a stretched '
+        'full-width band', (tester) async {
+      final host = await _pumpHost(tester);
+      addTearDown(host.controller.close);
+
+      await tester.tap(find.byKey(const Key('connection_strip')));
+      await tester.pumpAndSettle();
+
+      final filled = tester.getRect(find.byType(FilledButton));
+      final close = tester.getRect(find.ancestor(
+        of: find.text('Close'),
+        matching: find.byType(TextButton),
+      ));
+      expect(close.width, lessThan(filled.width / 2));
+      // Horizontally centered on the same axis as the full-width actions.
+      expect((close.center.dx - filled.center.dx).abs(), lessThan(8));
+    });
+
+    testWidgets('long hub/device facts wrap on a narrow window — no overflow',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final host = await _pumpHost(
+        tester,
+        detail: const ConnectionDetail(
+          hubAddress: 'qcopy-0522515de6180f0f.local:9443',
+          deviceId: '6595b1ea-1bba-4e89-af56-00bbab0021a3',
+          queuedCount: 2,
+        ),
+      );
+      addTearDown(host.controller.close);
+
+      await tester.tap(find.byKey(const Key('connection_strip')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('qcopy-0522515de6180f0f.local:9443'), findsOneWidget);
+    });
+
+    testWidgets(
         'AC-a11y (PRD §5): state changes are announced — '
         'the current state is a live region', (tester) async {
       final handle = tester.ensureSemantics();

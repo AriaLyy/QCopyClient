@@ -105,6 +105,16 @@ bool get hostIsDesktopArm =>
 /// [debugDefaultTargetPlatformOverride].
 final desktopDensityProvider = Provider<bool>((ref) => hostIsDesktopArm);
 
+/// Whether the host is a pointer-driven desktop arm (Windows / macOS).
+///
+/// Consumed by the shell's 480–640 gap band (a desktop window there mounts
+/// the 72px icon rail; a phone keeps the bare mobile layout) and by the
+/// shared context menu (pointer host → cursor-positioned `showMenu`, touch
+/// host → bottom sheet). Startup constant — the host never changes at
+/// runtime; tests force it via [debugDefaultTargetPlatformOverride] like the
+/// platform arms above.
+final isDesktopHostProvider = Provider<bool>((ref) => hostIsDesktopArm);
+
 // ---------------------------------------------------------------------------
 // Kernel platform-interface seams
 // ---------------------------------------------------------------------------

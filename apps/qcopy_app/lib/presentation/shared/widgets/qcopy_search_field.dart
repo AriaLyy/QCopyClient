@@ -10,6 +10,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 
 /// Search input with a live clear affordance, shaped by the style profile.
 class QCopySearchField extends StatelessWidget {
@@ -23,6 +24,7 @@ class QCopySearchField extends StatelessWidget {
     this.onClear,
     this.clearTooltip,
     this.autofocus = false,
+    this.keyHint,
   });
 
   /// The page-owned text controller.
@@ -45,6 +47,10 @@ class QCopySearchField extends StatelessWidget {
 
   /// Grab keyboard focus on first frame.
   final bool autofocus;
+
+  /// Shortcut chip parked in the field while it is empty (F 预览①'s
+  /// `Ctrl K`). Null keeps the field bare — the phone band never shows it.
+  final String? keyHint;
 
   @override
   Widget build(BuildContext context) {
@@ -74,11 +80,19 @@ class QCopySearchField extends StatelessWidget {
           prefixIconColor: theme.colorScheme.onSurfaceVariant,
           suffixIcon: ListenableBuilder(
             listenable: controller,
-            builder: (context, _) => controller.text.isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
+            builder: (context, _) => controller.text.isNotEmpty
+                ? IconButton(
                     tooltip: clearTooltip,
-                    icon: const Icon(Icons.close, size: QCopyIconSize.md),
+                    // B5 (2026-11 user report): the clear affordance was an
+                    // x (Icons.close) — visually identical to the window
+                    // close button beside it. The backspace glyph keeps the
+                    // "wipe the typed text" semantics without the x shape.
+                    // Non-input x buttons (panel / window / viewer close)
+                    // keep Icons.close on purpose.
+                    icon: const Icon(
+                      Icons.backspace_outlined,
+                      size: QCopyIconSize.md,
+                    ),
                     onPressed: () {
                       if (onClear != null) {
                         onClear!();
@@ -87,7 +101,14 @@ class QCopySearchField extends StatelessWidget {
                       controller.clear();
                       onChanged?.call('');
                     },
-                  ),
+                  )
+                : keyHint == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(
+                            right: QCopySpacing.space2),
+                        child: QCopyKeyHint(label: keyHint!),
+                      ),
           ),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(

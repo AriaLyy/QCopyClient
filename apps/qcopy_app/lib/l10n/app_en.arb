@@ -555,6 +555,14 @@
   "@imageViewerClose": {
     "description": "Semantic label for the fullscreen image viewer close button."
   },
+  "imageViewerPrevious": "Previous picture",
+  "@imageViewerPrevious": {
+    "description": "Semantic label for the fullscreen image viewer's previous-page button (hidden on the first picture)."
+  },
+  "imageViewerNext": "Next picture",
+  "@imageViewerNext": {
+    "description": "Semantic label for the fullscreen image viewer's next-page button (hidden on the last picture)."
+  },
   "bannerMissedFilesTitle": "{count} new files are kept here while notifications are off",
   "@bannerMissedFilesTitle": {
     "description": "A12 degraded-mode banner title listing how many file receipts were kept in-app.",
@@ -1868,5 +1876,305 @@
         "type": "String"
       }
     }
+  },
+  "shellTabChat": "Chat",
+  "@shellTabChat": {
+    "description": "Shell rail tab: the chat surface (scheme E 2026-10)."
+  },
+  "shellTabFiles": "Files",
+  "@shellTabFiles": {
+    "description": "Shell rail tab: the files surface."
+  },
+  "shellTabSettings": "Settings",
+  "@shellTabSettings": {
+    "description": "Shell rail tab: settings (pinned to the rail bottom)."
+  },
+  "shellSearchPlaceholder": "Search clips…",
+  "@shellSearchPlaceholder": {
+    "description": "Placeholder of the rail's top search field (opens the search panel)."
+  },
+  "shellSearchShortcut": "Ctrl K",
+  "@shellSearchShortcut": {
+    "description": "Corner badge on the rail search field showing the summon hotkey."
+  },
+  "syncStatusLine": "Sync on · {online} online, {offline} offline",
+  "@syncStatusLine": {
+    "description": "Rail bottom status line: sync enabled with online/offline terminal counts.",
+    "placeholders": {
+      "online": {
+        "type": "int",
+        "example": "1"
+      },
+      "offline": {
+        "type": "int",
+        "example": "0"
+      }
+    }
+  },
+  "shellPairingHub": "Hub",
+  "@shellPairingHub": {
+    "description": "Pairing card title above the hub name."
+  },
+  "shellPairingVerified": "Verified",
+  "@shellPairingVerified": {
+    "description": "Pairing card verify-result chip: the fingerprint matches the trust anchor."
+  },
+  "shellPairingUnverified": "Not verified",
+  "@shellPairingUnverified": {
+    "description": "Pairing card verify-result chip: no fingerprint anchor stored yet."
+  },
+  "shellPairingTerminals": "{count} terminal(s)",
+  "@shellPairingTerminals": {
+    "description": "Pairing card row: number of paired terminals (— when the hub protocol does not report it).",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "3"
+      }
+    }
+  },
+  "uploadBarHint": "Type or paste — Enter uploads to the hub",
+  "@uploadBarHint": {
+    "description": "Chat upload bar placeholder: text goes to the hub, Enter sends."
+  },
+  "uploadBarAction": "Upload",
+  "@uploadBarAction": {
+    "description": "Chat upload bar primary button."
+  },
+  "uploadBarFile": "Files",
+  "@uploadBarFile": {
+    "description": "Chat upload bar file-picker button."
+  },
+  "panelTabFavorite": "Favorites",
+  "@panelTabFavorite": {
+    "description": "Summary panel type tab: pinned items only."
+  },
+  "panelTabNewSnippet": "New snippet",
+  "@panelTabNewSnippet": {
+    "description": "Summary panel type tab: saved snippets (empty state until the snippet store lands)."
+  },
+  "panelSnippetEmptyTitle": "No snippets yet",
+  "@panelSnippetEmptyTitle": {
+    "description": "Empty state of the New-snippet tab."
+  },
+  "panelHintMove": "Select",
+  "@panelHintMove": {
+    "description": "Summary panel bottom-bar hint: ←/→ moves the card selection."
+  },
+  "panelPasteHint": "Paste to the front app",
+  "@panelPasteHint": {
+    "description": "Summary panel bottom-bar hint: Enter pastes the selection."
+  },
+  "panelForwardHint": "Forward to other terminals",
+  "@panelForwardHint": {
+    "description": "Summary panel bottom-bar hint: Ctrl+Enter forwards via the hub (never a targeted send)."
+  },
+  "panelTodayGroup": "Today · {count} items",
+  "@panelTodayGroup": {
+    "description": "Summary panel group header for today's items.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "12"
+      }
+    }
+  },
+  "panelTerminalAll": "All terminals",
+  "@panelTerminalAll": {
+    "description": "Summary panel terminal filter: no restriction."
+  },
+  "contextMenuShortcutOpen": "Enter",
+  "@contextMenuShortcutOpen": {
+    "description": "Desktop context-menu shortcut column: open."
+  },
+  "contextMenuShortcutDownload": "Ctrl+D",
+  "@contextMenuShortcutDownload": {
+    "description": "Desktop context-menu shortcut column: download."
+  },
+  "contextMenuShortcutPin": "Ctrl+P",
+  "@contextMenuShortcutPin": {
+    "description": "Desktop context-menu shortcut column: pin/unpin."
+  },
+  "contextMenuShortcutDelete": "Ctrl+Del",
+  "@contextMenuShortcutDelete": {
+    "description": "Desktop context-menu shortcut column: delete."
+  },
+  "fileColumnName": "Name",
+  "@fileColumnName": {
+    "description": "File table column header: name."
+  },
+  "fileColumnType": "Type",
+  "@fileColumnType": {
+    "description": "File table column header: type."
+  },
+  "fileColumnSize": "Size",
+  "@fileColumnSize": {
+    "description": "File table column header: size."
+  },
+  "fileColumnSource": "Source",
+  "@fileColumnSource": {
+    "description": "File table column header: source terminal."
+  },
+  "fileColumnTime": "Time",
+  "@fileColumnTime": {
+    "description": "File table column header: time."
+  },
+  "filePreviewSource": "Source",
+  "@filePreviewSource": {
+    "description": "Preview pane meta row: source terminal."
+  },
+  "filePreviewTime": "Time",
+  "@filePreviewTime": {
+    "description": "Preview pane meta row: time."
+  },
+  "filePreviewType": "Type",
+  "@filePreviewType": {
+    "description": "Preview pane meta row: file type."
+  },
+  "filePreviewSize": "Size",
+  "@filePreviewSize": {
+    "description": "Preview pane meta row: size."
+  },
+  "filePreviewPath": "Path",
+  "@filePreviewPath": {
+    "description": "Preview pane meta row: local cache path."
+  },
+  "filePreviewHashLabel": "Hash",
+  "@filePreviewHashLabel": {
+    "description": "Preview pane meta row: content hash."
+  },
+  "filePreviewHashVerified": "Matches the hub",
+  "@filePreviewHashVerified": {
+    "description": "Preview pane hash row value: the dedup hash was integrity-checked against the hub."
+  },
+  "filePreviewRetention": "Retention",
+  "@filePreviewRetention": {
+    "description": "Preview pane meta row: retention policy."
+  },
+  "sensitiveMarker": "Sensitive · not uploaded",
+  "@sensitiveMarker": {
+    "description": "Marker shown on items held back from the hub by sensitive-content rules."
+  },
+  "fileNavSectionTitle": "Content",
+  "@fileNavSectionTitle": {
+    "description": "Header of the file page's category sidebar."
+  },
+  "fileNavAll": "All content",
+  "@fileNavAll": {
+    "description": "Sidebar category: every clip in the ledger."
+  },
+  "fileNavImage": "Images",
+  "@fileNavImage": {
+    "description": "Sidebar category: image clips and image-shaped files."
+  },
+  "fileNavText": "Text",
+  "@fileNavText": {
+    "description": "Sidebar category: text clips (also the type label of one)."
+  },
+  "fileNavFile": "Files",
+  "@fileNavFile": {
+    "description": "Sidebar category: file_small + file_large clips."
+  },
+  "fileNavFavorite": "Favorites",
+  "@fileNavFavorite": {
+    "description": "Sidebar category: pinned clips (also the row badge tooltip)."
+  },
+  "fileNavDeviceUnpaired": "Unpaired",
+  "@fileNavDeviceUnpaired": {
+    "description": "Sidebar device card fallback when no device id is paired yet."
+  },
+  "fileNavSyncOnline": "Sync on · {count} online",
+  "@fileNavSyncOnline": {
+    "description": "Sidebar device card sync line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileSortTooltip": "Sort",
+  "@fileSortTooltip": {
+    "description": "Tooltip of the file page's sort flyout."
+  },
+  "fileSortNewest": "Newest",
+  "@fileSortNewest": {
+    "description": "Sort option: newest first."
+  },
+  "fileSortOldest": "Oldest",
+  "@fileSortOldest": {
+    "description": "Sort option: oldest first."
+  },
+  "fileSortSize": "Largest",
+  "@fileSortSize": {
+    "description": "Sort option: largest file first."
+  },
+  "fileViewList": "List view",
+  "@fileViewList": {
+    "description": "Tooltip of the view-toggle button when the grid is showing."
+  },
+  "fileViewGrid": "Grid view",
+  "@fileViewGrid": {
+    "description": "Tooltip of the view-toggle button when the list is showing."
+  },
+  "fileStatusBarTotal": "{count} items",
+  "@fileStatusBarTotal": {
+    "description": "Bottom status bar: rows the surface currently shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileStatusBarSelected": "{count} selected ({size})",
+  "@fileStatusBarSelected": {
+    "description": "Bottom status bar: the selection and its byte total.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileStatusBarHint": "↑↓←→ move · Enter copies · double-click opens",
+  "@fileStatusBarHint": {
+    "description": "Bottom status bar: the keyboard / pointer affordances of the list."
+  },
+  "filePreviewDimensions": "Dimensions",
+  "@filePreviewDimensions": {
+    "description": "Preview pane meta row: pixel size of a picture."
+  },
+  "filePreviewDimensionsValue": "{width} × {height}",
+  "@filePreviewDimensionsValue": {
+    "description": "Preview pane meta row value: width × height in pixels.",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "filePreviewSyncStatus": "Sync",
+  "@filePreviewSyncStatus": {
+    "description": "Preview pane meta row: the item's download / sync state."
+  },
+  "filePreviewCopy": "Copy",
+  "@filePreviewCopy": {
+    "description": "Preview pane primary action: copy the item to the clipboard."
+  },
+  "filePreviewEmptyTitle": "Nothing selected",
+  "@filePreviewEmptyTitle": {
+    "description": "Preview pane placeholder title while no row is selected."
+  },
+  "filePreviewEmptyBody": "Select an item to see its preview and details here",
+  "@filePreviewEmptyBody": {
+    "description": "Preview pane placeholder body while no row is selected."
+  },
+  "fileListCopyUnavailable": "Not on this device yet — download it first",
+  "@fileListCopyUnavailable": {
+    "description": "Snackbar when a copy is asked for a blob that is not cached locally."
   }
 }

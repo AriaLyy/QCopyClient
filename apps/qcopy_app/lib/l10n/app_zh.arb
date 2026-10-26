@@ -555,6 +555,14 @@
   "@imageViewerClose": {
     "description": "全屏图片查看器关闭按钮的语义标签。"
   },
+  "imageViewerPrevious": "上一张",
+  "@imageViewerPrevious": {
+    "description": "全屏图片查看器上一张按钮的语义标签（第一张时隐藏）。"
+  },
+  "imageViewerNext": "下一张",
+  "@imageViewerNext": {
+    "description": "全屏图片查看器下一张按钮的语义标签（最后一张时隐藏）。"
+  },
   "bannerMissedFilesTitle": "通知未开启，已在此为你保留了 {count} 个新文件",
   "@bannerMissedFilesTitle": {
     "description": "A12 降级横幅标题：通知被拒期间保留的文件数。",
@@ -1164,5 +1172,305 @@
   "settingsNotificationsHint": "用于接收中枢推送的剪贴板与文件更新。",
   "settingsAutostartHint": "登录后自动驻留托盘，无需手动启动 QCopy。",
   "settingsStartupSection": "启动",
-  "settingsLastProbe": "上次探测：{result}"
+  "settingsLastProbe": "上次探测：{result}",
+  "shellTabChat": "聊天",
+  "@shellTabChat": {
+    "description": "Shell rail tab: the chat surface (scheme E 2026-10)."
+  },
+  "shellTabFiles": "文件",
+  "@shellTabFiles": {
+    "description": "Shell rail tab: the files surface."
+  },
+  "shellTabSettings": "设置",
+  "@shellTabSettings": {
+    "description": "Shell rail tab: settings (pinned to the rail bottom)."
+  },
+  "shellSearchPlaceholder": "搜索剪贴板…",
+  "@shellSearchPlaceholder": {
+    "description": "Placeholder of the rail's top search field (opens the search panel)."
+  },
+  "shellSearchShortcut": "Ctrl K",
+  "@shellSearchShortcut": {
+    "description": "Corner badge on the rail search field showing the summon hotkey."
+  },
+  "syncStatusLine": "同步已开启 · {online} 在线 {offline} 离线",
+  "@syncStatusLine": {
+    "description": "Rail bottom status line: sync enabled with online/offline terminal counts.",
+    "placeholders": {
+      "online": {
+        "type": "int",
+        "example": "1"
+      },
+      "offline": {
+        "type": "int",
+        "example": "0"
+      }
+    }
+  },
+  "shellPairingHub": "中枢",
+  "@shellPairingHub": {
+    "description": "Pairing card title above the hub name."
+  },
+  "shellPairingVerified": "已校验",
+  "@shellPairingVerified": {
+    "description": "Pairing card verify-result chip: the fingerprint matches the trust anchor."
+  },
+  "shellPairingUnverified": "未校验",
+  "@shellPairingUnverified": {
+    "description": "Pairing card verify-result chip: no fingerprint anchor stored yet."
+  },
+  "shellPairingTerminals": "{count} 台终端",
+  "@shellPairingTerminals": {
+    "description": "Pairing card row: number of paired terminals (— when the hub protocol does not report it).",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "3"
+      }
+    }
+  },
+  "uploadBarHint": "输入或粘贴，Enter 上传到中枢",
+  "@uploadBarHint": {
+    "description": "Chat upload bar placeholder: text goes to the hub, Enter sends."
+  },
+  "uploadBarAction": "上传",
+  "@uploadBarAction": {
+    "description": "Chat upload bar primary button."
+  },
+  "uploadBarFile": "文件",
+  "@uploadBarFile": {
+    "description": "Chat upload bar file-picker button."
+  },
+  "panelTabFavorite": "收藏",
+  "@panelTabFavorite": {
+    "description": "Summary panel type tab: pinned items only."
+  },
+  "panelTabNewSnippet": "新建片段",
+  "@panelTabNewSnippet": {
+    "description": "Summary panel type tab: saved snippets (empty state until the snippet store lands)."
+  },
+  "panelSnippetEmptyTitle": "还没有片段",
+  "@panelSnippetEmptyTitle": {
+    "description": "Empty state of the 新建片段 tab."
+  },
+  "panelHintMove": "选择",
+  "@panelHintMove": {
+    "description": "Summary panel bottom-bar hint: ←/→ moves the card selection."
+  },
+  "panelPasteHint": "粘贴到前台应用",
+  "@panelPasteHint": {
+    "description": "Summary panel bottom-bar hint: Enter pastes the selection."
+  },
+  "panelForwardHint": "转发到其他终端",
+  "@panelForwardHint": {
+    "description": "Summary panel bottom-bar hint: Ctrl+Enter forwards via the hub (never a targeted send)."
+  },
+  "panelTodayGroup": "今天 · {count} 条",
+  "@panelTodayGroup": {
+    "description": "Summary panel group header for today's items.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "12"
+      }
+    }
+  },
+  "panelTerminalAll": "全部终端",
+  "@panelTerminalAll": {
+    "description": "Summary panel terminal filter: no restriction."
+  },
+  "contextMenuShortcutOpen": "Enter",
+  "@contextMenuShortcutOpen": {
+    "description": "Desktop context-menu shortcut column: open."
+  },
+  "contextMenuShortcutDownload": "Ctrl+D",
+  "@contextMenuShortcutDownload": {
+    "description": "Desktop context-menu shortcut column: download."
+  },
+  "contextMenuShortcutPin": "Ctrl+P",
+  "@contextMenuShortcutPin": {
+    "description": "Desktop context-menu shortcut column: pin/unpin."
+  },
+  "contextMenuShortcutDelete": "Ctrl+Del",
+  "@contextMenuShortcutDelete": {
+    "description": "Desktop context-menu shortcut column: delete."
+  },
+  "fileColumnName": "名称",
+  "@fileColumnName": {
+    "description": "File table column header: name."
+  },
+  "fileColumnType": "类型",
+  "@fileColumnType": {
+    "description": "File table column header: type."
+  },
+  "fileColumnSize": "大小",
+  "@fileColumnSize": {
+    "description": "File table column header: size."
+  },
+  "fileColumnSource": "来源",
+  "@fileColumnSource": {
+    "description": "File table column header: source terminal."
+  },
+  "fileColumnTime": "时间",
+  "@fileColumnTime": {
+    "description": "File table column header: time."
+  },
+  "filePreviewSource": "来源",
+  "@filePreviewSource": {
+    "description": "Preview pane meta row: source terminal."
+  },
+  "filePreviewTime": "时间",
+  "@filePreviewTime": {
+    "description": "Preview pane meta row: time."
+  },
+  "filePreviewType": "类型",
+  "@filePreviewType": {
+    "description": "Preview pane meta row: file type."
+  },
+  "filePreviewSize": "大小",
+  "@filePreviewSize": {
+    "description": "Preview pane meta row: size."
+  },
+  "filePreviewPath": "路径",
+  "@filePreviewPath": {
+    "description": "Preview pane meta row: local cache path."
+  },
+  "filePreviewHashLabel": "哈希",
+  "@filePreviewHashLabel": {
+    "description": "Preview pane meta row: content hash."
+  },
+  "filePreviewHashVerified": "与中枢一致",
+  "@filePreviewHashVerified": {
+    "description": "Preview pane hash row value: the dedup hash was integrity-checked against the hub."
+  },
+  "filePreviewRetention": "保留策略",
+  "@filePreviewRetention": {
+    "description": "Preview pane meta row: retention policy."
+  },
+  "sensitiveMarker": "敏感 · 不上传",
+  "@sensitiveMarker": {
+    "description": "Marker shown on items held back from the hub by sensitive-content rules."
+  },
+  "fileNavSectionTitle": "内容",
+  "@fileNavSectionTitle": {
+    "description": "Header of the file page's category sidebar."
+  },
+  "fileNavAll": "全部内容",
+  "@fileNavAll": {
+    "description": "Sidebar category: every clip in the ledger."
+  },
+  "fileNavImage": "图片",
+  "@fileNavImage": {
+    "description": "Sidebar category: image clips and image-shaped files."
+  },
+  "fileNavText": "文本",
+  "@fileNavText": {
+    "description": "Sidebar category: text clips (also the type label of one)."
+  },
+  "fileNavFile": "文件",
+  "@fileNavFile": {
+    "description": "Sidebar category: file_small + file_large clips."
+  },
+  "fileNavFavorite": "已收藏",
+  "@fileNavFavorite": {
+    "description": "Sidebar category: pinned clips (also the row badge tooltip)."
+  },
+  "fileNavDeviceUnpaired": "未配对",
+  "@fileNavDeviceUnpaired": {
+    "description": "Sidebar device card fallback when no device id is paired yet."
+  },
+  "fileNavSyncOnline": "同步已开启 · {count} 台在线",
+  "@fileNavSyncOnline": {
+    "description": "Sidebar device card sync line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileSortTooltip": "排序",
+  "@fileSortTooltip": {
+    "description": "Tooltip of the file page's sort flyout."
+  },
+  "fileSortNewest": "最新优先",
+  "@fileSortNewest": {
+    "description": "Sort option: newest first."
+  },
+  "fileSortOldest": "最旧优先",
+  "@fileSortOldest": {
+    "description": "Sort option: oldest first."
+  },
+  "fileSortSize": "按大小",
+  "@fileSortSize": {
+    "description": "Sort option: largest file first."
+  },
+  "fileViewList": "列表视图",
+  "@fileViewList": {
+    "description": "Tooltip of the view-toggle button when the grid is showing."
+  },
+  "fileViewGrid": "网格视图",
+  "@fileViewGrid": {
+    "description": "Tooltip of the view-toggle button when the list is showing."
+  },
+  "fileStatusBarTotal": "{count} 项",
+  "@fileStatusBarTotal": {
+    "description": "Bottom status bar: rows the surface currently shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fileStatusBarSelected": "已选 {count} 项（{size}）",
+  "@fileStatusBarSelected": {
+    "description": "Bottom status bar: the selection and its byte total.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileStatusBarHint": "↑↓←→ 移动选择 · Enter 复制 · 双击打开",
+  "@fileStatusBarHint": {
+    "description": "Bottom status bar: the keyboard / pointer affordances of the list."
+  },
+  "filePreviewDimensions": "尺寸",
+  "@filePreviewDimensions": {
+    "description": "Preview pane meta row: pixel size of a picture."
+  },
+  "filePreviewDimensionsValue": "{width} × {height}",
+  "@filePreviewDimensionsValue": {
+    "description": "Preview pane meta row value: width × height in pixels.",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "filePreviewSyncStatus": "同步状态",
+  "@filePreviewSyncStatus": {
+    "description": "Preview pane meta row: the item's download / sync state."
+  },
+  "filePreviewCopy": "复制",
+  "@filePreviewCopy": {
+    "description": "Preview pane primary action: copy the item to the clipboard."
+  },
+  "filePreviewEmptyTitle": "未选择条目",
+  "@filePreviewEmptyTitle": {
+    "description": "Preview pane placeholder title while no row is selected."
+  },
+  "filePreviewEmptyBody": "选择左侧列表中的一项，即可在此查看预览与详情",
+  "@filePreviewEmptyBody": {
+    "description": "Preview pane placeholder body while no row is selected."
+  },
+  "fileListCopyUnavailable": "文件尚未下载到本地，请先下载",
+  "@fileListCopyUnavailable": {
+    "description": "Snackbar when a copy is asked for a blob that is not cached locally."
+  }
 }

@@ -265,6 +265,32 @@ abstract final class QCopyColors {
 
   /// Strong border (3.7:1 on surface) — dark mode.
   static const Color borderStrongDark = Color(0xFF6B7684);
+
+  // -- Shell tokens (scheme E, 2026-10) --
+  /// Soft accent surface (rail nav selection, pairing card tint) — light
+  /// mode. From the preview HTML `--accentSoft #E7EEFD`.
+  static const Color accentSoftLight = Color(0xFFE7EEFD);
+
+  /// Soft accent surface — dark mode. Dark counterpart of `--accentSoft`
+  /// (single-accent constraint: same hue family, no second accent hue).
+  static const Color accentSoftDark = Color(0xFF1E2A45);
+
+  /// Overlay scrim above the page (half-screen preview popup) — light mode.
+  /// The preview HTML `--scrim rgba(12,17,24,.42)`.
+  static const Color scrimLight = Color(0x6B0C1118);
+
+  /// Overlay scrim — dark mode (deeper for the darker page beneath).
+  static const Color scrimDark = Color(0xA60C1118);
+
+  /// Brightness-resolved overlay scrim — the ONE scrim every surface dims
+  /// with, so the rail segment and the page segment of the half-screen
+  /// popup's mask cannot drift apart.
+  static Color scrim(Brightness brightness) =>
+      brightness == Brightness.light ? scrimLight : scrimDark;
+
+  /// Backdrop of the image panel itself (preview HTML `.modal` #0E1116): the
+  /// picture's letterbox shows this solid, not the page behind it.
+  static const Color imageBackdrop = Color(0xFF0E1116);
 }
 
 // ---------------------------------------------------------------------------
@@ -404,6 +430,10 @@ abstract final class QCopyAlpha {
 
   /// 0.80 — done-state glyph tint (kept recognizably accent-colored).
   static const double accentMuted = 0.80;
+
+  /// 0.07 — accent wash (preview HTML `--accentWash rgba(37,99,235,.07)`):
+  /// hover over rail items and table rows on shell surfaces.
+  static const double wash = 0.07;
 }
 
 // ---------------------------------------------------------------------------
@@ -574,6 +604,54 @@ abstract final class QCopyCompactDimens {
 
   /// Chat image-bubble thumbnail height.
   static const double bubbleImageHeight = 90;
+}
+
+// ---------------------------------------------------------------------------
+// Shell dimension tokens (scheme E two-pane frame, 2026-10)
+// ---------------------------------------------------------------------------
+
+/// Dimensions of the persistent desktop/tablet shell (preview HTML
+/// `qcopy-ui-E-rail.html`): rail widths, nav/search heights, the Ctrl+K
+/// summary-panel height ratios and its staging window size.
+abstract final class QCopyShellDimens {
+  /// Full rail width on the desktop width band (>= 1000).
+  static const double railDesktopWidth = 236;
+
+  /// Full rail width on the tablet width band (640–999).
+  static const double railTabletWidth = 212;
+
+  /// Collapsed icon-rail width on the desktop narrow-window band (480–639).
+  static const double railIconWidth = 72;
+
+  /// Height of the rail's top search field.
+  static const double railSearchHeight = 34;
+
+  /// Height of one rail nav item (chat / files / settings).
+  static const double railNavItemHeight = 36;
+
+  /// Summary-panel height as a fraction of the window (desktop band).
+  static const double panelHeightRatio = 0.58;
+
+  /// Summary-panel height as a fraction of the window (tablet band).
+  static const double panelHeightRatioTablet = 0.64;
+
+  /// Preview panel width — desktop band: half the page (2026-10-25 revision:
+  /// it COVERS the list over a scrim, the table no longer yields width).
+  static const double previewWidthRatioDesktop = 0.5;
+
+  /// Preview panel width — tablet band (64% overlay + scrim).
+  static const double previewWidthRatioTablet = 0.64;
+
+  /// Files-table leading kind chip — F 预览①'s 18px square (the 类型 column is
+  /// gone, so this chip is the row's only kind signal).
+  static const double fileKindChipSize = 18;
+
+  /// Gap between that chip and the mono filename (F 预览① `.c-name` gap).
+  static const double fileKindChipGap = 10;
+
+  /// Window size the Ctrl+K intent stages before the summary panel slides in
+  /// (restored on close by the window-intent shell).
+  static const Size panelStageSize = Size(1080, 760);
 }
 
 // ---------------------------------------------------------------------------

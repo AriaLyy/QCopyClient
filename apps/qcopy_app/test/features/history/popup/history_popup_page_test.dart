@@ -18,13 +18,12 @@ import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart' show PinChannel;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
+import 'package:qcopy_app/features/history/summary/summary_card.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/widgets/history_states.dart';
-import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_state_views.dart';
-import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -185,8 +184,8 @@ void main() {
 
       // Text item shows its preview.
       expect(find.text('hello world'), findsOneWidget);
-      // Image item shows "Image" label.
-      expect(find.text('Image'), findsOneWidget);
+      // Image item shows the image glyph placeholder (bytes not local).
+      expect(find.byIcon(Icons.image_outlined), findsOneWidget);
       // File item shows filename.
       expect(find.text('report.pdf'), findsOneWidget);
     });
@@ -263,7 +262,7 @@ void main() {
   });
 
   group('HistoryPopupPage (AC-T20-3: PIN toggle)', () {
-    testWidgets('tapping pin button moves item to Pinned section',
+    testWidgets('the context-menu pin action moves item to Pinned section',
         (tester) async {
       final store = _FakeLocalStore([_text('a', 'pin me')]);
       final clipboard = _FakeClipboard();
@@ -275,33 +274,27 @@ void main() {
         ],
       );
 
-      // Hover to reveal the pin button, then tap it.
-      final tile = find.byType(QCopyItemRow);
-      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await gesture.addPointer(location: tester.getCenter(tile));
-      await gesture.moveTo(tester.getCenter(tile));
+      // Secondary tap on the card opens the SHARED action surface (the
+      // bottom sheet on the test host's touch semantics).
+      final card = find.byKey(const Key('summary_card_a'));
+      await tester.tap(card, warnIfMissed: false,
+          buttons: kSecondaryButton);
       await tester.pumpAndSettle();
 
-      // Find pin tooltip icon button.
-      final pinBtn = find.byTooltip('Pin');
-      expect(pinBtn, findsOneWidget);
-
-      await tester.tap(pinBtn);
+      await tester.tap(find.text('Pin'));
       await tester.pumpAndSettle();
 
-      await gesture.removePointer();
-
-      // After pinning, Pinned section header appears.
+      // After pinning, the Pinned section header appears.
       expect(find.textContaining('Pinned'), findsOneWidget);
     });
   });
 
   group('HistoryPopupPage (AC-T20-3: delete)', () {
-    testWidgets('tapping delete removes item and shows undo SnackBar',
+    testWidgets('Del removes the selected item and shows undo SnackBar',
         (tester) async {
       final store = _FakeLocalStore([
-        _text('a', 'keep'),
-        _text('b', 'delete me'),
+        _text('b', 'keep', clientTs: 1000),
+        _text('a', 'delete me', clientTs: 2000),
       ]);
       final clipboard = _FakeClipboard();
       await _pumpAndSettlePopup(
@@ -312,29 +305,14 @@ void main() {
         ],
       );
 
-      // Hover over the "delete me" tile.
-      final deleteTile = find.widgetWithText(QCopyItemRow, 'delete me');
-      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await gesture.addPointer(location: tester.getCenter(deleteTile));
-      await gesture.moveTo(tester.getCenter(deleteTile));
+      // Cursor starts at the newest card ('delete me'); Del deletes it.
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
       await tester.pumpAndSettle();
 
-      // Find the delete button within the hovered tile.
-      final deleteBtn = find.descendant(
-        of: deleteTile,
-        matching: find.byTooltip('Delete'),
-      );
-
-      await tester.ensureVisible(deleteBtn);
-      await tester.tap(deleteBtn, warnIfMissed: false);
-      await tester.pumpAndSettle();
-
-      await gesture.removePointer();
-
-      // Item removed from list.
+      // Item removed from the flow.
       expect(find.text('delete me'), findsNothing);
       expect(find.text('keep'), findsOneWidget);
-      // SnackBar visible.
+      // SnackBar visible with the undo action.
       expect(find.text('Deleted'), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);
     });
@@ -448,12 +426,11 @@ void main() {
       expect(scope.family, QCopyStyleFamily.fluent,
           reason: 'the popup is a Windows-Fluent surface and must scope it');
 
-      // Search field, section headers and row parts are the shared widgets —
-      // the page keeps no second implementation of any of them.
+      // Search field, section headers and the summary cards are the shared
+      // widgets — the page keeps no second implementation of any of them.
       expect(find.byType(QCopySearchField), findsOneWidget);
       expect(find.byType(QCopySectionHeader), findsNWidgets(2));
-      expect(find.byType(QCopyTileBody), findsNWidgets(2));
-      expect(find.byType(QCopyTileActionButton), findsNWidgets(4));
+      expect(find.byType(SummaryCard), findsNWidgets(2));
     });
 
     testWidgets('state views delegate to the shared ones', (tester) async {

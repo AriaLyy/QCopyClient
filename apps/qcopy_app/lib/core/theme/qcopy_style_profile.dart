@@ -28,6 +28,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+
 /// Which design language a surface renders in.
 enum QCopyStyleFamily { fluent, macos }
 
@@ -47,6 +51,7 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
   const QCopyStyleProfile({
     required this.family,
     required this.width,
+    this.shellMode = QCopyShellMode.none,
   });
 
   /// The surface family this profile belongs to.
@@ -54,6 +59,11 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
 
   /// Width the surface was laid out at.
   final double width;
+
+  /// Shell mode in force above this surface ([QCopyShellScope]); defaults to
+  /// [QCopyShellMode.none] for unscoped/theme-fallback profiles (the
+  /// pre-shell behaviour).
+  final QCopyShellMode shellMode;
 
   // -- family constants: shape --------------------------------------------
 
@@ -139,8 +149,32 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
     return QCopyAdaptiveDensity.compact;
   }
 
-  /// Whether a navigation rail fits beside the content.
-  bool get showsRail => density == QCopyAdaptiveDensity.wide;
+  /// Whether the persistent shell has mounted a rail beside the content.
+  ///
+  /// Formerly a width-derived dead token; since scheme E it means "the shell
+  /// is present" ([QCopyShellMode.none] means the Navigator is full-window).
+  bool get showsRail => shellMode != QCopyShellMode.none;
+
+  /// Rendered width of the shell rail (0 when there is none).
+  double get railWidth => switch (shellMode) {
+        QCopyShellMode.none => 0,
+        QCopyShellMode.iconRail => QCopyShellDimens.railIconWidth,
+        QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
+        QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
+      };
+
+  /// Chat bubble maximum width, derived from the surface width (P0-3 /
+  /// AC6–AC7): `min(600, 72%)` on wide surfaces, falling back to the mobile
+  /// 280px constant on narrow windows. Replaces the unconditional
+  /// `QCopyCompactDimens.bubbleMaxWidth` the bubble layout used to read.
+  double get bubbleMaxWidth {
+    final relative = width * 0.72;
+    if (relative < QCopyCompactDimens.bubbleMaxWidth) {
+      // Narrow window / mobile: keep the pre-2026-10 value.
+      return QCopyCompactDimens.bubbleMaxWidth;
+    }
+    return relative.clamp(0, 600);
+  }
 
   /// List row height — compact where the surface is narrow or touch-driven.
   double get rowHeight => switch ((family, density)) {
@@ -219,10 +253,12 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
   QCopyStyleProfile copyWith({
     QCopyStyleFamily? family,
     double? width,
+    QCopyShellMode? shellMode,
   }) =>
       QCopyStyleProfile(
         family: family ?? this.family,
         width: width ?? this.width,
+        shellMode: shellMode ?? this.shellMode,
       );
 
   @override
@@ -272,8 +308,15 @@ class QCopyStyleScope extends StatelessWidget {
         final width = constraints.hasBoundedWidth
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
+        // The shell (when mounted) sits ABOVE the page scope, so its mode
+        // flows into every profile resolved below it.
+        final shellMode = QCopyShellScope.modeOf(context);
         return _InheritedStyle(
-          profile: QCopyStyleProfile(family: family, width: width),
+          profile: QCopyStyleProfile(
+            family: family,
+            width: width,
+            shellMode: shellMode,
+          ),
           child: child,
         );
       },

@@ -21,6 +21,7 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 const _serverChallengeHex =
@@ -310,6 +311,50 @@ void main() {
       final dir = await container.read(mobileDownloadCacheBaseDirProvider)();
 
       expect(dir.path, '/data/user/0/dev.qcopy.qcopy_mobile/files');
+    });
+  });
+
+  group('connectionDetailProvider (T-37 derivation)', () {
+    test('unpaired — config slot empty → every fact unknown', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final detail = container.read(connectionDetailProvider);
+
+      expect(detail.hubAddress, isNull);
+      expect(detail.deviceId, isNull);
+      expect(detail.queuedCount, isNull);
+    });
+
+    test('paired — hub host:port + device id + live queue depth', () {
+      final h = _LiveHarness()..loadConfig();
+      addTearDown(h.dispose);
+
+      final detail = h.container.read(connectionDetailProvider);
+
+      expect(detail.hubAddress, '192.168.1.10:8443');
+      expect(detail.deviceId, 'device-1');
+      expect(detail.queuedCount, 0);
+    });
+
+    test('paired but local store missing → config facts, no queue count', () {
+      final container = ProviderContainer(overrides: [
+        keystoreProvider.overrideWithValue(_FakeKeystore()),
+        fingerprintStoreProvider.overrideWithValue(_FakeFingerprintStore()),
+      ]);
+      addTearDown(container.dispose);
+      container.read(loadedSessionConfigProvider.notifier).state =
+          const SyncSessionConfig(
+        deviceId: 'device-1',
+        host: '192.168.1.10',
+        port: 8443,
+      );
+
+      final detail = container.read(connectionDetailProvider);
+
+      expect(detail.hubAddress, '192.168.1.10:8443');
+      expect(detail.deviceId, 'device-1');
+      expect(detail.queuedCount, isNull);
     });
   });
 }

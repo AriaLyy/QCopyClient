@@ -1,23 +1,27 @@
-// T-24 (US-T07 / UI §7.6): Desktop file list page — 720 x 560 standalone
-// window for file-class clip items and download lifecycle management.
+// 方案 B (2026-11): Desktop file page — 「专业紧凑列表」.
 //
-// Layout (UI design §7.6.3):
-//   ┌───────────────────────────────────────────┐
-//   │ Files [· Downloading N]                    │  ← title bar
-//   ├───────────────────────────────────────────┤
-//   │ [search...........................]        │  ← search (debounce 200ms)
-//   │ [Filter ▾ All]                             │  ← filter flyout
-//   ├───────────────────────────────────────────┤
-//   │ Pinned (N)                                 │
-//   │   [file item with badge + actions]         │
-//   │ Recent                                     │
-//   │   [file item with badge + actions]         │
-//   ├───────────────────────────────────────────┤
-//   │ ● Connected · device | Downloading N       │  ← status bar
-//   └───────────────────────────────────────────┘
+// Layout (desktop / tablet bands, rail mounted):
+//   ┌──────────────┬──────────────────────────────┬───────────────┐
+//   │ 分类侧栏      │ 工具条（搜索/筛选/排序/视图） │ 详情 / 预览栏 │
+//   │ 全部内容 128 │ 名称 | 类型 | 大小 | 时间     │ 缩略图（浅底）│
+//   │ 图片      75 │ …                            │ 元信息        │
+//   │ 文本      41 │                              │ 复制 / 打开   │
+//   │ 文件      12 ├──────────────────────────────┤               │
+//   │ 已收藏     3 │ 状态栏：N 项 · 已选 M 项      │               │
+//   │ 设备卡 + 同步│                              │               │
+//   └──────────────┴──────────────────────────────┴───────────────┘
 //
-// Keyboard (UI §7.6.4): ⌘F search, ↑↓ navigate, Enter primary action,
-// ⌘O open, ⌘D download, ⌘P pin, ⌘⌫ delete, Esc clear search.
+// The phone band (compact, no shell rail) keeps the legacy single-column
+// list verbatim — zero regression (AC5).
+//
+// Keyboard (方案 B):
+//   ↑ ↓ ← →  move the cursor between rows (grid: ← → by one, ↑ ↓ by a row;
+//            list: every arrow steps one row); the cursor stops at the ends,
+//            never wraps; the selection scrolls itself into view.
+//   Enter    复制 to the clipboard (the pane's primary action).
+//   ⌘/Ctrl F focus search · Esc clear search / close · ⌘P pin · ⌘⌫ delete.
+// Every other key — including the global `Ctrl K` search hotkey — is left
+// IGNORED so the shell's own shortcuts keep working.
 library;
 
 import 'dart:async';
@@ -27,16 +31,37 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
+import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
-    show downloadCacheStoreProvider, previewBytesProvider;
+    show
+        bubblePreviewProvider,
+        downloadCacheStoreProvider,
+        mobileDownloadServiceProvider,
+        previewBytesProvider;
 import 'package:qcopy_app/features/files/widgets/file_status_badge.dart';
+import 'package:qcopy_app/features/files/widgets/file_category_sidebar.dart';
+import 'package:qcopy_app/features/files/widgets/file_grid_view.dart';
+import 'package:qcopy_app/features/files/widgets/file_preview_pane.dart';
+import 'package:qcopy_app/features/files/widgets/file_row_meta.dart';
+import 'package:qcopy_app/features/files/widgets/file_status_bar.dart';
+import 'package:qcopy_app/features/files/widgets/file_table.dart';
+import 'package:qcopy_app/features/files/widgets/file_toolbar.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
+import 'package:qcopy_app/core/theme/qcopy_file_palette.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
+import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
+import 'package:qcopy_app/presentation/shared/widgets/image_viewer_overlay.dart'
+    show showAppImageViewer;
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_context_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_filter_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
@@ -52,7 +77,10 @@ const double kFileListWindowHeight = 560;
 /// How long the "Deleted · Undo" snackbar stays up (functional, not motion).
 const Duration _kDeletedToastDuration = Duration(seconds: 3);
 
-/// The file list page (T-24).
+/// Two taps on the same row inside this window count as a double tap (open).
+const Duration _kDoubleTapWindow = Duration(milliseconds: 350);
+
+/// The file list page (T-24 / 方案 B).
 ///
 /// Wrap in a desktop window. [onClose] is called on ⌘W / close button.
 /// [initialFocusKey] sets the notification-jump target (UI §7.6.1 entry 2).
@@ -81,53 +109,48 @@ class _FileListPageState extends ConsumerState<FileListPage>
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
+  /// Stable key per row / tile — [Scrollable.ensureVisible] needs the row's
+  /// own context when the keyboard moves the cursor.
+  final Map<String, GlobalKey> _rowKeys = <String, GlobalKey>{};
+
+  /// Double-tap detection (a row tap selects instantly; a second tap inside
+  /// [_kDoubleTapWindow] opens the item).
+  String? _lastTapHash;
+  DateTime? _lastTapAt;
+
+  /// Width the middle pane was last laid out at — the grid's column count
+  /// (and therefore ↑/↓'s step) comes from it.
+  double _listWidth = 0;
+
   /// Hashes whose completion already opened the save dialog (once each).
   final Set<String> _saveAsOffered = <String>{};
+
+  /// 「打开」落在未缓存文件上的等待者（需求 6）：下载到终态时由 build 里的
+  /// ref.listen 结算并自动打开一次；dispose 时全部放行，页面销毁不挂 future。
+  final Map<String, Completer<bool>> _openWaiters = <String, Completer<bool>>{};
+
+  /// `ref` is already dead by [dispose], and a leftover rail scrim must still
+  /// be released — so the controller is captured while alive.
+  /// (The page never *watches* it, which is what makes a dispose write legal.)
+  StateController<ShellScrim?>? _scrim;
 
   late final AnimationController _enterController;
   late final Animation<double> _fadeAnimation;
 
-  /// -1 until the keyboard actually moves the cursor — painting row 0 as
-  /// selected on open just looked like a stuck highlight.
-  int _selectedIndex = -1;
+  /// -1 until the keyboard or a tap actually moves the cursor — painting row
+  /// 0 as selected on open just looked like a stuck highlight.
+  int _cursorIndex = -1;
   bool _animationsInitialized = false;
   String? _highlightKey;
 
-  /// Offers a freshly downloaded blob through the system save dialog; a
-  /// cancel keeps the cache copy (tap-open still works).
-  Future<void> _offerSaveAs(RecentItem item) async {
-    final path =
-        await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
-    if (!mounted) return;
-    final label = clipDisplayLabel(item);
-    final name = label.isEmpty ? item.dedupHash : label;
-    try {
-      final saved = await ref
-          .read(filePickerProvider)
-          .saveFileAs(fileName: name, sourcePath: path);
-      if (saved != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.fileSavedTo(name)),
-          ),
-        );
-      }
-    } on Object {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.fileSaveFailedSnackbar),
-          ),
-        );
-      }
-    }
-  }
+  // -- Lifecycle ----------------------------------------------------------
 
   @override
   void initState() {
     super.initState();
     _highlightKey = widget.initialFocusKey;
 
+    _scrim = ref.read(shellScrimProvider.notifier);
     _enterController = AnimationController(
       vsync: this,
       duration: QCopyMotion.normal,
@@ -153,6 +176,12 @@ class _FileListPageState extends ConsumerState<FileListPage>
 
   @override
   void dispose() {
+    for (final waiter in _openWaiters.values) {
+      if (!waiter.isCompleted) waiter.complete(false);
+    }
+    _openWaiters.clear();
+    // 切 tab / 关窗离开本页时，任何残留的 rail 蒙层一起收掉。
+    _scrim?.state = null;
     _searchController.dispose();
     _searchFocus.dispose();
     _scrollController.dispose();
@@ -162,22 +191,126 @@ class _FileListPageState extends ConsumerState<FileListPage>
 
   bool get _disableAnimations => MediaQuery.disableAnimationsOf(context);
 
+  // -- Row keys / scrolling ----------------------------------------------
+
+  /// The stable key of one row (created on first use, kept for the page's
+  /// lifetime so a rebuild never loses the row's context).
+  GlobalKey _rowKeyFor(String dedupHash) =>
+      _rowKeys.putIfAbsent(dedupHash, () => GlobalKey());
+
+  /// Scrolls [dedupHash] into view after the cursor moved.
+  ///
+  /// Primary path: [Scrollable.ensureVisible] on the row's own context (exact
+  /// for every row height). Fallback: an index-derived offset estimate for
+  /// the rows a lazy list has not built yet (a big jump).
+  void _ensureVisible(String dedupHash, int index) {
+    final context = _rowKeys[dedupHash]?.currentContext;
+    if (context != null) {
+      Scrollable.ensureVisible(
+        context,
+        duration: _disableAnimations ? Duration.zero : QCopyMotion.fast,
+        curve: QCopyMotion.easeOut,
+        alignment: 0.5,
+      );
+      return;
+    }
+    _scrollToIndex(index);
+  }
+
+  void _scrollToIndex(int index) {
+    if (!_scrollController.hasClients) return;
+    final step = ref.read(fileListNotifierProvider).valueOrNull?.view ==
+            FileViewMode.grid
+        ? QCopyFilePalette.gridCardHeight + kFileGridSpacing
+        : QCopyDesktopDimens.fileTileHeight;
+    final target = (index * step)
+        .clamp(0.0, _scrollController.position.maxScrollExtent);
+    if (_disableAnimations) {
+      _scrollController.jumpTo(target);
+    } else {
+      _scrollController.animateTo(
+        target,
+        duration: QCopyMotion.fast,
+        curve: QCopyMotion.easeOut,
+      );
+    }
+  }
+
   // -- Actions -----------------------------------------------------------
 
   void _onSearchChanged(String value) {
     ref.read(fileListNotifierProvider.notifier).setQuery(value);
-    setState(() => _selectedIndex = 0);
+    _setCursor(-1);
   }
 
   void _clearSearch() {
     _searchController.clear();
     ref.read(fileListNotifierProvider.notifier).setQuery('');
-    setState(() => _selectedIndex = 0);
+    _setCursor(-1);
+  }
+
+  /// 清除筛选: query + type filter + sidebar category — everything a
+  /// 「没有匹配的内容」 empty state can offer.
+  void _resetFilters() {
+    _searchController.clear();
+    final notifier = ref.read(fileListNotifierProvider.notifier);
+    notifier.setQuery('');
+    notifier.setFilter(FileFilterType.all);
+    notifier.setCategory(FileCategoryNav.all);
+    _setCursor(-1);
   }
 
   void _setFilter(FileFilterType filter) {
     ref.read(fileListNotifierProvider.notifier).setFilter(filter);
-    setState(() => _selectedIndex = 0);
+    _setCursor(-1);
+  }
+
+  void _setCategory(FileCategoryNav category) {
+    ref.read(fileListNotifierProvider.notifier).setCategory(category);
+    _setCursor(-1);
+  }
+
+  void _setSort(FileSortMode sort) {
+    ref.read(fileListNotifierProvider.notifier).setSort(sort);
+    _setCursor(-1);
+  }
+
+  void _setView(FileViewMode view) {
+    ref.read(fileListNotifierProvider.notifier).setView(view);
+    _setCursor(-1);
+  }
+
+  void _setCursor(int index) {
+    if (_cursorIndex == index) return;
+    setState(() => _cursorIndex = index);
+  }
+
+  /// Selects [item] (single tap / keyboard cursor): the row highlights, the
+  /// detail pane follows, the status bar counts it.
+  void _selectItem(RecentItem item) {
+    ref.read(filePreviewSelectionProvider.notifier).state = item.dedupHash;
+    final index = _cursorIndex;
+    if (index >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _ensureVisible(item.dedupHash, index);
+      });
+    }
+  }
+
+  /// Row tap: selects instantly; a second tap on the same row opens it.
+  void _onRowTap(RecentItem item) {
+    final now = DateTime.now();
+    final isDoubleTap = _lastTapHash == item.dedupHash &&
+        _lastTapAt != null &&
+        now.difference(_lastTapAt!) < _kDoubleTapWindow;
+    _lastTapHash = item.dedupHash;
+    _lastTapAt = now;
+
+    final items = _visibleItems;
+    _setCursor(items.indexWhere((i) => i.dedupHash == item.dedupHash));
+    _selectItem(item);
+    if (isDoubleTap) unawaited(_openItem(item));
   }
 
   void _startDownload(String dedupHash) {
@@ -216,52 +349,65 @@ class _FileListPageState extends ConsumerState<FileListPage>
     }
   }
 
+  /// 复制 (方案 B's primary action, also Enter): text clips copy their text,
+  /// file / image clips copy the local path of their cached blob — the
+  /// clipboard seam is text-only (A-ARCH-4). A blob that is not local yet is
+  /// fetched first, then copied on arrival.
+  Future<void> _copyItem(RecentItem item) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (item.type == ClipItemType.text) {
+      final payload = item.payload ?? '';
+      if (payload.isEmpty) return;
+      ref.read(clipboardProvider).writeText(payload);
+      _showSnack(l10n.copiedSnackbar);
+      return;
+    }
+    final store = ref.read(downloadCacheStoreProvider);
+    final landed = await store.has(item.dedupHash)
+        ? true
+        : await _downloadThenAwait(item);
+    if (!landed || !mounted) {
+      _showSnack(l10n.fileListCopyUnavailable);
+      return;
+    }
+    final path = await store.pathFor(item.dedupHash);
+    ref.read(clipboardProvider).writeText(path);
+    _showSnack(l10n.copiedSnackbar);
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   // -- Keyboard ----------------------------------------------------------
+
+  /// The rows the keyboard walks (the same list the surface renders).
+  List<RecentItem> get _visibleItems =>
+      ref.read(fileListNotifierProvider).valueOrNull?.visibleItems ??
+      const <RecentItem>[];
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final state = ref.read(fileListNotifierProvider).valueOrNull;
     if (state == null) return KeyEventResult.ignored;
-    final allItems = [...state.pinnedFileItems, ...state.recentFileItems];
-    if (allItems.isEmpty) return KeyEventResult.ignored;
+    final items = state.visibleItems;
+    if (items.isEmpty) return KeyEventResult.ignored;
 
     final key = event.logicalKey;
     // ⌘ on macOS, Ctrl on Windows — same shortcut, platform modifier.
     final isMeta = HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isControlPressed;
 
-    if (key == LogicalKeyboardKey.arrowDown) {
-      setState(() {
-        _selectedIndex = (_selectedIndex + 1).clamp(0, allItems.length - 1);
-      });
-      _scrollToSelected(allItems.length);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowUp) {
-      setState(() {
-        _selectedIndex = (_selectedIndex - 1).clamp(0, allItems.length - 1);
-      });
-      _scrollToSelected(allItems.length);
+    final step = _stepForKey(key, state.view);
+    if (step != null) {
+      _moveCursor(items, step);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter) {
-      if (_selectedIndex >= 0 && _selectedIndex < allItems.length) {
-        final item = allItems[_selectedIndex];
-        final dlState = state.downloadStateFor(item.dedupHash);
-        switch (dlState.status) {
-          case DownloadStatus.notDownloaded:
-            _startDownload(item.dedupHash);
-            break;
-          case DownloadStatus.downloaded:
-            // Open via OS handler.
-            break;
-          case DownloadStatus.failed when dlState.isRetryable:
-            _retryDownload(item.dedupHash);
-            break;
-          default:
-            break;
-        }
-      }
+      final item = _selectedItem(state);
+      if (item != null) unawaited(_copyItem(item));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
@@ -273,40 +419,75 @@ class _FileListPageState extends ConsumerState<FileListPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyP && isMeta) {
-      if (_selectedIndex >= 0 && _selectedIndex < allItems.length) {
-        _togglePin(allItems[_selectedIndex]);
-      }
+      final item = _selectedItem(state);
+      if (item != null) unawaited(_togglePin(item));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.backspace && isMeta) {
-      if (_selectedIndex >= 0 && _selectedIndex < allItems.length) {
-        _deleteItem(allItems[_selectedIndex]);
-      }
+      final item = _selectedItem(state);
+      if (item != null) unawaited(_deleteItem(item));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyF && isMeta) {
       _searchFocus.requestFocus();
       return KeyEventResult.handled;
     }
+    // Everything else (Ctrl K, tab, …) belongs to the shell.
     return KeyEventResult.ignored;
   }
 
-  void _scrollToSelected(int total) {
-    if (!_scrollController.hasClients) return;
-    // One file-row step per index (an estimate on purpose — the interleaved
-    // section headers make exactness impossible); clamped to the viewport.
-    final target = _selectedIndex * QCopyDesktopDimens.fileTileHeight;
-    if (_disableAnimations) {
-      _scrollController.jumpTo(
-        target.clamp(0.0, _scrollController.position.maxScrollExtent),
-      );
-    } else {
-      _scrollController.animateTo(
-        target.clamp(0.0, _scrollController.position.maxScrollExtent),
-        duration: QCopyMotion.fast,
-        curve: QCopyMotion.easeOut,
-      );
+  /// How far [key] moves the cursor, or null when the key is not a cursor
+  /// key. Grid: ← → step one card, ↑ ↓ step one ROW. List: every arrow
+  /// steps one row.
+  int? _stepForKey(LogicalKeyboardKey key, FileViewMode view) {
+    if (view == FileViewMode.grid) {
+      final columns = fileGridColumnsFor(_listWidth);
+      return switch (key) {
+        LogicalKeyboardKey.arrowRight => 1,
+        LogicalKeyboardKey.arrowLeft => -1,
+        LogicalKeyboardKey.arrowDown => columns,
+        LogicalKeyboardKey.arrowUp => -columns,
+        _ => null,
+      };
     }
+    return switch (key) {
+      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowRight => 1,
+      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowLeft => -1,
+      _ => null,
+    };
+  }
+
+  /// Moves the cursor by [step], CLAMPED at both ends (方案 B: 到头时停在
+  /// 边界，不循环), then scrolls the new row into view.
+  void _moveCursor(List<RecentItem> items, int step) {
+    final current = _cursorIndex;
+    // No cursor yet → any arrow lands on the first row.
+    final next = current < 0
+        ? 0
+        : (current + step).clamp(0, items.length - 1);
+    if (next == current) return;
+    final item = items[next];
+    _setCursor(next);
+    ref.read(filePreviewSelectionProvider.notifier).state = item.dedupHash;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _ensureVisible(item.dedupHash, next);
+    });
+  }
+
+  /// The item the cursor / selection points at.
+  RecentItem? _selectedItem(FileListViewState state) {
+    final hash = ref.read(filePreviewSelectionProvider);
+    if (hash != null) {
+      for (final item in state.items) {
+        if (item.dedupHash == hash) return item;
+      }
+    }
+    final items = state.visibleItems;
+    if (_cursorIndex >= 0 && _cursorIndex < items.length) {
+      return items[_cursorIndex];
+    }
+    return null;
   }
 
   // -- Build -------------------------------------------------------------
@@ -316,6 +497,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final asyncState = ref.watch(fileListNotifierProvider);
+    final selectedHash = ref.watch(filePreviewSelectionProvider);
+    final style = QCopyStyleProfile.of(context);
+    final compact = style.density == QCopyAdaptiveDensity.compact;
 
     // 2026-10: a download reaching `done` opens the system save dialog once
     // per item (下载 = 选保存位置). Items already done when the page opens are
@@ -325,6 +509,16 @@ class _FileListPageState extends ConsumerState<FileListPage>
       final state = next.valueOrNull;
       if (state == null || prevStates == null) return;
       state.downloadStates.forEach((hash, download) {
+        // 需求 6: an 「打开」 that started a transfer resumes as soon as the
+        // blob reaches a terminal state (success → open, failure → give up;
+        // the snackbar path in [_downloadThenOpen] reports the failure).
+        if (download.status == DownloadStatus.downloaded ||
+            download.status == DownloadStatus.failed) {
+          final waiter = _openWaiters.remove(hash);
+          if (waiter != null && !waiter.isCompleted) {
+            waiter.complete(download.status == DownloadStatus.downloaded);
+          }
+        }
         if (download.status != DownloadStatus.downloaded) return;
         if (prevStates[hash]?.status == DownloadStatus.downloaded) return;
         if (!_saveAsOffered.add(hash)) return;
@@ -337,6 +531,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
     // The file list reads and acts like the Windows-styled surfaces: one
     // Fluent scope for the whole window, every shared component below it
     // picks up the same row/menu/control metrics (style guide §11).
+    // 2026-10 方案 E：桌面/平板外壳（rail 档）下 tab 切换交给左 rail，
+    // 页内不再渲染顶部状态栏；手机档零回归（需求 1 / AC5）。
+    final hasRail = QCopyShellScope.modeOf(context) != QCopyShellMode.none;
     return QCopyStyleScope.fluent(
       child: Focus(
         autofocus: true,
@@ -344,11 +541,22 @@ class _FileListPageState extends ConsumerState<FileListPage>
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: Scaffold(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            appBar: _buildAppBar(l10n, theme, asyncState.valueOrNull),
+            // 需求 3: the rail bands render the white design surface; the
+            // phone band keeps the window grey.
+            backgroundColor: hasRail
+                ? theme.colorScheme.surface
+                : theme.scaffoldBackgroundColor,
+            appBar: hasRail
+                ? null
+                : _buildAppBar(l10n, theme, asyncState.valueOrNull, compact),
             body: Column(
               children: [
-                _buildSearchAndFilters(l10n),
+                // P0-5/AC16: 「下载中 N」 moved from the AppBar title into
+                // the page header subtitle. It rides the AppBar's fate:
+                // gone with the top bar on the rail bands, kept on the
+                // phone.
+                if (!hasRail) _buildHeader(l10n, asyncState.valueOrNull),
+                _buildSearchAndFilters(l10n, hasRail),
                 Expanded(
                   child: asyncState.when(
                     loading: () => const Column(
@@ -361,7 +569,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
                       onRetry: () =>
                           ref.read(fileListNotifierProvider.notifier).refresh(),
                     ),
-                    data: (state) => _buildBody(state, l10n, theme),
+                    data: (state) =>
+                        _buildSurface(state, l10n, theme, selectedHash),
                   ),
                 ),
               ],
@@ -376,10 +585,12 @@ class _FileListPageState extends ConsumerState<FileListPage>
     AppLocalizations l10n,
     ThemeData theme,
     FileListViewState? state,
+    bool compact,
   ) {
-    final activeCount = state?.activeDownloadCount ?? 0;
-    final title = activeCount > 0
-        ? l10n.fileListDownloadingTitle(activeCount)
+    // Compact band keeps the legacy 「文件 · 正在下载 N」 title; the
+    // regular/wide bands moved that count into the header subtitle (AC16).
+    final title = compact && state != null && state.activeDownloadCount > 0
+        ? l10n.fileListDownloadingTitle(state.activeDownloadCount)
         : l10n.fileListTitle;
 
     return AppBar(
@@ -394,10 +605,433 @@ class _FileListPageState extends ConsumerState<FileListPage>
     );
   }
 
-  Widget _buildSearchAndFilters(AppLocalizations l10n) {
-    final state = ref.watch(fileListNotifierProvider).valueOrNull;
-    final currentFilter = state?.filter ?? FileFilterType.all;
+  /// Page header subtitle: 「128 · 下载中 2」 (AC16). The total counts the
+  /// file-class items only — the same `fileItems` view the table renders
+  /// and the rail's 文件 tab counts (B1 count-semantics alignment).
+  Widget _buildHeader(AppLocalizations l10n, FileListViewState? state) {
+    final total = state?.fileItems.length ?? 0;
+    final downloading = state?.activeDownloadCount ?? 0;
+    final subtitle = [
+      '$total',
+      if (downloading > 0) l10n.fileListDownloadingCount(downloading),
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        QCopySpacing.space4,
+        QCopySpacing.space2,
+        QCopySpacing.space4,
+        0,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          subtitle,
+          key: const Key('file_list_subtitle'),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+      ),
+    );
+  }
 
+  /// Data band: the 方案 B three-column workbench on the rail bands, the
+  /// legacy single-column list untouched on the phone (zero-regression,
+  /// AC5).
+  Widget _buildSurface(
+    FileListViewState state,
+    AppLocalizations l10n,
+    ThemeData theme,
+    String? selectedHash,
+  ) {
+    if (state.error != null) {
+      return FileListErrorState(
+        onRetry: () => ref.read(fileListNotifierProvider.notifier).refresh(),
+      );
+    }
+    final style = QCopyStyleProfile.of(context);
+    if (style.density == QCopyAdaptiveDensity.compact) {
+      return _buildBody(state, l10n, theme);
+    }
+
+    if (state.items.isEmpty) {
+      return const FileListEmptyState();
+    }
+    if (state.visibleItems.isEmpty) {
+      return FileListNoResults(onClear: _resetFilters);
+    }
+    return _buildWorkbench(state, selectedHash);
+  }
+
+  // ---------------------------------------------------------------------
+  // 方案 B workbench: sidebar · list/grid · docked detail pane
+  // ---------------------------------------------------------------------
+
+  Widget _buildWorkbench(
+    FileListViewState state,
+    String? selectedHash,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final items = state.visibleItems;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final showSidebar = width >= QCopyFilePalette.sidebarBreakpoint;
+        final showPane = width >= QCopyFilePalette.previewPaneBreakpoint;
+        final listWidth = width -
+            (showSidebar ? QCopyFilePalette.sidebarWidth : 0) -
+            (showPane ? QCopyFilePalette.previewPaneWidth : 0);
+        _listWidth = listWidth;
+
+        // 方案 B: the notification-jump target becomes the selection the
+        // first time it is on screen (one post-frame write, then forgotten).
+        _scheduleInitialFocus(state);
+
+        final selected = _selectedItem(state);
+        final isGrid = state.view == FileViewMode.grid;
+        final content = isGrid
+            ? FileGridView(
+                items: items,
+                downloadStateFor: state.downloadStateFor,
+                onTileTap: _onRowTap,
+                onTileSecondaryTap: (item, position) =>
+                    unawaited(_openRowMenu(item, position)),
+                rowKeyFor: _rowKeyFor,
+                selectedHash: selectedHash,
+                controller: _scrollController,
+              )
+            : FileTable(
+                items: items,
+                downloadStateFor: state.downloadStateFor,
+                isSensitive: _isSensitive,
+                onRowTap: _onRowTap,
+                onRowSecondaryTap: (item, position) =>
+                    unawaited(_openRowMenu(item, position)),
+                rowKeyFor: _rowKeyFor,
+                selectedHash: selectedHash,
+                columns: fileTableColumnsFor(listWidth),
+                controller: _scrollController,
+              );
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showSidebar)
+              FileCategorySidebar(
+                counts: {
+                  for (final category in FileCategoryNav.navOrder)
+                    category: state.countFor(category),
+                },
+                selected: state.category,
+                onSelected: _setCategory,
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: content),
+                  FileStatusBar(
+                    total: items.length,
+                    selectedCount: selected == null ? 0 : 1,
+                    selectedSizeLabel: selected == null
+                        ? '—'
+                        : (FileListViewState.sizeLabelOf([selected]) ?? '—'),
+                  ),
+                ],
+              ),
+            ),
+            if (showPane) ...[
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: scheme.outlineVariant,
+              ),
+              SizedBox(
+                width: QCopyFilePalette.previewPaneWidth,
+                child: selected == null
+                    ? const FilePreviewEmpty()
+                    : FilePreviewPane(
+                        key: ValueKey('preview_${selected.dedupHash}'),
+                        item: selected,
+                        downloadState: state.downloadStateFor(
+                          selected.dedupHash,
+                        ),
+                        canShareNearby: ref.read(nearbyShareProvider) != null,
+                        actions: FilePreviewActions(
+                          onCopy: () => unawaited(_copyItem(selected)),
+                          onOpen: () => unawaited(_openItem(selected)),
+                          onSaveAs: () => unawaited(_downloadOrSaveAs(selected)),
+                          onShareNearby: () => unawaited(_shareNearby(selected)),
+                          onTogglePin: () => unawaited(_togglePin(selected)),
+                          onDelete: () => unawaited(_deleteItem(selected)),
+                        ),
+                        onClose: _clearSelection,
+                      ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// Turns [FileListPage.initialFocusKey] into the selection once the row is
+  /// on screen (notification jump-to, UI §7.6.1 entry 2).
+  void _scheduleInitialFocus(FileListViewState state) {
+    final key = _highlightKey;
+    if (key == null) return;
+    if (!state.items.any((item) => item.dedupHash == key)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _highlightKey == null) return;
+      final items = state.visibleItems;
+      final index = items.indexWhere((item) => item.dedupHash == key);
+      setState(() {
+        _highlightKey = null;
+        if (index >= 0) _cursorIndex = index;
+      });
+      ref.read(filePreviewSelectionProvider.notifier).state = key;
+      if (index >= 0) _ensureVisible(key, index);
+    });
+  }
+
+  /// Clears the selection (the pane's ✕).
+  void _clearSelection() {
+    ref.read(filePreviewSelectionProvider.notifier).state = null;
+    _setCursor(-1);
+  }
+
+  /// Sensitive-content predicate feeding the 「敏感 · 不上传」 marker. The
+  /// client does not ship a sensitive-rule engine yet — a constant false
+  /// keeps the seam wired without inventing data; the settings module is the
+  /// only future writer.
+  static bool _isSensitive(RecentItem item) => false;
+
+  // -- Shared actions -----------------------------------------------------
+
+  /// Shared context menu at the cursor (P0-6 / AC17): the SAME action set as
+  /// the chat page's menu, with file-page handlers injected.
+  Future<void> _openRowMenu(RecentItem item, Offset position) {
+    return showClipItemMenu(
+      context,
+      ref,
+      item: item,
+      position: position,
+      handlers: ClipItemActionHandlers(
+        onOpen: (_) => _openItem(item),
+        onShareNearby: (_) => _shareNearby(item),
+        onDownload: (_) => _downloadOrSaveAs(item),
+        onTogglePin: (_) => _togglePin(item),
+        onCopyText: (_) => _copyItem(item),
+        onDelete: (_) => _deleteItem(item),
+      ),
+    );
+  }
+
+  /// Menu/pane 下载: a downloaded blob offers the save dialog; an
+  /// un-downloaded one starts the (already visible) transfer.
+  Future<void> _downloadOrSaveAs(RecentItem item) async {
+    final dlState = ref
+            .read(fileListNotifierProvider)
+            .valueOrNull
+            ?.downloadStateFor(item.dedupHash) ??
+        FileDownloadState.notDownloaded();
+    if (dlState.status == DownloadStatus.downloaded) {
+      await _offerSaveAs(item);
+    } else if (dlState.status == DownloadStatus.notDownloaded ||
+        dlState.status == DownloadStatus.failed) {
+      _startDownload(item.dedupHash);
+    }
+  }
+
+  /// 隔空分享 from the file page: hands the cached copy to the OS share
+  /// sheet under its real filename (same contract as the chat page's share).
+  Future<void> _shareNearby(RecentItem item) async {
+    final l10n = AppLocalizations.of(context)!;
+    final share = ref.read(nearbyShareProvider);
+    if (share == null) return;
+    final label = clipDisplayLabel(item);
+    final name = label.isEmpty ? item.dedupHash : label;
+    try {
+      final path =
+          await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
+      final named = await ref
+          .read(openClipProvider)
+          .materialise(path, filename: name, folder: item.dedupHash);
+      if (!mounted) return;
+      final presented = named == null ? false : await share.shareFile(named);
+      if (!presented && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.shareFailedSnackbar)),
+        );
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.shareNotLocalSnackbar)),
+        );
+      }
+    }
+  }
+
+  /// Offers a freshly downloaded blob through the system save dialog; a
+  /// cancel keeps the cache copy (tap-open still works).
+  Future<void> _offerSaveAs(RecentItem item) async {
+    final path =
+        await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
+    if (!mounted) return;
+    final label = clipDisplayLabel(item);
+    final name = label.isEmpty ? item.dedupHash : label;
+    try {
+      final saved = await ref
+          .read(filePickerProvider)
+          .saveFileAs(fileName: name, sourcePath: path);
+      if (saved != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.fileSavedTo(name)),
+          ),
+        );
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                AppLocalizations.of(context)!.fileSaveFailedSnackbar),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Opens the tapped item (需求 5/6, 2026-10): pictures go to the fullscreen
+  /// viewer; other files open from the download cache — a cache miss starts
+  /// the transfer and the open fires by itself when the bytes land.
+  Future<void> _openItem(RecentItem item) async {
+    if (isImageShapedClip(item)) {
+      await _showFileImageViewer(item);
+      return;
+    }
+    final store = ref.read(downloadCacheStoreProvider);
+    if (await store.has(item.dedupHash)) {
+      await _openLocalFile(
+        await store.pathFor(item.dedupHash),
+        clipDisplayLabel(item),
+      );
+      return;
+    }
+    // Cache miss: download, then open on arrival (single tap).
+    unawaited(_downloadThenOpen(item, clipDisplayLabel(item)));
+  }
+
+  /// 需求 4/5: the fullscreen gallery over the current filter result, opening
+  /// on the tapped picture. Bytes resolve through the chat-surface preview
+  /// chain (preview store → download cache → wait for the transfer); a page
+  /// whose bytes are missing shows its name plus the 补拉 action.
+  Future<void> _showFileImageViewer(RecentItem initial) async {
+    final images = _imageGalleryOf(initial);
+    await showAppImageViewer(
+      context,
+      entries: [
+        for (final item in images)
+          ImageViewerEntry(item: item, caption: clipDisplayLabel(item)),
+      ],
+      initialIndex: images.indexOf(initial).clamp(0, images.length - 1),
+      loader: (item) => ref.read(bubblePreviewProvider(item).future),
+      onDownload: (item) =>
+          ref.read(mobileDownloadServiceProvider).download(item),
+    );
+  }
+
+  /// The gallery a picture opens on: every picture of the CURRENT filter
+  /// result, falling back to the tapped one when the list has nothing yet.
+  List<RecentItem> _imageGalleryOf(RecentItem item) {
+    final visible =
+        ref.read(fileListNotifierProvider).valueOrNull?.visibleItems ??
+            const <RecentItem>[];
+    final images = [
+      for (final picture in visible) if (isImageShapedClip(picture)) picture,
+    ];
+    return images.isEmpty ? <RecentItem>[item] : images;
+  }
+
+  /// OS-handler open with the honest 「无法打开该文件」 snackbar (never
+  /// silently ignored — the row looks identical either way otherwise).
+  Future<void> _openLocalFile(String path, String label) async {
+    final l10n = AppLocalizations.of(context)!;
+    final ok = await ref
+        .read(openClipProvider)
+        .openLocalFile(path, filename: label.isEmpty ? path : label);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.openFailedSnackbar)),
+      );
+    }
+  }
+
+  /// Streams the transfer to its terminal state and opens the cached copy
+  /// exactly once. The waiter is settled by the build's ref.listen (the same
+  /// pass that offers 下载 save-as) and released on dispose — a page torn
+  /// down mid-transfer leaves no dangling future.
+  Future<void> _downloadThenOpen(RecentItem item, String label) async {
+    final ok = await _downloadThenAwait(item);
+    if (!ok || !mounted) return;
+    await _openLocalFile(
+      await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash),
+      label,
+    );
+  }
+
+  /// Waits for [item]'s transfer to reach a terminal state; true when the
+  /// bytes landed locally.
+  Future<bool> _downloadThenAwait(RecentItem item) async {
+    final settled = Completer<bool>();
+    _openWaiters[item.dedupHash] = settled;
+    _startDownload(item.dedupHash);
+    final ok = await settled.future;
+    _openWaiters.remove(item.dedupHash);
+    return ok;
+  }
+
+  // -- Phone band (AC5 zero regression) -----------------------------------
+
+  Widget _buildSearchAndFilters(AppLocalizations l10n, bool hasRail) {
+    final state = ref.watch(fileListNotifierProvider).valueOrNull;
+
+    // 方案 B: desktop/tablet is ONE toolbar row — search (flex) + 类型筛选 +
+    // 排序 + 视图切换 (F 预览① kept the search+filter half of this row).
+    if (hasRail && state != null) {
+      return FileToolbar(
+        searchController: _searchController,
+        searchFocus: _searchFocus,
+        onSearchChanged: _onSearchChanged,
+        onClearSearch: _clearSearch,
+        filter: state.filter,
+        onFilterChanged: _setFilter,
+        sort: state.sort,
+        onSortChanged: _setSort,
+        view: state.view,
+        onViewChanged: _setView,
+      );
+    }
+
+    final currentFilter = state?.filter ?? FileFilterType.all;
+    final filter = QCopyFilterMenu<FileFilterType>(
+      tooltip: l10n.assistantFilterTooltip,
+      selected: currentFilter,
+      onSelected: _setFilter,
+      options: [
+        for (final f in FileFilterType.values)
+          QCopyFilterOption<FileFilterType>(
+            value: f,
+            label: _filterLabel(f, l10n),
+          ),
+      ],
+    );
+
+    // 手机档维持原来的「搜索一行、筛选一行」堆叠版式（AC5 零回归）。
     return Column(
       children: [
         Padding(
@@ -417,18 +1051,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
           ),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: QCopyFilterMenu<FileFilterType>(
-              tooltip: l10n.assistantFilterTooltip,
-              selected: currentFilter,
-              onSelected: _setFilter,
-              options: [
-                for (final filter in FileFilterType.values)
-                  QCopyFilterOption<FileFilterType>(
-                    value: filter,
-                    label: _filterLabel(filter, l10n),
-                  ),
-              ],
-            ),
+            child: filter,
           ),
         ),
         const SizedBox(height: QCopySpacing.space2),
@@ -505,11 +1128,11 @@ class _FileListPageState extends ConsumerState<FileListPage>
   ) {
     final dlState = state.downloadStateFor(item.dedupHash);
     final isSelected =
-        absoluteIndex == _selectedIndex || item.dedupHash == _highlightKey;
+        absoluteIndex == _cursorIndex || item.dedupHash == _highlightKey;
     // Image-kind files show their real thumbnail; the bytes only exist for
     // clips that arrived with an inline preview, so watch lazily by kind.
     final meta = FileMetadata.fromItem(item);
-    final preview = meta.kind == FileClipKind.image
+    final preview = isImageShapedClip(item)
         ? ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull
         : null;
     final downloading = dlState.status == DownloadStatus.downloading;
@@ -554,7 +1177,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
       primary: meta.filename,
       secondary: status?.label ??
           [
-            _relativeTime(item.serverTs, l10n),
+            fileRelativeTime(item.serverTs, l10n),
             if ((item.sourceDevice ?? '').isNotEmpty)
               l10n.fileListFromDevice(_shortDevice(item.sourceDevice!)),
           ].join(' · '),
@@ -586,7 +1209,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
       semanticLabel: [
         meta.filename,
         if (meta.sizeLabel != null) meta.sizeLabel!,
-        _relativeTime(item.serverTs, l10n),
+        fileRelativeTime(item.serverTs, l10n),
         if ((item.sourceDevice ?? '').isNotEmpty)
           l10n.fileListFromDevice(_shortDevice(item.sourceDevice!)),
         FileStatusBadge.semanticsLabelFor(dlState, l10n),
@@ -612,23 +1235,6 @@ class _FileListPageState extends ConsumerState<FileListPage>
     );
   }
 
-  /// Opens the cached copy with the OS handler — a refused launch is reported,
-  /// never silently ignored (the row looks identical either way otherwise).
-  Future<void> _openItem(RecentItem item) async {
-    final l10n = AppLocalizations.of(context)!;
-    final path =
-        await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
-    final label = clipDisplayLabel(item);
-    final ok = await ref
-        .read(openClipProvider)
-        .openLocalFile(path, filename: label.isEmpty ? item.dedupHash : label);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.openFailedSnackbar)),
-      );
-    }
-  }
-
   String _filterLabel(FileFilterType filter, AppLocalizations l10n) {
     return switch (filter) {
       FileFilterType.all => l10n.fileListFilterAll,
@@ -638,16 +1244,6 @@ class _FileListPageState extends ConsumerState<FileListPage>
       FileFilterType.other => l10n.fileListFilterOther,
     };
   }
-}
-
-/// Coarse relative age, localized (the row used to hardcode English "2 hr
-/// ago" into a Chinese UI).
-String _relativeTime(int ts, AppLocalizations l10n) {
-  final diff = DateTime.now().millisecondsSinceEpoch - ts;
-  if (diff < 60000) return l10n.fileListTimeJustNow;
-  if (diff < 3600000) return l10n.fileListTimeMinutesAgo(diff ~/ 60000);
-  if (diff < 86400000) return l10n.fileListTimeHoursAgo(diff ~/ 3600000);
-  return l10n.fileListTimeDaysAgo(diff ~/ 86400000);
 }
 
 /// Device ids arrive as uuids; the first 8 chars disambiguate at a glance and

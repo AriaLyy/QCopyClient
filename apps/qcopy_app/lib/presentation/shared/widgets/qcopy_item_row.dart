@@ -190,8 +190,10 @@ class QCopyItemRow extends StatefulWidget {
   /// the copy pulse).
   final VoidCallback? onTap;
 
-  /// Long-press / right-click (the bubble's context menu).
-  final VoidCallback? onLongPress;
+  /// Long-press / right-click on the bubble (the context menu). The offset
+  /// is the GLOBAL pointer position — the desktop menu anchors at the
+  /// cursor (AC17); touch hosts ignore it (bottom sheet).
+  final ValueChanged<Offset>? onLongPress;
 
   /// The single command port every button on the row reports through.
   final ValueChanged<QCopyItemAction>? onAction;
@@ -226,6 +228,11 @@ class _QCopyItemRowState extends State<QCopyItemRow>
   bool _hovered = false;
   bool _pulse = false;
   Timer? _pulseTimer;
+
+  /// Global position of the last pointer-down inside the bubble — the
+  /// long-press route to the context menu anchors the desktop menu there
+  /// (AC17 cursor position; InkWell's onLongPress carries no position).
+  Offset _lastPointerDown = Offset.zero;
 
   // The preview image provider, memoised on the BYTES IDENTITY: rebuilding
   // the provider per frame would re-decode the picture on every list rebuild
@@ -281,6 +288,21 @@ class _QCopyItemRowState extends State<QCopyItemRow>
     widget.onTap?.call();
   }
 
+  /// Opens the row's context menu at [position] (the bubble's centre when
+  /// the menu is triggered without a pointer position — accessibility).
+  void _openContextMenu(Offset position) =>
+      widget.onLongPress?.call(position);
+
+  /// The row's centre in global coordinates (the accessibility long-press
+  /// path carries no pointer position).
+  Offset _rowCenterGlobal() {
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      return box.localToGlobal(box.size.center(Offset.zero));
+    }
+    return Offset.zero;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -292,13 +314,16 @@ class _QCopyItemRowState extends State<QCopyItemRow>
         ].join(', ');
 
     final isBubble = widget.layout == QCopyItemRowLayout.bubble;
+    final contextMenu = isBubble && widget.onLongPress != null
+        ? () => _openContextMenu(_rowCenterGlobal())
+        : null;
     return Semantics(
       container: true,
       button: true,
       selected: widget.selected,
       label: label,
       onTap: isBubble ? _handleBubbleTap : widget.onTap,
-      onLongPress: isBubble ? widget.onLongPress : null,
+      onLongPress: contextMenu,
       child: isBubble ? _buildBubble(context) : _buildList(context),
     );
   }
@@ -438,7 +463,7 @@ class _QCopyItemRowState extends State<QCopyItemRow>
         children: [
           Container(
             key: seed == null ? null : Key('bubble_$seed'),
-            width: QCopyCompactDimens.bubbleMaxWidth,
+            width: style.bubbleMaxWidth,
             padding: const EdgeInsets.symmetric(
               horizontal: QCopySpacing.space3,
               vertical: QCopySpacing.space3,
@@ -457,8 +482,8 @@ class _QCopyItemRowState extends State<QCopyItemRow>
     } else {
       inner = Container(
         key: seed == null ? null : Key('bubble_$seed'),
-        constraints: const BoxConstraints(
-          maxWidth: QCopyCompactDimens.bubbleMaxWidth,
+        constraints: BoxConstraints(
+          maxWidth: style.bubbleMaxWidth,
         ),
         padding: const EdgeInsets.symmetric(
           horizontal: QCopySpacing.space3,
@@ -510,8 +535,19 @@ class _QCopyItemRowState extends State<QCopyItemRow>
             alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
             child: InkWell(
               onTap: _handleBubbleTap,
-              onLongPress: widget.onLongPress,
-              onSecondaryTap: widget.onLongPress,
+              // AC17: the context menu opens at the pointer. The long-press
+              // callback itself carries no position, so the global tap-down
+              // position is captured first (the tap-down that eventually
+              // becomes the long press); right-click anchors at its own
+              // tap-down. onTapDown / onSecondaryTapDown ride InkResponse's
+              // pass-through — the ripple and haptics are untouched.
+              onTapDown: (details) => _lastPointerDown = details.globalPosition,
+              onLongPress: widget.onLongPress == null
+                  ? null
+                  : () => _openContextMenu(_lastPointerDown),
+              onSecondaryTapDown: widget.onLongPress == null
+                  ? null
+                  : (details) => _openContextMenu(details.globalPosition),
               radius: style.bubbleRadius * 4,
               borderRadius: radius,
               child: inner,
@@ -571,8 +607,6 @@ class _LeadingCell extends StatelessWidget {
   Widget _glyph(BuildContext context, double size) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final style = QCopyStyleProfile.of(context);
-    final isLight = theme.brightness == Brightness.light;
 
     final (IconData icon, Color color) = switch (data.type) {
       ClipItemType.image => (
@@ -589,28 +623,11 @@ class _LeadingCell extends StatelessWidget {
         ? _extensionBadge(data.primary)
         : '';
 
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        // Tone-container ramp (tokens §5.1): lighter wash in light mode.
-        color: color.withValues(
-          alpha: isLight ? QCopyAlpha.faint : QCopyAlpha.soft,
-        ),
-        borderRadius: BorderRadius.circular(style.controlRadius),
-      ),
-      child: badge.isNotEmpty
-          ? Text(
-              badge,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontFamily: QCopyTypography.monoFontFamily,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
-                color: color,
-              ),
-            )
-          : Icon(icon, size: QCopyIconSize.md, color: color),
+    return QCopyKindChip(
+      size: size,
+      icon: icon,
+      color: color,
+      badge: badge,
     );
   }
 

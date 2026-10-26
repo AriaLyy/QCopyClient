@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 桌面/平板 UI 重设计 · 方案 E 导航栏 + 页面</title>
+</head>
+<body style="margin:0">
+<div id="qroot" class="theme-light vp-desktop pg-chat">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+/* ===== 方案 E · 导航栏 + 页面（两栏）— 锚点：产品自有 fluent 家族语言（qcopy_style_profile.dart） ===== */
+#qroot{
+  --sans:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --page:#E4E7EC; --bg:#F5F6F8; --surface:#FFFFFF; --surface2:#F8F9FB; --surface3:#EFF1F5;
+  --line:#E2E6EC; --line2:#D2D8E1; --hair:rgba(16,24,40,.09);
+  --ink:#111823; --ink2:#4A5563; --ink3:#6B7480;
+  --accent:#2563EB; --accentText:#1D4ED8; --accentWash:rgba(37,99,235,.07); --accentSoft:#E7EEFD;
+  --doc:#2563EB; --img:#7C3AED; --arc:#EA580C; --oth:#64748B;
+  --docW:rgba(37,99,235,.10); --imgW:rgba(124,58,237,.10); --arcW:rgba(234,88,12,.10); --othW:rgba(100,116,139,.11);
+  --ok:#15803D; --okW:rgba(21,128,61,.12); --rc:#B45309; --rcW:rgba(180,83,9,.12); --dgr:#DC2626; --dgrW:rgba(220,38,38,.08);
+  --codeBg:#0F141B; --codeTx:#BDD3F0;
+  --sh1:0 1px 2px rgba(16,24,40,.06); --sh2:0 8px 24px rgba(16,24,40,.12); --sh3:0 20px 48px rgba(16,24,40,.20);
+  --scrim:rgba(12,17,24,.42);
+}
+#qroot.theme-dark{
+  --page:#070A0E; --bg:#111519; --surface:#171C22; --surface2:#1C222A; --surface3:#222A33;
+  --line:#272F38; --line2:#39424E; --hair:rgba(255,255,255,.08);
+  --ink:#F0F3F7; --ink2:#AEB8C5; --ink3:#7C8694;
+  --accent:#2E6BE6; --accentText:#8FB5FA; --accentWash:rgba(120,165,250,.10); --accentSoft:#1A2436;
+  --doc:#7FA9F8; --img:#B79DF8; --arc:#F0A06B; --oth:#94A3B8;
+  --docW:rgba(120,165,250,.14); --imgW:rgba(167,125,250,.15); --arcW:rgba(230,140,75,.14); --othW:rgba(148,163,184,.14);
+  --ok:#5CC07E; --okW:rgba(92,192,126,.14); --rc:#E0A458; --rcW:rgba(224,164,88,.14); --dgr:#F38181; --dgrW:rgba(243,129,129,.10);
+  --codeBg:#0B1015; --codeTx:#B7CDF0;
+  --sh1:0 1px 2px rgba(0,0,0,.4); --sh2:0 10px 28px rgba(0,0,0,.5); --sh3:0 24px 56px rgba(0,0,0,.66);
+  --scrim:rgba(3,6,10,.6);
+}
+#qroot{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:13.5px;min-height:100vh;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+#qroot *{box-sizing:border-box}
+#qroot button{font-family:inherit;color:inherit}
+#qroot :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic .f{fill:currentColor;stroke:none}
+.ic.sm{width:14px;height:14px}
+.ic.big{width:24px;height:24px}
+
+/* ---------- 评审壳 ---------- */
+.pTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px 12px}
+.pTop h1{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.pTop .sub{margin:3px 0 0;font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{background:var(--accentSoft);color:var(--accentText);font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+.pTr{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;box-shadow:var(--sh1)}
+.seg button{border:none;background:transparent;padding:6px 11px;border-radius:7px;font-size:12px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600}
+.seg button:hover{background:var(--surface3);color:var(--ink)}
+.seg button.on{background:var(--accent);color:#fff}
+.stageOuter{padding:4px 16px;display:flex;justify-content:center}
+.stageHolder{position:relative;margin:0 auto}
+.stage{position:absolute;top:0;left:0;background:var(--bg);border-radius:12px;overflow:hidden;box-shadow:0 22px 56px rgba(8,12,20,.26),0 0 0 1px var(--line);transform-origin:top left}
+
+/* ---------- 应用骨架：两栏 ---------- */
+.e{position:absolute;inset:0;display:flex;overflow:hidden}
+.rail{width:236px;flex:none;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px 12px}
+.rBrand{display:flex;align-items:center;gap:9px;padding:0 2px 14px}
+.rBrand .lg{width:26px;height:26px;border-radius:8px;background:linear-gradient(145deg,#4E8BEF,#1D4ED8);color:#fff;display:grid;place-items:center;flex:none}
+.rBrand .lg .ic{width:14px;height:14px;stroke-width:2.2}
+.rBrand b{font-size:14px;font-weight:700;letter-spacing:-.02em;flex:1}
+.sDot{width:8px;height:8px;border-radius:50%;flex:none}
+.sDot.on{background:var(--ok);box-shadow:0 0 0 3px var(--okW)}
+.sDot.rc{background:var(--rc);box-shadow:0 0 0 3px var(--rcW)}
+.sDot.off{background:var(--dgr);box-shadow:0 0 0 3px var(--dgrW)}
+.rSearch{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--surface2);color:var(--ink3);font-size:12.5px;cursor:pointer;width:100%}
+.rSearch:hover{border-color:var(--ink3);background:var(--surface)}
+.rSearch kbd{margin-left:auto;font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;background:var(--surface3);border:1px solid var(--line)}
+.rSect{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);padding:16px 4px 6px}
+.nav{display:flex;flex-direction:column;gap:1px}
+.navIt{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border:none;border-radius:8px;background:transparent;color:var(--ink2);font-size:13.5px;font-weight:600;cursor:pointer;position:relative;text-align:left;width:100%}
+.navIt:hover{background:var(--surface2);color:var(--ink)}
+.navIt.on{background:var(--accentWash);color:var(--accentText)}
+.navIt.on::before{content:'';position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--accent)}
+.navIt .cnt{margin-left:auto;font-size:11px;color:var(--ink3)}
+.navIt.on .cnt{color:var(--accentText)}
+/* 当前配对信息 */
+.pair{margin-top:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface2);padding:10px 11px}
+.pair .ph{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700}
+.pair .ph .st{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--ok)}
+.pair dl{margin:9px 0 0;display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:11.5px}
+.pair dt{color:var(--ink3)}
+.pair dd{margin:0;color:var(--ink2);font-family:var(--mono);font-size:11px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pair .vfy{color:var(--ok);font-weight:700}
+.rail .rSet{margin-top:12px}
+.railFoot{padding-top:10px;margin-top:2px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink3)}
+
+/* ---------- 页面通用 ---------- */
+.page{flex:1;min-width:0;display:none;flex-direction:column;background:var(--bg)}
+#qroot.pg-chat #pgChat{display:flex}
+#qroot.pg-files #pgFiles{display:flex}
+#qroot.pg-set #pgSet{display:flex}
+.pHead{flex:none;display:flex;align-items:center;gap:12px;padding:14px 18px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.pHead h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em}
+.pHead .sub{font-size:11.5px;color:var(--ink3)}
+.pHead .sp{margin-left:auto}
+.iB{width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:var(--ink3);display:grid;place-items:center;cursor:pointer}
+.iB:hover{background:var(--surface3);color:var(--ink)}
+.chips{display:flex;gap:4px}
+.chip{height:26px;padding:0 10px;border-radius:7px;border:1px solid var(--line2);background:transparent;color:var(--ink2);font-size:12px;font-weight:600;cursor:pointer}
+.chip:hover{background:var(--surface3)}
+.chip.on{background:var(--accentSoft);border-color:transparent;color:var(--accentText)}
+
+/* ---------- 聊天页 ---------- */
+.stream{flex:1;min-height:0;overflow-y:auto;padding:18px max(22px,calc(50% - 450px)) 8px;display:flex;flex-direction:column;gap:10px;justify-content:flex-end}
+.daySep{align-self:center;font-size:11px;color:var(--ink3);background:var(--surface3);padding:3px 10px;border-radius:999px;margin:2px 0 6px}
+.msg{display:flex;gap:9px;align-items:flex-end}
+.msg.out{flex-direction:row-reverse}
+.mAv{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;color:#fff}
+.mAv .ic{width:14px;height:14px;stroke-width:2}
+.mAv.tab{background:linear-gradient(150deg,#8B5CF6,#5B21B6)}
+.mAv.mac{background:linear-gradient(150deg,#64748B,#334155)}
+.bub{max-width:min(600px,72%);background:var(--surface);border:1px solid var(--line);border-radius:11px;border-bottom-left-radius:4px;padding:9px 11px;box-shadow:var(--sh1);min-width:0}
+.msg.out .bub{background:var(--accentSoft);border-color:transparent;border-radius:11px;border-bottom-right-radius:4px}
+.bFrom{font-size:11px;color:var(--ink3);margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.msg.out .bFrom{color:var(--accentText);font-weight:650;justify-content:flex-end}
+.bTx{font-size:14px;line-height:1.5;word-break:break-word}
+.bTx .lnk{color:var(--accentText);text-decoration:none;border-bottom:1px solid var(--hair)}
+.bMeta{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink3);margin-top:5px;justify-content:flex-end}
+.msg.out .bMeta{color:var(--accentText);opacity:.8}
+.bMeta .ic{width:12px;height:12px}
+.fCard{display:flex;align-items:center;gap:10px;min-width:280px}
+.fIco{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;flex:none;color:#fff;font-size:9.5px;font-weight:800}
+.fIco.doc{background:var(--doc)}.fIco.img{background:linear-gradient(150deg,#A78BFA,#6D28D9)}.fIco.arc{background:var(--arc)}
+.fTx{min-width:0;flex:1}
+.fTx b{display:block;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fTx span{display:block;font-size:11px;color:var(--ink3);margin-top:2px}
+.imgThumb{width:216px;height:132px;border-radius:9px;position:relative;overflow:hidden;background:linear-gradient(150deg,#C9B7F5,#6D28D9);display:grid;place-items:center;color:rgba(255,255,255,.7);cursor:zoom-in}
+.imgThumb::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.imgThumb .ic{position:relative;z-index:1;width:26px;height:26px;stroke-width:1.4}
+.compBar{flex:none;display:flex;align-items:center;gap:8px;padding:10px 18px 14px;background:var(--surface);border-top:1px solid var(--line)}
+.compField{flex:1;display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface2);font-size:13.5px;color:var(--ink3)}
+.compField:hover{border-color:var(--ink3)}
+.btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font-size:12.5px;font-weight:650;cursor:pointer}
+.btn:hover{background:var(--surface2);border-color:var(--ink3)}
+.btn.pri{background:var(--accent);border-color:transparent;color:#fff}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.dgr{color:var(--dgr)}
+
+/* ---------- 文件页：表格 ---------- */
+.tblWrap{flex:1;min-height:0;overflow-y:auto;padding:0 18px 14px}
+table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.tbl th{position:sticky;top:0;background:var(--bg);text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);padding:12px 10px 8px;border-bottom:1px solid var(--line);z-index:2}
+.tbl th.num,.tbl td.num{text-align:right}
+.tbl td{padding:0 10px;height:46px;border-bottom:1px solid var(--line);color:var(--ink2);vertical-align:middle}
+.tbl tr{cursor:pointer}
+.tbl tbody tr:hover td{background:var(--surface2)}
+.tbl tbody tr.on td{background:var(--accentWash)}
+.tbl tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.nm{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden}
+.nm .fIco{width:28px;height:28px;border-radius:8px;font-size:8.5px}
+.nm span{overflow:hidden;text-overflow:ellipsis}
+.kd{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:650;padding:2px 7px;border-radius:6px}
+.kd.doc{background:var(--docW);color:var(--doc)}.kd.img{background:var(--imgW);color:var(--img)}
+.kd.arc{background:var(--arcW);color:var(--arc)}.kd.oth{background:var(--othW);color:var(--oth)}
+.src{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+.src .ic{width:13px;height:13px;color:var(--ink3)}
+.pin{color:var(--accent);display:inline-flex;vertical-align:-2px;margin-left:6px}
+.pin .ic{width:12px;height:12px}
+.sens{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:var(--rc);background:var(--rcW);padding:2px 7px;border-radius:999px}
+
+/* ---------- 半屏预览窗（右滑入） ---------- */
+.pv{position:absolute;top:0;right:0;bottom:0;width:50%;min-width:420px;background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--sh3);z-index:30;display:flex;flex-direction:column;transform:translateX(103%);transition:transform .26s cubic-bezier(.2,.7,.3,1)}
+#qroot.pvOpen .pv{transform:none}
+#qroot.vp-desktop.pvOpen .page{margin-right:50%}
+.page{transition:margin .26s cubic-bezier(.2,.7,.3,1)}
+#qroot.vp-desktop.pvOpen .tbl th:nth-child(2),#qroot.vp-desktop.pvOpen .tbl td:nth-child(2),#qroot.vp-desktop.pvOpen .tbl th:nth-child(4),#qroot.vp-desktop.pvOpen .tbl td:nth-child(4){display:none}
+.pvHead{flex:none;display:flex;align-items:center;gap:10px;padding:13px 14px 11px;border-bottom:1px solid var(--line)}
+.pvHead .cap{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.pvHead .sp{margin-left:auto}
+.pvBody{flex:1;min-height:0;overflow-y:auto;padding:16px}
+.pvPrev{height:250px;border-radius:12px;background:linear-gradient(150deg,#C9B7F5,#6D28D9 60%,#4C1D95);display:grid;place-items:center;color:rgba(255,255,255,.6);position:relative;overflow:hidden;margin-bottom:14px}
+.pvPrev::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='110' height='110' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.pvPrev .ic{position:relative;z-index:1;width:40px;height:40px;stroke-width:1.2}
+.pvBody h3{margin:0 0 12px;font-size:15px;font-weight:700;word-break:break-all}
+.metaG{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.metaG>div{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--surface2)}
+.metaG label{display:block;font-size:10.5px;color:var(--ink3);font-weight:600;margin-bottom:3px}
+.metaG b{font-size:12.5px;font-weight:650;display:flex;align-items:center;gap:6px}
+.pvActs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.ocr{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ocrH{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;font-size:11.5px;font-weight:700;color:var(--ink2);border-bottom:1px solid var(--line);background:var(--surface2)}
+.lnk{border:none;background:none;color:var(--accentText);font-size:11.5px;font-weight:700;cursor:pointer}
+.ocr pre{margin:0;padding:10px 11px;font-family:var(--mono);font-size:11px;line-height:1.75;color:var(--ink2);white-space:pre-wrap}
+
+/* ---------- 图片显示器（全屏，照现有实现） ---------- */
+.viewer{position:absolute;inset:0;z-index:60;background:rgba(6,8,12,.985);display:none;flex-direction:column}
+#qroot.vwOpen .viewer{display:flex}
+.vwTop{flex:none;display:flex;align-items:center;padding:10px 14px;color:#fff}
+.vwTop .iB{color:rgba(255,255,255,.82)}
+.vwTop .iB:hover{background:rgba(255,255,255,.14);color:#fff}
+.vwTop .idx{margin-left:auto;font-size:13px;color:#fff;font-variant-numeric:tabular-nums}
+.vwStage{flex:1;min-height:0;display:grid;place-items:center;padding:8px 40px}
+.vwImg{width:min(760px,86%);aspect-ratio:3/2;border-radius:6px;position:relative;overflow:hidden;background:linear-gradient(150deg,#C9B7F5,#7C3AED 55%,#3B1D7A);display:grid;place-items:center;color:rgba(255,255,255,.6)}
+.vwImg::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.vwImg .ic{position:relative;z-index:1;width:52px;height:52px;stroke-width:1.1}
+.vwBottom{flex:none;display:flex;justify-content:center;padding:12px 0 18px}
+.vwDl{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:8px;border:none;background:rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:650;cursor:pointer}
+.vwDl:hover{background:rgba(255,255,255,.24)}
+.vwHint{position:absolute;left:0;right:0;bottom:64px;text-align:center;font-size:11.5px;color:rgba(255,255,255,.5)}
+
+/* ---------- 上下文菜单（桌面）/ 底部工作表（平板） ---------- */
+.ctx{position:absolute;z-index:70;min-width:212px;background:var(--surface);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--sh3);padding:5px;display:none}
+#qroot.ctxOpen .ctx{display:block}
+.ctxIt{display:flex;align-items:center;gap:10px;height:32px;padding:0 9px;border:none;border-radius:7px;background:transparent;color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left}
+.ctxIt:hover{background:var(--surface3)}
+.ctxIt .ic{width:16px;height:16px;color:var(--ink2)}
+.ctxIt .k{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--ink3)}
+.ctxIt.dgr{color:var(--dgr)}
+.ctxIt.dgr .ic{color:var(--dgr)}
+.ctxIt.dgr:hover{background:var(--dgrW)}
+.ctxIt.on .ic{color:var(--accent)}
+.ctxSep{height:1px;background:var(--line);margin:5px 6px}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:70;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:var(--sh3);padding:8px 10px 14px;display:none}
+#qroot.vp-tablet.sheetOpen .sheet{display:block}
+#qroot.vp-tablet .ctx{display:none!important}
+.shHandle{width:38px;height:4px;border-radius:2px;background:var(--line2);margin:2px auto 10px}
+.sheet .ctxIt{height:44px;font-size:14px}
+#qroot.vp-tablet.sheetOpen .scrim{opacity:1;pointer-events:auto}
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+#qroot.pvOpen .scrim,#qroot.srOpen .scrim{opacity:1;pointer-events:auto}
+#qroot.vp-desktop.pvOpen .scrim{opacity:0;pointer-events:none}
+
+/* ---------- 搜索面板 ---------- */
+.srch{position:absolute;top:12%;left:50%;transform:translateX(-50%) scale(.98);width:min(620px,90%);z-index:64;background:var(--surface);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--sh3);display:none;overflow:hidden}
+#qroot.srOpen .srch{display:block;transform:translateX(-50%) scale(1)}
+.srIn{display:flex;align-items:center;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line)}
+.srIn input{flex:1;border:none;background:none;outline:none;font-size:15px;color:var(--ink);font-family:inherit}
+.srIn input::placeholder{color:var(--ink3)}
+.srRes{max-height:288px;overflow-y:auto;padding:6px}
+.srIt{display:flex;align-items:center;gap:11px;height:48px;padding:0 10px;border-radius:9px;cursor:pointer}
+.srIt:hover,.srIt.on{background:var(--accentWash)}
+
+.srIt .fIco{width:30px;height:30px;border-radius:8px;font-size:8.5px}
+.srTx{flex:1;min-width:0}
+.srTx b{display:block;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srTx span{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srTx mark{background:rgba(37,99,235,.18);color:var(--accentText);border-radius:3px;padding:0 1px}
+.srFoot{display:flex;align-items:center;gap:14px;padding:9px 14px;border-top:1px solid var(--line);background:var(--surface2);font-size:11px;color:var(--ink3)}
+.srFoot kbd{font-family:var(--mono);font-size:10px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+
+/* ---------- 设置页（macOS 分组卡家族） ---------- */
+.setScroll{flex:1;min-height:0;overflow-y:auto;padding:20px 22px 26px}
+.setCol{max-width:680px;margin:0 auto}
+.grp{margin-bottom:22px}
+.grpH{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);padding:0 2px 7px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh1)}
+.row{display:flex;align-items:center;gap:12px;min-height:48px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.row:last-child{border-bottom:none}
+.row .k{flex:1;font-weight:600}
+.row .k small{display:block;font-weight:400;font-size:11.5px;color:var(--ink3);margin-top:2px}
+.row .v{color:var(--ink2);font-family:var(--mono);font-size:12px}
+.sw{width:36px;height:22px;border-radius:999px;background:var(--line2);position:relative;flex:none;cursor:pointer;transition:background .18s}
+.sw.on{background:var(--accent)}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw.on::after{transform:translateX(14px)}
+.segBtns{display:flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.segBtns button{border:none;background:var(--surface);padding:5px 11px;font-size:12px;font-weight:600;color:var(--ink2);cursor:pointer;border-right:1px solid var(--line2)}
+.segBtns button:last-child{border-right:none}
+.segBtns button.on{background:var(--accent);color:#fff}
+
+/* ---------- 平板：同一套两栏，只收宽度与换交互 ---------- */
+#qroot.vp-tablet .rail{width:212px}
+#qroot.vp-tablet .pair dl{gap:4px 8px}
+#qroot.vp-tablet .pair dd{font-size:10px;letter-spacing:-.2px}
+#qroot.vp-tablet .pv{width:64%;min-width:0}
+#qroot.vp-tablet .tbl td:nth-child(2),#qroot.vp-tablet .tbl th:nth-child(2){display:none}
+#qroot.vp-tablet .bub{max-width:82%}
+#qroot.vp-tablet .stream{padding:16px 16px 6px}
+#qroot.vp-narrow .rail{width:72px;padding:14px 10px 12px}
+#qroot.vp-narrow .rBrand b,#qroot.vp-narrow .rSearch span,#qroot.vp-narrow .rSearch kbd,#qroot.vp-narrow .navIt span,#qroot.vp-narrow .navIt .cnt,#qroot.vp-narrow .pair,#qroot.vp-narrow .rSect,#qroot.vp-narrow .railFoot{display:none}
+#qroot.vp-narrow .navIt{justify-content:center;padding:0}
+#qroot.vp-narrow .navIt.on::before{left:-10px}
+#qroot.vp-narrow .rSearch{justify-content:center;padding:0}
+#qroot.vp-narrow .rBrand{justify-content:center;padding-bottom:10px}
+
+
+/* ---------- 唤起式汇总面板（全局浮层，Ctrl+K） ---------- */
+.sceneApp{position:absolute;inset:0}
+#qroot.shelfOn .sceneApp{display:none}
+.sceneDesk{position:absolute;inset:0;display:none;flex-direction:column;
+  background-color:#20262E;
+  background-image:radial-gradient(60% 50% at 20% 10%,rgba(90,140,220,.35),transparent 60%),
+                   radial-gradient(55% 45% at 85% 25%,rgba(150,110,230,.28),transparent 62%),
+                   radial-gradient(70% 60% at 50% 110%,rgba(40,90,140,.45),transparent 66%),
+                   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.30'/%3E%3C/svg%3E");
+  background-blend-mode:normal,normal,normal,overlay}
+#qroot.shelfOn .sceneDesk{display:flex}
+#qroot.shelfOn.theme-light .sceneDesk{background-color:#C9D2E0}
+.deskTop{flex:none;height:30px;display:flex;align-items:center;gap:16px;padding:0 16px;color:rgba(255,255,255,.82);font-size:12px;font-weight:600}
+#qroot.shelfOn.theme-light .deskTop{color:rgba(16,24,36,.7)}
+.deskTop .rt{margin-left:auto;display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+.deskGhost{flex:1;min-height:0;display:grid;place-items:center;padding:6px 0 4px}
+.ghostWin{width:520px;border-radius:12px;background:var(--surface);box-shadow:0 30px 70px rgba(0,0,0,.5);overflow:hidden;opacity:.46}
+.ghostWin .gh{height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;color:var(--ink2)}
+.ghostWin .gb{padding:14px;display:flex;flex-direction:column;gap:9px}
+.ghostWin .gl{height:12px;border-radius:4px;background:var(--surface3)}
+.ghostWin .gl.w1{width:62%}.ghostWin .gl.w2{width:84%}.ghostWin .gl.w3{width:44%}
+.deskHint{flex:none;display:flex;align-items:center;gap:8px;justify-content:center;padding:0 0 10px;font-size:11.5px;color:rgba(255,255,255,.62)}
+#qroot.shelfOn.theme-light .deskHint{color:rgba(16,24,36,.55)}
+.deskHint kbd{font-family:var(--mono);font-size:10.5px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);padding:1.5px 6px;border-radius:5px}
+#qroot.shelfOn.theme-light .deskHint kbd{background:rgba(16,24,36,.06);border-color:rgba(16,24,36,.12)}
+.shelf{flex:none;height:58%;background:var(--surface);border-top:1px solid var(--line2);box-shadow:0 -24px 60px rgba(0,0,0,.42);display:flex;flex-direction:column;animation:up .26s cubic-bezier(.2,.7,.3,1)}
+@keyframes up{from{transform:translateY(18px);opacity:.4}to{transform:none;opacity:1}}
+.shBar{flex:none;display:flex;align-items:center;gap:10px;padding:11px 16px 10px;border-bottom:1px solid var(--line)}
+.shSearch{display:flex;align-items:center;gap:8px;width:236px;height:32px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--surface2);color:var(--ink3);font-size:12.5px;flex:none}
+.shSearch b{color:var(--ink);font-weight:500}
+.shTabs{display:flex;gap:4px;align-items:center;overflow-x:auto}
+.shTab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--ink2);font-size:12.5px;font-weight:650;cursor:pointer;white-space:nowrap;flex:none}
+.shTab:hover{background:var(--surface3)}
+.shTab.on{background:var(--accentSoft);color:var(--accentText)}
+.shTab i{width:7px;height:7px;border-radius:2px;flex:none}
+.shTab i.doc{background:var(--doc)}.shTab i.img{background:var(--img)}.shTab i.arc{background:var(--arc)}.shTab i.oth{background:var(--oth)}
+.shBar .sp{margin-left:auto}
+.shSrc{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);font-size:12px;color:var(--ink2);cursor:pointer;flex:none}
+.shSrc .ic{width:13px;height:13px;color:var(--ink3)}
+.shGroups{flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;padding:12px 16px 8px;display:flex;gap:22px;align-items:stretch}
+.grpCol{display:flex;flex-direction:column;gap:10px;flex:none;min-height:0}
+.grpCol>.gl{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);padding-left:2px}
+.cards{display:flex;gap:12px;flex:1;min-height:0}
+.cl{width:232px;flex:none;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;min-height:0;transition:transform .16s,box-shadow .16s,border-color .16s}
+.cl:hover{transform:translateY(-3px);box-shadow:var(--sh2)}
+.cl.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--sh2);transform:translateY(-3px)}
+.clBand{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;font-size:11.5px;font-weight:700;color:#fff;flex:none}
+.clBand.doc{background:var(--doc)}.clBand.img{background:linear-gradient(120deg,#8B5CF6,#6D28D9)}.clBand.arc{background:var(--arc)}.clBand.oth{background:var(--oth)}
+.clBand .ic{width:13px;height:13px;stroke-width:2.2}
+.clBand .t{margin-left:auto;font-weight:600;opacity:.85;font-variant-numeric:tabular-nums}
+.clBody{padding:10px 11px;min-height:104px;display:flex;flex-direction:column;gap:7px;flex:1}
+.clTx{font-size:12px;line-height:1.55;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.clTx.mono{font-family:var(--mono);font-size:11px;color:var(--ink);line-height:1.6}
+.clThumb{flex:1;min-height:104px;height:auto;border-radius:7px;background:linear-gradient(150deg,#C9B7F5,#6D28D9);display:grid;place-items:center;color:rgba(255,255,255,.7);position:relative;overflow:hidden}
+.clThumb::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.clThumb .ic{position:relative;z-index:1;width:24px;height:24px;stroke-width:1.5}
+.clFile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;flex:1}
+.clFile .big{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:800;background:var(--doc)}
+.clFile .big.arc{background:var(--arc)}
+.clFile b{font-size:11.5px;font-weight:650;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}
+.clFile span{font-size:10.5px;color:var(--ink3)}
+.clFoot{display:flex;align-items:center;gap:6px;padding:7px 11px;border-top:1px solid var(--line);background:var(--surface2);font-size:10.5px;color:var(--ink3);margin-top:auto;min-width:0}
+.clFoot .ic{width:12px;height:12px;flex:none}
+.clFoot b{font-weight:650;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.clFoot .pin{margin-left:auto;color:var(--accent);display:flex;flex:none}
+.clFoot .pin .ic{width:11px;height:11px}
+.shFoot{flex:none;display:flex;align-items:center;gap:16px;padding:9px 16px 11px;border-top:1px solid var(--line);background:var(--surface2);font-size:11px;color:var(--ink3)}
+.shFoot kbd{font-family:var(--mono);font-size:10px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-right:4px}
+.shFoot .sp{margin-left:auto}
+.shFoot .close{border:1px solid var(--line2);background:var(--surface);border-radius:7px;height:24px;padding:0 9px;font-size:11px;font-weight:650;color:var(--ink2);cursor:pointer}
+.shFoot .close:hover{color:var(--ink);background:var(--surface3)}
+#qroot.vp-tablet.shelfOn .shelf{height:64%}
+#qroot.vp-tablet .cl{width:252px}
+#qroot.vp-tablet .shSearch{width:170px}
+#qroot.vp-tablet .shSrc span{display:none}
+#qroot.vp-tablet .ghostWin{width:400px}
+
+/* ---------- 说明 ---------- */
+.notes{max-width:1120px;margin:16px auto 0;padding:0 20px 8px}
+.nCard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;box-shadow:var(--sh1)}
+.nHead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.nHead h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em}
+.nLead{margin:10px 0 16px;font-size:13px;line-height:1.85;color:var(--ink2);max-width:84ch}
+.nGrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:880px){.nGrid{grid-template-columns:1fr}}
+.nBlk h3{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.nBlk ul{margin:0;padding-left:16px}
+.nBlk li{font-size:12.5px;line-height:1.75;color:var(--ink2);margin-bottom:5px}
+.nBlk.con li::marker{color:var(--dgr)}
+#qroot code,#qroot .file{font-family:var(--mono);font-size:11.5px;background:var(--surface3);padding:1.5px 5px;border-radius:5px}
+.nFoot{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;line-height:1.85;color:var(--ink3)}
+.hint{text-align:center;font-size:11.5px;color:var(--ink3);padding:14px 0 30px}
+@media (prefers-reduced-motion:reduce){#qroot *{transition:none!important;animation:none!important}}
+</style>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="e-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2.5"/><path d="M4.5 16.5A2.5 2.5 0 0 1 2 14V4.5A2.5 2.5 0 0 1 4.5 2H14a2.5 2.5 0 0 1 2.5 2.5"/></symbol>
+  <symbol id="e-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+  <symbol id="e-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.5-4.1A8.4 8.4 0 0 1 3.6 11.5 8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/></symbol>
+  <symbol id="e-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="e-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .33 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.33 1.6 1.6 0 0 0-1 1.47V21a2 2 0 1 1-4 0v-.11a1.6 1.6 0 0 0-1-1.47 1.6 1.6 0 0 0-1.77.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.47-1H3a2 2 0 1 1 0-4h.11a1.6 1.6 0 0 0 1.47-1 1.6 1.6 0 0 0-.33-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 9 4.6a1.6 1.6 0 0 0 1-1.47V3a2 2 0 1 1 4 0v.11a1.6 1.6 0 0 0 1 1.47 1.6 1.6 0 0 0 1.77-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.6 1.6 0 0 0 19.4 9v.09a1.6 1.6 0 0 0 1.47 1H21a2 2 0 1 1 0 4h-.11a1.6 1.6 0 0 0-1.49 1z"/></symbol>
+  <symbol id="e-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="e-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="e-open" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="e-share" viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></symbol>
+  <symbol id="e-down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
+  <symbol id="e-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="e-copy2" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="e-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+  <symbol id="e-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="e-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5M16 13H8M16 17H8"/></symbol>
+  <symbol id="e-zip" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+  <symbol id="e-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="e-key" viewBox="0 0 24 24"><path d="m21 2-2 2M15.5 7.5l3 3L22 7l-3-3"/><path d="m15.5 7.5-6.09 6.09a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78Z"/></symbol>
+  <symbol id="e-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="e-tablet" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2.5"/><path d="M12 18h.01"/></symbol>
+  <symbol id="e-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="e-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="e-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="e-clip" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+  <symbol id="e-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="e-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="e-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="e-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+</svg>
+
+<header class="pTop">
+  <div>
+    <h1>QCopy 桌面 / 平板 UI 重设计</h1>
+    <p class="sub"><span class="tag">方案 E · 导航栏 + 页面</span><span>两栏</span><span>· 点文件右滑半屏预览 · 点图片进图片显示器 · 右键弹文件弹窗</span></p>
+  </div>
+  <div class="pTr">
+    <div class="seg" role="group" aria-label="视口">
+      <button data-vp="desktop" class="on" aria-pressed="true"><svg class="ic sm"><use href="#e-monitor"/></svg>桌面 1440×900</button>
+      <button data-vp="tablet" aria-pressed="false"><svg class="ic sm"><use href="#e-tablet"/></svg>平板 834×1116</button>
+    </div>
+    <div class="seg" role="group" aria-label="场景">
+      <button data-scene="app" class="on" aria-pressed="true"><svg class="ic sm"><use href="#e-copy"/></svg>应用窗口</button>
+      <button data-scene="shelf" aria-pressed="false"><svg class="ic sm"><use href="#e-chev"/></svg>Ctrl K 面板</button>
+    </div>
+    <div class="seg" role="group" aria-label="配色">
+      <button data-th="light" class="on" aria-pressed="true"><svg class="ic sm"><use href="#e-sun"/></svg>浅色</button>
+      <button data-th="dark" aria-pressed="false"><svg class="ic sm"><use href="#e-moon"/></svg>深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="stageOuter">
+  <div class="stageHolder" id="stageHolder">
+    <div class="stage" id="stage">
+      <div class="sceneApp">
+      <section class="e" aria-label="方案 E 两栏">
+
+        <!-- 左导航栏 -->
+        <aside class="rail">
+          <div class="rBrand">
+            <span class="lg"><svg class="ic"><use href="#e-copy"/></svg></span>
+            <b>QCopy</b>
+            <i class="sDot on" title="已连接"></i>
+          </div>
+          <button class="rSearch" id="searchBtn"><svg class="ic sm"><use href="#e-search"/></svg><span>搜索历史</span><kbd>Ctrl K</kbd></button>
+          <div class="rSect">内容</div>
+          <nav class="nav">
+            <button class="navIt on" data-page="chat"><svg class="ic"><use href="#e-chat"/></svg><span>聊天</span><span class="cnt">24</span></button>
+            <button class="navIt" data-page="files"><svg class="ic"><use href="#e-folder"/></svg><span>文件</span><span class="cnt">128</span></button>
+          </nav>
+          <div class="pair">
+            <div class="ph"><svg class="ic sm" style="color:var(--ink2)"><use href="#e-server"/></svg>Studio-NAS<span class="st">已连接</span></div>
+            <dl>
+              <dt>中枢地址</dt><dd>192.168.50.201:8443</dd>
+              <dt>信任指纹</dt><dd>a4:1f:9c:22</dd>
+              <dt>校验</dt><dd class="vfy">已验证</dd>
+              <dt>终端</dt><dd>本机 · 4 台已配对</dd>
+            </dl>
+          </div>
+          <nav class="nav rSet">
+            <button class="navIt" data-page="set"><svg class="ic"><use href="#e-gear"/></svg><span>设置</span></button>
+          </nav>
+          <div class="railFoot"><i class="sDot on"></i>同步已开启 · 3 在线 1 离线</div>
+        </aside>
+
+        <!-- 聊天页 -->
+        <div class="page" id="pgChat">
+          <div class="pHead">
+            <h2>QCopy</h2>
+            <span class="sub">今天 24 条</span>
+            <div class="sp"></div>
+            <div class="chips"><button class="chip on">全部</button><button class="chip">文本</button><button class="chip">图片</button><button class="chip">文件</button></div>
+            <button class="iB" title="搜索历史"><svg class="ic"><use href="#e-search"/></svg></button>
+            <button class="iB" title="设置"><svg class="ic"><use href="#e-gear"/></svg></button>
+          </div>
+          <div class="stream">
+            <div class="daySep">今天 10 月 24 日 星期六</div>
+            <div class="msg">
+              <span class="mAv tab"><svg class="ic"><use href="#e-tablet"/></svg></span>
+              <div class="bub">
+                <div class="bFrom">小米平板 6S Pro</div>
+                <div class="bTx"><a class="lnk" href="#">flutter.dev/docs/ui/layout/constraints</a></div>
+                <div class="bMeta">14:32</div>
+              </div>
+            </div>
+            <div class="msg">
+              <span class="mAv mac"><svg class="ic"><use href="#e-monitor"/></svg></span>
+              <div class="bub" style="padding:7px">
+                <div class="bFrom" style="padding:0 4px">MacBook Pro</div>
+                <div class="imgThumb" data-viewer data-open-pv><svg class="ic"><use href="#e-image"/></svg></div>
+                <div class="bMeta">screenshot_contrast_audit.png · 1.8 MB · 14:02</div>
+              </div>
+            </div>
+            <div class="msg out">
+              <div class="bub">
+                <div class="bFrom">本机</div>
+                <div class="bTx" style="font-family:var(--mono);font-size:12.5px">adb shell dumpsys package | grep versionName</div>
+                <div class="bMeta"><svg class="ic"><use href="#e-check"/></svg>已同步 3 台 · 14:10</div>
+              </div>
+            </div>
+            <div class="msg">
+              <span class="mAv tab"><svg class="ic"><use href="#e-tablet"/></svg></span>
+              <div class="bub" data-ctx="file" data-open-pv>
+                <div class="bFrom">小米平板 6S Pro</div>
+                <div class="fCard">
+                  <span class="fIco doc">PDF</span>
+                  <span class="fTx"><b>QCopy-桌面端设计规范-v3.pdf</b><span>4.2 MB · 已接收 · 保留原件</span></span>
+                  <button class="iB" title="打开"><svg class="ic"><use href="#e-open"/></svg></button>
+                </div>
+                <div class="bMeta">13:47</div>
+              </div>
+            </div>
+            <div class="msg out">
+              <div class="bub">
+                <div class="bFrom">本机</div>
+                <div class="bTx">周会纪要已更新，见附件。</div>
+                <div class="bMeta"><svg class="ic"><use href="#e-check"/></svg>14:33</div>
+              </div>
+            </div>
+            <div class="msg">
+              <span class="mAv mac"><svg class="ic"><use href="#e-monitor"/></svg></span>
+              <div class="bub">
+                <div class="bFrom">MacBook Pro</div>
+                <div class="bTx">TOTP 校验位走 api_port，种子不落二维码</div>
+                <div class="bMeta">14:21</div>
+              </div>
+            </div>
+            <div class="msg out">
+              <div class="bub">
+                <div class="bFrom">本机</div>
+                <div class="fCard">
+                  <span class="fIco arc"><svg class="ic sm"><use href="#e-zip"/></svg></span>
+                  <span class="fTx"><b>logs-1024.zip</b><span>86 MB · 已上传中枢 · 转发 3 台</span></span>
+                </div>
+                <div class="bMeta"><svg class="ic"><use href="#e-check"/></svg>11:40</div>
+              </div>
+            </div>
+          </div>
+          <div class="compBar">
+            <button class="btn"><svg class="ic sm"><use href="#e-plus"/></svg>文件</button>
+            <div class="compField"><svg class="ic sm"><use href="#e-clip"/></svg>输入或粘贴，Enter 上传到中枢</div>
+            <button class="btn pri"><svg class="ic sm"><use href="#e-up"/></svg>上传</button>
+          </div>
+        </div>
+
+        <!-- 文件页 -->
+        <div class="page" id="pgFiles">
+          <div class="pHead">
+            <h2>文件</h2>
+            <span class="sub">128 · 下载中 2</span>
+            <div class="sp"></div>
+            <div class="chips"><button class="chip on">全部</button><button class="chip">文档</button><button class="chip">图片</button><button class="chip">压缩包</button></div>
+            <button class="iB" title="搜索"><svg class="ic"><use href="#e-search"/></svg></button>
+          </div>
+          <div class="tblWrap">
+            <table class="tbl">
+              <thead><tr><th style="width:44%">名称</th><th>类型</th><th class="num">大小</th><th>来源</th><th class="num">时间</th></tr></thead>
+              <tbody>
+                <tr data-ctx="file" data-open-pv class="on">
+                  <td><span class="nm"><span class="fIco doc">PDF</span><span>QCopy-桌面端设计规范-v3.pdf</span><span class="pin"><svg class="ic"><use href="#e-pin"/></svg></span></span></td>
+                  <td><span class="kd doc">文档</span></td><td class="num">4.2 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-tablet"/></svg>小米平板 6S Pro</span></td><td class="num">13:47</td>
+                </tr>
+                <tr data-ctx="image" data-viewer data-open-pv>
+                  <td><span class="nm"><span class="fIco img"><svg class="ic sm"><use href="#e-image"/></svg></span><span>screenshot_contrast_audit.png</span></span></td>
+                  <td><span class="kd img">图片</span></td><td class="num">1.8 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-monitor"/></svg>MacBook Pro</span></td><td class="num">14:02</td>
+                </tr>
+                <tr data-ctx="file" data-open-pv>
+                  <td><span class="nm"><span class="fIco arc"><svg class="ic sm"><use href="#e-zip"/></svg></span><span>logs-1024.zip</span></span></td>
+                  <td><span class="kd arc">压缩包</span></td><td class="num">86 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-server"/></svg>Studio-NAS</span></td><td class="num">11:40</td>
+                </tr>
+                <tr data-ctx="file" data-open-pv>
+                  <td><span class="nm"><span class="fIco doc">MD</span><span>hub-部署手册-飞牛.md</span></span></td>
+                  <td><span class="kd doc">文档</span></td><td class="num">18 KB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-monitor"/></svg>本机</span></td><td class="num">昨天 22:41</td>
+                </tr>
+                <tr data-ctx="file" data-open-pv>
+                  <td><span class="nm"><span class="fIco doc">HEIC</span><span>IMG_2041.heic</span></span></td>
+                  <td><span class="kd img">图片</span></td><td class="num">12.4 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-tablet"/></svg>小米平板 6S Pro</span></td><td class="num">下载中 45%</td>
+                </tr>
+                <tr data-ctx="text">
+                  <td><span class="nm"><span class="fIco" style="background:var(--othW);color:var(--oth)"><svg class="ic sm"><use href="#e-type"/></svg></span><span>TOTP 校验位说明</span></span></td>
+                  <td><span class="kd oth">文本</span></td><td class="num">41 字</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-tablet"/></svg>小米平板 6S Pro</span></td><td class="num">昨天 21:07</td>
+                </tr>
+                <tr data-ctx="text">
+                  <td><span class="nm"><span class="fIco" style="background:var(--rcW);color:var(--rc)"><svg class="ic sm"><use href="#e-key"/></svg></span><span>NAS root 密码</span><span class="sens">敏感 · 不上传</span></span></td>
+                  <td><span class="kd oth">文本</span></td><td class="num">12 字</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-monitor"/></svg>本机</span></td><td class="num">10-18</td>
+                </tr>
+                <tr data-ctx="file" data-open-pv>
+                  <td><span class="nm"><span class="fIco doc">PDF</span><span>QCopy-移动端设计规范-v2.pdf</span></span></td>
+                  <td><span class="kd doc">文档</span></td><td class="num">3.1 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-monitor"/></svg>本机</span></td><td class="num">14:35</td>
+                </tr>
+                <tr data-ctx="image" data-viewer>
+                  <td><span class="nm"><span class="fIco img"><svg class="ic sm"><use href="#e-image"/></svg></span><span>photo_20261024_0930.jpg</span></span></td>
+                  <td><span class="kd img">图片</span></td><td class="num">2.9 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-tablet"/></svg>小米平板 6S Pro</span></td><td class="num">09:30</td>
+                </tr>
+                <tr data-ctx="file" data-open-pv>
+                  <td><span class="nm"><span class="fIco doc">MD</span><span>release-notes-1.4.0.md</span></span></td>
+                  <td><span class="kd doc">文档</span></td><td class="num">6 KB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-server"/></svg>Studio-NAS</span></td><td class="num">昨天 22:41</td>
+                </tr>
+                <tr data-ctx="file" data-open-pv>
+                  <td><span class="nm"><span class="fIco" style="background:var(--othW);color:var(--oth)">M4A</span><span>1024 周会录音.m4a</span></span></td>
+                  <td><span class="kd oth">其他</span></td><td class="num">24 MB</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-server"/></svg>Studio-NAS</span></td><td class="num">昨天 20:12</td>
+                </tr>
+                <tr data-ctx="text">
+                  <td><span class="nm"><span class="fIco" style="background:var(--othW);color:var(--oth)"><svg class="ic sm"><use href="#e-type"/></svg></span><span>配对 guide 收编 PairingFailureCode</span></span></td>
+                  <td><span class="kd oth">文本</span></td><td class="num">96 字</td>
+                  <td><span class="src"><svg class="ic"><use href="#e-monitor"/></svg>MacBook Pro</span></td><td class="num">昨天 19:48</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 设置页 -->
+        <div class="page" id="pgSet">
+          <div class="pHead"><h2>设置</h2><div class="sp"></div></div>
+          <div class="setScroll"><div class="setCol">
+            <div class="grp"><div class="grpH">中枢</div><div class="card">
+              <div class="row"><span class="k">中枢地址</span><span class="v">192.168.50.201:8443</span></div>
+              <div class="row"><span class="k">连接状态</span><span class="kd doc"><svg class="ic sm"><use href="#e-check"/></svg>已连接 · 延迟 6ms</span></div>
+              <div class="row"><span class="k">测试连接</span><button class="btn">重新测试</button></div>
+            </div></div>
+            <div class="grp"><div class="grpH">指纹与信任</div><div class="card">
+              <div class="row"><span class="k">当前信任指纹（前 8 字节）<small>与中枢屏幕比对一致后才算配对成功</small></span><span class="v">a4:1f:9c:22:7e:05:bd:38</span></div>
+              <div class="row"><span class="k">重新配对<small>清除当前信任并启动新的配对流程</small></span><button class="btn dgr">清除信任</button></div>
+            </div></div>
+            <div class="grp"><div class="grpH">外观主题</div><div class="card">
+              <div class="row"><span class="k">主题</span><span class="segBtns"><button>随系统</button><button class="on">浅色</button><button>深色</button></span></div>
+              <div class="row"><span class="k">界面语言</span><span class="segBtns"><button class="on">简体中文</button><button>English</button></span></div>
+            </div></div>
+            <div class="grp"><div class="grpH">同步</div><div class="card">
+              <div class="row"><span class="k">开机自启</span><i class="sw on"></i></div>
+              <div class="row"><span class="k">最小化到系统托盘<small>关闭按钮不退出，Ctrl+K 唤起历史面板</small></span><i class="sw on"></i></div>
+              <div class="row"><span class="k">敏感内容不上传<small>识别密码管理器与银行卡号</small></span><i class="sw on"></i></div>
+            </div></div>
+          </div></div>
+        </div>
+
+        <!-- 半屏预览窗 -->
+        <aside class="pv" aria-label="预览">
+          <div class="pvHead">
+            <span class="cap">预览</span>
+            <div class="sp"></div>
+            <button class="iB" title="复制到剪贴板"><svg class="ic"><use href="#e-copy2"/></svg></button>
+            <button class="iB" title="置顶"><svg class="ic"><use href="#e-pin"/></svg></button>
+            <button class="iB" title="更多"><svg class="ic" style="transform:rotate(90deg)"><use href="#e-plus"/></svg></button>
+            <button class="iB" id="pvClose" title="关闭"><svg class="ic"><use href="#e-x"/></svg></button>
+          </div>
+          <div class="pvBody">
+            <div class="pvPrev"><svg class="ic"><use href="#e-file"/></svg></div>
+            <h3>QCopy-桌面端设计规范-v3.pdf</h3>
+            <div class="metaG">
+              <div><label>来源终端</label><b><svg class="ic sm" style="color:var(--ink3)"><use href="#e-tablet"/></svg>小米平板 6S Pro</b></div>
+              <div><label>时间</label><b>今天 13:47</b></div>
+              <div><label>类型</label><b>文档 · PDF</b></div>
+              <div><label>大小</label><b>4.2 MB</b></div>
+            </div>
+            <div class="pvActs">
+              <button class="btn pri"><svg class="ic sm"><use href="#e-open"/></svg>打开</button>
+              <button class="btn"><svg class="ic sm"><use href="#e-down"/></svg>下载</button>
+              <button class="btn"><svg class="ic sm"><use href="#e-share"/></svg>隔空分享</button>
+              <button class="btn dgr"><svg class="ic sm"><use href="#e-trash"/></svg>删除</button>
+            </div>
+            <div class="ocr">
+              <div class="ocrH"><span>文件信息</span><button class="lnk">在文件夹中显示</button></div>
+              <pre>路径  %LOCALAPPDATA%\QCopy\inbox\2026-10-24\
+哈希  sha256:8f2c…41ab · 与中枢一致
+保留  30 天后自动清理（中枢侧同策略）</pre>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 图片显示器 -->
+        <div class="viewer" aria-label="图片显示器">
+          <div class="vwTop">
+            <button class="iB" id="vwClose" title="关闭"><svg class="ic"><use href="#e-x"/></svg></button>
+            <span class="idx">3 / 12</span>
+          </div>
+          <div class="vwStage"><div class="vwImg"><svg class="ic"><use href="#e-image"/></svg></div></div>
+          <div class="vwHint">双指缩放 · 左右滑动切换 · Esc 关闭</div>
+          <div class="vwBottom"><button class="vwDl"><svg class="ic sm"><use href="#e-down"/></svg>下载</button></div>
+        </div>
+
+        <!-- 搜索面板 -->
+        <div class="srch" aria-label="搜索历史">
+          <div class="srIn"><svg class="ic" style="color:var(--ink3)"><use href="#e-search"/></svg><input placeholder="搜索内容、文件名、终端…" value="规"><button class="iB" id="srClose"><svg class="ic"><use href="#e-x"/></svg></button></div>
+          <div class="srRes">
+            <div class="srIt on"><span class="fIco doc">PDF</span><div class="srTx"><b>QCopy-桌面端设计<mark>规</mark>范-v3.pdf</b><span>文档 · 4.2 MB · 小米平板 6S Pro · 13:47</span></div><svg class="ic sm" style="color:var(--ink3)"><use href="#e-chev"/></svg></div>
+            <div class="srIt"><span class="fIco" style="background:var(--othW);color:var(--oth)"><svg class="ic sm"><use href="#e-type"/></svg></span><div class="srTx"><b>QCopy-移动端设计<mark>规</mark>范-v2.pdf</b><span>文档 · 3.1 MB · 本机 · 14:35 上传中</span></div></div>
+            <div class="srIt"><span class="fIco img"><svg class="ic sm"><use href="#e-image"/></svg></span><div class="srTx"><b>screenshot_contrast_audit.png</b><span>图片 · 1.8 MB · MacBook Pro · 今天 14:02</span></div></div>
+            <div class="srIt"><span class="fIco arc"><svg class="ic sm"><use href="#e-zip"/></svg></span><div class="srTx"><b>logs-1024.zip</b><span>压缩包 · 86 MB · Studio-NAS · 11:40</span></div></div>
+          </div>
+          <div class="srFoot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 复制到剪贴板</span><span><kbd>Tab</kbd> 切类型</span><span><kbd>Esc</kbd> 关闭</span></div>
+        </div>
+
+        <!-- 上下文菜单（桌面右键） -->
+        <div class="ctx" id="ctx" role="menu">
+          <button class="ctxIt" data-act="open"><svg class="ic"><use href="#e-open"/></svg>打开<span class="k">Enter</span></button>
+          <button class="ctxIt" data-act="share"><svg class="ic"><use href="#e-share"/></svg>隔空分享</button>
+          <button class="ctxIt" data-act="download"><svg class="ic"><use href="#e-down"/></svg>下载</button>
+          <div class="ctxSep"></div>
+          <button class="ctxIt on" data-act="pin"><svg class="ic"><use href="#e-pin"/></svg>取消置顶</button>
+          <button class="ctxIt" data-act="copy"><svg class="ic"><use href="#e-copy2"/></svg>复制到剪贴板<span class="k">Ctrl C</span></button>
+          <div class="ctxSep"></div>
+          <button class="ctxIt dgr" data-act="delete"><svg class="ic"><use href="#e-trash"/></svg>删除<span class="k">Del</span></button>
+        </div>
+
+        <!-- 底部工作表（平板长按/右键） -->
+        <div class="sheet" role="menu">
+          <div class="shHandle"></div>
+          <button class="ctxIt" data-act="open"><svg class="ic"><use href="#e-open"/></svg>打开</button>
+          <button class="ctxIt" data-act="share"><svg class="ic"><use href="#e-share"/></svg>隔空分享</button>
+          <button class="ctxIt" data-act="download"><svg class="ic"><use href="#e-down"/></svg>下载</button>
+          <div class="ctxSep"></div>
+          <button class="ctxIt on" data-act="pin"><svg class="ic"><use href="#e-pin"/></svg>取消置顶</button>
+          <button class="ctxIt" data-act="copy"><svg class="ic"><use href="#e-copy2"/></svg>复制到剪贴板</button>
+          <div class="ctxSep"></div>
+          <button class="ctxIt dgr" data-act="delete"><svg class="ic"><use href="#e-trash"/></svg>删除</button>
+          <button class="ctxIt" data-act="cancel" style="color:var(--ink3);justify-content:center">取消</button>
+        </div>
+
+        <div class="scrim" id="scrim"></div>
+      </section>
+      </div>
+
+      <div class="sceneDesk" aria-label="唤起式汇总面板">
+        <div class="deskTop">
+          <span>QCopy</span><span>中枢 Studio-NAS · 已连接</span>
+          <span class="rt"><i class="sDot on"></i>3 在线 1 离线<span>14:36</span></span>
+        </div>
+        <div class="deskGhost">
+          <div class="ghostWin">
+            <div class="gh"><svg class="ic sm"><use href="#e-copy"/></svg>前台应用 · 编辑器</div>
+            <div class="gb"><i class="gl w2"></i><i class="gl w1"></i><i class="gl w3"></i></div>
+          </div>
+        </div>
+        <div class="deskHint"><span>面板浮在所有窗口之上 · 失焦即收起</span><kbd>Ctrl</kbd><kbd>K</kbd></div>
+
+        <section class="shelf">
+          <div class="shBar">
+            <div class="shSearch"><svg class="ic sm"><use href="#e-search"/></svg><b>规范</b><span>继续输入即筛选</span></div>
+            <div class="shTabs">
+              <button class="shTab on">全部</button>
+              <button class="shTab"><i class="oth"></i>文本</button>
+              <button class="shTab"><i class="img"></i>图片</button>
+              <button class="shTab"><i class="doc"></i>文件</button>
+              <button class="shTab"><svg class="ic sm"><use href="#e-pin"/></svg>收藏</button>
+              <button class="shTab"><svg class="ic sm"><use href="#e-plus"/></svg>新建片段</button>
+            </div>
+            <span class="sp"></span>
+            <button class="shSrc"><svg class="ic"><use href="#e-monitor"/></svg><span>全部终端</span><svg class="ic sm"><use href="#e-chev"/></svg></button>
+            <button class="iB" title="更多"><svg class="ic" style="transform:rotate(90deg)"><use href="#e-plus"/></svg></button>
+          </div>
+
+          <div class="shGroups">
+            <div class="grpCol">
+              <div class="gl">置顶</div>
+              <div class="cards">
+                <div class="cl">
+                  <div class="clBand oth"><svg class="ic"><use href="#e-key"/></svg>文本<span class="t">10-18</span></div>
+                  <div class="clBody"><div class="clTx mono">root@192.168.50.201<br>密码见钥匙串 · 敏感内容不上传中枢</div></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-monitor"/></svg><b>本机</b><span class="pin"><svg class="ic"><use href="#e-pin"/></svg></span></div>
+                </div>
+                <div class="cl">
+                  <div class="clBand doc"><svg class="ic"><use href="#e-file"/></svg>文件<span class="t">10-20</span></div>
+                  <div class="clBody clFile"><span class="big">GIT</span><b>git@nas.lan:studio/qcopy-hub.git</b><span>仓库地址 · 1 行</span></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-monitor"/></svg><b>本机</b><span class="pin"><svg class="ic"><use href="#e-pin"/></svg></span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grpCol">
+              <div class="gl">今天 · 24 条</div>
+              <div class="cards">
+                <div class="cl on">
+                  <div class="clBand doc"><svg class="ic"><use href="#e-file"/></svg>文件<span class="t">13:47</span></div>
+                  <div class="clBody clFile"><span class="big">PDF</span><b>QCopy-桌面端设计规范-v3.pdf</b><span>4.2 MB · 已接收 · 保留原件</span></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-tablet"/></svg><b>小米平板 6S Pro</b></div>
+                </div>
+                <div class="cl">
+                  <div class="clBand img"><svg class="ic"><use href="#e-image"/></svg>图片<span class="t">14:02</span></div>
+                  <div class="clBody"><div class="clThumb"><svg class="ic"><use href="#e-image"/></svg></div><div class="clTx mono">screenshot_contrast_audit.png · 2478×1610 · 1.8 MB</div></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-monitor"/></svg><b>MacBook Pro</b></div>
+                </div>
+                <div class="cl">
+                  <div class="clBand oth"><svg class="ic"><use href="#e-type"/></svg>文本<span class="t">14:32</span></div>
+                  <div class="clBody"><div class="clTx">flutter.dev/docs/ui/layout/constraints — 约束与布局顺序，宽屏适配要先固定外层再谈内部对齐</div></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-tablet"/></svg><b>小米平板 6S Pro</b></div>
+                </div>
+                <div class="cl">
+                  <div class="clBand oth"><svg class="ic"><use href="#e-term"/></svg>文本<span class="t">14:10</span></div>
+                  <div class="clBody"><div class="clTx mono">adb shell dumpsys package com.qcopy.app | grep versionName</div></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-monitor"/></svg><b>本机</b></div>
+                </div>
+                <div class="cl">
+                  <div class="clBand arc"><svg class="ic"><use href="#e-zip"/></svg>文件<span class="t">11:40</span></div>
+                  <div class="clBody clFile"><span class="big arc">ZIP</span><b>logs-1024.zip</b><span>86 MB · 已上传中枢 · 转发 3 台</span></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-server"/></svg><b>Studio-NAS</b></div>
+                </div>
+                <div class="cl">
+                  <div class="clBand oth"><svg class="ic"><use href="#e-type"/></svg>文本<span class="t">14:21</span></div>
+                  <div class="clBody"><div class="clTx">TOTP 校验位走 api_port，种子不落二维码；6 位码每次现算。</div></div>
+                  <div class="clFoot"><svg class="ic"><use href="#e-monitor"/></svg><b>MacBook Pro</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="shFoot">
+            <span><kbd>←</kbd><kbd>→</kbd> 选择</span>
+            <span><kbd>Enter</kbd> 粘贴到前台应用</span>
+            <span><kbd>Ctrl</kbd><kbd>Enter</kbd> 发送到其他终端</span>
+            <span><kbd>Del</kbd> 删除</span>
+            <span class="sp"></span>
+            <span>输入即搜索</span>
+            <button class="close" id="shelfClose">关闭</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="notes">
+  <div class="nCard">
+    <div class="nHead"><h2>方案 E · 导航栏 + 页面</h2><span class="tag">锚点：产品自有 fluent 家族</span></div>
+    <p class="nLead">两栏：左导航栏 236px，右页面。栏内自上而下就是你列的五件——顶置搜索框、聊天 tab、文件 tab、当前配对信息、贴底的设置 tab。视觉不再借外部产品，改用代码里已经写好的 <code>QCopyStyleFamily.fluent</code>：发丝分隔线、6–8px 圆角、hover wash、3px 左侧选中指示条、矩形搜索框、JetBrains Mono 承载哈希与命令；设置页用同文件里的 <code>macos</code> 家族（分组卡 + 行高更宽）。文案跟 <code>app_zh.arb</code> 对齐：中枢、中枢地址、指纹与信任、当前信任指纹（前 8 字节）、隔空分享、复制到剪贴板。</p>
+    <div class="nGrid">
+      <div class="nBlk">
+        <h3>四个交互都接上了</h3>
+        <ul>
+          <li><b>点文件</b> → 预览窗从右往左滑入，占右栏 50%（平板 64%），带发丝左边框与阴影。</li>
+          <li><b>点图片</b> → 全屏图片显示器，照现有实现画：左上「关闭」、右上「3 / 12」、未拉取时底部居中「下载」。</li>
+          <li><b>右键文件/图片</b> → 桌面是光标处上下文菜单（打开 / 隔空分享 / 下载 / 取消置顶 / 复制到剪贴板 / 删除，带快捷键列），平板是底部工作表 + 取消项——动作集与 <code>assistant_page.dart:810-880</code> 的现有弹窗一致。</li>
+          <li><b>点搜索框</b> → 搜索面板（↑↓ 选择、Enter 复制、Esc 关闭）。</li>
+          <li><b>Ctrl+K</b> → 唤起式汇总面板：全屏浮层，底部滑出占屏 58%（平板 64%），顶栏搜索 + 类型 tabs + 终端筛选，卡片按类型色带分组（置顶 / 今天），<kbd>←</kbd><kbd>→</kbd> 选择、<kbd>Enter</kbd> 粘贴到前台应用、<kbd>Ctrl</kbd><kbd>Enter</kbd> 转发、失焦即收起。</li>
+        </ul>
+      </div>
+      <div class="nBlk">
+        <h3>桌面 / 平板同一套</h3>
+        <ul>
+          <li>两栏结构在两档都不变，栏宽 236 → 212；文件表在平板隐去「类型」列（图标色已表达类型）。</li>
+          <li>预览窗与图片显示器在两档是同一组件，只有宽度与手势提示不同。</li>
+          <li>再加一档窄窗（<code>#vp=narrow</code>）导航栏收成 72px 图标栏，配对卡隐藏——真需要时可用，默认不开。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="nFoot">刻意去掉的东西：AirDrop 式渐变大卡、柔和色块、装饰性留白——这些是上一版被判山寨的来源。这版所有分隔都靠发丝线与间距节奏（4/8/12/16），强调色只有 <code>#2563EB</code> 一支，状态色严格用中枢三态 online / reconnecting / offline。 汇总面板是<b>屏幕级浮层</b>而不是应用窗口内的一页——评审壳右上「应用窗口 / Ctrl K 面板」两个场景就是为此分开；它替代现有 380×480 常驻小窗（<code>history_popup_page.dart</code>），把「快捷唤起 + 横向卡片 + 键盘粘贴」放大成整屏宽度。</div>
+  </div>
+</section>
+
+<p class="hint">可点：聊天/文件/设置 三个 tab · 点文件行看预览窗 · 点图片看显示器 · 右键任意行看弹窗 · 点搜索框看搜索面板 · <kbd>1</kbd> 视口 <kbd>D</kbd> 配色</p>
+
+<script>
+(function(){
+const root=document.getElementById('qroot');
+const stage=document.getElementById('stage');
+const holder=document.getElementById('stageHolder');
+const ctx=document.getElementById('ctx');
+const SIZES={desktop:[1440,900],tablet:[834,1116]};
+const curVp=()=>root.classList.contains('vp-tablet')?'tablet':(root.classList.contains('vp-narrow')?'narrow':'desktop');
+const curTh=()=>root.classList.contains('theme-dark')?'dark':'light';
+function fit(){
+  const vp=curVp();const [w,h]=SIZES[vp==='narrow'?'tablet':vp]||SIZES.desktop;
+  stage.style.width=w+'px';stage.style.height=h+'px';
+  const availW=Math.max(320,document.querySelector('.stageOuter').clientWidth-40);
+  const availH=Math.max(420,window.innerHeight-150);
+  const s=Math.min(availW/w,availH/h,1);
+  stage.style.transform='scale('+s+')';
+  holder.style.width=w*s+'px';holder.style.height=h*s+'px';
+}
+function writeHash(){
+  const h='#vp='+(curVp()==='narrow'?'tablet':curVp())+'&th='+curTh()+'&pg='+curPage();
+  if(location.hash!==h)history.replaceState(null,'',h);
+}
+function curPage(){const b=['chat','files','set'].find(p=>root.classList.contains('pg-'+p));return b||'chat';}
+function setPage(p){root.classList.remove('pg-chat','pg-files','pg-set');root.classList.add('pg-'+p);
+  document.querySelectorAll('.navIt[data-page]').forEach(n=>n.classList.toggle('on',n.dataset.page===p));
+  closeAll();writeHash();}
+function closeAll(){root.classList.remove('ctxOpen','sheetOpen','srOpen');document.getElementById('scrim').style.pointerEvents='';}
+function setVp(vp){root.classList.remove('vp-desktop','vp-tablet','vp-narrow');root.classList.add('vp-'+vp);
+  document.querySelectorAll('[data-vp]').forEach(b=>{const on=b.dataset.vp===vp;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  writeHash();fit();}
+function setTheme(t){root.classList.remove('theme-light','theme-dark');root.classList.add('theme-'+t);
+  document.querySelectorAll('[data-th]').forEach(b=>{const on=b.dataset.th===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  writeHash();}
+function syncBtns(){
+  document.querySelectorAll('[data-vp]').forEach(b=>{const on=b.dataset.vp===curVp();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('[data-th]').forEach(b=>{const on=b.dataset.th===curTh();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+}
+function menuFor(kind){
+  const want={file:['open','share','download','pin','delete'],image:['open','share','download','pin','delete'],text:['pin','copy','delete']}[kind]||['pin','delete'];
+  ctx.querySelectorAll('[data-act]').forEach(b=>{b.style.display=want.includes(b.dataset.act)?'':'none';});
+  document.querySelectorAll('.sheet [data-act]').forEach(b=>{b.style.display=(b.dataset.act==='cancel'||want.includes(b.dataset.act))?'':'none';});
+  ctx.querySelectorAll('.ctxSep').forEach((s,i)=>{s.style.display=i===1&&kind==='text'?'none':'';});
+}
+document.querySelectorAll('.navIt[data-page]').forEach(n=>n.addEventListener('click',()=>setPage(n.dataset.page)));
+document.querySelectorAll('[data-vp]').forEach(b=>b.addEventListener('click',()=>setVp(b.dataset.vp)));
+document.querySelectorAll('[data-th]').forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.th)));
+document.querySelectorAll('.tbl tbody tr').forEach(r=>r.addEventListener('click',e=>{
+  if(e.target.closest('.iB'))return;
+  document.querySelectorAll('.tbl tbody tr').forEach(x=>x.classList.remove('on'));r.classList.add('on');
+  if(r.hasAttribute('data-viewer'))root.classList.add('vwOpen');
+  else if(r.hasAttribute('data-open-pv'))root.classList.add('pvOpen');
+}));
+document.querySelectorAll('[data-open-pv]').forEach(el=>el.addEventListener('click',e=>{
+  if(e.target.closest('.iB')||el.classList.contains('imgThumb'))return;
+  if(curPage()==='chat')root.classList.add('pvOpen');
+}));
+document.querySelectorAll('[data-viewer]').forEach(el=>el.addEventListener('click',e=>{if(!e.target.closest('.iB'))root.classList.add('vwOpen');}));
+document.getElementById('vwClose').addEventListener('click',()=>root.classList.remove('vwOpen'));
+document.getElementById('pvClose').addEventListener('click',()=>root.classList.remove('pvOpen'));
+document.getElementById('searchBtn').addEventListener('click',()=>root.classList.add('srOpen'));
+document.getElementById('srClose').addEventListener('click',()=>root.classList.remove('srOpen'));
+document.getElementById('scrim').addEventListener('click',()=>{root.classList.remove('pvOpen','srOpen','sheetOpen');});
+document.querySelectorAll('.chips .chip').forEach(c=>c.addEventListener('click',()=>{
+  c.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');}));
+document.querySelectorAll('.sw').forEach(el=>el.addEventListener('click',()=>el.classList.toggle('on')));
+document.querySelectorAll('.segBtns button').forEach(b=>b.addEventListener('click',()=>{
+  b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');}));
+// 右键：桌面上下文菜单跟随光标，平板底部工作表
+document.querySelectorAll('[data-ctx]').forEach(el=>el.addEventListener('contextmenu',e=>{
+  e.preventDefault();menuFor(el.dataset.ctx);
+  if(root.classList.contains('vp-tablet')){root.classList.add('sheetOpen');return;}
+  const box=stage.getBoundingClientRect();const sc=box.width/stage.offsetWidth||1;
+  ctx.style.left=Math.min(Math.max(8,(e.clientX-box.left)/sc),stage.offsetWidth-228)+'px';
+  ctx.style.top=Math.min(Math.max(8,(e.clientY-box.top)/sc),stage.offsetHeight-260)+'px';
+  root.classList.add('ctxOpen');
+}));
+document.addEventListener('click',e=>{if(!e.target.closest('.ctx'))root.classList.remove('ctxOpen');});
+window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='1')setVp(curVp()==='desktop'?'tablet':'desktop');
+  if(k==='d')setTheme(curTh()==='light'?'dark':'light');
+  if(e.key==='Escape'){root.classList.remove('vwOpen','pvOpen','srOpen','sheetOpen','ctxOpen');}
+});
+(function(){
+  const p=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(p.get('vp')==='tablet'){root.classList.remove('vp-desktop');root.classList.add('vp-tablet');}
+  if(p.get('th')==='dark'){root.classList.remove('theme-light');root.classList.add('theme-dark');}
+  if(p.get('pg'))setPage(p.get('pg'));
+  const open=p.get('open');
+  if(open==='pv')root.classList.add('pvOpen');
+  if(open==='vw')root.classList.add('vwOpen');
+  if(open==='sr')root.classList.add('srOpen');
+  if(open==='ctx'){menuFor('file');if(root.classList.contains('vp-tablet')){root.classList.add('sheetOpen');}else{ctx.style.left='520px';ctx.style.top='300px';root.classList.add('ctxOpen');}}
+  syncBtns();
+})();
+function setScene(sc){
+  const on = sc==='shelf';
+  root.classList.toggle('shelfOn',on);
+  document.querySelectorAll('[data-scene]').forEach(b=>{const x=b.dataset.scene===sc;b.classList.toggle('on',x);b.setAttribute('aria-pressed',String(x));});
+  if(!on){root.classList.remove('vwOpen','pvOpen','srOpen','sheetOpen','ctxOpen');}
+  writeHash();
+}
+document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>setScene(b.dataset.scene)));
+document.getElementById('shelfClose').addEventListener('click',()=>setScene('app'));
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setScene(root.classList.contains('shelfOn')?'app':'shelf');}
+});
+const origWrite=writeHash;writeHash=function(){
+  const h='#vp='+(curVp()==='narrow'?'tablet':curVp())+'&th='+curTh()+'&pg='+curPage()+(root.classList.contains('shelfOn')?'&scene=shelf':'');
+  if(location.hash!==h)history.replaceState(null,'',h);
+};
+(function(){
+  const q=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(q.get('scene')==='shelf')setScene('shelf');
+})();
+window.addEventListener('resize',fit);
+fit();
+})();
+</script>
+</div>
+
+</body>
+</html>

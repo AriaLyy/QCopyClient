@@ -1,0 +1,118 @@
+/// The persistent two-pane shell (scheme E, 2026-10) — the ONE insertion
+/// point between the window-intent layer and the Navigator.
+///
+/// The shell is NOT a routing system: it is a component wrapped around the
+/// flat route stack. Every route still renders inside the Expanded pane;
+/// the shell only adds the rail beside it. Width bands resolve through
+/// [resolveShellMode] (window width + the desktop-host fact for the
+/// 480–640 gap band only):
+///
+///   * `none`        → the child renders full-window; zero behavioural drift
+///                     for phones and narrow windows (AC5).
+///   * `iconRail`    → 72px icon strip beside the page (P1-1).
+///   * `tablet`      → 212px rail (AC1 tablet band).
+///   * `desktop`     → 236px rail (AC1 desktop band).
+///
+/// The resolved mode is injected below via [QCopyShellScope] so
+/// `QCopyStyleProfile.showsRail` and the pages can react without re-measuring
+/// the window.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/image_viewer_overlay.dart';
+
+/// Wraps the Navigator with the shell chrome when the window is wide enough.
+class QCopyDesktopShell extends ConsumerWidget {
+  /// Constructs the shell.
+  ///
+  /// [routeListenable] is the route-stack observer (fires on push/pop/
+  /// remove/replace); [topRouteName] reads the visible route from the same
+  /// observer — the rail derives its selection from it, no shadow state.
+  const QCopyDesktopShell({
+    required this.routeListenable,
+    required this.topRouteName,
+    required this.navigatorKey,
+    required this.child,
+    super.key,
+  });
+
+  /// Route-stack change source for the rail's selection.
+  final Listenable routeListenable;
+
+  /// Reads the topmost route name.
+  final String? Function() topRouteName;
+
+  /// Root navigator the rail's tab switches drive.
+  final GlobalKey<NavigatorState> navigatorKey;
+
+  /// The Navigator subtree (the child of MaterialApp.builder).
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDesktopHost = ref.watch(isDesktopHostProvider);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mode = resolveShellMode(
+          constraints.maxWidth,
+          isDesktopHost: isDesktopHost,
+        );
+
+        // Mobile / narrow band: the Navigator passes through untouched —
+        // every legacy layout keeps its pre-shell behaviour (AC5).
+        if (mode == QCopyShellMode.none) {
+          return QCopyShellScope(mode: QCopyShellMode.none, child: child);
+        }
+
+        final railWidth = switch (mode) {
+          QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
+          QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
+          QCopyShellMode.iconRail => QCopyShellDimens.railIconWidth,
+          QCopyShellMode.none => 0.0,
+        };
+
+        return QCopyShellScope(
+          mode: mode,
+          // 需求 4：图片预览的蒙层要盖住整个应用（含左 rail），所以它必须是
+          // rail 的**兄弟层**而不是 Navigator 里的路由——路由只会渲染在
+          // Expanded 的内容区里。StackFit.passthrough 让 Rail+Navigator 拿到的
+          // 约束与未加 Stack 前完全一致（布局零漂移）；没有请求时蒙层是零尺寸
+          // 占位，不参与布局也不挡点击。
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Row(
+                key: const Key('qcopy_desktop_shell'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ShellNavRail(
+                    mode: mode,
+                    routeListenable: routeListenable,
+                    topRouteName: topRouteName,
+                    navigatorKey: navigatorKey,
+                    width: railWidth,
+                  ),
+                  // Hairline divider between rail and page (fluent family).
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                  Expanded(child: child),
+                ],
+              ),
+              const ImageViewerOverlayLayer(),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

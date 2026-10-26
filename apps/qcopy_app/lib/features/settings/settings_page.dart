@@ -36,6 +36,8 @@ import 'package:qcopy_app/features/settings/widgets/minimize_to_tray_section.dar
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 
 /// Theme transition duration — 200ms is pinned by AC-T36-4 (UI design §6).
 const Duration kThemeTransitionDuration = Duration(milliseconds: 200);
@@ -98,7 +100,11 @@ class SettingsPage extends ConsumerWidget {
       // macOS grouped list, so shared widgets under it take the macos shape.
       child: QCopyStyleScope.macos(
         child: Scaffold(
-          appBar: AppBar(title: Text(l10n.settingsTitle)),
+          // 需求 8: 桌面/平板端由左 rail 承载导航，页内不需要标题栏与返回；
+          // 手机（无 rail 的 shell mode）保持 AppBar（AC5 零回归）。
+          appBar: QCopyShellScope.modeOf(context) == QCopyShellMode.none
+              ? AppBar(title: Text(l10n.settingsTitle))
+              : null,
           body: SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

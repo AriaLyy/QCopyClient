@@ -1,0 +1,70 @@
+%% QCopy 方案 E · 时序图（架构文档 arch-e-implementation-2026-10.md §6 提取）
+
+%% ============ 6.1 Ctrl+K 唤起汇总面板 ============
+sequenceDiagram
+    actor User
+    participant OS as OS 热键(hotkey_manager)
+    participant HK as hotkeyMountProvider<br/>(desktop_providers.dart)
+    participant Bus as windowIntentBus
+    participant WIS as WindowIntentShell
+    participant WM as windowManager
+    participant Nav as Navigator(扁平栈)
+    participant SPP as SummaryPanelPage
+    participant CN as clipHistoryNotifierProvider
+    participant Sync as MobileSyncSession
+
+    User->>OS: 按 Ctrl+K（任意前台应用）
+    OS->>HK: 回调（Ctrl+K 已注册）
+    HK->>Bus: add(WindowIntent(Routes.history, popup))
+    Bus->>WIS: stream 事件
+    WIS->>WM: show() + focus()
+    WIS->>WM: setSize(1080x760) + center()（保存原尺寸）
+    WIS->>WM: setAlwaysOnTop(true)
+    WIS->>Nav: pushNamed('/history')
+    Nav->>SPP: 挂载（复用 HistoryPopupPage 包装）
+    SPP->>CN: 读 pinnedItems + recentItems
+    SPP-->>User: 底部上滑 58%（平板 64%），聚焦搜索框
+    User->>SPP: ← / → 移动卡片选中
+    User->>SPP: 输入即筛选 → CN.setQuery()
+    User->>SPP: Enter
+    SPP->>CN: selectAndCopy(item)
+    CN->>Sync: 写剪贴板/记录已用
+    SPP-->>User: onCopied → onClose
+    SPP->>WIS: pop 路由完成
+    WIS->>WM: setAlwaysOnTop(false) + setSize(恢复原尺寸)
+    Note over WIS,WM: 失焦路径：onWindowBlur(main.dart:130-141)<br/>检测栈顶 == Routes.history → windowManager.hide()
+    User->>SPP: Del / Ctrl+Enter
+    SPP->>CN: delete(item) / 转发（交中枢，非定向发送）
+
+%% ============ 6.2 点文件开预览窗 ============
+sequenceDiagram
+    actor User
+    participant FT as FileTable
+    participant FLP as FileListPage
+    participant Sel as filePreviewSelectionProvider
+    participant FPP as FilePreviewPane
+    participant DL as fileListNotifierProvider
+    participant Menu as showClipItemMenu
+
+    User->>FT: 点击文件行
+    FT->>FLP: onRowTap(item)
+    FLP->>Sel: state = item.dedupHash
+    FLP->>FLP: LayoutBuilder 量右栏宽 + QCopyStyleProfile.density
+
+    alt 桌面档（density == wide）
+        FLP->>FPP: AnimatedSwitcher 滑入右半（flex 5:5 推挤）
+        FLP->>FT: columns 集合移除「类型」「来源」列
+        FPP-->>User: 预览图 + 元信息 + 动作（打开/下载/隔空分享/删除）
+    else 平板档（density == regular）
+        FLP->>FPP: Stack 顶层右滑 64% + scrim 遮罩
+        FPP-->>User: 覆盖式预览（点遮罩关闭）
+    end
+
+    User->>FPP: 下载
+    FPP->>DL: startDownload(hash) → 完成后 saveFileAs
+    User->>FT: 右键行
+    FT->>Menu: showClipItemMenu(光标处)
+    Menu-->>User: 打开/隔空分享/下载/取消置顶/删除（动作集与聊天页一致）
+    User->>FPP: 关闭
+    FPP->>Sel: state = null
+    FLP->>FT: 列恢复；桌面侧预览格收回

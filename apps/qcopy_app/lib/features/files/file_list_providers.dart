@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qcopy_app/core/di/app_startup.dart' show startupAppliedProvider;
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
@@ -27,9 +28,11 @@ import 'package:qcopy_app/features/assistant/assistant_providers.dart'
 import 'package:qcopy_app/features/files/download_concurrency_controller.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/platform/shared/rest_download_engine.dart';
+import 'package:qcopy_app/services/clip_ledger.dart' show ClipLanded;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Maximum number of concurrent downloads (UI §7.6.5).
@@ -40,6 +43,17 @@ const Duration kFileSearchDebounce = Duration(milliseconds: 200);
 
 /// Maximum number of recent items loaded.
 const int kFileListLoadLimit = 200;
+
+/// The file currently shown in the preview popup (dedup hash), or null when
+/// the popup is closed (P0-5). Pure UI selection state — the page is the only
+/// writer, the table / popup / column layout read it.
+///
+/// autoDispose ON PURPOSE: the selection is page-scoped. Leaving the file
+/// page (a tab switch disposes the route) resets it, so the popup never
+/// reopens on the next visit — and the page never has to write provider
+/// state from `dispose`, which asserts (its own element is already defunct).
+final filePreviewSelectionProvider =
+    StateProvider.autoDispose<String?>((ref) => null);
 
 // ---------------------------------------------------------------------------
 // DI seams
@@ -52,6 +66,45 @@ const int kFileListLoadLimit = 200;
 /// independently.
 final fileListLocalStoreProvider = Provider<LocalStore>((ref) {
   return ref.watch(localStoreProvider);
+});
+
+/// The file list's LocalStore, tolerant of the startup race (B1 root fix).
+///
+/// The rail mounts [fileListNotifierProvider] the moment the shell builds —
+/// often BEFORE the T-37 bootstrap has opened the store (the sync seam still
+/// throws its not-loaded [StateError] then). The notifier's plain `ref.read`
+/// turned that first failed read into a permanent 「本地数据读取失败」 that
+/// only a manual retry cleared — the data source was fine all along, only
+/// the first load raced the bootstrap. This provider AWAITS the store:
+///
+///   * Overrides (tests bind the fake store here): resolves straight through
+///     [fileListLocalStoreProvider].
+///   * Production, bootstrap in flight: pends — the watches below re-run
+///     this build the moment the store slot fills, which re-runs the
+///     awaiting notifier build (no timer, no polling, no error flash).
+///   * Production, startup applied with NO store (unpaired / opener
+///     failure): throws — the honest retryable error state, as before.
+final fileListStoreReadyProvider = FutureProvider<LocalStore>((ref) async {
+  try {
+    return ref.watch(fileListLocalStoreProvider);
+  } on Object {
+    // Store seam not loaded yet (T-37 bootstrap in flight) — wait below.
+  }
+  final slot = ref.watch(loadedLocalStoreProvider);
+  final applied = ref.watch(startupAppliedProvider);
+  if (slot != null) return slot;
+  if (applied) {
+    throw StateError(
+      'QCopy: local store unavailable (unpaired or bootstrap open failed)',
+    );
+  }
+  // Bootstrap still running: pend. The two watches above re-run this build
+  // (and the awaiting notifier build with it) when the slot fills or the
+  // startup gate applies, so this future only ever ends via a rebuild —
+  // it is abandoned, never errored, keeping the awaiter in AsyncLoading.
+  await Completer<void>().future;
+  // Unreachable: the pend above never completes of its own.
+  throw StateError('fileListStoreReadyProvider: rebuild dropped the await');
 });
 
 // ---------------------------------------------------------------------------
@@ -204,23 +257,65 @@ final fileDownloadServiceProvider = Provider<FileDownloadService>((ref) {
 class FileListNotifier extends AsyncNotifier<FileListViewState> {
   Timer? _debounceTimer;
   String _pendingQuery = '';
-  late final DownloadConcurrencyController _concurrency;
+  // Nullable + lazily assigned: the build re-runs when the ledger's store
+  // slot fills (the Bug 7 live-feed dependency) — a late final would throw
+  // LateInitializationError on the second pass. The controller survives
+  // re-runs (??= keeps the live queue); dispose clears it.
+  DownloadConcurrencyController? _concurrency;
 
   @override
   Future<FileListViewState> build() async {
-    _concurrency = DownloadConcurrencyController(
+    _concurrency ??= DownloadConcurrencyController(
       maxConcurrent: kMaxConcurrentDownloads,
       downloadFn: _executeDownload,
       onError: _onDownloadError,
     );
     ref.onDispose(() {
       _debounceTimer?.cancel();
-      _concurrency.dispose();
+      _concurrency?.dispose();
+      _concurrency = null;
     });
+    // Bug 7 (2026-10): live feed — a clip landing while the page is open (the
+    // watcher's OWN upload, a received broadcast) joins the list in place; it
+    // used to reach the chat page only, so an uploaded zip never showed up
+    // here. The ledger has already persisted it, the merge is display-only.
+    final ledgerSub =
+        ref.watch(clipLedgerProvider).stream.listen(_onLedgerClip);
+    ref.onDispose(() => unawaited(ledgerSub.cancel()));
+    // B1 root fix: AWAIT the store (watch, not read). The rail mounts this
+    // notifier before the T-37 bootstrap opens the store; awaiting the
+    // ready seam keeps the state in AsyncLoading (skeleton, rail count 0)
+    // until the store arrives, then the watch dependency re-runs this build
+    // and the load succeeds on its own — no manual retry, no pinned error.
+    await ref.watch(fileListStoreReadyProvider.future);
     return _load(FileListViewState.initial());
   }
 
   // -- Load ---------------------------------------------------------------
+
+  /// Bug 7: file-class clips only — text/image clips belong to the chat
+  /// list, never to this one. Merged newest-first (the store's getRecent
+  /// order); download states ride along untouched.
+  void _onLedgerClip(ClipLanded landed) {
+    final item = landed.item;
+    if (item.type != ClipItemType.fileSmall &&
+        item.type != ClipItemType.fileLarge) {
+      return;
+    }
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final items = [...current.items];
+    final idx = items.indexWhere((i) => i.dedupHash == item.dedupHash);
+    if (idx >= 0) {
+      items[idx] = item;
+    } else {
+      items.add(item);
+    }
+    items.sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    state = AsyncData(current.copyWith(items: items));
+    logPipeline('files.ledger',
+        'landed file clip ${item.dedupHash} (${item.type.name})');
+  }
 
   Future<FileListViewState> _load(FileListViewState prev) async {
     final store = ref.read(fileListLocalStoreProvider);
@@ -275,6 +370,31 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     final current = state.valueOrNull;
     if (current != null) {
       state = AsyncData(current.copyWith(filter: filter));
+    }
+  }
+
+  /// Sets the sidebar category (方案 B: 全部内容 / 图片 / 文本 / 文件 /
+  /// 已收藏). Immediate — the sidebar badge counts recompute with it.
+  void setCategory(FileCategoryNav category) {
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncData(current.copyWith(category: category));
+    }
+  }
+
+  /// Sets the list order (方案 B: 最新 / 最旧 / 大小).
+  void setSort(FileSortMode sort) {
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncData(current.copyWith(sort: sort));
+    }
+  }
+
+  /// Switches the middle pane between the table and the thumbnail grid.
+  void setView(FileViewMode view) {
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncData(current.copyWith(view: view));
     }
   }
 
@@ -343,7 +463,7 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     ));
 
     // Enqueue with progress callback.
-    _concurrency.enqueue(
+    _concurrency!.enqueue(
       storageKey,
       onProgress: (progress) {
         _updateDownloadState(
@@ -356,7 +476,7 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
   void cancelDownload(String dedupHash) {
     final storageKey = _storageKeyFor(dedupHash);
     if (storageKey != null) {
-      _concurrency.cancel(storageKey);
+      _concurrency!.cancel(storageKey);
     }
     _updateDownloadState(dedupHash, FileDownloadState.notDownloaded());
   }

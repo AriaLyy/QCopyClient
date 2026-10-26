@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QCopy 方案 F 预览 — 文件页重设计 + 图片预览交互</title>
+<style>
+  :root{
+    --accent:#2E6BE6; --accent-soft:#E8EFFC;
+    --bg:#F5F6F8; --surface:#FFFFFF;
+    --text:#1A1F26; --text-2:#5B6472; --text-3:#8A93A3;
+    --line:#E7EAEF; --line-2:#F0F2F5;
+    --mono:ui-monospace,'Cascadia Mono','JetBrains Mono',Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+       background:var(--bg);color:var(--text);padding:32px;line-height:1.5}
+  h1{font-size:20px;margin-bottom:4px}
+  .sub{color:var(--text-2);font-size:13px;margin-bottom:28px}
+  .stage{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);
+         box-shadow:0 6px 24px rgba(20,30,50,.08);margin-bottom:12px}
+  .stage-label{font-size:12px;color:var(--text-3);margin-bottom:6px;letter-spacing:.4px}
+  .win{display:flex;height:520px}
+  /* rail */
+  .rail{width:212px;background:var(--surface);border-right:1px solid var(--line);
+        display:flex;flex-direction:column;padding:12px 10px;gap:2px;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:9px;padding:6px 8px 14px}
+  .brand .logo{width:28px;height:28px;border-radius:8px;background:var(--accent);
+     display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
+  .brand .name{font-weight:600;font-size:14px}
+  .brand .dot{width:8px;height:8px;border-radius:50%;background:#22B573;margin-left:auto}
+  .searchbox{display:flex;align-items:center;gap:8px;height:34px;border:1px solid var(--line);
+     border-radius:8px;padding:0 10px;color:var(--text-3);font-size:12px;margin:0 2px 12px;background:#FAFBFC}
+  .searchbox .k{margin-left:auto;font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:#fff}
+  .tab{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;font-size:13px;color:var(--text-2)}
+  .tab .ic{font-size:15px;width:18px;text-align:center}
+  .tab.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .tab .cnt{margin-left:auto;font-size:11px;color:var(--text-3);background:var(--line-2);
+     border-radius:9px;padding:1px 7px}
+  .tab.on .cnt{background:#fff;color:var(--accent)}
+  .rail .sp{flex:1}
+  .pair{border:1px dashed var(--line);border-radius:8px;padding:9px 10px;font-size:11px;color:var(--text-3);margin:0 2px 8px}
+  .pair b{display:block;color:var(--text-2);font-size:11.5px;font-weight:600;margin-bottom:2px}
+  .st{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:11.5px;color:var(--text-2)}
+  .st .g{width:7px;height:7px;border-radius:50%;background:#22B573}
+  /* files pane */
+  .pane{flex:1;background:var(--surface);display:flex;flex-direction:column;min-width:0}
+  .tools{display:flex;align-items:center;gap:10px;padding:14px 18px 10px}
+  .fsearch{flex:1;display:flex;align-items:center;gap:8px;height:34px;border:1px solid var(--line);
+     border-radius:8px;padding:0 12px;color:var(--text-3);font-size:12.5px;background:#fff}
+  .fsearch .k{margin-left:auto;font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .filt{display:flex;align-items:center;gap:6px;height:34px;border:1px solid var(--line);border-radius:8px;
+     padding:0 12px;font-size:12.5px;color:var(--text-2);background:#fff}
+  /* table */
+  .thead,.row{display:flex;align-items:center;padding:0 18px}
+  .thead{height:34px;font-size:11.5px;color:var(--text-3);border-bottom:1px solid var(--line)}
+  .row{height:40px;font-size:12.5px;border-bottom:1px solid var(--line-2);position:relative}
+  .row:hover{background:#FAFBFD}
+  .row.on{background:var(--accent-soft)}
+  .row.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+  .c-name{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
+  .c-name .nm{font-family:var(--mono);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .c-size{width:110px;text-align:right;font-family:var(--mono);font-size:11.5px;color:var(--text-2)}
+  .c-time{width:110px;text-align:right;color:var(--text-2);font-size:12px}
+  .kind{width:18px;height:18px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0}
+  .kind.img{background:#E8F1FE;color:#2E6BE6}
+  .kind.zip{background:#FDF1E3;color:#C77A1A}
+  .kind.doc{background:#EDEAFE;color:#6B4FE0}
+  .thead .c-size,.thead .c-time{text-align:right}
+  .listnote{padding:10px 18px;font-size:11px;color:var(--text-3);border-top:1px solid var(--line-2);background:#FDFDFE}
+  .listnote del{color:#B6BEC9}
+  /* preview modal */
+  .modal{position:relative;height:520px;background:#0E1116;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .modal .img{width:62%;height:72%;background:linear-gradient(135deg,#26303D,#1A222C);border-radius:6px;
+     display:flex;align-items:center;justify-content:center;color:#5B6472;font-size:13px;
+     box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;
+     background:rgba(255,255,255,.14);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;
+     color:#fff;font-size:18px;border:1px solid rgba(255,255,255,.18)}
+  .nav.l{left:22px}.nav.r{right:22px}
+  .nav.hide{opacity:.25}
+  .nav.hide::after{content:"";position:absolute;inset:0;border-radius:50%}
+  .idx{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);color:#fff;font-size:12.5px;
+     background:rgba(0,0,0,.45);border-radius:14px;padding:4px 14px;font-family:var(--mono)}
+  .cap{position:absolute;top:18px;left:22px;color:#fff;font-size:13px;font-weight:600;opacity:.9}
+  .cls{position:absolute;top:14px;right:20px;color:#fff;font-size:16px;opacity:.75}
+  /* annotation column */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h3{font-size:13.5px;margin-bottom:8px}
+  .card ul{list-style:none;font-size:12.5px;color:var(--text-2)}
+  .card li{padding:5px 0 5px 18px;position:relative}
+  .card li::before{content:"·";position:absolute;left:4px;color:var(--accent);font-weight:700}
+  .card li b{color:var(--text)}
+  .tag{display:inline-block;font-size:10.5px;background:var(--accent-soft);color:var(--accent);
+     border-radius:4px;padding:1px 6px;margin-right:6px;font-weight:600}
+  .demo{display:flex;gap:8px;margin-top:8px}
+  .demo .n{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;font-size:11px;color:var(--text-2)}
+  .demo .n b{display:block;font-size:13px;color:var(--text);margin-bottom:2px}
+  footer{color:var(--text-3);font-size:11.5px;margin-top:10px}
+</style>
+</head>
+<body>
+
+<h1>QCopy 方案 F · 改动预览（待确认）</h1>
+<div class="sub">文件页重设计（白底）/ rail 去计数 / 去顶部栏 / 图片预览蒙层与翻页 —— 桌面端（平板同构，仅宽度更窄）</div>
+
+<!-- ============ 1. 文件页新设计 ============ -->
+<div class="stage-label">① 文件页新设计 —— 白底 · 去「类型」列 · 无顶部状态栏 · rail 无计数徽标</div>
+<div class="stage">
+  <div class="win">
+    <aside class="rail">
+      <div class="brand"><div class="logo">Q</div><div class="name">QCopy</div><div class="dot"></div></div>
+      <div class="searchbox">🔍 搜索剪贴板…<span class="k">Ctrl K</span></div>
+      <div class="tab"><span class="ic">💬</span>聊天<span class="cnt">125</span></div>
+      <div class="tab on"><span class="ic">📁</span>文件<span class="cnt">75</span></div>
+      <div class="sp"></div>
+      <div class="pair"><b>qcopy-0522515de6180…</b>已校验 · 前 8 字节指纹<br>17e875c9aa9ab094</div>
+      <div class="st"><span class="g"></span>同步已开启 · 1 在线 0 离线</div>
+      <div class="tab"><span class="ic">⚙️</span>设置</div>
+    </aside>
+    <main class="pane">
+      <div class="tools">
+        <div class="fsearch">🔍 搜索文件…<span class="k">Ctrl K</span></div>
+        <div class="filt">☰ 全部 ▾</div>
+      </div>
+      <div class="thead">
+        <div class="c-name">名称</div>
+        <div class="c-size">大小</div>
+        <div class="c-time">时间</div>
+      </div>
+      <div class="row"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">24.8 KB</div><div class="c-time">37 分钟前</div></div>
+      <div class="row"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">18.0 KB</div><div class="c-time">38 分钟前</div></div>
+      <div class="row on"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">24.1 KB</div><div class="c-time">52 分钟前</div></div>
+      <div class="row"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">19.2 KB</div><div class="c-time">53 分钟前</div></div>
+      <div class="row"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">27.8 KB</div><div class="c-time">1 小时前</div></div>
+      <div class="row"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">66.2 KB</div><div class="c-time">1 小时前</div></div>
+      <div class="row"><div class="c-name"><span class="kind zip">ZIP</span><span class="nm">certs.zip</span></div><div class="c-size">48.4 KB</div><div class="c-time">2 小时前</div></div>
+      <div class="row"><div class="c-name"><span class="kind img">IMG</span><span class="nm">clipboard-image</span></div><div class="c-size">48.4 KB</div><div class="c-time">2 小时前</div></div>
+      <div class="row"><div class="c-name"><span class="kind doc">DOC</span><span class="nm">spec-v3.pdf</span></div><div class="c-size">150.1 KB</div><div class="c-time">2 小时前</div></div>
+      <div class="listnote">
+        相对现版的改动：<del>顶部「× 文件」状态栏</del> 已移除（列表直接顶到面板上沿，tab 切换靠左 rail）·
+        <del>「类型」列</del> 已移除（每行同质，kind 由名称前 icon 表意）·
+        <del>rail 计数徽标</del> 已整块移除 · 背景改为纯白 #FFFFFF · 选中行 = 左侧 3px 蓝条 + 淡蓝底（hover 仅极淡底色）
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ============ 2. 图片预览 ============ -->
+<div class="grid2" style="margin-top:26px">
+  <div>
+    <div class="stage-label">② 图片预览 —— 全应用蒙层 · 左右切换按钮 · 8/99 位置指示</div>
+    <div class="stage">
+      <div class="modal">
+        <div class="cap">clipboard-image</div>
+        <div class="cls">✕</div>
+        <div class="nav l">‹</div>
+        <div class="img">预览图（clipboard-image）</div>
+        <div class="nav r">›</div>
+        <div class="idx">8 / 99</div>
+      </div>
+    </div>
+    <div class="demo">
+      <div class="n"><b>第 1 张</b>左按钮隐藏</div>
+      <div class="n"><b>第 99 张</b>右按钮隐藏</div>
+      <div class="n"><b>← →</b>仅预览打开时监听</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>② 图片预览交互细则</h3>
+    <ul>
+      <li><b>蒙层</b>：覆盖整个应用的半透明遮罩（示例即深色蒙层），预览图居中；<b>点击蒙层即关闭</b>预览</li>
+      <li><b>翻页范围</b>：当前文件列表的<b>筛选结果</b>；筛选条件变化时画廊同步更新（如筛选「图片」→ 只在图片间翻页）</li>
+      <li><b>定位</b>：在列表中点击某张图 → 预览直接从该图开始（指示器显示其真实序号）</li>
+      <li><b>位置指示</b>：底部中央「当前 / 总数」，等宽字体</li>
+      <li><b>边界</b>：第一张隐藏左按钮、最后一张隐藏右按钮（不再循环）</li>
+      <li><b>过渡动画</b>：左右切换时图片横向滑入滑出（约 200ms）</li>
+      <li><b>键盘</b>：← / → 切换图片，<b>仅预览打开期间生效</b>；Esc 关闭</li>
+    </ul>
+  </div>
+</div>
+
+<footer>
+  说明：本稿为交互与版式确认稿，未含真实图片内容；颜色/间距以 qcopy-ui-E-rail 令牌（accent #2E6BE6、白底）为准。
+  确认后进入实现：文件页重设计 + rail 去计数 + 文件/设置页去顶部栏 + 预览蒙层/翻页/键盘 + 修复「无法打开图片」与「zip 不入列表」两个缺陷。
+</footer>
+
+</body>
+</html>

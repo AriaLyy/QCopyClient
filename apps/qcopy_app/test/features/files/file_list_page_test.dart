@@ -149,8 +149,20 @@ RecentItem _fileLarge({
   );
 }
 
+
+/// The T-24 page tests pin the COMPACT band (< 480): the legacy single-column
+/// list is the phone zero-regression surface (AC5), and these cases assert
+/// exactly that behaviour. Table-band coverage lives in
+/// file_table_columns_test.dart.
+void _compactViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(400, 900);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   testWidgets('renders empty state when no files', (tester) async {
+    _compactViewport(tester);
     final store = _FakeLocalStore([]);
     final dl = _FakeDownloadService();
 
@@ -167,6 +179,7 @@ void main() {
   });
 
   testWidgets('renders file items when present', (tester) async {
+    _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'alpha.pdf'),
       _fileLarge(hash: 'f2', filename: 'beta.zip'),
@@ -187,6 +200,7 @@ void main() {
   });
 
   testWidgets('search filters the list after debounce', (tester) async {
+    _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'apple_report.pdf'),
       _fileLarge(hash: 'f2', filename: 'banana.zip'),
@@ -210,6 +224,7 @@ void main() {
   });
 
   testWidgets('filter menu changes visible items', (tester) async {
+    _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'doc.pdf', mime: 'application/pdf'),
       _fileLarge(hash: 'f2', filename: 'img.png', mime: 'image/png'),
@@ -238,6 +253,7 @@ void main() {
   testWidgets(
       'a downloading row settles and moves its percent into the '
       'size column', (tester) async {
+        _compactViewport(tester);
     final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
     final dl = _FakeDownloadService()..hold = Completer<void>();
 
@@ -268,6 +284,7 @@ void main() {
   testWidgets(
       'the row names the file, shows its size, and carries one '
       'command', (tester) async {
+        _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(
         hash: 'f1',
@@ -295,6 +312,7 @@ void main() {
 
   testWidgets('secondary commands live behind the overflow menu',
       (tester) async {
+        _compactViewport(tester);
     final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
 
     await tester.pumpWidget(_testableApp(
@@ -313,6 +331,7 @@ void main() {
   });
 
   testWidgets('clicking Download triggers download lifecycle', (tester) async {
+    _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'report.pdf'),
     ]);
@@ -338,6 +357,7 @@ void main() {
   });
 
   testWidgets('skeleton renders during loading', (tester) async {
+    _compactViewport(tester);
     // Make store slow.
     final slowStore = _SlowStore();
     final dl = _FakeDownloadService();
@@ -360,6 +380,7 @@ void main() {
 
   testWidgets('reduce-motion renders without animation controllers',
       (tester) async {
+        _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'report.pdf'),
     ]);
@@ -392,6 +413,7 @@ void main() {
 
   testWidgets('AC-T24-5: initialFocusKey highlights the target file',
       (tester) async {
+        _compactViewport(tester);
     final store = _FakeLocalStore([
       _fileLarge(hash: 'f1', filename: 'alpha.pdf'),
       _fileLarge(hash: 'f2', filename: 'beta.zip'),

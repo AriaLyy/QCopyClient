@@ -109,10 +109,15 @@ void main() {
     expect(Routes.revoked, '/revoked');
   });
 
-  testWidgets('assistant settings gear opens /settings', (tester) async {
+  // B4 (2026-11): at this window width the shell rail is mounted, so the
+  // assistant page renders NO AppBar any more — the settings affordance is
+  // the rail's Settings tab (the old AppBar gear tooltip is gone by design).
+  testWidgets('assistant settings opens /settings (rail tab since B4)',
+      (tester) async {
     await _pumpHome(tester);
 
-    await tester.tap(find.byTooltip('Settings'));
+    // The rail Settings tab (label text; the AppBar gear no longer exists).
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsPage), findsOneWidget);

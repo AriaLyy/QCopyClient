@@ -5,11 +5,19 @@
 // clip items (file_small / file_large) with a download lifecycle:
 //   not-downloaded → queued → downloading → downloaded / failed.
 //
+// 2026-11 方案 B (专业紧凑列表): the page gained three view options —
+// [FileCategoryNav] (the sidebar's content slice), [FileSortMode] and
+// [FileViewMode]. The legacy `fileItems` / `filteredFileItems` /
+// `pinnedFileItems` / `recentFileItems` views are KEPT verbatim: the compact
+// (phone) band still renders that single-column list, and its tests assert
+// it. The new desktop surface reads [visibleItems] + [countFor].
+//
 // This file is pure Dart (zero Flutter dependency) so it can be unit-tested
 // without a widget harness.
 library;
 
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -179,6 +187,9 @@ class FileListViewState {
     this.downloadStates = const {},
     this.query = '',
     this.filter = FileFilterType.all,
+    this.category = FileCategoryNav.all,
+    this.sort = FileSortMode.newest,
+    this.view = FileViewMode.list,
     this.isOffline = false,
     this.isLoading = false,
     this.error,
@@ -196,6 +207,15 @@ class FileListViewState {
 
   /// Active type filter chip.
   final FileFilterType filter;
+
+  /// Active sidebar category (方案 B: 全部内容 / 图片 / 文本 / 文件 / 已收藏).
+  final FileCategoryNav category;
+
+  /// Active sort order (方案 B: 最新 / 最旧 / 大小).
+  final FileSortMode sort;
+
+  /// Active pane shape (方案 B: 列表 / 网格).
+  final FileViewMode view;
 
   /// Whether the connection is offline (disables new downloads).
   final bool isOffline;
@@ -253,11 +273,39 @@ class FileListViewState {
   List<RecentItem> get recentFileItems =>
       filteredFileItems.where((i) => !i.pinned).toList();
 
+  /// The rows the current surface renders: [category] + [query] + [filter],
+  /// ordered by [sort].
+  ///
+  /// This is the single source the desktop table, the grid and the keyboard
+  /// cursor read — the three can never disagree about what "the next row"
+  /// means.
+  List<RecentItem> get visibleItems => _select(category);
+
+  /// How many rows [category] would show under the CURRENT [query] +
+  /// [filter] — so the sidebar's count badges move with the search box
+  /// instead of quoting unrelated totals.
+  int countFor(FileCategoryNav category) => _select(category).length;
+
+  /// Declared byte size of one item (0 when the payload carries none).
+  static int sizeOf(RecentItem item) => FileMetadata.fromItem(item).size;
+
+  /// Sum of the declared sizes of [items] (0 when nothing declares one).
+  static int totalSizeOf(Iterable<RecentItem> items) =>
+      items.fold<int>(0, (sum, item) => sum + sizeOf(item));
+
+  /// Humanized total size of [items] (null when every size is unknown).
+  static String? sizeLabelOf(Iterable<RecentItem> items) =>
+      formatFileClipSize(totalSizeOf(items));
+
   /// True when there are zero file items in the store at all.
   bool get isEmpty => fileItems.isEmpty;
 
   /// True when file items exist but the query/filter matches nothing.
   bool get hasNoResults => !isEmpty && filteredFileItems.isEmpty;
+
+  /// True when the store has rows but the current category / query / filter
+  /// leaves the desktop surface with nothing to render.
+  bool get hasNoVisibleItems => items.isNotEmpty && visibleItems.isEmpty;
 
   /// Returns the download state for [dedupHash], defaulting to notDownloaded
   /// when no explicit entry exists.
@@ -288,6 +336,9 @@ class FileListViewState {
     Map<String, FileDownloadState>? downloadStates,
     String? query,
     FileFilterType? filter,
+    FileCategoryNav? category,
+    FileSortMode? sort,
+    FileViewMode? view,
     bool? isOffline,
     bool? isLoading,
     String? error,
@@ -300,6 +351,9 @@ class FileListViewState {
       downloadStates: downloadStates ?? this.downloadStates,
       query: query ?? this.query,
       filter: filter ?? this.filter,
+      category: category ?? this.category,
+      sort: sort ?? this.sort,
+      view: view ?? this.view,
       isOffline: isOffline ?? this.isOffline,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
@@ -307,17 +361,79 @@ class FileListViewState {
     );
   }
 
+  // -- Selection -----------------------------------------------------------
+
+  /// The rows of [category] after the query / type filter, in [sort] order.
+  List<RecentItem> _select(FileCategoryNav category) {
+    final q = query.trim().toLowerCase();
+    var matched = items.where((item) => _matchesCategory(item, category));
+    if (q.isNotEmpty) {
+      matched = matched.where((item) => _matches(item, q));
+    }
+    // The type flyout is a FILE-kind filter (文档 / 图片 / 压缩包 / 其他):
+    // text and image clips are not part of that taxonomy, so they pass
+    // through it instead of being re-classified as 「其他」 and hidden.
+    if (filter != FileFilterType.all) {
+      matched = matched.where((item) =>
+          !_isFileClip(item) ||
+          FileFilterType.fromClipKind(FileMetadata.fromItem(item).kind) ==
+              filter);
+    }
+    final sorted = matched.toList()..sort(_comparator);
+    return sorted;
+  }
+
+  /// Order comparator for the active [sort].
+  int Function(RecentItem, RecentItem) get _comparator => comparatorFor(sort);
+
+  /// The order comparator of [mode] - the ONE place the three orders are
+  /// defined, so the state, the notifier and a unit test cannot disagree
+  /// about what the sort labels mean.
+  static int Function(RecentItem, RecentItem) comparatorFor(
+    FileSortMode mode,
+  ) =>
+      switch (mode) {
+        FileSortMode.newest => (a, b) => b.serverTs.compareTo(a.serverTs),
+        FileSortMode.oldest => (a, b) => a.serverTs.compareTo(b.serverTs),
+        // Largest first; ties (and unknown sizes) fall back to newest.
+        FileSortMode.size => (a, b) {
+            final bySize = sizeOf(b).compareTo(sizeOf(a));
+            return bySize != 0 ? bySize : b.serverTs.compareTo(a.serverTs);
+          },
+      };
+
+  /// Whether [item] is one of the two file clip types.
+  static bool _isFileClip(RecentItem item) =>
+      item.type == ClipItemType.fileSmall ||
+      item.type == ClipItemType.fileLarge;
+
+  /// Whether [item] belongs to [category].
+  static bool _matchesCategory(RecentItem item, FileCategoryNav category) {
+    return switch (category) {
+      FileCategoryNav.all => true,
+      // Image clips AND image-shaped file clips — one rule for the whole
+      // app (the chat bubble asks the same question).
+      FileCategoryNav.image => isImageShapedClip(item),
+      FileCategoryNav.text => item.type == ClipItemType.text,
+      FileCategoryNav.file => _isFileClip(item),
+      FileCategoryNav.favorite => item.pinned,
+    };
+  }
+
   // -- Fuzzy match ---------------------------------------------------------
 
   /// Tests whether [item] matches the lowercased query [q].
   ///
-  /// Searches across filename, mime, and source-device (UI §7.6.4 search).
+  /// Searches across filename, mime, source-device and (for text clips) the
+  /// payload itself (UI §7.6.4 search).
   static bool _matches(RecentItem item, String q) {
     final meta = FileMetadata.fromItem(item);
     if (meta.filename.toLowerCase().contains(q)) return true;
     if (meta.mime.toLowerCase().contains(q)) return true;
     final device = item.sourceDevice?.toLowerCase() ?? '';
     if (device.contains(q)) return true;
+    final payload = (item.payload ?? '').toLowerCase();
+    if (payload.contains(q)) return true;
     return false;
   }
 }

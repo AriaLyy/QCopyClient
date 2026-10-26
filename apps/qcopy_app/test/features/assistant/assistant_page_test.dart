@@ -7,6 +7,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert' show base64Decode;
+import 'dart:io' show Directory, File, Platform;
 import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter/material.dart';
@@ -19,6 +20,8 @@ import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/domain/seams/file_opener.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
@@ -332,9 +335,18 @@ Future<_Harness> _pump(
   ImagePreviewStore? previews,
   OpenClip? openClip,
   NearbyShare? nearbyShare,
+  // The host fact behind [isDesktopHostProvider]. Tests default to the
+  // Android-tablet host: the shared clip menu must take the bottom-sheet
+  // path the sheet assertions below pin (AC18). Upload-bar composer cases
+  // force the desktop host (the P0-7 bar's PRD scope).
+  bool desktopHost = false,
   // Tests run with the Android target platform, where the seam resolves the
   // real share_plus adapter; this forces the desktop arm (no share surface).
   bool shareSurfaceAbsent = false,
+  // The shell mode injected via [QCopyShellScope] (B4: the shell band hides
+  // the whole AppBar). Defaults to `none` — the unscoped, pre-shell pump
+  // every legacy case runs on.
+  QCopyShellMode shellMode = QCopyShellMode.none,
   CursorReplayResult replay = const CursorReplayResult(
       records: [], finalCursor: 0, fullRefetchTriggered: false, success: true),
 }) async {
@@ -352,6 +364,7 @@ Future<_Harness> _pump(
     filePickerProvider.overrideWithValue(picker),
     clipboardProvider.overrideWithValue(clipboard),
     pinChannelProvider.overrideWithValue(pinChannel),
+    isDesktopHostProvider.overrideWithValue(desktopHost),
     resumeClipReaderProvider.overrideWithValue(reader ?? _InertReader()),
     if (sessionConfig != null)
       loadedSessionConfigProvider.overrideWith((ref) => sessionConfig),
@@ -383,7 +396,10 @@ Future<_Harness> _pump(
         // shell mounts.
         navigatorObservers: [FlutterSmartDialog.observer],
         builder: FlutterSmartDialog.init(),
-        home: const AssistantPage(),
+        home: QCopyShellScope(
+          mode: shellMode,
+          child: const AssistantPage(),
+        ),
       ),
     ),
   );
@@ -550,8 +566,11 @@ void main() {
     testWidgets(
         'a successful send appears on the right at once (BR-M04 '
         'local echo — the hub never echoes back)', (tester) async {
+      // The upload-bar composer is a desktop/tablet surface (P0-7 scope) —
+      // force the desktop host for every「上传」-button case.
       final harness = await _pump(
         tester,
+        desktopHost: true,
         sessionConfig: const SyncSessionConfig(
             deviceId: 'phone', host: 'hub.local', port: 8443),
       );
@@ -559,7 +578,7 @@ void main() {
       await tester.enterText(
           find.byKey(const Key('assistant_input_field')), 'sent by me');
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.send));
+      await tester.tap(find.byKey(const Key('assistant_upload_button')));
       await tester.pumpAndSettle();
 
       final hash = harness.container
@@ -1206,17 +1225,19 @@ void main() {
   });
 
   group('chat composer', () {
+    // Upload-bar cases (the「上传」button /「文件」picker) run on a desktop
+    // host — the P0-7 persistent bar is a desktop/tablet surface.
     testWidgets(
         'typing + send pushes the text; the composer stays mounted '
         'and cleared', (tester) async {
-      final harness = await _pump(tester);
+      final harness = await _pump(tester, desktopHost: true);
 
       await tester.enterText(
           find.byKey(const Key('assistant_input_field')), 'hello from phone');
       // The send button re-enables via a ListenableBuilder rebuild — pump a
       // frame between typing and tapping.
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.send));
+      await tester.tap(find.byKey(const Key('assistant_upload_button')));
       await tester.pumpAndSettle();
 
       expect(harness.push.payloads.single.body.text, 'hello from phone');
@@ -1225,13 +1246,13 @@ void main() {
 
     testWidgets('a failed send keeps a retryable entry; retry clears it',
         (tester) async {
-      final harness = await _pump(tester);
+      final harness = await _pump(tester, desktopHost: true);
       harness.push.failWith('QUOTA_EXCEEDED');
 
       await tester.enterText(
           find.byKey(const Key('assistant_input_field')), 'boom');
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.send));
+      await tester.tap(find.byKey(const Key('assistant_upload_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Sending'), findsOneWidget);
@@ -1247,13 +1268,13 @@ void main() {
 
     testWidgets('an offline send parks in the queue with feedback',
         (tester) async {
-      final harness = await _pump(tester);
+      final harness = await _pump(tester, desktopHost: true);
       harness.push.failWith('OFFLINE');
 
       await tester.enterText(
           find.byKey(const Key('assistant_input_field')), 'later');
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.send));
+      await tester.tap(find.byKey(const Key('assistant_upload_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Queued — will send when back online'), findsOneWidget);
@@ -1262,16 +1283,16 @@ void main() {
     });
 
     testWidgets(
-        'the "+" sheet 发送文件 entry sends the picked file at once '
+        'the 文件 button sends the picked file at once '
         '(no second send tap)', (tester) async {
       final harness = await _pump(
         tester,
+        desktopHost: true,
         pickedFiles: const [PickedFile(path: '/tmp/a.pdf', name: 'a.pdf')],
       );
 
-      await tester.tap(find.byKey(const Key('assistant_attach_menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Send files'));
+      await tester.tap(
+          find.byKey(const Key('assistant_upload_file_button')));
       await tester.pumpAndSettle();
 
       expect(harness.picker.pickCalls, 1);
@@ -1284,28 +1305,39 @@ void main() {
     });
 
     testWidgets(
-        'the "+" sheet 发送图片 entry sends the bytes straight after '
-        'the pick', (tester) async {
+        'an image-extension pick rides the image-bytes path straight '
+        'after the pick', (tester) async {
+      // The unified 文件 pick routes image extensions through the image
+      // send path, which needs real bytes — stage the PNG on disk so the
+      // bar's byte load succeeds. Every real-IO step (temp setup included)
+      // runs inside a real-async window: fake async never delivers IO.
+      final dir = await tester
+          .runAsync(() => Directory.systemTemp.createTemp('qcopy_test'));
+      addTearDown(() => dir?.delete(recursive: true));
+      final pngPath = '${dir!.path}${Platform.pathSeparator}IMG_001.png';
+      await tester.runAsync(() => File(pngPath).writeAsBytes(base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+            '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          )));
+
       final harness = await _pump(
         tester,
-        pickedImages: [
-          PickedFile(
-            path: '/tmp/IMG_001.png',
-            name: 'IMG_001.png',
-            bytes: base64Decode(
-              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
-              '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-            ),
-          ),
+        desktopHost: true,
+        pickedFiles: [
+          PickedFile(path: pngPath, name: 'IMG_001.png'),
         ],
       );
 
-      await tester.tap(find.byKey(const Key('assistant_attach_menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Send images'));
+      // The bar loads the picked PNG with real file IO — tap inside the
+      // real-async window so the pick→read→send chain completes.
+      await tester.runAsync(() async {
+        await tester.tap(
+            find.byKey(const Key('assistant_upload_file_button')));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
       await tester.pumpAndSettle();
 
-      expect(harness.picker.pickImageCalls, 1);
+      expect(harness.picker.pickCalls, 1);
       expect(find.byKey(const Key('assistant_image_chip_0')), findsNothing);
 
       // sendImageBytes routes through the kernel FileRouter: the wire shape
@@ -1315,6 +1347,87 @@ void main() {
       expect(payload.type, ClipType.fileSmall);
       expect(payload.body.mime, ClipSendService.kSharedImageMime);
       expect(payload.body.text, isNull);
+    });
+
+    group('phone composer (AC5 zero regression — pre-2026-10 behaviour)', () {
+      // A 360×640 phone: non-desktop host under 480 → the legacy "+" sheet
+      // composer, NOT the persistent upload bar.
+      void pumpPhoneSurface(WidgetTester tester) {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+      }
+
+      testWidgets(
+          'the "+" sheet 发送文件 entry sends the picked file at once '
+          '(no second send tap)', (tester) async {
+        pumpPhoneSurface(tester);
+        final harness = await _pump(
+          tester,
+          pickedFiles: const [PickedFile(path: '/tmp/a.pdf', name: 'a.pdf')],
+        );
+
+        await tester.tap(find.byKey(const Key('assistant_attach_menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send files'));
+        await tester.pumpAndSettle();
+
+        expect(harness.picker.pickCalls, 1);
+        expect(harness.push.payloads.single.body.filename, 'a.pdf');
+        // Nothing is staged above the field any more — the A4 sending row is
+        // the only in-flight surface.
+        expect(find.byKey(const Key('assistant_file_chip_0')), findsNothing);
+        // And the accepted send mirrors as this device's own bubble.
+        expect(find.text('a.pdf'), findsOneWidget);
+      });
+
+      testWidgets(
+          'the "+" sheet 发送图片 entry sends the bytes straight after '
+          'the pick', (tester) async {
+        pumpPhoneSurface(tester);
+        final harness = await _pump(
+          tester,
+          pickedImages: [
+            PickedFile(
+              path: '/tmp/IMG_001.png',
+              name: 'IMG_001.png',
+              bytes: base64Decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+                '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+              ),
+            ),
+          ],
+        );
+
+        await tester.tap(find.byKey(const Key('assistant_attach_menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send images'));
+        await tester.pumpAndSettle();
+
+        expect(harness.picker.pickImageCalls, 1);
+        expect(find.byKey(const Key('assistant_image_chip_0')), findsNothing);
+
+        // sendImageBytes routes through the kernel FileRouter: the wire shape
+        // is file_small whose BODY carries the image mime (the receiver maps
+        // image/* back to an image item).
+        final payload = harness.push.payloads.single;
+        expect(payload.type, ClipType.fileSmall);
+        expect(payload.body.mime, ClipSendService.kSharedImageMime);
+        expect(payload.body.text, isNull);
+      });
+
+      testWidgets(
+          'the phone keeps the "+" composer and never mounts the '
+          'upload-bar chrome', (tester) async {
+        pumpPhoneSurface(tester);
+        await _pump(tester);
+
+        expect(find.byKey(const Key('assistant_attach_menu')), findsOneWidget);
+        expect(find.byKey(const Key('assistant_upload_file_button')),
+            findsNothing);
+        expect(
+            find.byKey(const Key('assistant_upload_button')), findsNothing);
+      });
     });
 
     testWidgets(
@@ -1368,11 +1481,17 @@ void main() {
       await tester.tap(find.byKey(const Key('assistant_filter_toggle')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Files'), findsOneWidget);
+      // Scope to the dropdown menu: the composer's 文件 button also reads
+      // 'Files' (P0-7 upload bar), so the bare text finder is ambiguous.
+      final menuFiles = find.descendant(
+        of: find.byWidgetPredicate((w) => w is PopupMenuItem),
+        matching: find.text('Files'),
+      );
+      expect(menuFiles, findsOneWidget);
       // The 已置顶 chip is gone — pinning is a state, not a filter.
       expect(find.textContaining('Pinned'), findsNothing);
 
-      await tester.tap(find.text('Files'));
+      await tester.tap(menuFiles);
       await tester.pumpAndSettle();
 
       expect(find.text('report.zip'), findsOneWidget);
@@ -1397,6 +1516,81 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('big.bin'), findsNothing);
+    });
+  });
+
+  // B4 (2026-11 user report, two rounds): the desktop / tablet chat pane is
+  // chrome-free — first the whole AppBar went, then the slim type-filter row
+  // that had been relocated into the pane top was rejected too. The phone
+  // band (`none`) keeps the pre-shell AppBar untouched (AC5).
+  group('B4 shell-band chrome (rail mounted → no AppBar, no filter row)', () {
+    testWidgets(
+        'mode none keeps the full AppBar chrome: dot + search + filter '
+        '+ settings (AC5 zero regression)', (tester) async {
+      await _pump(tester, items: const [textItem]);
+
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byKey(const Key('connection_dot_button')), findsOneWidget);
+      expect(find.byKey(const Key('assistant_search_toggle')),
+          findsOneWidget);
+      expect(find.byKey(const Key('assistant_filter_toggle')),
+          findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+    });
+
+    testWidgets(
+        'every rail mode renders NO AppBar at all — search, settings and the '
+        'type filter vanish with it (rail duplicates the first two; B4 user '
+        'report rejected relocating the filter)',
+        (tester) async {
+      for (final mode in const [
+        QCopyShellMode.iconRail,
+        QCopyShellMode.tablet,
+        QCopyShellMode.desktop,
+      ]) {
+        await _pump(tester, items: const [textItem], shellMode: mode);
+
+        expect(find.byType(AppBar), findsNothing,
+            reason: "$mode: the E preview's chat pane has no top bar");
+        expect(find.byKey(const Key('assistant_search_toggle')), findsNothing,
+            reason: '$mode: search lives in the rail search field (P1-3)');
+        expect(find.byIcon(Icons.settings_outlined), findsNothing,
+            reason: '$mode: settings lives in the rail settings tab');
+        expect(find.byKey(const Key('connection_dot_button')), findsNothing,
+            reason: '$mode: the rail brand row owns the dot (B3)');
+        expect(find.byKey(const Key('assistant_filter_toggle')), findsNothing,
+            reason: '$mode: the pane is chrome-free — the B4 filter row was '
+                'rejected by the user, and type filtering is reachable from '
+                'the Ctrl+K summary panel tabs');
+      }
+    });
+
+    testWidgets(
+        'the shell-band pane is bubbles + composer only: no filter control '
+        'and no blank strip where the rejected row used to sit',
+        (tester) async {
+      await _pump(
+        tester,
+        items: const [textItem, fileItem],
+        shellMode: QCopyShellMode.desktop,
+        desktopHost: true,
+      );
+
+      expect(find.byType(AppBar), findsNothing);
+      // No filter affordance of any kind: not the anchor, not its tooltip
+      // (the Semantics/label contract would leak through a hidden wrapper).
+      expect(find.byKey(const Key('assistant_filter_toggle')), findsNothing);
+      expect(find.byTooltip('Filter'), findsNothing);
+
+      // And nothing replaces it: with the A12 banner empty (zero-height),
+      // the transcript starts at the pane's very top edge — no leftover
+      // spacing from the removed row.
+      expect(
+        tester.getTopLeft(find.byKey(const Key('assistant_history_list'))).dy,
+        0.0,
+        reason: 'the removed filter row must not leave a blank band above '
+            'the stream',
+      );
     });
   });
 
@@ -1508,7 +1702,13 @@ void main() {
       expect(all.getSemanticsData().hasFlag(SemanticsFlag.isButton), isTrue);
       expect(all.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isTrue);
 
-      final files = tester.getSemantics(find.bySemanticsLabel('Files'));
+      // Scoped to the dropdown menu: the composer's 文件 button carries the
+      // same 'Files' label (P0-7 upload bar), so the bare label finder is
+      // ambiguous once the menu is open.
+      final files = tester.getSemantics(find.descendant(
+        of: find.byWidgetPredicate((w) => w is PopupMenuItem),
+        matching: find.bySemanticsLabel('Files'),
+      ));
       expect(files.getSemanticsData().hasFlag(SemanticsFlag.isButton), isTrue);
       expect(
           files.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isFalse);
@@ -1517,13 +1717,30 @@ void main() {
 
     testWidgets('composer affordances are labelled buttons', (tester) async {
       final handle = tester.ensureSemantics();
-      await _pump(tester);
+      await _pump(tester, desktopHost: true);
 
       // No live connection in the harness → offline queue wording.
       final send = tester.getSemantics(find.bySemanticsLabel('Add to queue'));
       expect(send.hasFlag(SemanticsFlag.isButton), isTrue);
-      // The "+" send-entry menu button is labelled too.
+      // The 常驻「文件」picker button is labelled too (its visible label).
+      expect(find.bySemanticsLabel('Files'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets(
+        'phone composer affordances are labelled buttons (AC5 '
+        'zero regression)', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final handle = tester.ensureSemantics();
+      await _pump(tester);
+
+      // The "+" send-entry menu button is labelled (its tooltip), and the
+      // upload-bar chrome never mounts on a phone.
       expect(find.bySemanticsLabel('More ways to send'), findsOneWidget);
+      expect(find.bySemanticsLabel('Files'), findsNothing);
       handle.dispose();
     });
   });

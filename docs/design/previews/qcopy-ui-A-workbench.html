@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 桌面/平板 UI 重设计 · 方案 A · 三栏工作台</title>
+</head>
+<body style="margin:0">
+<div id="qroot" class="opt-a theme-light vp-desktop">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+:root{
+  --sans:'Inter','Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+}
+#qroot{
+  --page:#E7EAEF; --bg:#F3F4F7; --surface:#FFFFFF; --surface2:#F7F8FA; --surface3:#EDF0F4;
+  --border:#E3E7ED; --border2:#D2D8E1;
+  --text:#141922; --text2:#48525F; --text3:#69727F;
+  --accent:#2563EB; --accentText:#1D4ED8; --accentWash:rgba(37,99,235,.07); --accentSoft:#E5EDFD;
+  --blue:#2563EB; --violet:#7C3AED; --orange:#EA580C; --green:#15803D; --red:#DC2626; --amber:#B45309;
+  --blueWash:rgba(37,99,235,.10); --violetWash:rgba(124,58,237,.10); --orangeWash:rgba(234,88,12,.10);
+  --amberWash:rgba(180,83,9,.10); --greenWash:rgba(21,128,61,.13); --slateWash:rgba(71,85,105,.12);
+  --codeBg:#0F141B; --codeText:#BDD3F0;
+  --shadow1:0 1px 2px rgba(16,24,40,.06); --shadow2:0 10px 28px rgba(16,24,40,.16);
+  --scrim:rgba(15,19,26,.44);
+}
+#qroot.theme-dark{
+  --page:#0A0D12; --bg:#12161D; --surface:#181D26; --surface2:#1E242F; --surface3:#252C39;
+  --border:#28303D; --border2:#3A4453;
+  --text:#EFF2F7; --text2:#B4BECB; --text3:#828D9C;
+  --accent:#2E6BE6; --accentText:#8FB5FA; --accentWash:rgba(120,165,250,.10); --accentSoft:#1C2A45;
+  --blue:#7FA9F8; --violet:#B79DF8; --orange:#F0A06B; --green:#5CC07E; --red:#F38181; --amber:#E0A458;
+  --blueWash:rgba(120,165,250,.14); --violetWash:rgba(167,125,250,.15); --orangeWash:rgba(230,140,75,.14);
+  --amberWash:rgba(224,164,88,.14); --greenWash:rgba(92,192,126,.14); --slateWash:rgba(160,175,195,.14);
+  --codeBg:#0C1117; --codeText:#B7CDF0;
+  --shadow1:0 1px 2px rgba(0,0,0,.45); --shadow2:0 14px 36px rgba(0,0,0,.6);
+  --scrim:rgba(4,7,11,.58);
+}
+*{box-sizing:border-box}
+#qroot{margin:0}
+#qroot{background:var(--page);color:var(--text);font-family:var(--sans);font-size:13px;min-height:100vh;-webkit-font-smoothing:antialiased;transition:background .2s}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ic .f{fill:currentColor;stroke:none}
+.ic.sm{width:15px;height:15px}
+.ic.lg{width:22px;height:22px}
+
+/* ---------- page chrome ---------- */
+.top{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:16px 22px 12px}
+.tl{display:flex;align-items:center;gap:12px;min-width:0}
+.pageLogo{width:34px;height:34px;border-radius:9px;background:linear-gradient(140deg,#4F8DF7,#1D4ED8);color:#fff;display:grid;place-items:center;flex:none;box-shadow:var(--shadow1)}
+.top h1{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.top .sub{margin:3px 0 0;font-size:11.5px;color:var(--text3);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vtag{background:var(--accentSoft);color:var(--accentText);font-weight:650;font-size:11px;padding:2px 8px;border-radius:999px}
+.tr{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.seg{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:3px;gap:2px;box-shadow:var(--shadow1)}
+.seg button{border:none;background:transparent;padding:7px 11px;border-radius:8px;font-size:12px;color:var(--text2);cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600}
+.seg button:hover{background:var(--surface3);color:var(--text)}
+.seg button.on{background:var(--accent);color:#fff}
+.seg button.on:hover{background:var(--accent)}
+
+/* ---------- stage ---------- */
+.stageOuter{padding:6px 16px 4px;display:flex;justify-content:center}
+.stageHolder{position:relative;margin:0 auto}
+.stage{position:absolute;top:0;left:0;background:var(--bg);border-radius:14px;overflow:hidden;
+  box-shadow:0 24px 60px rgba(8,12,20,.30),0 0 0 1px var(--border);transform-origin:top left}
+#qroot.theme-dark .stage{box-shadow:0 24px 60px rgba(0,0,0,.7),0 0 0 1px var(--border2)}
+
+/* ---------- shared bits ---------- */
+.app{position:absolute;inset:0;display:none;font-size:13px;color:var(--text);overflow:hidden}
+#qroot.opt-a #appA{display:flex}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(140deg,#4F8DF7,#1D4ED8);color:#fff;display:grid;place-items:center;flex:none}
+.logo .ic{width:15px;height:15px;stroke-width:2}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--greenWash);flex:none}
+.dot.off{background:var(--text3);box-shadow:0 0 0 3px var(--slateWash)}
+.dot.busy{background:var(--amber);box-shadow:0 0 0 3px var(--amberWash)}
+.dav{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;flex:none}
+.dav .ic{width:12px;height:12px;stroke-width:2}
+.dav-tab{background:var(--violetWash);color:var(--violet)}
+.dav-mac{background:var(--slateWash);color:var(--text2)}
+.dav-win{background:var(--blueWash);color:var(--blue)}
+.dav-phone{background:var(--amberWash);color:var(--amber)}
+.davL{width:30px;height:30px;border-radius:9px}
+.davL .ic{width:15px;height:15px}
+.kbd,kbd{font-family:var(--mono);font-size:10px;padding:1.5px 5px;border-radius:5px;background:var(--surface3);color:var(--text3);border:1px solid var(--border);white-space:nowrap}
+.btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.btn:hover{background:var(--surface2);border-color:var(--text3)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--accent);border-color:transparent;color:#fff}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.dgr{color:var(--red)}
+.btn.dgr:hover{background:var(--accentWash);border-color:var(--red)}
+.iBtn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--text3);border:none;background:transparent;cursor:pointer;transition:background .15s,color .15s}
+.iBtn:hover{background:var(--surface3);color:var(--text)}
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.secL{font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--text3);padding:14px 12px 6px}
+.tile{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex:none}
+.t-link{background:var(--blueWash);color:var(--blue)}
+.t-img{background:var(--violetWash);color:var(--violet)}
+.t-doc{background:var(--blueWash);color:var(--blue)}
+.t-zip{background:var(--orangeWash);color:var(--orange)}
+.t-key{background:var(--amberWash);color:var(--amber)}
+.t-term{background:var(--slateWash);color:var(--text2)}
+.t-txt{background:var(--surface3);color:var(--text2)}
+
+/* ============ 方案 A ============ */
+.aSide{width:232px;flex:none;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;padding:15px 14px 12px}
+.brandTx{min-width:0}
+.brandTx b{display:block;font-size:14.5px;font-weight:700;letter-spacing:-.02em}
+.connLine{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text3);margin-top:3px}
+.aNav{display:flex;flex-direction:column;padding:2px 0}
+.navIt{display:flex;align-items:center;gap:11px;height:38px;margin:1px 10px;padding:0 11px;border:none;border-radius:9px;background:transparent;color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;position:relative;text-align:left;transition:background .15s,color .15s}
+.navIt:hover{background:var(--surface2);color:var(--text)}
+.navIt.on{background:var(--accentWash);color:var(--accentText)}
+.navIt.on::before{content:'';position:absolute;left:1px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--accent)}
+.navIt .cnt{margin-left:auto;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums}
+.navIt.on .cnt{color:var(--accentText)}
+.navIt .badge{margin-left:auto}
+.hubCard{margin:10px 12px 0;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.hubCard .g{color:var(--green)}
+.hubCard .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11px}
+.sideFoot{margin-top:auto;border-top:1px solid var(--border);padding:9px 0 10px}
+.devRow{display:flex;align-items:center;gap:10px;padding:4px 16px 8px}
+.devRow b{display:block;font-size:12.5px;font-weight:650}
+.devRow i{display:block;font-style:normal;font-size:11px;color:var(--text3);margin-top:2px}
+
+.aMid{width:382px;flex:none;border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--bg);min-width:0}
+.aTop{display:flex;align-items:center;gap:8px;padding:15px 14px 6px}
+.aTop h2{margin:0;font-size:16.5px;font-weight:700;letter-spacing:-.02em}
+.aTopActs{margin-left:auto;display:flex;gap:2px}
+.searchBox{display:flex;align-items:center;gap:9px;height:36px;margin:6px 12px 4px;padding:0 11px;border:1px solid var(--border2);border-radius:9px;background:var(--surface);color:var(--text3);font-size:12.5px}
+.searchBox svg{color:var(--text3)}
+.searchBox kbd{margin-left:auto}
+.chips{display:flex;gap:5px;padding:4px 12px 6px}
+.chip{height:27px;padding:0 11px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--text2);font-size:12px;font-weight:600;cursor:pointer;transition:background .15s}
+.chip:hover{background:var(--surface3)}
+.chip.on{background:var(--accentSoft);color:var(--accentText)}
+.aScroll{flex:1;overflow-y:auto;padding:0 8px 10px}
+.row{display:flex;align-items:center;gap:11px;height:52px;padding:0 10px;border-radius:9px;position:relative;cursor:pointer;transition:background .15s}
+.row:hover{background:var(--surface2)}
+.row.on{background:var(--accentWash)}
+.row.on:hover{background:var(--accentWash)}
+.row.on::before{content:'';position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:2px;background:var(--accent)}
+.rowTx{min-width:0;flex:1}
+.rowT{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rowT .ic{width:12px;height:12px;color:var(--accent)}
+.rowT .mono{font-family:var(--mono);font-size:11.5px;font-weight:500}
+.rowS{font-size:11px;color:var(--text3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.rowS.mono{font-family:var(--mono)}
+.rowR{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+.rowTime{font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums}
+.waitChip{font-size:10px;font-weight:700;color:var(--amber);background:var(--amberWash);padding:2px 7px;border-radius:999px}
+.rowActs{position:absolute;right:7px;display:flex;gap:1px;padding:3px;border-radius:9px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow1);opacity:0;transform:translateX(4px);transition:opacity .15s,transform .15s}
+.row:hover .rowActs,.row.on .rowActs{opacity:1;transform:none}
+.rowActs .iBtn{width:26px;height:26px;border-radius:6px}
+.aStat{border-top:1px solid var(--border);padding:11px 16px;font-size:11.5px;color:var(--text3);display:flex;align-items:center;gap:8px;flex:none}
+.aStat .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.aDetail{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.dHead{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;flex:none}
+.dCap{font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--text3);text-transform:uppercase}
+.dActs{margin-left:auto;display:flex;gap:2px}
+.dClose{display:none}
+.dPreview{margin:2px 16px 0;height:270px;border-radius:14px;display:grid;place-items:center;flex:none;background:linear-gradient(140deg,#C4B5FD,#7C3AED 55%,#4C1D95);color:rgba(255,255,255,.6)}
+.dPreview .ic{width:46px;height:46px;stroke-width:1.25}
+.dBody{padding:14px 16px 18px;overflow-y:auto;min-height:0}
+.dBody>*{max-width:780px}
+.dBody h3{margin:0 0 12px;font-size:15px;font-weight:700;letter-spacing:-.01em;word-break:break-all}
+.metaG{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.metaG>div{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:9px 11px}
+.metaG label{display:block;font-size:10.5px;color:var(--text3);margin-bottom:4px;font-weight:600;letter-spacing:.02em}
+.metaG b{font-size:12.5px;font-weight:650;display:flex;align-items:center;gap:7px}
+.metaG .num{font-variant-numeric:tabular-nums}
+.actRow{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.ocr{background:var(--surface);border:1px solid var(--border);border-radius:11px;overflow:hidden;margin-bottom:12px}
+.ocrH{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;font-size:11.5px;font-weight:700;color:var(--text2);border-bottom:1px solid var(--border);background:var(--surface2)}
+.lnk{border:none;background:none;color:var(--accentText);font-size:11.5px;font-weight:700;cursor:pointer;padding:2px 4px;border-radius:5px}
+.lnk:hover{background:var(--accentWash)}
+.ocr pre{margin:0;padding:11px 12px;font-family:var(--mono);font-size:11px;line-height:1.75;color:var(--text2);white-space:pre-wrap}
+.dSync{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--green);font-weight:650}
+.dSync .ic{width:14px;height:14px}
+.dSync .dav{width:18px;height:18px}
+.aScrim{position:absolute;inset:0;background:var(--scrim);z-index:25;opacity:0;pointer-events:none;transition:opacity .2s}
+
+/* --- A on tablet --- */
+#qroot.vp-tablet .aSide{width:64px}
+#qroot.vp-tablet .brand{justify-content:center;padding:15px 0 10px}
+#qroot.vp-tablet .aSide .txt,#qroot.vp-tablet .hubCard,#qroot.vp-tablet .cnt,#qroot.vp-tablet .badge,#qroot.vp-tablet .devRow{display:none}
+#qroot.vp-tablet .navIt{justify-content:center;padding:0;margin:2px 12px}
+#qroot.vp-tablet .navIt.on::before{display:none}
+#qroot.vp-tablet .aMid{width:auto;flex:1;border-right:none}
+#qroot.vp-tablet .aDetail{position:absolute;top:0;right:0;bottom:0;width:min(62%,560px);z-index:30;background:var(--bg);border-left:1px solid var(--border);box-shadow:-26px 0 50px rgba(8,12,20,.28);transform:none;transition:transform .26s cubic-bezier(.2,.7,.3,1)}
+#qroot.vp-tablet .aDetail{animation:none}
+#qroot.vp-tablet #appA.sheetClosed .aDetail{transform:translateX(104%)}
+#qroot.vp-tablet #appA:not(.sheetClosed) .aScrim{opacity:1;pointer-events:auto}
+#qroot.vp-tablet .dClose{display:grid}
+#qroot.vp-tablet .dPreview{height:236px}
+#qroot.vp-tablet .metaG{grid-template-columns:1fr 1fr}
+
+/* ---------- notes ---------- */
+.notes{max-width:1120px;margin:18px auto 0;padding:0 22px 8px}
+.nCard{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow1)}
+.nHead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.nHead h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em}
+.nHead .pos{font-size:12px;color:var(--accentText);background:var(--accentSoft);padding:3px 9px;border-radius:999px;font-weight:650}
+.nLead{margin:8px 0 16px;font-size:12.5px;line-height:1.8;color:var(--text2);max-width:78ch}
+.nGrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+@media (max-width:880px){.nGrid{grid-template-columns:1fr}}
+.nBlk h3{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+.nBlk ul{margin:0;padding-left:16px}
+.nBlk li{font-size:12px;line-height:1.75;color:var(--text2);margin-bottom:5px}
+.nBlk.con li::marker{color:var(--red)}
+code, .file{font-family:var(--mono);font-size:11px;background:var(--surface3);padding:1.5px 5px;border-radius:5px;color:var(--text2)}
+.nFoot{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.8;color:var(--text3)}
+.hint{text-align:center;font-size:11.5px;color:var(--text3);padding:14px 0 28px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-xfer" viewBox="0 0 24 24"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5M16 13H8M16 17H8"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="m21 2-2 2M15.5 7.5l3 3L22 7l-3-3"/><path d="m15.5 7.5-6.09 6.09a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle class="f" cx="5" cy="12" r="1.7"/><circle class="f" cx="12" cy="12" r="1.7"/><circle class="f" cx="19" cy="12" r="1.7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0M12 20h.01"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="tl">
+    <span class="pageLogo"><svg class="ic"><use href="#i-copy"/></svg></span>
+    <div>
+      <h1>QCopy 桌面 / 平板 UI 重设计</h1>
+      <p class="sub"><span class="vtag">方案 A · 三栏工作台</span><span>第 1 / 3 版</span><span>· 内容与设备名均为演示数据</span></p>
+    </div>
+  </div>
+  <div class="tr">
+    <div class="seg" role="group" aria-label="视口">
+      <button data-vp="desktop" class="on" aria-pressed="true"><svg class="ic sm"><use href="#i-monitor"/></svg>桌面 1440×900</button>
+      <button data-vp="tablet" aria-pressed="false"><svg class="ic sm"><use href="#i-tablet"/></svg>平板 834×1116</button>
+    </div>
+    <div class="seg" role="group" aria-label="配色">
+      <button data-th="light" class="on" aria-pressed="true"><svg class="ic sm"><use href="#i-sun"/></svg>浅色</button>
+      <button data-th="dark" aria-pressed="false"><svg class="ic sm"><use href="#i-moon"/></svg>深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="stageOuter">
+  <div class="stageHolder" id="stageHolder">
+    <div class="stage" id="stage">
+
+      <!-- ================= 方案 A ================= -->
+      <section class="app" id="appA" aria-label="方案 A 三栏工作台">
+        <aside class="aSide">
+          <div class="brand">
+            <span class="logo"><svg class="ic"><use href="#i-copy"/></svg></span>
+            <span class="brandTx txt"><b>QCopy</b><span class="connLine"><i class="dot"></i>Studio-NAS · 已连接</span></span>
+          </div>
+          <nav class="aNav" aria-label="主导航">
+            <button class="navIt on"><svg class="ic"><use href="#i-clip"/></svg><span class="txt">剪贴板流</span><span class="cnt">24</span></button>
+            <button class="navIt"><svg class="ic"><use href="#i-folder"/></svg><span class="txt">文件</span><span class="cnt">128</span></button>
+            <button class="navIt"><svg class="ic"><use href="#i-xfer"/></svg><span class="txt">传输</span><span class="badge">2</span></button>
+            <button class="navIt"><svg class="ic"><use href="#i-share"/></svg><span class="txt">配对设备</span><span class="cnt">3</span></button>
+          </nav>
+          <div class="hubCard"><svg class="ic sm g"><use href="#i-wifi"/></svg><span class="txt">192.168.50.201</span></div>
+          <div class="sideFoot">
+            <div class="devRow">
+              <span class="dav davL dav-win"><svg class="ic"><use href="#i-monitor"/></svg></span>
+              <span class="txt"><b>WIN-工作站</b><i>本机 · 同步已开启</i></span>
+            </div>
+            <button class="navIt"><svg class="ic"><use href="#i-sliders"/></svg><span class="txt">设置</span></button>
+          </div>
+        </aside>
+
+        <div class="aMid">
+          <div class="aTop">
+            <h2>剪贴板流</h2>
+            <div class="aTopActs">
+              <button class="iBtn" title="历史记录"><svg class="ic"><use href="#i-history"/></svg></button>
+              <button class="iBtn" title="发送到此设备"><svg class="ic"><use href="#i-xfer"/></svg></button>
+            </div>
+          </div>
+          <div class="searchBox"><svg class="ic sm"><use href="#i-search"/></svg>搜索内容、文件名、设备…<kbd>Ctrl K</kbd></div>
+          <div class="chips" role="group" aria-label="类型筛选">
+            <button class="chip on">全部</button><button class="chip">文本</button><button class="chip">链接</button><button class="chip">图片</button><button class="chip">文件</button>
+          </div>
+
+          <div class="aScroll">
+            <div class="secL">置顶</div>
+
+            <div class="row">
+              <span class="tile t-link"><svg class="ic"><use href="#i-link"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT"><svg class="ic"><use href="#i-pin"/></svg><span class="mono">git@nas.lan:studio/qcopy-hub.git</span></div>
+                <div class="rowS">仓库地址 · 手动置顶</div>
+              </div>
+              <div class="rowR"><span class="rowTime">10-20</span><span class="dav dav-win"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="row">
+              <span class="tile t-key"><svg class="ic"><use href="#i-key"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT"><svg class="ic"><use href="#i-pin"/></svg>NAS root 密码</div>
+                <div class="rowS">•••••••••••• · 敏感内容，不进历史同步</div>
+              </div>
+              <div class="rowR"><span class="rowTime">10-18</span><span class="dav dav-win"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="secL">今天 · 10 月 24 日 星期六</div>
+
+            <div class="row">
+              <span class="tile t-link"><svg class="ic"><use href="#i-link"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">Flutter 文档 · Understanding constraints</div>
+                <div class="rowS">flutter.dev/docs/ui/layout/constraints</div>
+              </div>
+              <div class="rowR"><span class="rowTime">14:32</span><span class="dav dav-tab"><svg class="ic"><use href="#i-tablet"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-pin"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="row">
+              <span class="tile t-term"><svg class="ic"><use href="#i-term"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">终端命令</div>
+                <div class="rowS mono">adb shell dumpsys package | grep versionName</div>
+              </div>
+              <div class="rowR"><span class="rowTime">14:10</span><span class="dav dav-win"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-pin"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="row on">
+              <span class="tile t-img"><svg class="ic"><use href="#i-image"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">screenshot_contrast_audit.png</div>
+                <div class="rowS">PNG · 1.8 MB · 2478×1610</div>
+              </div>
+              <div class="rowR"><span class="rowTime">14:02</span><span class="dav dav-mac"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-pin"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="row">
+              <span class="tile t-doc"><svg class="ic"><use href="#i-file"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">QCopy-桌面端设计规范-v3.pdf</div>
+                <div class="rowS">PDF · 4.2 MB · 已接收</div>
+              </div>
+              <div class="rowR"><span class="rowTime">13:47</span><span class="dav dav-tab"><svg class="ic"><use href="#i-tablet"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-pin"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="row">
+              <span class="tile t-txt"><svg class="ic"><use href="#i-type"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">周会纪要 · 配对统一段落</div>
+                <div class="rowS">「PairingFailureCode 的 diff 我 review 完了，晚上合并进 guide」· 96 字</div>
+              </div>
+              <div class="rowR"><span class="rowTime">13:15</span><span class="dav dav-mac"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-pin"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="row">
+              <span class="tile t-zip"><svg class="ic"><use href="#i-zip"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">IMG_2041-相册导出.zip</div>
+                <div class="rowS">ZIP · 86 MB · 等待设备上线</div>
+              </div>
+              <div class="rowR"><span class="waitChip">离线待接收</span><span class="dav dav-phone"><svg class="ic"><use href="#i-phone"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-xfer"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+
+            <div class="secL">昨天</div>
+            <div class="row">
+              <span class="tile t-doc"><svg class="ic"><use href="#i-file"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">hub-部署手册-飞牛.md</div>
+                <div class="rowS">Markdown · 18 KB</div>
+              </div>
+              <div class="rowR"><span class="rowTime">22:41</span><span class="dav dav-win"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+            <div class="row">
+              <span class="tile t-txt"><svg class="ic"><use href="#i-type"/></svg></span>
+              <div class="rowTx">
+                <div class="rowT">TOTP 校验位说明</div>
+                <div class="rowS">「6 位码走 api_port，种子不落二维码」· 41 字</div>
+              </div>
+              <div class="rowR"><span class="rowTime">21:07</span><span class="dav dav-tab"><svg class="ic"><use href="#i-tablet"/></svg></span></div>
+              <div class="rowActs"><button class="iBtn"><svg class="ic sm"><use href="#i-copy"/></svg></button><button class="iBtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
+            </div>
+          </div>
+
+          <div class="aStat"><i class="dot"></i><span class="txt">今日 24 条 · 3 台设备在线 · 1 台离线</span></div>
+        </div>
+
+        <aside class="aDetail">
+          <div class="dHead">
+            <span class="dCap">预览</span>
+            <div class="dActs">
+              <button class="iBtn" title="收藏"><svg class="ic"><use href="#i-pin"/></svg></button>
+              <button class="iBtn" title="更多"><svg class="ic"><use href="#i-more"/></svg></button>
+              <button class="iBtn dClose" data-close-a title="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div class="dPreview"><svg class="ic"><use href="#i-image"/></svg></div>
+          <div class="dBody">
+            <h3>screenshot_contrast_audit.png</h3>
+            <div class="metaG">
+              <div><label>来源设备</label><b><span class="dav dav-mac"><svg class="ic"><use href="#i-monitor"/></svg></span>MacBook Pro</b></div>
+              <div><label>接收时间</label><b class="num">今天 14:02</b></div>
+              <div><label>类型</label><b>PNG 图片</b></div>
+              <div><label>尺寸</label><b class="num">1.8 MB · 2478×1610</b></div>
+            </div>
+            <div class="actRow">
+              <button class="btn pri"><svg class="ic sm"><use href="#i-copy"/></svg>复制图片</button>
+              <button class="btn"><svg class="ic sm"><use href="#i-external"/></svg>在文件夹中显示</button>
+              <button class="btn"><svg class="ic sm"><use href="#i-xfer"/></svg>发送到其他设备</button>
+              <button class="btn dgr"><svg class="ic sm"><use href="#i-x"/></svg>删除</button>
+            </div>
+            <div class="ocr">
+              <div class="ocrH"><span>OCR 识别文本</span><button class="lnk">复制</button></div>
+              <pre>contrast audit — light / dark
+accent #2563EB on #FFFFFF   5.2:1
+text   #141922 on #F3F4F7  15.1:1
+muted  #69727F on #FFFFFF   4.9:1
+fail   —  none</pre>
+            </div>
+            <div class="dSync"><svg class="ic"><use href="#i-check"/></svg>已同步至 3 台设备<span class="dav dav-tab"><svg class="ic"><use href="#i-tablet"/></svg></span><span class="dav dav-win"><svg class="ic"><use href="#i-monitor"/></svg></span><span class="dav dav-mac"><svg class="ic"><use href="#i-monitor"/></svg></span></div>
+          </div>
+        </aside>
+        <div class="aScrim" data-close-a></div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<section class="notes">
+  <div class="nCard">
+    <div class="nHead">
+      <h2>方案 A · 三栏工作台</h2>
+      <span class="pos">效率工具形态</span>
+    </div>
+    <p class="nLead">桌面端从「一次一个整窗页面」升级为<strong>持久侧栏 + 内容列表 + 右侧预览</strong>。剪贴板流、文件、传输、配对设备共用同一副骨架，选中即预览、全程不离开主页；键盘可以走完整条链路（<code>Ctrl K</code> 搜索、方向键移动、<code>Enter</code> 复制）。视觉沿用现有 Neutral Transit token：中性面 + 克制蓝点缀 + 文件类型三色编码，fluent 家族的 3px 左侧选中指示条与 hover wash 原样保留。</p>
+    <div class="nGrid">
+      <div class="nBlk">
+        <h3>桌面布局要点</h3>
+        <ul>
+          <li>侧栏 232px 常驻，四个一级目标 + 底部本机与设置；Hub 地址与连接态在侧栏内，不再靠 AppBar 上的小圆点。</li>
+          <li>中列 382px：搜索、类型 chips、置顶区分段，行高 52px，悬停浮出快捷操作（复制 / 置顶 / 更多），无需再进二级页。</li>
+          <li>右栏吃满剩余宽度（1440 下约 826px）做预览：图片直出、元数据卡、操作条、OCR 文本。</li>
+        </ul>
+      </div>
+      <div class="nBlk">
+        <h3>平板适配（834×1116）</h3>
+        <ul>
+          <li>侧栏收成 64px 图标栏，文字/计数/徽章隐藏，导航位置与桌面完全一致。</li>
+          <li>列表满宽；详情改为右侧覆盖面板（62% 宽）+ 遮罩，点遮罩或右上角关闭。</li>
+          <li>行内操作改成常驻图标（触控不走 hover），面板可被滑动返回关闭。</li>
+        </ul>
+      </div>
+      <div class="nBlk con">
+        <h3>代价</h3>
+        <ul>
+          <li>信息密度高，第一次打开需要认一下三栏分工。</li>
+          <li>侧栏 + 中列固定吃掉约 620px，窗口小于 900px 时右栏会被折叠成覆盖面板。</li>
+          <li>放弃了「聊天时间线」的叙事感——本机内容不再是右侧气泡，而是列表里的普通一行。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="nFoot">
+      <strong>这一版直接解决的现状问题</strong>（均为当前代码实测）：<span class="file">qcopy_ui_tokens.dart:570</span> 的 <code>bubbleMaxWidth=280</code> 在所有平台无条件生效，最大化窗口里气泡仍 280px；<span class="file">qcopy_style_profile.dart:143</span> 的 <code>showsRail</code> token 定义后无人使用，桌面没有任何持久导航；<span class="file">app.dart:156-161</span> 的宽度断点只切主题密度、不切布局；<span class="file">main.dart:33</span> 桌面默认窗仅 480×320；手机交互原样上桌面（<span class="file">assistant_page.dart:316-368</span> 的 RefreshIndicator / SnackBar / Dismissible 滑动删除）。配置类页面（设置、配对向导）在本方案里保留 macOS 分组卡风格，仅换外壳容器。
+    </div>
+  </div>
+</section>
+
+<p class="hint">快捷键：<kbd>1</kbd> 视口切换 <kbd>D</kbd> 深浅色 · 平板视图下点遮罩或右上关闭可收起详情面板</p>
+
+<script>
+const body = document.getElementById('qroot');
+const stage = document.getElementById('stage');
+const holder = document.getElementById('stageHolder');
+const appA = document.getElementById('appA');
+
+const SIZES = { desktop: [1440, 900], tablet: [834, 1116] };
+
+function fit() {
+  const vp = body.classList.contains('vp-tablet') ? 'tablet' : 'desktop';
+  const [w, h] = SIZES[vp];
+  stage.style.width = w + 'px';
+  stage.style.height = h + 'px';
+  const availW = Math.max(320, window.innerWidth - 40);
+  const availH = Math.max(420, window.innerHeight - 150);
+  const s = Math.min(availW / w, availH / h, 1);
+  stage.style.transform = 'scale(' + s + ')';
+  holder.style.width = w * s + 'px';
+  holder.style.height = h * s + 'px';
+}
+
+function setVp(vp) {
+  body.classList.remove('vp-desktop', 'vp-tablet');
+  body.classList.add('vp-' + vp);
+  if (vp === 'tablet') appA.classList.remove('sheetClosed');
+  document.querySelectorAll('[data-vp]').forEach(b => {
+    const on = b.dataset.vp === vp;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  writeHash(vp);
+  fit();
+}
+
+function setTheme(t) {
+  body.classList.remove('theme-light', 'theme-dark');
+  body.classList.add('theme-' + t);
+  document.querySelectorAll('[data-th]').forEach(b => {
+    const on = b.dataset.th === t;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  writeHash(body.classList.contains('vp-tablet') ? 'tablet' : 'desktop', t);
+}
+
+const curVp = () => (body.classList.contains('vp-tablet') ? 'tablet' : 'desktop');
+const curTh = () => (body.classList.contains('theme-dark') ? 'dark' : 'light');
+function writeHash(vp, th) {
+  const h = '#vp=' + (vp || curVp()) + '&th=' + (th || curTh());
+  if (location.hash !== h) history.replaceState(null, '', h);
+}
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const vp = p.get('vp') === 'tablet' ? 'tablet' : 'desktop';
+  const th = p.get('th') === 'dark' ? 'dark' : 'light';
+  body.classList.remove('vp-desktop', 'vp-tablet');
+  body.classList.add('vp-' + vp);
+  body.classList.remove('theme-light', 'theme-dark');
+  body.classList.add('theme-' + th);
+  document.querySelectorAll('[data-vp]').forEach(b => {
+    const on = b.dataset.vp === vp;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  document.querySelectorAll('[data-th]').forEach(b => {
+    const on = b.dataset.th === th;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+document.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => setVp(b.dataset.vp)));
+document.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.th)));
+document.querySelectorAll('[data-close-a]').forEach(el => el.addEventListener('click', () => appA.classList.add('sheetClosed')));
+
+document.querySelectorAll('.chips .chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    chip.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+    chip.classList.add('on');
+  });
+});
+document.querySelectorAll('.aNav .navIt').forEach(item => {
+  item.addEventListener('click', () => {
+    document.querySelectorAll('.aNav .navIt').forEach(i => i.classList.remove('on'));
+    item.classList.add('on');
+  });
+});
+
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === '1') setVp(body.classList.contains('vp-desktop') ? 'tablet' : 'desktop');
+  if (k === 'd') setTheme(body.classList.contains('theme-light') ? 'dark' : 'light');
+});
+
+window.addEventListener('resize', fit);
+readHash();
+if (curVp() === 'tablet') appA.classList.remove('sheetClosed');
+fit();
+</script>
+</div>
+
+</body>
+</html>

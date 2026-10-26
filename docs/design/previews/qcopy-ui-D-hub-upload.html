@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 桌面/平板 UI 重设计 · 方案 D · Hub 上传台</title>
+</head>
+<body style="margin:0">
+<div id="qroot" class="theme-light vp-desktop">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
+/* ===== 方案 D · Hub 上传台 — 锚点 AirDrop（C 的语言），终端只上传给 Hub，桌面/平板同一套 DOM ===== */
+#qroot{
+  --sans:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --page:#DFE4EB;
+  --canvas:#F7F8FA; --wash1:rgba(120,170,255,.30); --wash2:rgba(190,150,255,.20); --wash3:rgba(120,220,200,.15);
+  --card:#FFFFFF; --card2:#F7F9FB; --hair:rgba(16,24,40,.075); --hair2:rgba(16,24,40,.13);
+  --ink:#111823; --ink2:#4A5563; --ink3:#6C7684;
+  --accent:#2563EB; --accentText:#1D4ED8; --accentSoft:#E7EEFD;
+  --doc:#2563EB; --img:#7C3AED; --arc:#EA580C; --oth:#64748B;
+  --docW:rgba(37,99,235,.10); --imgW:rgba(124,58,237,.10); --arcW:rgba(234,88,12,.10); --othW:rgba(100,116,139,.11);
+  --ok:#15803D; --okW:rgba(21,128,61,.12); --warn:#B45309; --warnW:rgba(180,83,9,.12); --dgr:#DC2626;
+  --sh1:0 1px 2px rgba(16,24,40,.05); --sh2:0 12px 32px rgba(16,24,40,.13); --sh3:0 26px 60px rgba(16,24,40,.20);
+  --scrim:rgba(16,22,32,.38);
+}
+#qroot.theme-dark{
+  --page:#070A0E;
+  --canvas:#0C1016; --wash1:rgba(46,90,180,.28); --wash2:rgba(96,60,190,.20); --wash3:rgba(20,120,110,.14);
+  --card:#161C25; --card2:#1A212B; --hair:rgba(255,255,255,.07); --hair2:rgba(255,255,255,.13);
+  --ink:#F1F4F8; --ink2:#B0BAC7; --ink3:#7E8897;
+  --accent:#4D8BF0; --accentText:#8FB5FA; --accentSoft:#182233;
+  --doc:#7FA9F8; --img:#B79DF8; --arc:#F0A06B; --oth:#94A3B8;
+  --docW:rgba(120,165,250,.14); --imgW:rgba(167,125,250,.15); --arcW:rgba(230,140,75,.14); --othW:rgba(148,163,184,.14);
+  --ok:#5CC07E; --okW:rgba(92,192,126,.14); --warn:#E0A458; --warnW:rgba(224,164,88,.14); --dgr:#F38181;
+  --sh1:0 1px 2px rgba(0,0,0,.4); --sh2:0 14px 36px rgba(0,0,0,.55); --sh3:0 28px 64px rgba(0,0,0,.68);
+  --scrim:rgba(2,4,8,.62);
+}
+#qroot{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:14px;min-height:100vh;-webkit-font-smoothing:antialiased}
+#qroot *{box-sizing:border-box}
+#qroot button{font-family:inherit;color:inherit}
+#qroot :focus-visible{outline:2.5px solid var(--accent);outline-offset:3px;border-radius:12px}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ic .f{fill:currentColor;stroke:none}
+.ic.sm{width:15px;height:15px}
+.ic.big{width:26px;height:26px}
+
+/* ---------- 评审壳 ---------- */
+.pTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px 12px}
+.pTop h1{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.pTop .sub{margin:3px 0 0;font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{background:var(--accentSoft);color:var(--accentText);font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+.pTr{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.seg{display:flex;background:var(--card);border:1px solid var(--hair);border-radius:999px;padding:3px;box-shadow:var(--sh1)}
+.seg button{border:none;background:transparent;padding:6px 13px;border-radius:999px;font-size:12px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600}
+.seg button.on{background:var(--accent);color:#fff}
+.stageOuter{padding:4px 16px;display:flex;justify-content:center}
+.stageHolder{position:relative;margin:0 auto}
+.stage{position:absolute;top:0;left:0;border-radius:18px;overflow:hidden;background:var(--canvas);box-shadow:0 24px 60px rgba(8,12,20,.26),0 0 0 1px var(--hair);transform-origin:top left}
+
+/* ---------- 应用画布：单屏、无侧栏 ---------- */
+.d{position:absolute;inset:0;overflow:hidden;
+  background-color:var(--canvas);
+  background-image:radial-gradient(58% 44% at 16% 6%,var(--wash1),transparent 62%),
+                   radial-gradient(48% 42% at 88% 10%,var(--wash2),transparent 64%),
+                   radial-gradient(62% 48% at 58% 102%,var(--wash3),transparent 66%)}
+.dIn{position:absolute;inset:0;display:flex;flex-direction:column;gap:18px;padding:24px 30px 20px;overflow:hidden}
+
+.dTop{display:flex;align-items:center;gap:12px;flex:none}
+.mark{width:30px;height:30px;border-radius:10px;background:linear-gradient(150deg,#5B9BFF,#1D4ED8);color:#fff;display:grid;place-items:center;flex:none;box-shadow:var(--sh1)}
+.mark .ic{width:16px;height:16px;stroke-width:2}
+.dTop .name{font-size:15.5px;font-weight:600;letter-spacing:-.01em}
+.hubChip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 13px;border-radius:999px;background:var(--card);border:1px solid var(--hair);box-shadow:var(--sh1);font-size:12.5px;color:var(--ink2)}
+.sDot{width:8px;height:8px;border-radius:50%;flex:none}
+.sDot.on{background:var(--ok);box-shadow:0 0 0 3px var(--okW)}
+.sDot.rc{background:var(--warn);box-shadow:0 0 0 3px var(--warnW)}
+.sDot.off{background:var(--dgr);box-shadow:0 0 0 3px rgba(220,38,38,.14)}
+.dTop .sp{margin-left:auto}
+.round{width:36px;height:36px;border-radius:50%;border:none;background:transparent;color:var(--ink3);display:grid;place-items:center;cursor:pointer}
+.round:hover{background:var(--card);color:var(--ink);box-shadow:var(--sh1)}
+
+.hero{flex:none}
+.hero h2{margin:0;font-size:26px;font-weight:300;letter-spacing:-.02em;line-height:1.25}
+.hero h2 b{font-weight:650}
+.hero p{margin:7px 0 0;font-size:13.5px;color:var(--ink3)}
+.hero p .mono{font-family:var(--mono);font-size:12.5px}
+
+/* 上传台 */
+.up{flex:none;background:var(--card);border:1px solid var(--hair);border-radius:22px;box-shadow:var(--sh2);padding:14px 16px 12px}
+.upHead{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink3);margin-bottom:10px}
+.upHead b{font-size:13.5px;font-weight:700;color:var(--ink);letter-spacing:-.005em}
+.upHead .fwd{display:inline-flex;align-items:center;gap:6px;color:var(--accentText);font-weight:600}
+.upHead .fwd .ic{width:14px;height:14px}
+.upHead .pick{margin-left:auto;border:none;background:none;color:var(--accentText);font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.upHead .pick:hover{text-decoration:underline}
+.drop{border:1.5px dashed var(--hair2);border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:16px;transition:.16s;cursor:pointer}
+.drop:hover,.drop.hot{border-color:var(--accent);background:var(--accentSoft)}
+.drop .dic{width:46px;height:46px;border-radius:15px;background:var(--accentSoft);color:var(--accentText);display:grid;place-items:center;flex:none}
+.drop:hover .dic{background:var(--card)}
+.dropTx b{display:block;font-size:14.5px;font-weight:650;letter-spacing:-.005em}
+.dropTx span{display:block;font-size:12px;color:var(--ink3);margin-top:3px}
+.dropTx kbd{font-family:var(--mono);font-size:10.5px;background:var(--card2);border:1px solid var(--hair);padding:1px 5px;border-radius:5px;color:var(--ink2)}
+.drop .go{margin-left:auto;flex:none}
+/* 文本直传 */
+.taRow{display:flex;align-items:center;gap:10px;margin-top:10px}
+.taField{flex:1;display:flex;align-items:center;gap:9px;min-height:44px;border:1px solid var(--hair2);border-radius:14px;background:var(--card2);padding:0 8px 0 13px;transition:.15s}
+.taField:hover{border-color:var(--ink3)}
+.taField .ph{flex:1;font-size:13.5px;color:var(--ink3)}
+.taField .ph b{color:var(--ink);font-weight:500}
+.upBtn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border:none;border-radius:14px;background:var(--accent);color:#fff;font-size:13.5px;font-weight:650;cursor:pointer;box-shadow:var(--sh1);flex:none}
+.upBtn:hover{filter:brightness(1.07)}
+.upBtn:active{transform:scale(.98)}
+/* 附件托盘 */
+.atts{display:flex;gap:9px;margin-top:10px;overflow-x:auto;padding-bottom:2px}
+.att{display:flex;align-items:center;gap:9px;flex:1 1 226px;max-width:340px;padding:7px 9px;border:1px solid var(--hair);border-radius:13px;background:var(--card2)}
+.att .fi{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;flex:none;color:#fff;font-size:9px;font-weight:800}
+.fi.doc{background:var(--doc)}.fi.img{background:linear-gradient(150deg,#A78BFA,#6D28D9)}.fi.arc{background:var(--arc)}
+.att .at{min-width:0;flex:1}
+.att .at b{display:block;font-size:11.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att .at span{display:block;font-size:10.5px;color:var(--ink3);margin-top:2px;font-variant-numeric:tabular-nums}
+.bar{height:3px;border-radius:2px;background:var(--hair2);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;border-radius:2px;background:var(--accent)}
+.bar i.ok{background:var(--ok)}
+.xs{width:22px;height:22px;border-radius:7px;border:none;background:transparent;color:var(--ink3);display:grid;place-items:center;cursor:pointer;flex:none}
+.xs:hover{background:var(--hair);color:var(--dgr)}
+
+/* 队列 */
+.q{flex:none;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 4px;font-size:12px;color:var(--ink3)}
+.q .lbl{flex:none;white-space:nowrap}
+.q .lbl{font-weight:700;color:var(--ink2);font-size:12px;letter-spacing:.02em}
+.qRow{display:flex;align-items:center;gap:8px;padding:6px 11px;border-radius:11px;background:var(--card);border:1px solid var(--hair);box-shadow:var(--sh1);min-width:250px}
+.qRow .ic{color:var(--accentText)}
+.qRow b{display:block;font-size:11.5px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.qRow span{white-space:nowrap}
+.qRow .pct{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accentText)}
+.qRow.done .pct{color:var(--ok)}
+.qRow.done .ic{color:var(--ok)}
+.q .more{margin-left:auto;border:none;background:none;color:var(--accentText);font-weight:700;font-size:12px;cursor:pointer}
+
+/* 在线终端（只读，不是发送目标） */
+.sect{flex:none;display:flex;align-items:baseline;gap:10px}
+.sect h3{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3)}
+.sect span{font-size:12px;color:var(--ink3)}
+.sect .note{margin-left:auto;font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:6px}
+.terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px;flex:none}
+.term{background:var(--card);border:1px solid var(--hair);border-radius:18px;box-shadow:var(--sh1);padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px}
+.term .tav{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;position:relative}
+.term .tav .ic{width:19px;height:19px;stroke-width:1.8}
+.term .tav.g1{background:linear-gradient(150deg,#7FC4FF,#2563EB)}
+.term .tav.g2{background:linear-gradient(150deg,#B9A6FF,#6D28D9)}
+.term .tav.g3{background:linear-gradient(150deg,#8EE7C0,#0F9D58)}
+.term .tav.g4{background:linear-gradient(150deg,#FFC48A,#EA580C)}
+.term .tav.gy{background:linear-gradient(150deg,#B6BEC9,#7A8593)}
+.term .st{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--card)}
+.st.on{background:var(--ok)}.st.off{background:var(--ink3)}.st.rc{background:var(--warn)}
+.term b{font-size:13px;font-weight:650;letter-spacing:-.005em}
+.term span{font-size:11.5px;color:var(--ink3);margin-top:-4px}
+.term .rcv{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3);border-top:1px solid var(--hair);padding-top:8px;margin-top:2px}
+.term .rcv .ic{width:12px;height:12px}
+.term.me{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--sh1)}
+.term.me b::after{content:"本机";font-size:10px;font-weight:700;color:var(--accentText);background:var(--accentSoft);padding:1.5px 6px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.term.off{opacity:.62}
+
+/* 最近 */
+.strip{display:flex;flex-wrap:wrap;gap:12px;overflow-y:auto;padding-bottom:4px;flex:1;min-height:0;align-content:flex-start}
+.card{flex:1 1 186px;min-width:170px;max-width:262px;background:var(--card);border:1px solid var(--hair);border-radius:16px;overflow:hidden;box-shadow:var(--sh1);cursor:pointer;transition:transform .16s,box-shadow .16s}
+.card:hover{transform:translateY(-3px);box-shadow:var(--sh2)}
+.cpv{height:84px;display:flex;align-items:center;padding:0 12px;font-size:11.5px;line-height:1.45;color:var(--ink2);overflow:hidden}
+.cpv.mono{font-family:var(--mono);font-size:10.5px;color:var(--ink)}
+.cpv.img{background:linear-gradient(150deg,#C9B7F5,#6D28D9);position:relative;color:rgba(255,255,255,.8)}
+.cpv.img::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.cpv.img .ic{position:relative;z-index:1}
+.cpv.doc{background:var(--docW);color:var(--doc);font-weight:700;font-size:11px;letter-spacing:.03em}
+.cpv.arc{background:var(--arcW);color:var(--arc);font-weight:700;font-size:11px;letter-spacing:.03em}
+.cft{display:flex;align-items:center;gap:7px;padding:8px 11px 10px;border-top:1px solid var(--hair)}
+.cft .kd{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;flex:none}
+.cft .kd .ic{width:11px;height:11px;stroke-width:2.2}
+.kd.doc{background:var(--docW);color:var(--doc)}.kd.img{background:var(--imgW);color:var(--img)}
+.kd.arc{background:var(--arcW);color:var(--arc)}.kd.oth{background:var(--othW);color:var(--oth)}
+.cft b{font-size:11.5px;font-weight:650;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cft .t{font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.card .lock{position:absolute}
+.sens{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:var(--warn);background:var(--warnW);padding:2px 7px;border-radius:999px}
+
+.dFoot{flex:none;display:flex;align-items:center;gap:13px;padding-top:12px;border-top:1px solid var(--hair);font-size:12px;color:var(--ink3)}
+.dFoot .num{font-variant-numeric:tabular-nums}
+.dFoot .sep{width:1px;height:13px;background:var(--hair2)}
+
+/* 详情弹层：桌面平板同一套 */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:40;opacity:0;pointer-events:none;transition:opacity .2s;display:grid;place-items:center}
+#qroot.modalOpen .scrim{opacity:1;pointer-events:auto}
+.modal{width:min(560px,88%);background:var(--card);border-radius:22px;box-shadow:var(--sh3);overflow:hidden;transform:translateY(10px) scale(.98);transition:transform .22s cubic-bezier(.2,.7,.3,1)}
+#qroot.modalOpen .modal{transform:none}
+.mPrev{height:190px;background:linear-gradient(140deg,#C4B5FD,#7C3AED 55%,#4C1D95);display:grid;place-items:center;color:rgba(255,255,255,.6);position:relative}
+.mPrev::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='110' height='110' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.mPrev .ic{width:40px;height:40px;stroke-width:1.2;position:relative;z-index:1}
+.mBody{padding:16px 18px 18px}
+.mHead{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+.mHead h3{margin:0;font-size:15.5px;font-weight:700;letter-spacing:-.01em;word-break:break-all;flex:1}
+.mMeta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.mMeta>div{background:var(--card2);border:1px solid var(--hair);border-radius:11px;padding:8px 10px}
+.mMeta label{display:block;font-size:10.5px;color:var(--ink3);font-weight:600;margin-bottom:3px}
+.mMeta b{font-size:12.5px;font-weight:650;display:flex;align-items:center;gap:6px}
+.mActs{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:650;cursor:pointer}
+.btn:hover{background:var(--card2)}
+.btn.pri{background:var(--accent);border-color:transparent;color:#fff}
+.btn.dgr{color:var(--dgr)}
+.mFwd{display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12px;color:var(--ok);font-weight:650}
+.mFwd .ic{width:14px;height:14px}
+
+/* ---------- 平板：同一套 DOM，只换列数与留白 ---------- */
+#qroot.vp-tablet .dIn{padding:20px 22px 18px;gap:16px}
+#qroot.vp-tablet .hero h2{font-size:23px}
+#qroot.vp-tablet .terms{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+
+#qroot.vp-tablet .qRow{min-width:0}
+#qroot.vp-tablet .qRow.done{display:none}
+#qroot.vp-tablet .card{flex-basis:200px;min-width:186px;max-width:260px}
+#qroot.vp-tablet .modal{width:min(520px,90%)}
+#qroot.vp-tablet .mPrev{height:168px}
+#qroot.vp-tablet .drop .go{display:none}
+#qroot.vp-tablet .dropTx span{display:none}
+
+/* ---------- 说明 ---------- */
+.notes{max-width:1120px;margin:16px auto 0;padding:0 20px 8px}
+.nCard{background:var(--card);border:1px solid var(--hair);border-radius:16px;padding:20px 22px;box-shadow:var(--sh1)}
+.nHead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.nHead h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em}
+.nLead{margin:10px 0 16px;font-size:13px;line-height:1.85;color:var(--ink2);max-width:82ch}
+.nGrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+@media (max-width:880px){.nGrid{grid-template-columns:1fr}}
+.nBlk h3{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.nBlk ul{margin:0;padding-left:16px}
+.nBlk li{font-size:12.5px;line-height:1.75;color:var(--ink2);margin-bottom:5px}
+.nBlk.con li::marker{color:var(--dgr)}
+#qroot code,#qroot .file{font-family:var(--mono);font-size:11.5px;background:var(--card2);padding:1.5px 5px;border-radius:5px;color:var(--ink);border:1px solid var(--hair)}
+.nFoot{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair);font-size:12px;line-height:1.85;color:var(--ink3)}
+.hint{text-align:center;font-size:11.5px;color:var(--ink3);padding:14px 0 30px}
+@media (prefers-reduced-motion:reduce){#qroot *{transition:none!important;animation:none!important}}
+</style>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="d-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="3"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="d-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+  <symbol id="d-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .33 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.33 1.6 1.6 0 0 0-1 1.47V21a2 2 0 1 1-4 0v-.11a1.6 1.6 0 0 0-1-1.47 1.6 1.6 0 0 0-1.77.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.47-1H3a2 2 0 1 1 0-4h.11a1.6 1.6 0 0 0 1.47-1 1.6 1.6 0 0 0-.33-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 9 4.6a1.6 1.6 0 0 0 1-1.47V3a2 2 0 1 1 4 0v.11a1.6 1.6 0 0 0 1 1.47 1.6 1.6 0 0 0 1.77-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.6 1.6 0 0 0 19.4 9v.09a1.6 1.6 0 0 0 1.47 1H21a2 2 0 1 1 0 4h-.11a1.6 1.6 0 0 0-1.49 1z"/></symbol>
+  <symbol id="d-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M4 21h16"/></symbol>
+  <symbol id="d-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/><path d="M4 3h16"/></symbol>
+  <symbol id="d-paperclip" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+  <symbol id="d-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="d-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5M16 13H8M16 17H8"/></symbol>
+  <symbol id="d-zip" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+  <symbol id="d-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="d-term" viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></symbol>
+  <symbol id="d-key" viewBox="0 0 24 24"><path d="m21 2-2 2M15.5 7.5l3 3L22 7l-3-3"/><path d="m15.5 7.5-6.09 6.09a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78Z"/></symbol>
+  <symbol id="d-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="d-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="d-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="d-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="d-tablet" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M12 18h.01"/></symbol>
+  <symbol id="d-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M12 18h.01"/></symbol>
+  <symbol id="d-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="d-broadcast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2"/></symbol>
+  <symbol id="d-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="d-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="d-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="d-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="d-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+</svg>
+
+<header class="pTop">
+  <div>
+    <h1>QCopy 桌面 / 平板 UI 重设计</h1>
+    <p class="sub"><span class="tag">方案 D · Hub 上传台</span><span>基于方案 C 的语言</span><span>· 终端只上传 Hub，由 Hub 统一转发</span><span>· 桌面与平板同一套 DOM</span></p>
+  </div>
+  <div class="pTr">
+    <div class="seg" role="group" aria-label="视口">
+      <button data-vp="desktop" class="on" aria-pressed="true"><svg class="ic sm"><use href="#d-monitor"/></svg>桌面 1440×900</button>
+      <button data-vp="tablet" aria-pressed="false"><svg class="ic sm"><use href="#d-tablet"/></svg>平板 834×1116</button>
+    </div>
+    <div class="seg" role="group" aria-label="配色">
+      <button data-th="light" class="on" aria-pressed="true"><svg class="ic sm"><use href="#d-sun"/></svg>浅色</button>
+      <button data-th="dark" aria-pressed="false"><svg class="ic sm"><use href="#d-moon"/></svg>深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="stageOuter">
+  <div class="stageHolder" id="stageHolder">
+    <div class="stage" id="stage">
+      <section class="d" aria-label="方案 D Hub 上传台">
+        <div class="dIn">
+
+          <div class="dTop">
+            <span class="mark"><svg class="ic"><use href="#d-copy"/></svg></span>
+            <span class="name">QCopy</span>
+            <span class="hubChip"><i class="sDot on"></i>Studio-NAS · 已连接</span>
+            <span class="sp"></span>
+            <button class="round" aria-label="搜索历史"><svg class="ic"><use href="#d-search"/></svg></button>
+            <button class="round" aria-label="设置"><svg class="ic"><use href="#d-gear"/></svg></button>
+          </div>
+
+          <div class="hero">
+            <h2>丢给 <b>Hub</b>，剩下的它管</h2>
+            <p>局域网 <span class="mono">192.168.50.201</span> · 上传后自动转发给全部在线终端 · 离线终端上线后补发</p>
+          </div>
+
+          <!-- 主动作：上传台 -->
+          <div class="up">
+            <div class="upHead">
+              <b>上传到 Hub</b>
+              <span class="fwd"><svg class="ic"><use href="#d-broadcast"/></svg>转发给 3 台在线终端</span>
+              <button class="pick"><svg class="ic sm"><use href="#d-clock"/></svg>从历史挑选</button>
+            </div>
+            <div class="drop" id="drop">
+              <span class="dic"><svg class="ic big"><use href="#d-up"/></svg></span>
+              <div class="dropTx">
+                <b>拖放文件到这里</b>
+                <span>或点选文件 · 支持 <kbd>Ctrl</kbd>+<kbd>V</kbd> 直接粘贴图片与文件 · 单个上限 2 GB</span>
+              </div>
+              <span class="go"><span class="upBtn"><svg class="ic sm"><use href="#d-plus"/></svg>选择文件</span></span>
+            </div>
+            <div class="taRow">
+              <div class="taField">
+                <svg class="ic sm" style="color:var(--ink3)"><use href="#d-type"/></svg>
+                <span class="ph"><b>周会纪要已更新</b> · 光标在此输入或粘贴文本，回车即上传</span>
+              </div>
+              <button class="upBtn"><svg class="ic sm"><use href="#d-up"/></svg>上传文本</button>
+            </div>
+            <div class="atts">
+              <div class="att">
+                <span class="fi img"><svg class="ic sm"><use href="#d-image"/></svg></span>
+                <div class="at"><b>IMG_2041.heic</b><span>12.4 MB · 上传中</span><span class="bar"><i style="width:45%"></i></span></div>
+                <button class="xs"><svg class="ic sm"><use href="#d-x"/></svg></button>
+              </div>
+              <div class="att">
+                <span class="fi doc">PDF</span>
+                <div class="at"><b>QCopy-移动端设计规范-v2.pdf</b><span>3.1 MB · 排队中</span><span class="bar"><i style="width:3%"></i></span></div>
+                <button class="xs"><svg class="ic sm"><use href="#d-x"/></svg></button>
+              </div>
+              <div class="att">
+                <span class="fi arc"><svg class="ic sm"><use href="#d-zip"/></svg></span>
+                <div class="at"><b>logs-1024.zip</b><span>86 MB · 已上传 · Hub 已接收</span><span class="bar"><i class="ok" style="width:100%"></i></span></div>
+                <button class="xs"><svg class="ic sm"><use href="#d-check"/></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 队列：一条带 -->
+          <div class="q">
+            <span class="lbl">本次会话</span>
+            <div class="qRow"><svg class="ic sm"><use href="#d-up"/></svg><b>IMG_2041.heic</b><span class="pct">45%</span><span>8.1 MB/s</span></div>
+            <div class="qRow"><svg class="ic sm"><use href="#d-up"/></svg><b>设计规范-v2.pdf</b><span class="pct">3%</span><span>排队中</span></div>
+            <div class="qRow done"><svg class="ic sm"><use href="#d-down"/></svg><b>flutter-docs-链接</b><span class="pct">已收</span><span>来自 MacBook Pro</span></div>
+            <button class="more">队列详情 ›</button>
+          </div>
+
+          <!-- 在线终端：只读 -->
+          <div class="sect">
+            <h3>已配对终端</h3><span>4 台</span>
+            <span class="note"><svg class="ic sm"><use href="#d-broadcast"/></svg>终端之间不直连，全部经 Hub 转发</span>
+          </div>
+          <div class="terms">
+            <div class="term me">
+              <span class="tav g1"><svg class="ic"><use href="#d-monitor"/></svg><i class="st on"></i></span>
+              <b>WIN-工作站</b><span>本机 · 192.168.50.11</span>
+              <span class="rcv"><svg class="ic"><use href="#d-up"/></svg>本次上传 6 条</span>
+            </div>
+            <div class="term">
+              <span class="tav g2"><svg class="ic"><use href="#d-tablet"/></svg><i class="st on"></i></span>
+              <b>小米平板 6S Pro</b><span>在线 · Android 15</span>
+              <span class="rcv"><svg class="ic"><use href="#d-down"/></svg>已接收 24 条</span>
+            </div>
+            <div class="term">
+              <span class="tav g3"><svg class="ic"><use href="#d-monitor"/></svg><i class="st on"></i></span>
+              <b>MacBook Pro</b><span>在线 · macOS 15</span>
+              <span class="rcv"><svg class="ic"><use href="#d-down"/></svg>已接收 18 条</span>
+            </div>
+            <div class="term off">
+              <span class="tav gy"><svg class="ic"><use href="#d-phone"/></svg><i class="st off"></i></span>
+              <b>小米14</b><span>离线 · 最后上线 昨天 22:41</span>
+              <span class="rcv"><svg class="ic"><use href="#d-clock"/></svg>2 条待补发</span>
+            </div>
+          </div>
+
+          <!-- 最近 -->
+          <div class="sect" style="margin-top:2px"><h3>最近</h3><span>今天 24 条</span><span class="note">全部 128 条 ›</span></div>
+          <div class="strip">
+            <div class="card" data-open>
+              <div class="cpv img"><svg class="ic big"><use href="#d-image"/></svg></div>
+              <div class="cft"><span class="kd img"><svg class="ic"><use href="#d-image"/></svg></span><b>screenshot_contrast…</b><span class="t">14:02</span></div>
+            </div>
+            <div class="card" data-open>
+              <div class="cpv">flutter.dev/docs/ui/layout/constraints</div>
+              <div class="cft"><span class="kd oth"><svg class="ic"><use href="#d-type"/></svg></span><b>文本 · 48 字</b><span class="t">14:32</span></div>
+            </div>
+            <div class="card" data-open>
+              <div class="cpv mono">adb shell dumpsys package | grep versionName</div>
+              <div class="cft"><span class="kd oth"><svg class="ic"><use href="#d-term"/></svg></span><b>文本 · 终端命令</b><span class="t">14:10</span></div>
+            </div>
+            <div class="card" data-open>
+              <div class="cpv doc">PDF · 4.2 MB</div>
+              <div class="cft"><span class="kd doc"><svg class="ic"><use href="#d-file"/></svg></span><b>桌面端设计规范-v3</b><span class="t">13:47</span></div>
+            </div>
+            <div class="card" data-open>
+              <div class="cpv arc">ZIP · 86 MB</div>
+              <div class="cft"><span class="kd arc"><svg class="ic"><use href="#d-zip"/></svg></span><b>logs-1024.zip</b><span class="t">11:40</span></div>
+            </div>
+            <div class="card" data-open>
+              <div class="cpv"><span class="sens">敏感 · 不上传</span></div>
+              <div class="cft"><span class="kd oth"><svg class="ic"><use href="#d-key"/></svg></span><b>NAS root 密码</b><span class="t">10-18</span></div>
+            </div>
+          </div>
+
+          <div class="dFoot">
+            <span class="num">今日上传 24 条</span><i class="sep"></i>
+            <span class="num">上行 1.2 GB · 下行 3.4 GB</span><i class="sep"></i>
+            <span>平均 8.4 MB/s</span><i class="sep"></i>
+            <span>Hub 保留 30 天</span>
+          </div>
+
+        </div>
+
+        <!-- 详情弹层：桌面与平板同一套 -->
+        <div class="scrim" id="scrim">
+          <div class="modal" role="dialog" aria-label="条目详情">
+            <div class="mPrev"><svg class="ic"><use href="#d-image"/></svg></div>
+            <div class="mBody">
+              <div class="mHead">
+                <h3>screenshot_contrast_audit.png</h3>
+                <button class="xs" id="mClose" style="width:28px;height:28px"><svg class="ic sm"><use href="#d-x"/></svg></button>
+              </div>
+              <div class="mMeta">
+                <div><label>来源终端</label><b><span class="kd oth" style="width:18px;height:18px"><svg class="ic"><use href="#d-monitor"/></svg></span>MacBook Pro</b></div>
+                <div><label>时间</label><b>今天 14:02</b></div>
+                <div><label>类型</label><b>图片 · PNG</b></div>
+                <div><label>大小</label><b>1.8 MB · 2478×1610</b></div>
+              </div>
+              <div class="mActs">
+                <button class="btn pri"><svg class="ic sm"><use href="#d-copy"/></svg>复制到本机</button>
+                <button class="btn"><svg class="ic sm"><use href="#d-down"/></svg>保存到本地</button>
+                <button class="btn"><svg class="ic sm"><use href="#d-external"/></svg>在文件夹中显示</button>
+                <button class="btn dgr"><svg class="ic sm"><use href="#d-x"/></svg>删除</button>
+              </div>
+              <div class="mFwd"><svg class="ic"><use href="#d-broadcast"/></svg>Hub 已转发至 3 台在线终端 · 1 台待补发</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<section class="notes">
+  <div class="nCard">
+    <div class="nHead"><h2>方案 D · Hub 上传台</h2><span class="tag">C 的语言 + 精简后的终端职责</span></div>
+    <p class="nLead">沿用方案 C 的 AirDrop 语言（单屏、无侧栏、大圆角卡片、柔和渐变底），但把「选设备再发送」整条砍掉：终端只做一件事——把内容交给 Hub。上传台因此成为画面主体，占住中部最重的一块；已配对终端降级成只读状态卡，显示在线/离线与「已接收 N 条」，明确写着终端之间不直连。桌面与平板用的是同一套 DOM，差别只有 grid 自动换列、留白与两处次要控件在平板上隐藏，没有任何一栏在某个视口变成覆盖面板。</p>
+    <div class="nGrid">
+      <div class="nBlk">
+        <h3>主动作怎么完成</h3>
+        <ul>
+          <li>发文件：拖放区整块可投，或点「选择文件」；附件托盘即时显示排队 / 上传中 / 已上传。</li>
+          <li>发文本：下方一行输入框 + 「上传文本」，粘贴即入。</li>
+          <li>队列压成一条细带（速率、百分比、排队中），要看全部走「队列详情」。</li>
+        </ul>
+      </div>
+      <div class="nBlk">
+        <h3>桌面 / 平板同一套</h3>
+        <ul>
+          <li>终端卡用 <code>auto-fit minmax(158px,1fr)</code>，桌面 4 列、平板 3+1 换行，结构不变。</li>
+          <li>详情一律居中弹层（桌面 560px、平板 88%），不再一个侧栏一个覆盖面板。</li>
+          <li>平板只隐藏两处次要件：拖放区的「选择文件」按钮与副提示文字。</li>
+        </ul>
+      </div>
+      <div class="nBlk con">
+        <h3>代价</h3>
+        <ul>
+          <li>没有定向发送：想只给某一台，得靠它自己从 Hub 拉，UI 上给不出这个动作。</li>
+          <li>单屏纵向内容多，900px 高的窗口里「最近」只剩一条横滑带，历史回溯靠搜索和「全部」页。</li>
+          <li>离线补发、敏感不上传这类规则只在卡片上留了字，真正的规则编辑还在设置里。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="nFoot">枚举对齐真实代码：类型筛选按 <code>ClipType</code> 的 text / image / file_small / file_large 收成「全部 · 文本 · 图片 · 文件」四档（前几版多画的「链接」已删，链接在数据里就是 text）；文件图标色按 <code>FileClipKind</code> 的 document / image / archive / other 四色；连接状态用 <span class="file">qcopy_ui_tokens.dart:41-56</span> 的三态 online / reconnecting / offline 配色。被砍掉的「选择接收设备」对应 <code>send_clip.dart</code> 里的目标设备参数——终端侧不再暴露它。</div>
+  </div>
+</section>
+
+<p class="hint">快捷键：<kbd>1</kbd> 视口切换 · <kbd>D</kbd> 深浅色 · 点任意「最近」卡片看居中详情弹层</p>
+
+<script>
+(function(){
+const root=document.getElementById('qroot');
+const stage=document.getElementById('stage');
+const holder=document.getElementById('stageHolder');
+const SIZES={desktop:[1440,900],tablet:[834,1116]};
+const curVp=()=>root.classList.contains('vp-tablet')?'tablet':'desktop';
+const curTh=()=>root.classList.contains('theme-dark')?'dark':'light';
+function fit(){
+  const [w,h]=SIZES[curVp()];
+  stage.style.width=w+'px';stage.style.height=h+'px';
+  const availW=Math.max(320,document.querySelector('.stageOuter').clientWidth-40);
+  const availH=Math.max(420,window.innerHeight-150);
+  const s=Math.min(availW/w,availH/h,1);
+  stage.style.transform='scale('+s+')';
+  holder.style.width=w*s+'px';holder.style.height=h*s+'px';
+}
+function writeHash(vp,th){
+  const h='#vp='+(vp||curVp())+'&th='+(th||curTh());
+  if(location.hash!==h)history.replaceState(null,'',h);
+}
+function syncBtns(){
+  document.querySelectorAll('[data-vp]').forEach(b=>{const on=b.dataset.vp===curVp();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('[data-th]').forEach(b=>{const on=b.dataset.th===curTh();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+}
+function setVp(vp){root.classList.remove('vp-desktop','vp-tablet');root.classList.add('vp-'+vp);writeHash(vp);syncBtns();fit();}
+function setTheme(t){root.classList.remove('theme-light','theme-dark');root.classList.add('theme-'+t);writeHash(null,t);syncBtns();}
+document.querySelectorAll('[data-vp]').forEach(b=>b.addEventListener('click',()=>setVp(b.dataset.vp)));
+document.querySelectorAll('[data-th]').forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.th)));
+document.querySelectorAll('[data-open]').forEach(c=>c.addEventListener('click',()=>root.classList.add('modalOpen')));
+document.getElementById('scrim').addEventListener('click',e=>{if(e.target.id==='scrim')root.classList.remove('modalOpen');});
+document.getElementById('mClose').addEventListener('click',()=>root.classList.remove('modalOpen'));
+const drop=document.getElementById('drop');
+drop.addEventListener('mouseenter',()=>drop.classList.add('hot'));
+drop.addEventListener('mouseleave',()=>drop.classList.remove('hot'));
+window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='1')setVp(curVp()==='desktop'?'tablet':'desktop');
+  if(k==='d')setTheme(curTh()==='light'?'dark':'light');
+  if(k==='escape')root.classList.remove('modalOpen');
+});
+(function(){
+  const p=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(p.get('vp')==='tablet'){root.classList.remove('vp-desktop');root.classList.add('vp-tablet');}
+  if(p.get('th')==='dark'){root.classList.remove('theme-light');root.classList.add('theme-dark');}
+  syncBtns();
+})();
+window.addEventListener('resize',fit);
+fit();
+})();
+</script>
+</div>
+
+</body>
+</html>
