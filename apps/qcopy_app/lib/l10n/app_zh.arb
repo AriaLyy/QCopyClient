@@ -1015,7 +1015,7 @@
   "settingsAutostartHint": "登录后在后台运行，持续同步剪贴板",
   "settingsWindowSection": "窗口",
   "settingsMinimizeToTray": "关闭时最小化到托盘",
-  "settingsMinimizeToTrayHintOn": "点 × 收进托盘，双击图标找回",
+  "settingsMinimizeToTrayHintOn": "点 × 收进托盘，从托盘图标找回",
   "settingsMinimizeToTrayHintOff": "点 × 直接退出应用",
   "settingsStatusOnlineDevice": "已连接 · {device}",
   "pairingGuideTotpFieldLabel": "动态码",
@@ -1350,10 +1350,6 @@
   "sensitiveMarker": "敏感 · 不上传",
   "@sensitiveMarker": {
     "description": "Marker shown on items held back from the hub by sensitive-content rules."
-  },
-  "fileNavSectionTitle": "内容",
-  "@fileNavSectionTitle": {
-    "description": "Header of the file page's category sidebar."
   },
   "fileNavAll": "全部内容",
   "@fileNavAll": {

@@ -6,6 +6,11 @@
 /// [TrayState] to an asset path and, for [TrayState.reconnecting], rotates the
 /// pulse frames on a 1200 ms loop.
 ///
+/// Both mouse buttons summon the context menu explicitly (see
+/// [_popMenu]) — that is the entry back to a window hidden by ✕, and macOS
+/// never pops it on its own. The Dock icon is the other one
+/// (`AppDelegate.applicationShouldHandleReopen`).
+///
 /// Asset note: the per-state template PNGs (assets/icons/tray_*.png) are
 /// produced by the design hand-off; until then [setState] falls back to the
 /// base template icon so the tray never crashes on a missing asset.
@@ -123,18 +128,36 @@ class StatusItemTray implements TrayInterface, TrayListener {
     }
   }
 
-  // Unused TrayListener hooks — kept empty intentionally.
+  /// macOS: BOTH clicks pop the context menu, on the RELEASE.
+  ///
+  /// Unlike Windows NotifyIcon (whose menu the OS shows on demand), an
+  /// NSStatusItem only opens a menu when one is attached to the item, and
+  /// tray_manager's `setContextMenu` merely STORES the menu — it is attached
+  /// for the duration of a `popUpContextMenu` call (and detached again on
+  /// `menuDidClose`). So without this call the macOS tray icon is inert: the
+  /// menu never opens and the 「打开聊天/文件/设置」 entries — the whole way
+  /// back to a window hidden by ✕ — are unreachable.
+  ///
+  /// The release hook is the one that works: popping while the button is
+  /// still held lets the pending mouse-up dismiss the menu that just opened
+  /// (the icon appears to do nothing).
+  void _popMenu() {
+    trayManager.popUpContextMenu().catchError((Object _) {
+      // Headless / menu not built yet — ignore.
+    });
+  }
+
   @override
   void onTrayIconMouseDown() {}
 
   @override
-  void onTrayIconMouseUp() {}
+  void onTrayIconMouseUp() => _popMenu();
 
   @override
   void onTrayIconRightMouseDown() {}
 
   @override
-  void onTrayIconRightMouseUp() {}
+  void onTrayIconRightMouseUp() => _popMenu();
 
   // ── Internal ───────────────────────────────────────────────────────────
 

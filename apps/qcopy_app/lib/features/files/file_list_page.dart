@@ -1,15 +1,18 @@
 // 方案 B (2026-11): Desktop file page — 「专业紧凑列表」.
 //
 // Layout (desktop / tablet bands, rail mounted):
-//   ┌──────────────┬──────────────────────────────┬───────────────┐
-//   │ 分类侧栏      │ 工具条（搜索/筛选/排序/视图） │ 详情 / 预览栏 │
-//   │ 全部内容 128 │ 名称 | 类型 | 大小 | 时间     │ 缩略图（浅底）│
-//   │ 图片      75 │ …                            │ 元信息        │
-//   │ 文本      41 │                              │ 复制 / 打开   │
-//   │ 文件      12 ├──────────────────────────────┤               │
-//   │ 已收藏     3 │ 状态栏：N 项 · 已选 M 项      │               │
-//   │ 设备卡 + 同步│                              │               │
-//   └──────────────┴──────────────────────────────┴───────────────┘
+//   ┌──────────────────────────────┬───────────────┐
+//   │ 工具条（搜索/筛选/排序/视图） │ 详情 / 预览栏 │
+//   │ 名称 | 类型 | 大小 | 时间     │ 缩略图（浅底）│
+//   │ …                            │ 元信息        │
+//   │                              │ 复制 / 打开   │
+//   ├──────────────────────────────┤               │
+//   │ 状态栏：N 项 · 已选 M 项      │               │
+//   └──────────────────────────────┴───────────────┘
+//
+// The content categories (全部内容 / 图片 / 文本 / 文件 / 已收藏) are the
+// shell rail's sub-items under the 文件 tab — see ShellFileCategories; the
+// page renders no sidebar column of its own any more.
 //
 // The phone band (compact, no shell rail) keeps the legacy single-column
 // list verbatim — zero regression (AC5).
@@ -25,6 +28,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert' show utf8;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -35,6 +39,7 @@ import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/domain/usecases/open_clip.dart' show OpenClip;
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show
         bubblePreviewProvider,
@@ -42,7 +47,6 @@ import 'package:qcopy_app/features/assistant/assistant_providers.dart'
         mobileDownloadServiceProvider,
         previewBytesProvider;
 import 'package:qcopy_app/features/files/widgets/file_status_badge.dart';
-import 'package:qcopy_app/features/files/widgets/file_category_sidebar.dart';
 import 'package:qcopy_app/features/files/widgets/file_grid_view.dart';
 import 'package:qcopy_app/features/files/widgets/file_preview_pane.dart';
 import 'package:qcopy_app/features/files/widgets/file_row_meta.dart';
@@ -265,11 +269,6 @@ class _FileListPageState extends ConsumerState<FileListPage>
     _setCursor(-1);
   }
 
-  void _setCategory(FileCategoryNav category) {
-    ref.read(fileListNotifierProvider.notifier).setCategory(category);
-    _setCursor(-1);
-  }
-
   void _setSort(FileSortMode sort) {
     ref.read(fileListNotifierProvider.notifier).setSort(sort);
     _setCursor(-1);
@@ -296,6 +295,12 @@ class _FileListPageState extends ConsumerState<FileListPage>
         _ensureVisible(item.dedupHash, index);
       });
     }
+  }
+
+  /// 预览栏翻页：把光标与选中一起移到筛选结果里的另一行，列表跟着滚过去。
+  void _jumpToRow(RecentItem item) {
+    _setCursor(_visibleItems.indexWhere((i) => i.dedupHash == item.dedupHash));
+    _selectItem(item);
   }
 
   /// Row tap: selects instantly; a second tap on the same row opens it.
@@ -664,7 +669,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
   }
 
   // ---------------------------------------------------------------------
-  // 方案 B workbench: sidebar · list/grid · docked detail pane
+  // 方案 B workbench: list/grid · docked detail pane
   // ---------------------------------------------------------------------
 
   Widget _buildWorkbench(
@@ -678,11 +683,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final showSidebar = width >= QCopyFilePalette.sidebarBreakpoint;
-        final showPane = width >= QCopyFilePalette.previewPaneBreakpoint;
-        final listWidth = width -
-            (showSidebar ? QCopyFilePalette.sidebarWidth : 0) -
-            (showPane ? QCopyFilePalette.previewPaneWidth : 0);
+        final paneWidth = QCopyFilePalette.previewPaneWidthFor(width);
+        final showPane = paneWidth > 0;
+        final listWidth = width - paneWidth;
         _listWidth = listWidth;
 
         // 方案 B: the notification-jump target becomes the selection the
@@ -690,6 +693,17 @@ class _FileListPageState extends ConsumerState<FileListPage>
         _scheduleInitialFocus(state);
 
         final selected = _selectedItem(state);
+        // 预览栏的左右翻页走「当前筛选结果里的图片序列」——与全屏查看器的
+        // 相册同一条规则：首张不给左按钮，末张不给右按钮。
+        final pictures = _picturesOf(items);
+        final pictureAt = selected == null
+            ? -1
+            : pictures.indexWhere((i) => i.dedupHash == selected.dedupHash);
+        final previousPicture = pictureAt > 0 ? pictures[pictureAt - 1] : null;
+        final nextPicture =
+            pictureAt >= 0 && pictureAt < pictures.length - 1
+                ? pictures[pictureAt + 1]
+                : null;
         final isGrid = state.view == FileViewMode.grid;
         final content = isGrid
             ? FileGridView(
@@ -718,15 +732,6 @@ class _FileListPageState extends ConsumerState<FileListPage>
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showSidebar)
-              FileCategorySidebar(
-                counts: {
-                  for (final category in FileCategoryNav.navOrder)
-                    category: state.countFor(category),
-                },
-                selected: state.category,
-                onSelected: _setCategory,
-              ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -749,7 +754,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
                 color: scheme.outlineVariant,
               ),
               SizedBox(
-                width: QCopyFilePalette.previewPaneWidth,
+                width: paneWidth,
                 child: selected == null
                     ? const FilePreviewEmpty()
                     : FilePreviewPane(
@@ -768,6 +773,12 @@ class _FileListPageState extends ConsumerState<FileListPage>
                           onDelete: () => unawaited(_deleteItem(selected)),
                         ),
                         onClose: _clearSelection,
+                        onShowPrevious: previousPicture == null
+                            ? null
+                            : () => _jumpToRow(previousPicture),
+                        onShowNext: nextPicture == null
+                            ? null
+                            : () => _jumpToRow(nextPicture),
                       ),
               ),
             ],
@@ -832,6 +843,13 @@ class _FileListPageState extends ConsumerState<FileListPage>
   /// Menu/pane 下载: a downloaded blob offers the save dialog; an
   /// un-downloaded one starts the (already visible) transfer.
   Future<void> _downloadOrSaveAs(RecentItem item) async {
+    // A text clip has no transfer to wait for — its body is already local, so
+    // the dialog opens straight away. The old branch queued a download that
+    // could only fail, which is what made 另存为 look dead.
+    if (item.type == ClipItemType.text) {
+      await _offerSaveAs(item);
+      return;
+    }
     final dlState = ref
             .read(fileListNotifierProvider)
             .valueOrNull
@@ -875,18 +893,29 @@ class _FileListPageState extends ConsumerState<FileListPage>
     }
   }
 
-  /// Offers a freshly downloaded blob through the system save dialog; a
-  /// cancel keeps the cache copy (tap-open still works).
+  /// Offers the item through the system save dialog: a downloaded blob is
+  /// copied from the cache, a text clip is first written out of its payload
+  /// (it has no cache entry to copy, so the dialog would otherwise be handed a
+  /// path that does not exist). A cancel keeps whatever was there.
   Future<void> _offerSaveAs(RecentItem item) async {
-    final path =
-        await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
-    if (!mounted) return;
     final label = clipDisplayLabel(item);
-    final name = label.isEmpty ? item.dedupHash : label;
+    // A text clip's display label IS its body — offering the whole snippet as
+    // the suggested file name would bury the dialog's field.
+    final name = item.type == ClipItemType.text
+        ? _textClipFilename(item)
+        : (label.isEmpty ? item.dedupHash : label);
+    final sourcePath = item.type == ClipItemType.text
+        ? await ref.read(openClipProvider).materialiseBytes(
+              utf8.encode(item.payload ?? ''),
+              filename: _textClipFilename(item),
+              folder: item.dedupHash,
+            )
+        : await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
+    if (!mounted) return;
     try {
       final saved = await ref
           .read(filePickerProvider)
-          .saveFileAs(fileName: name, sourcePath: path);
+          .saveFileAs(fileName: name, sourcePath: sourcePath);
       if (saved != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -907,11 +936,28 @@ class _FileListPageState extends ConsumerState<FileListPage>
   }
 
   /// Opens the tapped item (需求 5/6, 2026-10): pictures go to the fullscreen
-  /// viewer; other files open from the download cache — a cache miss starts
-  /// the transfer and the open fires by itself when the bytes land.
+  /// viewer; text clips write their payload out under a real filename and let
+  /// the OS resolve an editor; other files open from the download cache — a
+  /// cache miss starts the transfer and the open fires by itself when the
+  /// bytes land.
   Future<void> _openItem(RecentItem item) async {
     if (isImageShapedClip(item)) {
       await _showFileImageViewer(item);
+      return;
+    }
+    if (item.type == ClipItemType.text) {
+      // A text clip has NO blob to fetch — its content is the payload. Sending
+      // it down the download path was silent death: the hub has no record for
+      // a text dedupHash, the transfer failed, and the waiter just gave up.
+      final bytes = utf8.encode(item.payload ?? '');
+      if (bytes.isEmpty) return;
+      final ok = await ref.read(openClipProvider).openBytes(
+            bytes,
+            filename: _textClipFilename(item),
+          );
+      if (!ok && mounted) {
+        _showSnack(AppLocalizations.of(context)!.openFailedSnackbar);
+      }
       return;
     }
     final store = ref.read(downloadCacheStoreProvider);
@@ -924,6 +970,19 @@ class _FileListPageState extends ConsumerState<FileListPage>
     }
     // Cache miss: download, then open on arrival (single tap).
     unawaited(_downloadThenOpen(item, clipDisplayLabel(item)));
+  }
+
+  /// The on-disk name of a text clip: its first body line as the basename,
+  /// plus an extension — the OS resolves the viewer by suffix, and a clipboard
+  /// snippet carries none.
+  static String _textClipFilename(RecentItem item) {
+    final firstLine = (item.payload ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+    final base = OpenClip.sanitizeFilename(
+        firstLine.length > 60 ? firstLine.substring(0, 60) : firstLine);
+    return RegExp(r'\.[A-Za-z0-9]{1,5}$').hasMatch(base) ? base : '$base.txt';
   }
 
   /// 需求 4/5: the fullscreen gallery over the current filter result, opening
@@ -948,14 +1007,18 @@ class _FileListPageState extends ConsumerState<FileListPage>
   /// The gallery a picture opens on: every picture of the CURRENT filter
   /// result, falling back to the tapped one when the list has nothing yet.
   List<RecentItem> _imageGalleryOf(RecentItem item) {
-    final visible =
-        ref.read(fileListNotifierProvider).valueOrNull?.visibleItems ??
-            const <RecentItem>[];
-    final images = [
-      for (final picture in visible) if (isImageShapedClip(picture)) picture,
-    ];
+    final images = _picturesOf(
+      ref.read(fileListNotifierProvider).valueOrNull?.visibleItems ??
+          const <RecentItem>[],
+    );
     return images.isEmpty ? <RecentItem>[item] : images;
   }
+
+  /// The pictures of [items], in list order — the one run the pane's paging
+  /// chevrons and the fullscreen gallery both walk (同一条筛选结果)。
+  static List<RecentItem> _picturesOf(List<RecentItem> items) => [
+        for (final item in items) if (isImageShapedClip(item)) item,
+      ];
 
   /// OS-handler open with the honest 「无法打开该文件」 snackbar (never
   /// silently ignored — the row looks identical either way otherwise).

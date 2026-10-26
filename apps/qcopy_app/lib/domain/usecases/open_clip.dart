@@ -36,9 +36,22 @@ class OpenClip {
   /// Opens a clip from in-memory bytes (image previews, inline payloads).
   Future<bool> openBytes(List<int> bytes, {required String filename}) async {
     if (bytes.isEmpty) return false;
-    final file = await _fileFor(filename);
+    final path = await materialiseBytes(bytes, filename: filename);
+    return _launch(path, filename, bytes.length);
+  }
+
+  /// Writes [bytes] under [filename] and returns the on-disk path.
+  ///
+  /// The standalone step the save-as flow needs: a clip whose content lives in
+  /// its payload (a text clip — no blob was ever downloaded) still has to
+  /// become a real file before the system save dialog can copy it.
+  Future<String> materialiseBytes(List<int> bytes, {
+    required String filename,
+    String? folder,
+  }) async {
+    final file = await _fileFor(filename, folder: folder);
     await file.writeAsBytes(bytes, flush: true);
-    return _launch(file.path, filename, bytes.length);
+    return file.path;
   }
 
   /// Opens a clip already on disk (a completed download) under its real name.

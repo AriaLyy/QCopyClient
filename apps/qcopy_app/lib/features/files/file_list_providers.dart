@@ -421,6 +421,17 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     return meta?.storageKey ?? dedupHash;
   }
 
+  /// Whether [dedupHash] names a clip whose content rides in the payload (a
+  /// text clip) — such a clip has no hub blob, so a transfer is meaningless.
+  bool _isInlineClip(String dedupHash) {
+    final current = state.valueOrNull;
+    if (current == null) return false;
+    for (final item in current.items) {
+      if (item.dedupHash == dedupHash) return item.type == ClipItemType.text;
+    }
+    return false;
+  }
+
   /// The blob size declared by the clip metadata for [dedupHash], used as
   /// the download's independent upper bound (null = payload carries no size).
   int? _declaredSizeFor(String dedupHash) {
@@ -449,6 +460,11 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     if (dlState.status == DownloadStatus.downloaded) return;
     if (dlState.status == DownloadStatus.downloading) return;
     if (dlState.status == DownloadStatus.queued) return;
+
+    // A text clip travels inline (its payload IS the content) — the hub holds
+    // no blob under its dedupHash, so a transfer could only ever fail, and the
+    // failed badge then rendered on a clip that is fully local already.
+    if (_isInlineClip(dedupHash)) return;
 
     // Resolve storage key.
     final storageKey = _storageKeyFor(dedupHash);

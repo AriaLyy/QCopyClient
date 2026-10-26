@@ -1194,9 +1194,9 @@
   "@settingsMinimizeToTray": {
     "description": "Section title for the close-hides-to-tray toggle (desktop)."
   },
-  "settingsMinimizeToTrayHintOn": "✕ hides to the tray; double-click to restore",
+  "settingsMinimizeToTrayHintOn": "✕ hides to the tray; restore it from the tray icon",
   "@settingsMinimizeToTrayHintOn": {
-    "description": "Row hint while the close-to-tray switch is ON — states what the ✕ button does right now."
+    "description": "Row hint while the close-to-tray switch is ON — states what the ✕ button does right now. Wording stays platform-neutral: Windows restores with a tray double-click, macOS with a menu-bar click (or the Dock icon)."
   },
   "settingsMinimizeToTrayHintOff": "✕ quits the app",
   "@settingsMinimizeToTrayHintOff": {
@@ -2054,10 +2054,6 @@
   "sensitiveMarker": "Sensitive · not uploaded",
   "@sensitiveMarker": {
     "description": "Marker shown on items held back from the hub by sensitive-content rules."
-  },
-  "fileNavSectionTitle": "Content",
-  "@fileNavSectionTitle": {
-    "description": "Header of the file page's category sidebar."
   },
   "fileNavAll": "All content",
   "@fileNavAll": {

@@ -2,8 +2,9 @@
 ///
 /// Three orthogonal knobs the desktop/tablet file page owns:
 ///
-///   * [FileCategoryNav] — which slice of the clip ledger the sidebar
-///     narrows the list to (全部内容 / 图片 / 文本 / 文件 / 已收藏);
+///   * [FileCategoryNav] — which slice of the clip ledger the rail's
+///     文件 sub-items narrow the list to (全部内容 / 图片 / 文本 / 文件 /
+///     已收藏);
 ///   * [FileSortMode]    — the order of the list (最新 / 最旧 / 大小);
 ///   * [FileViewMode]    — the middle pane's shape (列表 / 网格).
 ///
@@ -12,7 +13,7 @@
 /// assert the option sets without a widget harness.
 library;
 
-/// The content categories of the file page's sidebar.
+/// The content categories of the file page (the rail's 文件 sub-items).
 ///
 /// The taxonomy is by CLIP SHAPE (what the row renders as), not by the
 /// file-kind taxonomy ([FileClipKind]): 图片 covers image clips and
@@ -34,7 +35,7 @@ enum FileCategoryNav {
   /// Pinned clips (the 收藏 flag is the pin flag — one concept, one word).
   favorite;
 
-  /// Stable order the sidebar renders the categories in.
+  /// Stable order the rail renders the categories in.
   static const List<FileCategoryNav> navOrder = [
     FileCategoryNav.all,
     FileCategoryNav.image,

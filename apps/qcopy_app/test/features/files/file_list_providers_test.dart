@@ -253,6 +253,37 @@ void main() {
   // -----------------------------------------------------------------------
 
   group('FileListNotifier (AC-T24-3: cache)', () {
+    test('startDownload on a text clip is a no-op — its body IS the payload, '
+        'so the hub has no blob and a transfer could only fail', () async {
+      final store = _FakeLocalStore([
+        const RecentItem(
+          dedupHash: 't1',
+          type: ClipItemType.text,
+          payload: 'hello',
+          serverTs: 1,
+          clientTs: 1,
+        ),
+      ]);
+      final dl = _FakeDownloadService();
+      final c = _container(store: store, downloader: dl);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      await _read(c);
+
+      notifier.startDownload('t1');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(dl.calls, isEmpty);
+      expect(
+        c.read(fileListNotifierProvider)
+            .requireValue
+            .downloadStateFor('t1')
+            .status,
+        DownloadStatus.notDownloaded,
+      );
+    });
+
     test('startDownload on already-downloaded item is a no-op', () async {
       final store = _FakeLocalStore([_fileLarge(hash: 'f1')]);
       final dl = _FakeDownloadService();

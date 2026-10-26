@@ -629,6 +629,9 @@ abstract final class QCopyShellDimens {
   /// Height of one rail nav item (chat / files / settings).
   static const double railNavItemHeight = 36;
 
+  /// Height of one file-category sub-item under the 文件 tab.
+  static const double railSubItemHeight = 30;
+
   /// Summary-panel height as a fraction of the window (desktop band).
   static const double panelHeightRatio = 0.58;
 

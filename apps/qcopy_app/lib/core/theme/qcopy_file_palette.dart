@@ -72,17 +72,30 @@ abstract final class QCopyFilePalette {
   /// Width of the leading accent bar on the selected row (方案 B: 2px).
   static const double selectionBarWidth = 2;
 
-  /// Width of the file page's own category sidebar.
-  static const double sidebarWidth = 176;
+  /// Width of the docked preview / detail pane (2026-11: 480 — the picture
+  /// preview needed twice the 方案 B column).
+  static const double previewPaneWidth = 480;
 
-  /// Width of the docked preview / detail pane (方案 B: 220–260).
-  static const double previewPaneWidth = 240;
+  /// Fallback column on a page too narrow to spare 480 from the list.
+  static const double previewPaneCompactWidth = 240;
 
-  /// Page width at or above which the sidebar is rendered.
-  static const double sidebarBreakpoint = 720;
+  /// Smallest width the list may keep while a pane is docked.
+  static const double previewPaneMinListWidth = 360;
 
   /// Page width at or above which the preview pane is docked.
   static const double previewPaneBreakpoint = 640;
+
+  /// Docked pane width for a page of [pageWidth] — 0 renders no pane.
+  ///
+  /// The 480 column only when the list still clears [previewPaneMinListWidth]
+  /// without it; the 240 compact column above the docking breakpoint.
+  static double previewPaneWidthFor(double pageWidth) {
+    if (pageWidth < previewPaneBreakpoint) return 0;
+    if (pageWidth - previewPaneWidth >= previewPaneMinListWidth) {
+      return previewPaneWidth;
+    }
+    return previewPaneCompactWidth;
+  }
 
   /// List width below which the 类型 column is dropped (the name cell needs
   /// the room more than a redundant type label).
@@ -93,12 +106,6 @@ abstract final class QCopyFilePalette {
 
   /// Height of one table row.
   static const double rowHeight = 40;
-
-  /// Height of one sidebar category row (the 2px bar matches it).
-  static const double sidebarRowHeight = 32;
-
-  /// Diameter of the sync dot on the sidebar's device card.
-  static const double sidebarDotSize = 7;
 
   /// Maximum card width of the grid view.
   static const double gridCardMaxWidth = 150;

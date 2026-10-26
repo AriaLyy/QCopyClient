@@ -10,7 +10,8 @@
 ///    with the desktop platform arms from `desktop_providers`).
 library;
 
-import 'dart:io' show Platform;
+import 'dart:async' show unawaited;
+import 'dart:io' show Platform, exit;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,9 +79,13 @@ Future<void> _initDesktopWindow() async {
     await windowManager.setTitle('QCopy');
     await windowManager.setPreventClose(true);
     windowManager.addListener(_ResidentWindowListener());
+    // Read the flag back from the NATIVE side: a preventClose that never
+    // reached the window delegate is exactly 「✕ quits the resident app」, and
+    // the Dart-side call alone cannot tell those two apart.
+    final nativePreventClose = await windowManager.isPreventClose();
     logPipeline('boot',
         'window manager ready (close hides to tray='
-        '${minimizeToTraySetting.value})');
+        '${minimizeToTraySetting.value} nativePreventClose=$nativePreventClose)');
   } catch (e, st) {
     // Headless / unsupported environment — skip window setup.
     logPipelineError('boot.window', e, st);
@@ -118,11 +123,16 @@ Future<void> _initDesktopNotifier() async {
 class _ResidentWindowListener implements WindowListener {
   @override
   void onWindowClose() {
+    logPipeline('window.close',
+        'resident listener fired (hide=${minimizeToTraySetting.value})');
     if (minimizeToTraySetting.value) {
       windowManager.hide();
     } else {
-      // Destroying the last window ends the Flutter run loop (real quit).
-      windowManager.destroy();
+      // 「✕ 真的退出」: destroy, then leave deliberately. The macOS runner
+      // answers applicationShouldTerminateAfterLastWindowClosed with false —
+      // that is what lets the RESIDENT path survive ✕ at all — so closing the
+      // last window no longer ends the process on its own.
+      unawaited(windowManager.destroy().whenComplete(() => exit(0)));
     }
   }
 

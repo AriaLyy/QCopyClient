@@ -95,7 +95,7 @@ void main() {
 
     // 开启态：副标题最多两行，不会把开关挤走位置（测试字体里 CJK 宽度失真，
     // 单行断言没有意义，卡的是换行上限）。
-    final hint = find.text('点 × 收进托盘，双击图标找回');
+    final hint = find.text('点 × 收进托盘，从托盘图标找回');
     expect(hint, findsOneWidget);
     expect(tester.getSize(hint).height, lessThan(44));
 

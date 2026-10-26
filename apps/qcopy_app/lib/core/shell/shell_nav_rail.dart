@@ -3,7 +3,9 @@
 /// Top-to-bottom: brand row (logo + QCopy + connection dot) → top search
 /// field (opens the same SmartDialog search panel as the assistant AppBar,
 /// with a `Ctrl K` badge) → chat / files tabs (with the 3px leading selection
-/// bar) → the pairing card → pinned-bottom settings tab + sync status line.
+/// bar; the files tab carries the five file-category sub-items on the files
+/// route, expanded bands) → the pairing card → pinned-bottom settings tab +
+/// sync status line.
 ///
 /// Tab switching is a ROUTE operation: `pushNamedAndRemoveUntil(target,
 /// (r) => r.isFirst)` — pop back to the startup gate, then push the
@@ -32,6 +34,7 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
+import 'package:qcopy_app/core/shell/shell_file_categories.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_pairing_card.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart';
@@ -167,6 +170,11 @@ class ShellNavRail extends ConsumerWidget {
                     selectedIcon: Icons.folder,
                     onTap: () => _selectTab(ShellTab.files),
                   ),
+                  // 2026-10: the file page's category column lives here as
+                  // sub-items of the 文件 tab — expanded bands, files route
+                  // only (the icon rail collapses them with the rest).
+                  if (selected == ShellTab.files && !_collapsed)
+                    const ShellFileCategories(),
                   const Spacer(),
                   if (!_collapsed) ...[
                     const ShellPairingCard(),

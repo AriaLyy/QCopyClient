@@ -24,7 +24,9 @@ import 'package:qcopy_app/core/di/platform_providers.dart'
     show clipboardProvider, filePickerProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/router/app.dart' show ShellRouteTracker;
+import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_scaffold.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer_overlay.dart';
@@ -88,6 +90,7 @@ class _FakeLocalStore implements LocalStore {
 
 class _RecordingPicker implements FilePickerService {
   final List<String> askedFor = [];
+  final List<String> askedFrom = [];
 
   @override
   Future<List<PickedFile>> pickMultiple() async => const [];
@@ -101,6 +104,7 @@ class _RecordingPicker implements FilePickerService {
     required String sourcePath,
   }) async {
     askedFor.add(fileName);
+    askedFrom.add(sourcePath);
     return null;
   }
 }
@@ -277,11 +281,48 @@ Widget _wholeShellApp({
   );
 }
 
+/// Rail + page side by side with the files route pinned as the top route —
+/// the harness for the 文件 tab's category sub-items (2026-10: the file
+/// page's sidebar column moved into the rail).
+Widget _railPageApp({
+  required Widget child,
+  required List<Override> overrides,
+}) {
+  final routeListenable = ValueNotifier<String?>(Routes.files);
+  addTearDown(routeListenable.dispose);
+  return ProviderScope(
+    overrides: overrides,
+    child: MaterialApp(
+      theme: QCopyTheme.lightTheme,
+      localizationsDelegates: _delegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: QCopyShellScope(
+        mode: QCopyShellMode.desktop,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ShellNavRail(
+              mode: QCopyShellMode.desktop,
+              routeListenable: routeListenable,
+              topRouteName: () => Routes.files,
+              navigatorKey: GlobalKey<NavigatorState>(),
+              width: QCopyShellDimens.railDesktopWidth,
+            ),
+            const VerticalDivider(width: 1, thickness: 1),
+            Expanded(child: child),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 List<Override> _baseOverrides({
   required LocalStore store,
   required DownloadCacheStore cache,
   FileDownloadService? download,
   _RecordingOpener? opener,
+  _RecordingPicker? picker,
   Uint8List? viewerBytes,
   _FakeClipboard? clipboard,
 }) {
@@ -296,7 +337,7 @@ List<Override> _baseOverrides({
     downloadCacheStoreProvider.overrideWithValue(cache),
     imagePreviewStoreProvider.overrideWithValue(_previewStore()),
     mobileDownloadServiceProvider.overrideWithValue(FakeMobileDownloadService()),
-    filePickerProvider.overrideWithValue(_RecordingPicker()),
+    filePickerProvider.overrideWithValue(picker ?? _RecordingPicker()),
     fileOpenerProvider.overrideWithValue(openRecorder),
     openClipProvider.overrideWithValue(
       OpenClip(opener: openRecorder, resolveBaseDir: () async => openDir),
@@ -326,6 +367,29 @@ void _phoneViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+}
+
+/// The name the docked detail pane is showing (it renders the filename
+/// twice: the header and the 名称 meta row).
+bool paneShows(WidgetTester tester, String name) => find
+    .descendant(
+      of: find.byKey(const Key('file_preview_pane')),
+      matching: find.text(name),
+    )
+    .evaluate()
+    .isNotEmpty;
+
+/// The rendered row order (the table's name cells, top to bottom).
+List<String> rowNames(WidgetTester tester, List<String> candidates) {
+  final rows = <(double, String)>[];
+  for (final name in candidates) {
+    final found = find.text(name);
+    if (found.evaluate().isEmpty) continue;
+    rows.add((tester.getTopLeft(found.first).dy, name));
+  }
+  // NUMERIC sort on y — a lexicographic one would put row 10 above row 2.
+  rows.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final row in rows) row.$2];
 }
 
 /// Two async hops clear before a picture is on screen in the viewer: the
@@ -570,9 +634,12 @@ void main() {
     expect(find.byKey(const Key('file_preview_scrim')), findsNothing);
     expect(tester.getRect(find.byType(FileTable)).width,
         closeTo(listBefore.width, 1));
+    // 2026-11: the 480 column only docks when the list still clears its
+    // 360px minimum without it — this page does not, so the compact 240
+    // column takes over.
     expect(
       tester.getRect(find.byKey(const Key('file_preview_pane'))).width,
-      closeTo(QCopyFilePalette.previewPaneWidth, 1),
+      closeTo(QCopyFilePalette.previewPaneCompactWidth, 1),
     );
   });
 
@@ -795,6 +862,86 @@ void main() {
   });
 
   // =========================================================================
+  // 2026-10-26 — 文本剪贴没有 blob：打开 / 另存为 必须走 payload，
+  // 而不是那条注定失败的下载链（点了没反应 + 假「下载失败」状态）。
+  // =========================================================================
+
+  testWidgets('打开 on a text clip writes the body out and opens it',
+      (tester) async {
+    const body = 'hello 世界\nsecond line';
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    final opener = _RecordingOpener();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([_text('t1', body)]),
+        cache: cache,
+        opener: opener,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file_row_t1')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('file_preview_open')));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pumpAndSettle();
+
+    // The first body line is the basename; the .txt suffix is what lets the
+    // OS resolve a text editor.
+    expect(opener.opened, hasLength(1));
+    expect(opener.opened.single, endsWith('hello 世界.txt'));
+    expect(File(opener.opened.single).readAsStringSync(), body);
+  });
+
+  testWidgets('另存为 on a text clip offers a short name and a real source',
+      (tester) async {
+    const body = 'play 事件:播放同目录事件音频(audio_event_play.mp3)\n备注';
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    final picker = _RecordingPicker();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([_text('t1', body)]),
+        cache: cache,
+        picker: picker,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file_row_t1')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('file_preview_download')));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pumpAndSettle();
+
+    // A text clip's display label IS its body — the dialog must be offered a
+    // name, not the whole snippet.
+    expect(picker.askedFor, hasLength(1));
+    final offered = picker.askedFor.single;
+    expect(offered, endsWith('.txt'));
+    expect(offered, contains('play 事件'));
+    expect(offered, isNot(contains('\n')));
+    expect(offered.length, lessThan(80));
+    // The source the copy reads from exists and carries the body — the cache
+    // path this flow used to hand over never did.
+    // The source the copy reads from exists and carries the body — the cache
+    // path this flow used to hand over never did. Sync reads only: an awaited
+    // IO future never completes inside the fake-async zone.
+    final source = File(picker.askedFrom.single);
+    expect(source.existsSync(), isTrue);
+    expect(source.readAsStringSync(), body);
+  });
+
+  // =========================================================================
   // 方案 B (2026-11) — 详情/预览栏是常驻右栏，不是覆盖式弹窗
   //
   // 侧栏（分类）+ 列表 + 右栏（详情）三段并排：列表宽度不再随选中变化，也
@@ -826,8 +973,8 @@ void main() {
 
     // The rail is mounted (the real shell) — the page sits beside it.
     expect(find.byKey(const Key('shell_brand_row')), findsOneWidget);
-    expect(find.byKey(const Key('file_category_sidebar')), findsOneWidget,
-        reason: '方案 B: the page owns a category sidebar of its own');
+    expect(find.byKey(const Key('file_category_sidebar')), findsNothing,
+        reason: '2026-10: the category column moved into the rail');
     final listBefore = tester.getRect(find.byType(FileTable));
 
     await tester.tap(find.byKey(const Key('file_row_img2')));
@@ -883,6 +1030,157 @@ void main() {
       tester.getRect(find.byKey(const Key('file_preview_pane'))).width,
       closeTo(QCopyFilePalette.previewPaneWidth, 1),
     );
+  });
+
+  // =========================================================================
+  // 2026-11 — 预览栏加宽到 480，图片可在栏内左右翻页
+  // =========================================================================
+
+  testWidgets('the detail pane docks at the 480 column on a wide page',
+      (tester) async {
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _fileItem(hash: 'f1', filename: 'alpha.pdf', mime: 'application/pdf'),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file_row_f1')));
+    await tester.pumpAndSettle();
+
+    final pane = tester.getRect(find.byKey(const Key('file_preview_pane')));
+    expect(pane.width, closeTo(480, 1),
+        reason: '2026-11: the pane doubled from 240 to 480');
+    // The list still keeps a usable width next to it.
+    expect(tester.getRect(find.byType(FileTable)).width,
+        greaterThanOrEqualTo(QCopyFilePalette.previewPaneMinListWidth));
+  });
+
+  testWidgets('a picture pages inside the pane; the ends hide their chevron',
+      (tester) async {
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _image('i1', 'one.png', serverTs: 1000),
+          _image('i2', 'two.png', serverTs: 2000),
+          _image('i3', 'three.png', serverTs: 3000),
+          _text('t1', 'a note', serverTs: 2500),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    // Newest first: the picture run is i3 → i2 → i1 (the text clip is not
+    // part of it, so it never becomes a page stop).
+    Future<void> select(String hash) async {
+      await tester.tap(find.byKey(Key('file_row_$hash')));
+      await tester.pumpAndSettle();
+    }
+
+    await select('i3');
+    expect(find.byKey(const Key('file_preview_prev')), findsNothing,
+        reason: '第一张：左按钮隐藏');
+    expect(find.byKey(const Key('file_preview_next')), findsOneWidget);
+
+    await select('i2');
+    expect(find.byKey(const Key('file_preview_prev')), findsOneWidget);
+    expect(find.byKey(const Key('file_preview_next')), findsOneWidget);
+
+    await select('i1');
+    expect(find.byKey(const Key('file_preview_prev')), findsOneWidget);
+    expect(find.byKey(const Key('file_preview_next')), findsNothing,
+        reason: '最后一张：右按钮隐藏');
+
+    // A text clip is not a picture — no paging chrome at all.
+    await select('t1');
+    expect(find.byKey(const Key('file_preview_prev')), findsNothing);
+    expect(find.byKey(const Key('file_preview_next')), findsNothing);
+  });
+
+  testWidgets('the pane chevrons step through the filtered pictures',
+      (tester) async {
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _image('i1', 'one.png', serverTs: 1000),
+          _image('i2', 'two.png', serverTs: 2000),
+          _image('i3', 'three.png', serverTs: 3000),
+          _text('t1', 'a note', serverTs: 2500),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file_row_i3')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file_preview_next')));
+    await tester.pumpAndSettle();
+    expect(paneShows(tester, 'two.png'), isTrue,
+        reason: '下一张跳过文本剪贴，落在图片序列里的下一条');
+
+    await tester.tap(find.byKey(const Key('file_preview_next')));
+    await tester.pumpAndSettle();
+    expect(paneShows(tester, 'one.png'), isTrue);
+    expect(find.byKey(const Key('file_preview_next')), findsNothing,
+        reason: '走到最后一张后右按钮收起');
+
+    await tester.tap(find.byKey(const Key('file_preview_prev')));
+    await tester.pumpAndSettle();
+    expect(paneShows(tester, 'two.png'), isTrue);
+  });
+
+  testWidgets('a text clip previews its body in the detail pane',
+      (tester) async {
+    const body = '移除 initState 的 setAudioContext 后, 非 mixin 的播放器 '
+        'getter 的延迟重建副作用会在后台事件中凭空跑起来';
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _text('t1', body, serverTs: 2000),
+          _fileItem(hash: 'f1', filename: 'alpha.pdf', mime: 'application/pdf'),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('file_row_f1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file_preview_text')), findsNothing,
+        reason: 'a file clip keeps the type block — it has no local body');
+
+    await tester.tap(find.byKey(const Key('file_row_t1')));
+    await tester.pumpAndSettle();
+    final preview = find.descendant(
+      of: find.byKey(const Key('file_preview_pane')),
+      matching: find.byType(SelectableText),
+    );
+    expect(preview, findsOneWidget,
+        reason: '2026-11: the text body reads in the preview area, not just '
+            'the truncated row label');
+    expect(tester.widget<SelectableText>(preview).data, body);
   });
 
   // =========================================================================
@@ -955,38 +1253,14 @@ void main() {
   });
 
   // =========================================================================
-  // 方案 B — 分类侧栏 / 排序 / 视图切换 / 状态栏
+  // 方案 B / 2026-10 — rail 文件子分类 / 排序 / 视图切换 / 状态栏
   // =========================================================================
 
-  /// The name the docked detail pane is showing (it renders the filename
-  /// twice: the header and the 名称 meta row).
-  bool paneShows(WidgetTester tester, String name) => find
-      .descendant(
-        of: find.byKey(const Key('file_preview_pane')),
-        matching: find.text(name),
-      )
-      .evaluate()
-      .isNotEmpty;
-
-  /// The rendered row order (the table's name cells, top to bottom).
-  List<String> rowNames(WidgetTester tester, List<String> candidates) {
-    final rows = <(double, String)>[];
-    for (final name in candidates) {
-      final found = find.text(name);
-      if (found.evaluate().isEmpty) continue;
-      rows.add((tester.getTopLeft(found.first).dy, name));
-    }
-    // NUMERIC sort on y — a lexicographic one would put row 10 above row 2.
-    rows.sort((a, b) => a.$1.compareTo(b.$1));
-    return [for (final row in rows) row.$2];
-  }
-
-  testWidgets('the sidebar lists the five categories with their counts',
+  testWidgets('the rail 文件 tab lists the five categories with their counts',
       (tester) async {
     _desktopViewport(tester);
     final cache = _cacheStore();
-    await tester.pumpWidget(_shellApp(
-      mode: QCopyShellMode.desktop,
+    await tester.pumpWidget(_railPageApp(
       overrides: _baseOverrides(
         store: _FakeLocalStore([
           _fileItem(hash: 'f1', filename: 'a.pdf', mime: 'application/pdf'),
@@ -1002,7 +1276,10 @@ void main() {
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
-    expect(find.byKey(const Key('file_category_sidebar')), findsOneWidget);
+    // The page renders no sidebar column of its own any more.
+    expect(find.byKey(const Key('file_category_sidebar')), findsNothing);
+    expect(find.byKey(const Key('shell_file_categories')), findsOneWidget,
+        reason: '2026-10: the categories are sub-items of the rail 文件 tab');
     for (final label in [
       l10n.fileNavAll,
       l10n.fileNavImage,
@@ -1012,11 +1289,11 @@ void main() {
     ]) {
       expect(
         find.descendant(
-          of: find.byKey(const Key('file_category_sidebar')),
+          of: find.byKey(const Key('shell_file_categories')),
           matching: find.text(label),
         ),
         findsOneWidget,
-        reason: '方案 B: $label is one sidebar row',
+        reason: '2026-10: $label is one rail sub-item',
       );
     }
 
@@ -1043,9 +1320,10 @@ void main() {
       findsOneWidget,
     );
 
-    // The device card + sync line sit at the bottom of the sidebar.
-    expect(find.byKey(const Key('file_sidebar_device_card')), findsOneWidget);
-    expect(find.byKey(const Key('file_sidebar_sync_status')), findsOneWidget);
+    // The rail keeps its own device facts at the bottom (pairing card +
+    // sync line) — the old sidebar device card is gone with the column.
+    expect(find.byKey(const Key('file_sidebar_device_card')), findsNothing);
+    expect(find.byKey(const Key('shell_sync_status')), findsOneWidget);
 
     // Picking 图片 narrows the list to the picture.
     await tester.tap(find.byKey(const Key('file_nav_image')));

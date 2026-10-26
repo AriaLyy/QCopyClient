@@ -1,14 +1,18 @@
 /// File preview / detail pane (方案 B 「专业紧凑列表」, 2026-11).
 ///
-/// A DOCKED 240px column on the right of the file page (桌面 / 平板档) — it
-/// no longer covers the list behind a scrim, so the rows stay visible while
-/// the user reads one item's facts.
+/// A DOCKED column on the right of the file page (桌面 / 平板档; 480px when the
+/// list still keeps its minimum width, 240px on a narrow page) — it never
+/// covers the list behind a scrim, so the rows stay visible while the user
+/// reads one item's facts.
 ///
 /// Content, top to bottom:
 ///   * header      — filename + 更多 (置顶 / 隔空分享 / 删除) + 关闭
-///   * preview     — the picture (or the type block) on a LIGHT surface:
-///                   the old pane filled that area with near-black, which is
-///                   what made a picture read as a void;
+///   * preview     — the text body of a text clip, the picture, or the type
+///                   block, on a LIGHT surface: the old pane filled that area
+///                   with near-black, which is what made a picture read as a
+///                   void. Pictures get an edge chevron on each side to step
+///                   through the filtered run (null callback = that end, no
+///                   button);
 ///   * meta rows   — 名称 / 类型 / 大小 / 尺寸（图片且字节已到本地）/ 时间 /
 ///                   来源设备 / 同步状态;
 ///   * actions     — 复制 (primary) and 打开 / 另存为.
@@ -75,6 +79,8 @@ class FilePreviewPane extends ConsumerWidget {
     required this.canShareNearby,
     required this.actions,
     required this.onClose,
+    this.onShowPrevious,
+    this.onShowNext,
     super.key,
   });
 
@@ -93,6 +99,14 @@ class FilePreviewPane extends ConsumerWidget {
   /// Closes the pane (clears the selection).
   final VoidCallback onClose;
 
+  /// Steps to the previous picture; null hides the left chevron (the page
+  /// nulls it on the FIRST picture of the filtered run).
+  final VoidCallback? onShowPrevious;
+
+  /// Steps to the next picture; null hides the right chevron (the page nulls
+  /// it on the LAST picture of the filtered run).
+  final VoidCallback? onShowNext;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -109,6 +123,10 @@ class FilePreviewPane extends ConsumerWidget {
     final preview =
         bytes == null || bytes.isEmpty ? null : Uint8List.fromList(bytes);
     final dimensions = preview == null ? null : imageSizeOf(item.dedupHash, preview);
+    // A text clip carries its body in the payload (the 复制 button reads the
+    // very same field), so the preview needs no download and no seam.
+    final body = item.type == ClipItemType.text ? item.payload : null;
+    final text = (body == null || body.isEmpty) ? null : body;
 
     return Container(
       key: const Key('file_preview_pane'),
@@ -123,6 +141,9 @@ class FilePreviewPane extends ConsumerWidget {
             child: _PreviewArea(
               visual: visual,
               bytes: preview,
+              text: text,
+              onShowPrevious: onShowPrevious,
+              onShowNext: onShowNext,
             ),
           ),
           Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
@@ -241,7 +262,7 @@ class FilePreviewPane extends ConsumerWidget {
             ),
           ),
           // Overflow: the secondary command set stays one tap away without
-          // crowding the 240px column.
+          // crowding the header row.
           PopupMenuButton<String>(
             key: const Key('file_preview_more'),
             tooltip: l10n.fileListMoreActions,
@@ -422,46 +443,153 @@ class FilePreviewEmpty extends StatelessWidget {
   }
 }
 
-/// The preview visual: the picture on the pane's LIGHT surface, otherwise
-/// the big type-coloured block.
+/// The preview visual: the text body / the picture on the pane's LIGHT
+/// surface, otherwise the big type-coloured block.
+///
+/// A picture with neighbours gets an edge chevron on each side (2026-11
+/// request: step through the pictures without leaving the pane). Which
+/// callbacks arrive is the page's decision — it nulls the left one on the
+/// FIRST picture and the right one on the LAST, so an end of the run simply
+/// has no button rather than a dead one.
 class _PreviewArea extends StatelessWidget {
-  const _PreviewArea({required this.visual, required this.bytes});
+  const _PreviewArea({
+    required this.visual,
+    required this.bytes,
+    required this.text,
+    required this.onShowPrevious,
+    required this.onShowNext,
+  });
 
   final FileRowVisual visual;
   final Uint8List? bytes;
+
+  /// A text clip's body (2026-11 request: read it in the pane instead of an
+  /// icon); null for every other clip shape.
+  final String? text;
+
+  final VoidCallback? onShowPrevious;
+  final VoidCallback? onShowNext;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
     final brightness = theme.brightness;
 
     return Container(
       color: QCopyFilePalette.previewSurface(brightness),
-      padding: const EdgeInsets.all(QCopySpacing.space3),
-      alignment: Alignment.center,
-      child: bytes != null
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(QCopyRadius.md),
-              child: Image.memory(
-                bytes!,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                errorBuilder: (context, error, stack) => Icon(
-                  Icons.broken_image_outlined,
-                  size: QCopyIconSize.xl,
-                  color: scheme.onSurfaceVariant,
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(QCopySpacing.space5),
+            child: text != null
+                ? _TextPreview(key: const Key('file_preview_text'), body: text!)
+                : Center(
+                    child: bytes != null
+                        ? ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(QCopyRadius.md),
+                            child: Image.memory(
+                              bytes!,
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                              errorBuilder: (context, error, stack) => Icon(
+                                Icons.broken_image_outlined,
+                                size: QCopyIconSize.xl,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : QCopyKindChip(
+                            size: QCopyFilePalette.kindBlockSizeLarge,
+                            icon: visual.icon,
+                            color: visual.color,
+                            badge: visual.badge,
+                            glyphSize: QCopyIconSize.lg,
+                            radius: QCopyRadius.md,
+                          ),
+                  ),
+          ),
+          if (onShowPrevious != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(left: QCopySpacing.space2),
+                child: _PagerButton(
+                  key: const Key('file_preview_prev'),
+                  icon: Icons.chevron_left,
+                  tooltip: l10n.imageViewerPrevious,
+                  onTap: onShowPrevious!,
                 ),
               ),
-            )
-          : QCopyKindChip(
-              size: QCopyFilePalette.kindBlockSizeLarge,
-              icon: visual.icon,
-              color: visual.color,
-              badge: visual.badge,
-              glyphSize: QCopyIconSize.lg,
-              radius: QCopyRadius.md,
             ),
+          if (onShowNext != null)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.only(right: QCopySpacing.space2),
+                child: _PagerButton(
+                  key: const Key('file_preview_next'),
+                  icon: Icons.chevron_right,
+                  tooltip: l10n.imageViewerNext,
+                  onTap: onShowNext!,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The text-clip body: scrollable and selectable, top-aligned (centring a
+/// long body would hide where it starts).
+class _TextPreview extends StatelessWidget {
+  const _TextPreview({required this.body, super.key});
+
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      child: SelectableText(
+        body,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurface,
+          height: 1.5,
+        ),
+      ),
+    );
+  }
+}
+
+/// One picture-paging chevron floating on the preview surface.
+class _PagerButton extends StatelessWidget {
+  const _PagerButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon, size: QCopyIconSize.lg),
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
     );
   }
 }
