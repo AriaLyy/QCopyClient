@@ -17,12 +17,15 @@
 /// AC-T25-4: all user-visible strings sourced from ARB (no literals).
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
+import 'package:qcopy_app/platform/desktop/dock_icon.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show sessionEventsProvider;
@@ -58,6 +61,29 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 /// Surfaces above the Navigator (notification-tap router) drive navigation
 /// through this key; tests inject their own.
 final appNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Pops the ⌘K summon surface off the route stack.
+///
+/// The strip HIDES its window on Esc / blur / copy — hiding alone used to
+/// leave `/history` pushed, so the next Dock/reopen revealed the resident
+/// window with the panel rendered as a full page (用户 2026-10: 「历史弹窗
+/// 永远都是 paste 的样式，点 dock 进入的是聊天主页」). Popping at hide time
+/// puts the stack back on the real surface (the assistant home), and the next
+/// summon pushes a FRESH panel straight into the strip. Idempotent: it only
+/// acts when the history surface is actually on top.
+///
+/// [navigatorKey] / [topRouteName] are the app globals; tests inject their
+/// own harness.
+void dismissHistorySurface({
+  GlobalKey<NavigatorState>? navigatorKey,
+  String? Function()? topRouteName,
+}) {
+  final navigator = (navigatorKey ?? appNavigatorKey).currentState;
+  final String? Function() readTop =
+      topRouteName ?? () => shellRouteTracker.topRouteName;
+  if (navigator == null || readTop() != Routes.history) return;
+  navigator.pop();
+}
 
 /// Mirrors the shell navigator's route stack non-destructively (#7).
 ///
@@ -217,8 +243,15 @@ class QCopyApp extends ConsumerWidget {
         Routes.revoked: (_) => const RevokedPage(),
         Routes.history: (_) => HistoryPopupPage(
               // D-F03: the popup is a summon surface — closing / copying
-              // hides the window instead of leaving a blank shell behind.
-              onClose: () => windowManager.hide(),
+              // hides the window AND pops the route, so the hidden strip can
+              // never resurface as a full page (Dock reopen lands on the
+              // chat home, the summon always re-enters as the Paste strip).
+              // Everything hidden = tray-resident: the Dock icon goes too.
+              onClose: () {
+                windowManager.hide();
+                dismissHistorySurface();
+                unawaited(dockIcon.setVisible(false));
+              },
             ),
         Routes.pairingGuide: (_) => const PairingGuidePage(),
         Routes.files: (_) => const FileListPage(),
@@ -236,6 +269,7 @@ class QCopyApp extends ConsumerWidget {
           _scheduleNotificationLabelSync(context, ref);
           return WindowIntentShell(
             navigatorKey: appNavigatorKey,
+            topRouteName: () => shellRouteTracker.topRouteName,
             child: QCopyDesktopShell(
               routeListenable: shellRouteTracker,
               topRouteName: () => shellRouteTracker.topRouteName,

@@ -125,7 +125,7 @@ class FileToolbar extends StatelessWidget {
               onChanged: onSearchChanged,
               onClear: onClearSearch,
               clearTooltip: l10n.searchClear,
-              keyHint: showKeyHint ? l10n.shellSearchShortcut : null,
+              showSearchShortcut: showKeyHint,
             ),
           ),
           const SizedBox(width: QCopySpacing.space2),

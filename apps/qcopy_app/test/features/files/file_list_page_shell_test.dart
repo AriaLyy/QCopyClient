@@ -46,6 +46,8 @@ import 'package:qcopy_app/features/files/widgets/file_table.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
+    show QCopyKeyHint;
 import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -1212,15 +1214,22 @@ void main() {
         reason: 'F 预览①: 搜索与筛选同一行（.tools 单行）');
     expect(filter.left, greaterThan(search.right),
         reason: 'F 预览①: 筛选在搜索框右侧');
-    // F 预览①: the toolbar field carries the same `Ctrl K` chip as the rail.
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('file_list_toolbar')),
-        matching: find.text(l10n.shellSearchShortcut),
-      ),
-      findsOneWidget,
-      reason: 'F 预览①: .fsearch 尾部有 Ctrl K 提示',
+    // F 预览①: the toolbar field carries the same shortcut caps as the rail —
+    // and they sit INSIDE the field box (the old filled chip had no height of
+    // its own, so the decorator's 48px suffix box dropped it below the border).
+    final hint = find.descendant(
+      of: find.byKey(const Key('file_list_toolbar')),
+      matching: find.byType(QCopyKeyHint),
     );
+    expect(hint, findsOneWidget,
+        reason: 'F 预览①: .fsearch 尾部有 ⌘K / Ctrl K 键帽');
+    expect(QCopyKeyHint.searchShortcutKeys.length, 2,
+        reason: 'one cap for the modifier, one for K');
+    final hintRect = tester.getRect(hint);
+    expect(hintRect.bottom, lessThanOrEqualTo(search.bottom),
+        reason: '键帽不得溢出输入框下沿');
+    expect(hintRect.top, greaterThanOrEqualTo(search.top),
+        reason: '键帽不得溢出输入框上沿');
     // One toolbar row only — the table header starts right below it.
     expect(tester.getTopLeft(find.byType(FileTable)).dy, lessThan(80),
         reason: 'F 预览①: 工具条只有一行，表格紧跟其下');
@@ -1248,8 +1257,8 @@ void main() {
 
     expect(filter.top, greaterThanOrEqualTo(search.bottom),
         reason: 'AC5: 手机档维持搜索在上、筛选在下的旧版式');
-    expect(find.text(l10n.shellSearchShortcut), findsNothing,
-        reason: 'AC5: the desktop-only Ctrl K chip stays off the phone band');
+    expect(find.byType(QCopyKeyHint), findsNothing,
+        reason: 'AC5: the desktop-only shortcut caps stay off the phone band');
   });
 
   // =========================================================================

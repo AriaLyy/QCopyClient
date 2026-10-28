@@ -22,6 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/router/window_shell.dart'
+    show panelWindowSession;
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
@@ -88,25 +90,34 @@ class QCopyDesktopShell extends ConsumerWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              Row(
-                key: const Key('qcopy_desktop_shell'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ShellNavRail(
-                    mode: mode,
-                    routeListenable: routeListenable,
-                    topRouteName: topRouteName,
-                    navigatorKey: navigatorKey,
-                    width: railWidth,
-                  ),
-                  // Hairline divider between rail and page (fluent family).
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  Expanded(child: child),
-                ],
+              // Paste 版式 (2026-10): while the ⌘K strip owns the window, the
+              // navigator spans the FULL width — the rail would read as a
+              // foreign column inside the strip.
+              ValueListenableBuilder<bool>(
+                valueListenable: panelWindowSession.stagedNotifier,
+                builder: (context, stripStaged, _) => Row(
+                  key: const Key('qcopy_desktop_shell'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!stripStaged) ...[
+                      ShellNavRail(
+                        mode: mode,
+                        routeListenable: routeListenable,
+                        topRouteName: topRouteName,
+                        navigatorKey: navigatorKey,
+                        width: railWidth,
+                      ),
+                      // Hairline divider between rail and page (fluent
+                      // family).
+                      VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ],
+                    Expanded(child: child),
+                  ],
+                ),
               ),
               const ImageViewerOverlayLayer(),
             ],

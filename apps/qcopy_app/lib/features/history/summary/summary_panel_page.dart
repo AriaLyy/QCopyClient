@@ -20,18 +20,23 @@
 /// stages the window at 1080×760 for the panel's lifetime.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
-import 'package:qcopy_app/core/shell/shell_mode.dart';
-import 'package:qcopy_app/core/shell/shell_scope.dart';
+import 'package:qcopy_app/core/router/window_shell.dart'
+    show panelWindowSession;
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
+import 'package:qcopy_app/platform/desktop/auto_paste.dart'
+    show AutoPaste, autoPaste;
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
@@ -42,16 +47,19 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_context_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
-import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// The screen-level summary panel (route surface of `Routes.history`).
 class SummaryPanelPage extends ConsumerStatefulWidget {
   /// Constructs the panel.
+  ///
+  /// [autoPaste] is injectable (tests use a fake); it drives the 「选中即自动
+  /// 填充」 flow for text/image clips.
   const SummaryPanelPage({
     super.key,
     this.onClose,
     this.onCopied,
+    this.autoPaste,
   });
 
   /// Called when the panel dismisses (Esc / selection / hotkey toggle).
@@ -59,6 +67,9 @@ class SummaryPanelPage extends ConsumerStatefulWidget {
 
   /// Called after an item was copied to the clipboard.
   final VoidCallback? onCopied;
+
+  /// Auto-paste seam; null → the app-wide instance.
+  final AutoPaste? autoPaste;
 
   @override
   ConsumerState<SummaryPanelPage> createState() => _SummaryPanelPageState();
@@ -69,14 +80,35 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
+  /// 键盘契约的宿主节点。每次召唤都是全新挂载（收起时路由被 pop），
+  /// `autofocus` 在这种重挂载里会被 FocusManager 的残留焦点状态吞掉 ——
+  /// 第二次召唤 ←/→ 失灵就是这个 —— 所以挂载后显式 requestFocus。
+  final FocusNode _panelFocus = FocusNode();
+
   late final AnimationController _enterController;
   late final Animation<Offset> _slideAnimation;
   bool _animationsInitialized = false;
 
+  /// Guards the animated dismissal (Esc / 选择粘贴) against double runs; a
+  /// re-summon mid-dismissal clears it (see [_onStripVisibilityChanged]).
+  bool _closing = false;
+
+  AutoPaste get _autoPaste => widget.autoPaste ?? autoPaste;
+
   @override
   void initState() {
     super.initState();
-    _searchFocus.requestFocus();
+    // 进入浮窗 = 干净的搜索态 (2026-10)：搜索词活在 notifier 里，而条收起时
+    // 路由会被 pop，重新召唤是全新页面 —— 不清的话上一轮的过滤结果会顶着一
+    // 个空输入框出现（用户报告的「进浮窗还是之前的搜索结果」）。
+    // Post-frame：initState 里改别人的 provider 状态要等这一帧落完。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(clipHistoryNotifierProvider.notifier).clearSearch();
+      ref.read(summaryPanelStateProvider.notifier).resetCursor();
+      // ←/→ · Enter · Esc 的键盘契约从挂起的这一刻就绪。
+      _panelFocus.requestFocus();
+    });
     _enterController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 260), // P2-1: 0.26s 滑入
@@ -85,6 +117,42 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
         Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero).animate(
       CurvedAnimation(parent: _enterController, curve: QCopyMotion.easeOut),
     );
+    // Paste 版式 (2026-10): the strip window shows/hides the panel repeatedly
+    // WITHOUT remounting it (the route stays pushed while the window hides),
+    // so enter/exit animations are driven by the session's visibility flag
+    // instead of widget mount/unmount.
+    panelWindowSession.stripVisible.addListener(_onStripVisibilityChanged);
+  }
+
+  /// Re-summon plays the slide-in (and cancels a pending dismissal); dismissal
+  /// plays the slide-out, with the window hide deferred to the session.
+  void _onStripVisibilityChanged() {
+    if (panelWindowSession.stripVisible.value) {
+      _closing = false;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _enterController.value = 1.0;
+      } else {
+        _enterController.forward();
+      }
+    } else {
+      _enterController.reverse();
+      // 收起时把光标从搜索框里拿走：条是反复唤起的同一个 surface，不然下次
+      // 唤起就是「输入框默认获取焦点」（用户 2026-10 要求）。
+      if (_searchFocus.hasFocus) _searchFocus.unfocus();
+    }
+  }
+
+  /// Slides the panel out, then runs [after] (the host's hide wiring). The
+  /// 280ms wait covers the 260ms reverse animation.
+  Future<void> _dismissThen(VoidCallback after) async {
+    if (_closing) return;
+    _closing = true;
+    panelWindowSession.stripVisible.value = false;
+    await Future.delayed(
+      Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 280),
+    );
+    after();
+    _closing = false;
   }
 
   @override
@@ -102,8 +170,10 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
 
   @override
   void dispose() {
+    panelWindowSession.stripVisible.removeListener(_onStripVisibilityChanged);
     _searchController.dispose();
     _searchFocus.dispose();
+    _panelFocus.dispose();
     _enterController.dispose();
     super.dispose();
   }
@@ -170,8 +240,53 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
 
   Future<void> _selectItem(RecentItem item) async {
     await ref.read(clipHistoryNotifierProvider.notifier).selectAndCopy(item);
-    widget.onCopied?.call();
-    widget.onClose?.call();
+    final isPicture = isImageShapedClip(item);
+    // 图片的正文不在文本剪贴板里（selectAndCopy 只会写 label，对图片是空的），
+    // 所以贴之前必须把字节压进 pasteboard。这一步排在收起之前：失败还看得见。
+    final stage = isPicture
+        ? await _stagePictureOnPasteboard(item)
+        : _PictureStaging.staged;
+    if (stage == _PictureStaging.notLocal) return;
+    // 2026-10: slide out first, then hand the hide to the host wiring.
+    await _dismissThen(() {
+      widget.onCopied?.call();
+      widget.onClose?.call();
+    });
+    // 「选中即自动填充」(2026-10, Paste 行为): text/image clips paste
+    // themselves straight into the app the user came from — the synthetic ⌘V
+    // is the delivery. Files stay copy-only (they have no paste target
+    // guarantee).
+    if (stage == _PictureStaging.staged &&
+        (item.type == ClipItemType.text || isPicture)) {
+      // 未授权时改弹引导（复制已生效，只是合成 ⌘V 会被系统丢弃）。
+      if (await _autoPaste.isAccessibilityTrusted()) {
+        await _autoPaste.activateSavedAndPaste();
+      } else if (mounted) {
+        await AccessibilityGuide.prompt(
+          context,
+          seam: _autoPaste,
+          force: true,
+        );
+      }
+    }
+  }
+
+  /// 图片真正落进系统剪贴板（macOS 的 `writeImage` 臂）。
+  Future<_PictureStaging> _stagePictureOnPasteboard(RecentItem item) async {
+    final bytes = await localClipImageBytes(ref, item);
+    if (bytes == null) {
+      // 内容还在中枢那边：浮窗留着（条里就能发起下载），不贴一条空文本。
+      if (mounted) _reportNotLocal(AppLocalizations.of(context)!);
+      return _PictureStaging.notLocal;
+    }
+    if (await _autoPaste.writeImage(Uint8List.fromList(bytes))) {
+      return _PictureStaging.staged;
+    }
+    // 宿主没有图片写入臂（非 macOS）或字节解不开：退回原来的「只复制」。
+    if (mounted) {
+      _showToast(AppLocalizations.of(context)!.panelAutoFillUnsupportedToast);
+    }
+    return _PictureStaging.unsupported;
   }
 
   /// `Del` delete (with the legacy undo snackbar — deleting from the panel
@@ -251,10 +366,13 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     }
   }
 
-  void _reportNotLocal(AppLocalizations l10n) {
+  void _reportNotLocal(AppLocalizations l10n) =>
+      _showToast(l10n.shareNotLocalSnackbar);
+
+  void _showToast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.shareNotLocalSnackbar)),
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -302,7 +420,8 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
-      widget.onClose?.call();
+      // 2026-10: slide out first, then hand the hide to the host wiring.
+      unawaited(_dismissThen(() => widget.onClose?.call()));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.delete ||
@@ -360,56 +479,54 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     final asyncState = ref.watch(clipHistoryNotifierProvider);
     final ui = ref.watch(summaryPanelStateProvider);
 
-    // 面板高 58%（平板档 64%）(AC8).
-    final heightRatio =
-        QCopyShellScope.modeOf(context) == QCopyShellMode.tablet
-            ? QCopyShellDimens.panelHeightRatioTablet
-            : QCopyShellDimens.panelHeightRatio;
-
+    // 2026-10 (Paste 版式): the WINDOW is the strip — the intent shell frames
+    // it at the screen bottom, full work-area width, transparent — so the
+    // panel fills its host instead of fractioning it, and the page paints
+    // nothing behind the rounded top edge.
     return QCopyStyleScope.fluent(
       child: Scaffold(
-        backgroundColor: theme.scaffoldBackgroundColor,
+        backgroundColor: Colors.transparent,
         body: Align(
           alignment: Alignment.bottomCenter,
-          child: FractionallySizedBox(
-            heightFactor: heightRatio,
-            child: SlideTransition(
-              position: _slideAnimation,
-              child: FadeTransition(
-                opacity: _enterController,
-                child: Container(
-                  key: const Key('summary_panel'),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(QCopyRadius.lg),
-                    ),
-                    boxShadow: QCopyElevation.elevation3Light(),
+          child: SlideTransition(
+            position: _slideAnimation,
+            child: FadeTransition(
+              opacity: _enterController,
+              child: Container(
+                key: const Key('summary_panel'),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(QCopyRadius.lg),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Focus(
-                    autofocus: true,
-                    onKeyEvent: _onKeyEvent,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildTopBar(l10n, theme, style),
-                        Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: scheme.outlineVariant),
-                        Expanded(
-                          child: asyncState.when(
-                            loading: () => const HistorySkeleton(),
-                            error: (_, __) => HistoryErrorState(
-                              onRetry: () => ref
-                                  .read(clipHistoryNotifierProvider.notifier)
-                                  .refresh(),
-                            ),
-                            data: (state) =>
-                                _buildBody(state, ui, l10n, theme),
+                  border: const Border(
+                    top: BorderSide(color: Color(0x33FFFFFF)),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Focus(
+                  focusNode: _panelFocus,
+                  onKeyEvent: _onKeyEvent,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildTopBar(l10n, theme, style),
+                      Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: scheme.outlineVariant),
+                      Expanded(
+                        child: asyncState.when(
+                          loading: () => const HistorySkeleton(),
+                          error: (_, __) => HistoryErrorState(
+                            onRetry: () => ref
+                                .read(clipHistoryNotifierProvider.notifier)
+                                .refresh(),
                           ),
+                          data: (state) =>
+                              _buildBody(state, ui, l10n, theme),
                         ),
+                      ),
                         if (asyncState.valueOrNull?.isOffline ?? false)
                           const HistoryOfflineBar(),
                         Divider(
@@ -423,7 +540,6 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
                 ),
               ),
             ),
-          ),
         ),
       ),
     );
@@ -551,40 +667,21 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     final cards = _flat(groups);
     final cursor = ui.cursor.clamp(0, cards.length - 1);
 
-    // 卡片撑满面板高 (AC11): each section takes an even Expanded slice of
-    // the body after its header, so the cards exactly fill the panel height
-    // with no estimation drift.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (groups.pinned.isNotEmpty) ...[
-          QCopySectionHeader(label: l10n.historyPinnedSection),
-          Expanded(child: _cardRow(groups.pinned, 0, cursor)),
-        ],
-        if (groups.today.isNotEmpty) ...[
-          QCopySectionHeader(
-              label: l10n.panelTodayGroup(groups.today.length)),
-          Expanded(child: _cardRow(groups.today, groups.pinned.length, cursor)),
-        ],
-        if (groups.older.isNotEmpty) ...[
-          QCopySectionHeader(label: l10n.historyRecentSection),
-          Expanded(
-            child: _cardRow(
-                groups.older, groups.pinned.length + groups.today.length,
-                cursor),
-          ),
-        ],
-      ],
-    );
+    // 2026-10 (Paste 版式): ONE horizontal strip whose cards fill the panel
+    // height. The 置顶 → 今天 → 近期 order survives INSIDE the flow (pinned
+    // first) and every card already carries its own time + pin marker, so the
+    // stacked group rows — which is what made the panel read as a wrapped
+    // grid of short cards — are gone.
+    return _cardRow(cards, 0, cursor);
   }
 
-  /// One section of the horizontal card flow (AC11/AC12).
+  /// The card strip (AC11/AC12).
   ///
   /// The cards ride a horizontal scroll viewport: the flow scrolls when the
   /// cards outrun the panel width (never a RenderFlex overflow), and that
   /// viewport is the scrollable ancestor [Scrollable.ensureVisible] targets
   /// in [_scrollToCursor] — the ←/→ cursor always brings the selected card
-  /// into view. Cards stretch to the section's full height (AC11) via the
+  /// into view. Cards stretch to the strip's full height (AC11) via the
   /// Row's cross-axis stretch against the viewport's tight height.
   Widget _cardRow(
     List<RecentItem> items,
@@ -727,6 +824,18 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
           TextSpan(text: ' $label'),
         ],
       );
+}
+
+/// 图片落 pasteboard 的结果 —— 决定浮窗收不收、⌘V 发不发。
+enum _PictureStaging {
+  /// 字节已经写上，可以贴。
+  staged,
+
+  /// 内容不在本机：浮窗留着，让用户先下载（贴一条空文本比不贴更糟）。
+  notLocal,
+
+  /// 本机已复制，只是这个宿主没有图片写入臂（非 macOS）—— 维持「只复制」。
+  unsupported,
 }
 
 /// One type tab of the top bar.

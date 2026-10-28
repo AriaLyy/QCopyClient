@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/features/files/widgets/file_row_meta.dart'
+    show FileRowVisual, fileRowVisual;
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show bubblePreviewProvider, downloadStatesProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -47,17 +49,9 @@ class SummaryCard extends ConsumerWidget {
   /// The card width in the horizontal flow.
   static const double cardWidth = 216;
 
-  /// Colour band of the type stripe: file-kind colours for files/images,
-  /// the brand accent for text.
-  Color _bandColor(Brightness brightness) => switch (item.type) {
-        ClipItemType.text => QCopyColors.brandLight,
-        ClipItemType.image => QCopyColors.fileTypeImageLight,
-        ClipItemType.fileSmall || ClipItemType.fileLarge => QCopyColors
-            .fileKind(brightness, FileMetadata.fromItem(item).kind),
-      };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final style = QCopyStyleProfile.of(context);
@@ -65,6 +59,7 @@ class SummaryCard extends ConsumerWidget {
     final meta = FileMetadata.fromItem(item);
     final isFile = item.type == ClipItemType.fileSmall ||
         item.type == ClipItemType.fileLarge;
+    final visual = fileRowVisual(item, l10n, theme.brightness);
 
     return SizedBox(
       width: SummaryCard.cardWidth,
@@ -94,54 +89,46 @@ class SummaryCard extends ConsumerWidget {
               ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Row(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 类型色带 (type colour band).
-                Container(width: 4, color: _bandColor(theme.brightness)),
+                // Paste-style header: a tinted band naming the clip type.
+                _TypeBand(visual: visual),                // Content preview.
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child:
+                      _Preview(item: item, meta: meta, isFile: isFile),
+                ),
+                // Bottom line: source terminal + time.
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: QCopySpacing.space2,
+                    vertical: QCopySpacing.space1,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: scheme.outlineVariant),
+                    ),
+                  ),
+                  child: Row(
                     children: [
-                      // Content preview.
                       Expanded(
-                        child:
-                            _Preview(item: item, meta: meta, isFile: isFile),
-                      ),
-                      // Bottom line: source terminal + time.
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: QCopySpacing.space2,
-                          vertical: QCopySpacing.space1,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            top: BorderSide(color: scheme.outlineVariant),
+                        child: Text(
+                          [
+                            (item.sourceDevice?.isEmpty ?? true)
+                                ? '—'
+                                : _shortDevice(item.sourceDevice!),
+                            _formatTime(item.serverTs),
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                [
-                                  (item.sourceDevice?.isEmpty ?? true)
-                                      ? '—'
-                                      : _shortDevice(item.sourceDevice!),
-                                  _formatTime(item.serverTs),
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            if (item.pinned)
-                              Icon(Icons.push_pin,
-                                  size: 12, color: scheme.onSurfaceVariant),
-                          ],
-                        ),
                       ),
+                      if (item.pinned)
+                        Icon(Icons.push_pin,
+                            size: 12, color: scheme.onSurfaceVariant),
                     ],
                   ),
                 ),
@@ -149,6 +136,54 @@ class SummaryCard extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The card's type band: a tinted strip naming the clip type, with the type
+/// glyph (or the extension badge of an unclassified file) at the trailing
+/// edge.
+///
+/// The fill is the type colour at [QCopyAlpha.soft] with the type colour as
+/// the ink — Paste's pastel header. A saturated fill with white ink would
+/// fail contrast in dark mode, where the kind colours ARE the light variants.
+class _TypeBand extends StatelessWidget {
+  const _TypeBand({required this.visual});
+
+  final FileRowVisual visual;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      height: 26,
+      color: visual.color.withValues(alpha: QCopyAlpha.soft),
+      padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              visual.typeLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: visual.color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (visual.badge.isNotEmpty)
+            Text(
+              visual.badge.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: visual.color,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          else
+            Icon(visual.icon, size: QCopyIconSize.sm, color: visual.color),
+        ],
       ),
     );
   }
@@ -197,12 +232,20 @@ class _Preview extends ConsumerWidget {
           item: item,
           sizeLabel: _byteSizeLabel(ref, item),
         ),
-      // 文件大图标（带大小与状态）.
-      ClipItemType.fileSmall || ClipItemType.fileLarge => _FilePreview(
-          meta: meta,
-          sizeLabel: meta.sizeLabel ?? l10n.historyFileNotDownloaded,
-          statusLabel: _fileStatusLabel(ref, l10n),
-        ),
+      // An image-shaped FILE reads as a picture (Paste's rule): the thumbnail
+      // fills the card with its name overlaid, and the file card is the
+      // fallback while its bytes are not local.
+      ClipItemType.fileSmall || ClipItemType.fileLarge => isImageShapedClip(item)
+          ? _ImagePreview(
+              item: item,
+              sizeLabel: meta.sizeLabel ?? _byteSizeLabel(ref, item),
+              filename: meta.filename,
+            )
+          : _FilePreview(
+              meta: meta,
+              sizeLabel: meta.sizeLabel ?? l10n.historyFileNotDownloaded,
+              statusLabel: _fileStatusLabel(ref, l10n),
+            ),
     };
   }
 
@@ -228,12 +271,18 @@ class _Preview extends ConsumerWidget {
 }
 
 /// Image thumbnail: real bytes when they resolve, the grey placeholder
-/// otherwise, with the byte size caption.
+/// otherwise, with the byte size caption. [filename] (an image-shaped file
+/// clip) rides the bottom edge over a scrim, Paste-style.
 class _ImagePreview extends StatelessWidget {
-  const _ImagePreview({required this.item, required this.sizeLabel});
+  const _ImagePreview({
+    required this.item,
+    required this.sizeLabel,
+    this.filename,
+  });
 
   final RecentItem item;
   final String sizeLabel;
+  final String? filename;
 
   @override
   Widget build(BuildContext context) {
@@ -257,6 +306,34 @@ class _ImagePreview extends StatelessWidget {
                   Icons.image_outlined,
                   size: 40,
                   color: QCopyColors.fileTypeImageLight,
+                ),
+              ),
+            if (filename != null)
+              Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(
+                      QCopySpacing.space2, 12, QCopySpacing.space2,
+                      QCopySpacing.space1),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        scheme.inverseSurface.withValues(alpha: 0.72),
+                      ],
+                    ),
+                  ),
+                  child: Text(
+                    filename!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onInverseSurface,
+                      fontFamily: QCopyTypography.monoFontFamily,
+                    ),
+                  ),
                 ),
               ),
             PositionedDirectional(

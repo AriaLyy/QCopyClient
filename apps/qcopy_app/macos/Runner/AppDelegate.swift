@@ -43,6 +43,11 @@ class AppDelegate: FlutterAppDelegate {
   /// a "does any window exist" guard never trips. `.normal` is exactly
   /// "windows the user thinks of as the app", and keeps the menu-bar item out.
   ///
+  /// Restoring `.regular` here (not on every activation) is deliberate: the
+  /// tray-resident state runs as `.accessory` (no Dock icon — 2026-10), and
+  /// the ⌘K strip focusing while the main window is hidden must NOT bring the
+  /// Dock icon back. Only a real window reveal does.
+  ///
   /// Idempotent: with the window on screen there are no candidates and this
   /// does nothing.
   private func showHiddenWindows(_ sender: NSApplication) {
@@ -50,6 +55,7 @@ class AppDelegate: FlutterAppDelegate {
       !$0.isVisible && $0.level == .normal
     }
     if candidates.isEmpty { return }
+    sender.setActivationPolicy(.regular)
     for window in candidates {
       window.makeKeyAndOrderFront(sender)
     }

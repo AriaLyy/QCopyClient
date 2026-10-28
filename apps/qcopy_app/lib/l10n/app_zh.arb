@@ -989,9 +989,12 @@
   "trayMenuRepairPairing": "重新配对…",
   "trayMenuQuit": "退出 QCopy",
   "trayKickedToast": "此设备已被吊销",
+  "panelAutoFillNeedPermissionTitle": "自动填充需要辅助功能权限",
+  "panelAutoFillNeedPermissionBody": "macOS 要求授权辅助功能后，才能把选中的内容粘贴到其它应用。点击「去设置」，在列表中勾选 QCopy，再回来重试。",
+  "panelAutoFillOpenSettings": "去设置",
+  "panelAutoFillLater": "稍后",
+  "panelAutoFillUnsupportedToast": "当前系统不支持图片自动填充，已复制到剪贴板",
   "historySearchHint": "搜索剪贴板…",
-  "historyPinnedSection": "已置顶",
-  "historyRecentSection": "近期",
   "historyEmptyTitle": "还没有剪贴板历史",
   "historyEmptyDesc": "复制内容后会出现在这里",
   "historyNoResults": "未找到 \"{query}\"",
@@ -1017,6 +1020,16 @@
   "settingsMinimizeToTray": "关闭时最小化到托盘",
   "settingsMinimizeToTrayHintOn": "点 × 收进托盘，从托盘图标找回",
   "settingsMinimizeToTrayHintOff": "点 × 直接退出应用",
+  "settingsShortcutSection": "快捷键",
+  "settingsPopupHotkey": "唤起历史浮窗",
+  "settingsPopupHotkeyHint": "全局生效，在任何应用前按都可以打开",
+  "settingsHotkeyRecordTitle": "修改快捷键",
+  "settingsHotkeyRecordBody": "按下新的组合键：至少一个 ⌘/Ctrl/Alt，加一个字母、数字、`,` `.` 或空格。Esc 取消，⌫ 清除。",
+  "settingsHotkeyRecordWaiting": "等待按键…",
+  "settingsHotkeyInvalid": "需要至少一个 ⌘/Ctrl/Alt 修饰键，键为字母 / 数字 / 逗号 / 句号 / 空格",
+  "settingsHotkeyConflict": "注册失败：组合可能被其它应用占用，已保留原快捷键",
+  "settingsHotkeyReset": "恢复默认",
+  "settingsHotkeyApply": "应用",
   "settingsStatusOnlineDevice": "已连接 · {device}",
   "pairingGuideTotpFieldLabel": "动态码",
   "pairingGuideTotpFieldHint": "仪表板 6 位码 · 邀请配对必填",
@@ -1189,10 +1202,6 @@
   "@shellSearchPlaceholder": {
     "description": "Placeholder of the rail's top search field (opens the search panel)."
   },
-  "shellSearchShortcut": "Ctrl K",
-  "@shellSearchShortcut": {
-    "description": "Corner badge on the rail search field showing the summon hotkey."
-  },
   "syncStatusLine": "同步已开启 · {online} 在线 {offline} 离线",
   "@syncStatusLine": {
     "description": "Rail bottom status line: sync enabled with online/offline terminal counts.",
@@ -1264,16 +1273,6 @@
   "panelForwardHint": "转发到其他终端",
   "@panelForwardHint": {
     "description": "Summary panel bottom-bar hint: Ctrl+Enter forwards via the hub (never a targeted send)."
-  },
-  "panelTodayGroup": "今天 · {count} 条",
-  "@panelTodayGroup": {
-    "description": "Summary panel group header for today's items.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "12"
-      }
-    }
   },
   "panelTerminalAll": "全部终端",
   "@panelTerminalAll": {

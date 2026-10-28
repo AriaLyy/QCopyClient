@@ -44,6 +44,7 @@ import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show mobileDownloadServiceProvider;
 import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/popup_hotkey.dart';
 import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_app/services/window_preferences.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -252,6 +253,17 @@ final hotkeyMountProvider = FutureProvider<void>((ref) async {
       // Plugin already torn down with the process.
     }
   });
+});
+
+/// Injects the 「修改快捷键」controller (设置 → 快捷键, 2026-10): startup arms
+/// the persisted popup accelerator through it, the settings page applies
+/// changes through it, and the hint chips read the same
+/// [popupHotkeySetting] it publishes.
+final popupHotkeyControllerProvider = Provider<PopupHotkeyController>((ref) {
+  return PopupHotkeyController(
+    hotkey: ref.watch(hotkeyProvider),
+    prefs: windowPreferences,
+  );
 });
 
 /// Injects the auto-start service (T-21, D-F05).

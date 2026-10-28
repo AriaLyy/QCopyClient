@@ -1077,17 +1077,17 @@
   "@trayKickedToast": {
     "description": "System toast shown when the server kicks (revokes) this device."
   },
+  "panelAutoFillNeedPermissionTitle": "Auto-fill needs Accessibility access",
+  "panelAutoFillNeedPermissionBody": "macOS requires Accessibility access to paste the picked content into other apps. Open System Settings, enable QCopy in the list, then try again.",
+  "panelAutoFillOpenSettings": "Open Settings",
+  "panelAutoFillLater": "Later",
+  "panelAutoFillUnsupportedToast": "This system can't auto-fill pictures — copied to the clipboard instead",
+  "@panelAutoFillUnsupportedToast": {
+    "description": "Toast when a picked picture cannot be written to the pasteboard on this host (non-macOS, or undecodable bytes)."
+  },
   "historySearchHint": "Search clipboard…",
   "@historySearchHint": {
     "description": "Placeholder text for the history popup search field."
-  },
-  "historyPinnedSection": "Pinned",
-  "@historyPinnedSection": {
-    "description": "Section header for pinned clip items."
-  },
-  "historyRecentSection": "Recent",
-  "@historyRecentSection": {
-    "description": "Section header for recent clip items."
   },
   "historyEmptyTitle": "No clipboard history yet",
   "@historyEmptyTitle": {
@@ -1201,6 +1201,46 @@
   "settingsMinimizeToTrayHintOff": "✕ quits the app",
   "@settingsMinimizeToTrayHintOff": {
     "description": "Row hint while the close-to-tray switch is OFF — states what the ✕ button does right now."
+  },
+  "settingsShortcutSection": "Shortcuts",
+  "@settingsShortcutSection": {
+    "description": "Settings group holding the global shortcut row (desktop only)."
+  },
+  "settingsPopupHotkey": "Show the history strip",
+  "@settingsPopupHotkey": {
+    "description": "Row title: the global hotkey that summons the ⌘K bottom strip."
+  },
+  "settingsPopupHotkeyHint": "Global — works from any application",
+  "@settingsPopupHotkeyHint": {
+    "description": "Row hint under the popup hotkey."
+  },
+  "settingsHotkeyRecordTitle": "Change shortcut",
+  "@settingsHotkeyRecordTitle": {
+    "description": "Recording dialog title."
+  },
+  "settingsHotkeyRecordBody": "Press a new combination: at least one of ⌘/Ctrl/Alt plus a letter, digit, `,` `.` or Space. Esc cancels, ⌫ clears.",
+  "@settingsHotkeyRecordBody": {
+    "description": "Recording dialog instructions."
+  },
+  "settingsHotkeyRecordWaiting": "Waiting for keys…",
+  "@settingsHotkeyRecordWaiting": {
+    "description": "Placeholder inside the recording field before any key is pressed."
+  },
+  "settingsHotkeyInvalid": "Needs at least one ⌘/Ctrl/Alt modifier and a key that is a letter, digit, comma, period or space",
+  "@settingsHotkeyInvalid": {
+    "description": "Shown under the recording field when the caught combo cannot be armed."
+  },
+  "settingsHotkeyConflict": "Registration failed — another app may own this combination; the previous shortcut is kept",
+  "@settingsHotkeyConflict": {
+    "description": "Shown when the OS refused the new registration (the old hotkey stays armed)."
+  },
+  "settingsHotkeyReset": "Reset to default",
+  "@settingsHotkeyReset": {
+    "description": "Dialog action: back to the platform default (⌘K / Ctrl+K)."
+  },
+  "settingsHotkeyApply": "Apply",
+  "@settingsHotkeyApply": {
+    "description": "Dialog action: register and persist the recorded combination."
   },
   "settingsStatusOnlineDevice": "Connected · {device}",
   "@settingsStatusOnlineDevice": {
@@ -1893,10 +1933,6 @@
   "@shellSearchPlaceholder": {
     "description": "Placeholder of the rail's top search field (opens the search panel)."
   },
-  "shellSearchShortcut": "Ctrl K",
-  "@shellSearchShortcut": {
-    "description": "Corner badge on the rail search field showing the summon hotkey."
-  },
   "syncStatusLine": "Sync on · {online} online, {offline} offline",
   "@syncStatusLine": {
     "description": "Rail bottom status line: sync enabled with online/offline terminal counts.",
@@ -1968,16 +2004,6 @@
   "panelForwardHint": "Forward to other terminals",
   "@panelForwardHint": {
     "description": "Summary panel bottom-bar hint: Ctrl+Enter forwards via the hub (never a targeted send)."
-  },
-  "panelTodayGroup": "Today · {count} items",
-  "@panelTodayGroup": {
-    "description": "Summary panel group header for today's items.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "12"
-      }
-    }
   },
   "panelTerminalAll": "All terminals",
   "@panelTerminalAll": {

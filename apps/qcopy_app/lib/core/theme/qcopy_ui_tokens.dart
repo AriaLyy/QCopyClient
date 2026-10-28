@@ -632,11 +632,10 @@ abstract final class QCopyShellDimens {
   /// Height of one file-category sub-item under the 文件 tab.
   static const double railSubItemHeight = 30;
 
-  /// Summary-panel height as a fraction of the window (desktop band).
-  static const double panelHeightRatio = 0.58;
-
-  /// Summary-panel height as a fraction of the window (tablet band).
-  static const double panelHeightRatioTablet = 0.64;
+  /// Height of the file-category strip the summary panel stages as — the
+  /// ⌘K surface pins itself to the screen bottom at full work-area width
+  /// (2026-10, Paste 版式), so the WINDOW height IS the panel height.
+  static const double historyStripHeight = 320;
 
   /// Preview panel width — desktop band: half the page (2026-10-25 revision:
   /// it COVERS the list over a scrim, the table no longer yields width).
@@ -651,10 +650,6 @@ abstract final class QCopyShellDimens {
 
   /// Gap between that chip and the mono filename (F 预览① `.c-name` gap).
   static const double fileKindChipGap = 10;
-
-  /// Window size the Ctrl+K intent stages before the summary panel slides in
-  /// (restored on close by the window-intent shell).
-  static const Size panelStageSize = Size(1080, 760);
 }
 
 // ---------------------------------------------------------------------------

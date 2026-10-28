@@ -33,6 +33,7 @@ class WindowPreferences {
 
   static const String _fileName = 'window_prefs.json';
   static const String _keyMinimizeToTray = 'minimizeToTray';
+  static const String _keyPopupHotkey = 'popupHotkey';
 
   final WindowPrefsDirResolver _resolveBaseDir;
 
@@ -69,6 +70,51 @@ class WindowPreferences {
         return <String, dynamic>{};
       })();
       existing[_keyMinimizeToTray] = value;
+      await file.writeAsString(jsonEncode(existing), flush: true);
+    } on Object {
+      // The in-run notifier still carries the choice.
+    }
+  }
+
+  /// The user's custom popup hotkey (canonical form, e.g. `cmd+shift+p`), or
+  /// null when the platform default is in force. A corrupt or unknown value
+  /// reads as null — the default must always be armable.
+  Future<String?> loadPopupHotkey() async {
+    try {
+      final file = await _file();
+      if (!await file.exists()) return null;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return null;
+      final value = decoded[_keyPopupHotkey];
+      return value is String && value.trim().isNotEmpty ? value : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Persists the popup hotkey; null CLEARS the override (back to default).
+  Future<void> savePopupHotkey(String? accelerator) =>
+      _saveKey(_keyPopupHotkey, accelerator);
+
+  Future<void> _saveKey(String key, Object? value) async {
+    try {
+      final file = await _file();
+      final existing = await (() async {
+        try {
+          if (await file.exists()) {
+            final decoded = jsonDecode(await file.readAsString());
+            if (decoded is Map<String, dynamic>) return decoded;
+          }
+        } on Object {
+          // Corrupt file — start a fresh map.
+        }
+        return <String, dynamic>{};
+      })();
+      if (value == null) {
+        existing.remove(key);
+      } else {
+        existing[key] = value;
+      }
       await file.writeAsString(jsonEncode(existing), flush: true);
     } on Object {
       // The in-run notifier still carries the choice.

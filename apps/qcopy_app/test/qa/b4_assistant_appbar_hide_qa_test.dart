@@ -54,6 +54,8 @@ import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart' show ShellSyncStatus;
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart'
     show ConnectionStatusColor, QCopyTheme;
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
+    show QCopyKeyHint;
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
@@ -879,8 +881,8 @@ void main() {
               'the removed AppBar search icon');
       expect(find.text(l10n.shellSearchPlaceholder), findsOneWidget,
           reason: 'expanded: the field carries its placeholder');
-      expect(find.text(l10n.shellSearchShortcut), findsOneWidget,
-          reason: 'expanded: the Ctrl K badge is still part of the field '
+      expect(find.byType(QCopyKeyHint), findsOneWidget,
+          reason: 'expanded: the ⌘K / Ctrl K caps are still part of the field '
               '(the collapse variant must not leak into the wide rail)');
 
       // Expanded field still opens the panel (the round-3 change added the

@@ -24,7 +24,7 @@ class QCopySearchField extends StatelessWidget {
     this.onClear,
     this.clearTooltip,
     this.autofocus = false,
-    this.keyHint,
+    this.showSearchShortcut = false,
   });
 
   /// The page-owned text controller.
@@ -48,9 +48,10 @@ class QCopySearchField extends StatelessWidget {
   /// Grab keyboard focus on first frame.
   final bool autofocus;
 
-  /// Shortcut chip parked in the field while it is empty (F 预览①'s
-  /// `Ctrl K`). Null keeps the field bare — the phone band never shows it.
-  final String? keyHint;
+  /// Shows the host's search shortcut (`⌘` `K` / `Ctrl` `K`) in the field
+  /// while it is empty (F 预览①). Off keeps the field bare — the phone band
+  /// never shows it.
+  final bool showSearchShortcut;
 
   @override
   Widget build(BuildContext context) {
@@ -102,13 +103,20 @@ class QCopySearchField extends StatelessWidget {
                       onChanged?.call('');
                     },
                   )
-                : keyHint == null
+                : !showSearchShortcut
                     ? const SizedBox.shrink()
                     : Padding(
                         padding: const EdgeInsets.only(
                             right: QCopySpacing.space2),
-                        child: QCopyKeyHint(label: keyHint!),
+                        child: QCopyKeyHint.search(),
                       ),
+          ),
+          // The decorator's default suffix box is 48px tall — taller than this
+          // dense field — which is what used to drop the hint chip below the
+          // border. Hugging the child centers it.
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 0,
+            minHeight: 0,
           ),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(

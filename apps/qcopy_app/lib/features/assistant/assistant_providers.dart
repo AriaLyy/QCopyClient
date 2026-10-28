@@ -251,6 +251,23 @@ Future<List<int>?> _localImageBytes(
   }
 }
 
+/// The picture bytes a clip can be pasted from RIGHT NOW on this device, or
+/// null when the content is not local (2026-10, 「选中即自动填充」 for images).
+///
+/// Deliberately never waits for a transfer the way [bubblePreviewProvider]
+/// does: the auto-fill path must either paste immediately or tell the user the
+/// content is not here — hanging the strip on a download nobody asked for is
+/// the worse failure.
+Future<List<int>?> localClipImageBytes(
+  WidgetRef ref,
+  RecentItem item,
+) async {
+  if (!isImageShapedClip(item)) return null;
+  final stored = await ref.read(previewBytesProvider(item.dedupHash).future);
+  if (stored != null && stored.isNotEmpty) return stored;
+  return _localImageBytes(ref.read(downloadCacheStoreProvider), item);
+}
+
 /// Shared on-disk download cache. The open-on-tap flow resolves a completed
 /// download's path here too (content-addressed, one source of truth).
 final downloadCacheStoreProvider = Provider<DownloadCacheStore>((ref) {

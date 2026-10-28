@@ -13,6 +13,8 @@ library;
 import 'package:flutter/material.dart';
 
 import 'package:qcopy_app/features/history/summary/summary_panel_page.dart';
+import 'package:qcopy_app/platform/desktop/auto_paste.dart'
+    show AutoPaste;
 
 /// The history panel route (T-20 → scheme E). Closing / copying hides the
 /// window through the callbacks the router installed.
@@ -22,6 +24,7 @@ class HistoryPopupPage extends StatelessWidget {
     super.key,
     this.onClose,
     this.onCopied,
+    this.autoPaste,
   });
 
   /// Called when the panel dismisses (Esc / selection / hotkey toggle).
@@ -30,11 +33,15 @@ class HistoryPopupPage extends StatelessWidget {
   /// Called after an item is copied to the clipboard (toast / window hide).
   final VoidCallback? onCopied;
 
+  /// Auto-paste seam passthrough (tests inject a fake); null → app-wide.
+  final AutoPaste? autoPaste;
+
   @override
   Widget build(BuildContext context) {
     return SummaryPanelPage(
       onClose: onClose,
       onCopied: onCopied,
+      autoPaste: autoPaste,
     );
   }
 }

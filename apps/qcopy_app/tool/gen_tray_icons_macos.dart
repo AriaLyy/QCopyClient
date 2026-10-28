@@ -1,7 +1,13 @@
 // One-off generator for the macOS tray template icons (run from apps/qcopy_app).
+//
+// The glyph itself comes from tool/qcopy_mark.dart — the SAME geometry the app
+// icons are drawn from, so the menu bar and the Dock can never drift apart.
+// Only the status markers are local to this file.
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:image/image.dart' as img;
+
+import 'qcopy_mark.dart';
 
 final _black = img.ColorRgba8(0, 0, 0, 255);
 final _clear = img.ColorRgba8(0, 0, 0, 0);
@@ -32,20 +38,8 @@ _Inside _any(Iterable<_Inside> parts) {
   return (x, y) => list.any((p) => p(x, y));
 }
 
-_Inside _all(Iterable<_Inside> parts) {
-  final list = List<_Inside>.of(parts);
-  return (x, y) => list.every((p) => p(x, y));
-}
-
-_Inside _not(_Inside p) => (x, y) => !p(x, y);
-
-/// Stroke-only sheet: four 3px bars over a (x1,y1)-(x2,y2) box.
-_Inside _sheet(int x1, int y1, int x2, int y2, [int t = 3]) => _any([
-      _bar(x1, y1, x2, y1 + t - 1),
-      _bar(x1, y2 - t + 1, x2, y2),
-      _bar(x1, y1, x1 + t - 1, y2),
-      _bar(x2 - t + 1, y1, x2, y2),
-    ]);
+/// Rendered once: the 1024-unit master costs a full pixel sweep.
+final img.Image _monoMaster = renderMonoMaster();
 
 void main() {
   final out = Directory('assets/icons');
@@ -67,17 +61,9 @@ void main() {
   stdout.writeln('wrote 10 icons to ${out.path}');
 }
 
-// Two overlapping sheets — the "copy" glyph. The front sheet carves a 1px gap
-// out of the back one so the two read as separate at menu-bar size.
-img.Image _base() {
-  // RGBA explicitly: the default Image is RGB, where every pixel is opaque —
-  // a template icon must carry alpha.
-  final im = img.Image(width: _size, height: _size, numChannels: 4);
-  _paint(im, _sheet(12, 2, 33, 23), _black);
-  _paint(im, _bar(2, 9, 25, 34), _clear);
-  _paint(im, _sheet(3, 10, 24, 31), _black);
-  return im;
-}
+// The shared mark, up-left in its cell so the bottom-right stays free for the
+// status dot.
+img.Image _base() => resize(_monoMaster, _size);
 
 /// Base glyph + a status marker at the bottom-right, separated by a halo.
 img.Image _withMarker(_Inside marker) {

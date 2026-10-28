@@ -156,25 +156,29 @@ class _FakeTray implements TrayInterface {
   Future<void> dispose() async {}
 }
 
-/// HotkeyInterface double: records registrations, keeps the trigger callable.
+/// HotkeyInterface double: records registrations, keeps triggers callable.
 class _FakeHotkey implements HotkeyInterface {
   final List<String> registered = [];
-  void Function()? _trigger;
+  final Map<String, void Function()> _triggers = {};
 
-  /// Fires the callback of the last registration (the OS key-down stand-in).
-  void trigger() => _trigger?.call();
+  /// Fires the callback of [accelerator], defaulting to the FIRST
+  /// registration — the popup hotkey the startup path arms first.
+  void trigger([String? accelerator]) =>
+      (_triggers[accelerator] ??
+          (registered.isEmpty ? null : _triggers[registered.first]))
+          ?.call();
 
   @override
   Future<void> register(
       String accelerator, HotkeyTriggerCallback onTrigger) async {
     registered.add(accelerator);
-    _trigger = onTrigger;
+    _triggers[accelerator] = onTrigger;
   }
 
   @override
   Future<void> unregisterAll() async {
     registered.clear();
-    _trigger = null;
+    _triggers.clear();
   }
 }
 
@@ -537,8 +541,16 @@ void main() {
       expect(tray.states, isNotEmpty);
       expect(tray.states.first, TrayState.offline);
 
-      // Hotkey (D-F02): the canonical accelerator is registered system-wide.
-      expect(hotkey.registered, [Platform.isWindows ? 'ctrl+k' : 'cmd+k']);
+      // Hotkey (D-F02): the popup accelerator is registered system-wide —
+      // the persisted one once 设置 → 快捷键 lands a choice — and the
+      // reserved settings accelerator rides the same registration lifetime.
+      expect(
+        hotkey.registered,
+        [
+          Platform.isWindows ? 'ctrl+k' : 'cmd+k',
+          Platform.isWindows ? 'ctrl+comma' : 'cmd+comma',
+        ],
+      );
 
       // ...and its trigger publishes the history-popup intent on the shared
       // bus — the same dispatch path the tray menu uses (window_shell.dart

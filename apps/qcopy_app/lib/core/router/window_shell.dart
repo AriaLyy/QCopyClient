@@ -1,35 +1,195 @@
-/**
- * Desktop window-intent consumer (T-103).
- *
- * Subscribes to [windowIntentBus] on the desktop host and translates
- * intents into root-navigator navigation against the unified route table:
- * - popup kind: shows the frameless-always-on-top history popup semantics
- *   (setAlwaysOnTop + show; hides on blur / pop).
- * - normal kind: pushes the route as a regular foreground surface.
- *
- * The app is resident (main.dart hides the window on close), so every intent
- * also brings the window forward: a tray menu item or global hotkey that
- * pushed a route into a hidden window would be invisible.
- *
- * Registered only on desktop hosts (main.dart); no-op elsewhere.
- */
+/// Desktop window-intent consumer (T-103).
+///
+/// Subscribes to [windowIntentBus] on the desktop host and translates
+/// intents into root-navigator navigation against the unified route table:
+/// - popup kind (⌘K summary panel, 2026-10 Paste 版式): re-frames the window
+///   into a bottom strip — full work-area width, pinned to the bottom edge,
+///   frameless, always-on-top, transparent — WITHOUT revealing the resident
+///   main window, and restores the old frame when the panel closes or the
+///   window blurs away.
+/// - normal kind: pushes the route as a regular foreground surface (the
+///   resident window is brought forward).
+///
+/// The app is resident (main.dart hides the window on close), so normal
+/// intents also bring the window forward: a tray menu item that pushed a
+/// route into a hidden window would be invisible. The popup path is the
+/// exception — its strip frame IS the summoned surface.
+///
+/// Registered only on desktop hosts (main.dart); no-op elsewhere.
+library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/platform/desktop/auto_paste.dart';
+import 'package:qcopy_app/platform/desktop/dock_icon.dart';
+import 'package:qcopy_app/platform/desktop/strip_window.dart';
+
+/// Window-side state of the ⌘K surface (2026-10, Paste 版式): the SINGLE
+/// window is re-framed into a bottom strip — full work-area width, pinned to
+/// the bottom edge, frameless, always-on-top, transparent — for the panel's
+/// lifetime, then put back.
+///
+/// A plain singleton rather than provider state because the blur→hide
+/// residency path in `main.dart` must unstage it too: a hidden-but-staged
+/// window would otherwise come back strip-shaped at the screen bottom on the
+/// next normal summon.
+class PanelWindowSession {
+  PanelWindowSession._();
+
+  /// App-wide session (the shell and main.dart's listener share it).
+  static final PanelWindowSession instance = PanelWindowSession._();
+
+  bool _staged = false;
+  bool _wasVisible = false;
+  Rect? _savedBounds;
+  int _generation = 0;
+  Timer? _hideTimer;
+
+  /// Listenable mirror of [_staged]: the desktop shell reads it to hide the
+  /// nav rail while the strip owns the window (the rail inside a bottom strip
+  /// would read as a foreign column).
+  final ValueNotifier<bool> stagedNotifier = ValueNotifier<bool>(false);
+
+  /// Whether the strip frame is currently staged.
+  bool get staged => _staged;
+
+  /// The strip's on-screen visibility. The summary panel listens to it and
+  /// plays its slide/fade in consequence — the window itself hides only after
+  /// the reverse animation has played (see [restoreAndHide]).
+  final ValueNotifier<bool> stripVisible = ValueNotifier<bool>(false);
+
+  /// 「选中即自动填充」的记忆端：条打开瞬间记住此前的前台应用（必须在窗口
+  /// 抢焦点之前，否则记住的是 QCopy 自己）。原生臂缺席时静默降级。
+  final AutoPaste _autoPaste = AutoPaste();
+
+  /// 召唤第一步的原子隐藏（可见主窗不闪主页）。
+  final StripWindow _strip = StripWindow();
+
+  /// Re-frames the window into the bottom strip and shows it.
+  ///
+  /// Summoning must NOT drag the main window out of hiding: the geometry is
+  /// applied BEFORE `show()`, so a hidden window comes back as just the
+  /// strip. A failure degrades to "no staging" — the surface still pushes.
+  Future<void> stageBottomStrip() async {
+    try {
+      // A re-summon cancels a pending animated dismissal and invalidates its
+      // deferred hide (the generation check in [restoreAndHide]).
+      _hideTimer?.cancel();
+      _hideTimer = null;
+      _generation++;
+      // 第一个平台调用必须是「原子隐藏」：主窗可见时，saveFrontmost /
+      // isVisible 这类前置 await 每多一个就多闪一帧主页（用户两次报告）。
+      // 前台应用的记忆在藏后补记 —— 藏掉自己若令前台易主，那个新前台本就
+      // 是召唤者注意力的去向（MacosStripChannel doc）。
+      _wasVisible = await _strip.hideAndSnapshot();
+      await _autoPaste.saveFrontmost();
+      if (!_staged) {
+        _savedBounds = await windowManager.getBounds();
+        _staged = true;
+        stagedNotifier.value = true;
+      }
+      final display = await screenRetriever.getPrimaryDisplay();
+      // Work area = the display minus its menu bar / Dock, when the platform
+      // reports one; the raw display is the fallback.
+      final origin = display.visiblePosition ?? Offset.zero;
+      final workArea = display.visibleSize ?? display.size;
+      final strip = Rect.fromLTWH(
+        origin.dx,
+        origin.dy + workArea.height - QCopyShellDimens.historyStripHeight,
+        workArea.width,
+        QCopyShellDimens.historyStripHeight,
+      );
+      // 条里没有红绿灯（Paste 的浮条也没有）：hidden 的标题栏只让内容顶到
+      // 上边缘，按钮要显式关掉，否则三个按钮压在搜索框上。
+      await windowManager.setTitleBarStyle(TitleBarStyle.hidden,
+          windowButtonVisibility: false);
+      await windowManager.setBackgroundColor(Colors.transparent);
+      await windowManager.setAlwaysOnTop(true);
+      await windowManager.setSkipTaskbar(true);
+      await windowManager.setBounds(strip);
+      await windowManager.show();
+      await windowManager.focus();
+      logPipeline('window.panel',
+          'staged frame=$strip wasVisible=$_wasVisible');
+    } catch (e, st) {
+      // A failed staging degrades to "no staging" — the surface still pushes.
+      // Logged: a silently swallowed failure here read as "summon broke" for
+      // a whole session (the strip is frame-shaped by whatever came before).
+      logPipelineError('window.panel.stage', e, st);
+    }
+  }
+
+  /// Puts the window back the way the summon found it (frame, chrome), then
+  /// tucks it away: 常驻态下条收起后窗口一律回到隐藏（无论召唤前是否可见），
+  /// Dock 图标随之收起 —— 回到主页面只有一条路：托盘/Dock 明确唤起。
+  Future<void> restore() async {
+    if (!_staged) {
+      await windowManager.hide();
+      return;
+    }
+    _staged = false;
+    stagedNotifier.value = false;
+    try {
+      await windowManager.setSkipTaskbar(false);
+      await windowManager.setAlwaysOnTop(false);
+      await windowManager.setTitleBarStyle(TitleBarStyle.normal,
+          windowButtonVisibility: true);
+      final bounds = _savedBounds;
+      if (bounds != null) await windowManager.setBounds(bounds);
+    } catch (_) {
+      // Headless / unsupported — nothing to restore into.
+    }
+    try {
+      await windowManager.hide();
+    } catch (_) {
+      // Headless / unsupported.
+    }
+  }
+
+  /// The blur→hide residency path (main.dart, D-F03): the panel slides out
+  /// first — the page watches [stripVisible] and plays the reverse — and the
+  /// window hides + restores its frame only after that has played. A
+  /// re-summon during the dismissal cancels the deferred hide (generation
+  /// check).
+  Future<void> restoreAndHide() async {
+    if (!_staged) {
+      await windowManager.hide();
+      return;
+    }
+    final gen = ++_generation;
+    stripVisible.value = false; // page plays the slide-out
+    _hideTimer = Timer(const Duration(milliseconds: 280), () async {
+      if (gen != _generation) return; // re-summoned mid-dismissal
+      await restore(); // ends hidden (常驻态), the frame is back for next time
+    });
+  }
+}
+
+/// App-wide session (the shell and main.dart's window listener share it).
+final panelWindowSession = PanelWindowSession.instance;
 
 class WindowIntentShell extends StatefulWidget {
   const WindowIntentShell({
     super.key,
     required this.navigatorKey,
+    required this.topRouteName,
     required this.child,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
+
+  /// Reads the VISIBLE route off the live route stack (the app's
+  /// [NavigatorObserver]). Required: the shell sits above the Navigator, so
+  /// this is the only honest answer to 「这条路由是不是已经在最上面」.
+  final String? Function() topRouteName;
+
   final Widget child;
 
   @override
@@ -39,17 +199,7 @@ class WindowIntentShell extends StatefulWidget {
 class _WindowIntentShellState extends State<WindowIntentShell> {
   StreamSubscription<WindowIntent>? _sub;
 
-  /// The surface currently open through an intent, or null when none is.
-  ///
-  /// Tracked here rather than read off the navigator: the shell sits above the
-  /// Navigator, so `ModalRoute.of(context)` from this widget is always null and
-  /// a repeated ⌘K / tray click would otherwise stack a fresh route each time.
-  String? _activeRoute;
   bool _popupActive = false;
-
-  /// Window size saved when a popup intent staged the window at the summary
-  /// panel size (scheme E); restored when the panel route closes.
-  Size? _savedWindowSize;
 
   /// Desktop surfaces an intent may open.
   static const Set<String> _surfaces = {
@@ -71,63 +221,50 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     if (navigator == null) return;
     if (!_surfaces.contains(intent.route)) return;
 
-    // The app is resident: a close hides the window, so an intent must also
-    // bring it forward or the pushed surface stays invisible.
-    await _revealWindow();
-
-    // Scheme E: the summary panel is a screen-level surface — stage the
-    // window at the panel size for its lifetime and restore on close.
+    // Paste 版式 (2026-10): a popup intent re-frames the window into the
+    // bottom strip WITHOUT revealing the resident main window — staging
+    // applies the geometry first and shows only the strip. Normal intents
+    // still bring the resident window forward.
     final isPopup = intent.kind == WindowKind.popup;
-    if (isPopup) await _stagePanelWindow();
+    if (isPopup) {
+      // Unawaited: the route push must not wait on a chain of window-manager
+      // platform calls; stage's own try/catch absorbs their failures.
+      unawaited(panelWindowSession.stageBottomStrip());
+    } else {
+      // 普通入口永远落在正常窗口：条还挂着（⌘K 召唤中）时先还原框架/
+      // 层级/标题栏，否则 文件/设置 就被塞进 paste 条里（用户 2026-10）。
+      if (panelWindowSession.staged) await panelWindowSession.restore();
+      await _revealWindow();
+    }
 
-    if (_activeRoute == intent.route) return;
+    // 「已经在最上面」必须问真实路由栈。自己记一份「当前 surface」会撒谎：
+    // rail 切页走 pushNamedAndRemoveUntil，被 REMOVE 掉的浮窗路由不会完成
+    // pushNamed 的 future（Navigator 只在 pop 时 complete），于是那个值永远
+    // 停在 /history —— 之后的 ⌘K 就只重排了窗口、不再推页面，条里露出的是
+    // 底下的文件页（用户 2026-10 的「历史悬浮窗不是 paste 的 UI」）。
+    if (widget.topRouteName() == intent.route) return;
 
-    final wasPopup = _popupActive;
-    _activeRoute = intent.route;
-    _popupActive = intent.kind == WindowKind.popup;
-    if (_popupActive != wasPopup) await _setAlwaysOnTop(_popupActive);
+    _popupActive = isPopup;
+    await _setAlwaysOnTop(isPopup);
 
     try {
       await navigator.pushNamed(intent.route);
     } finally {
       // pushNamed completes when the route is popped (or removed).
-      _activeRoute = null;
       if (_popupActive) {
         _popupActive = false;
         await _setAlwaysOnTop(false);
       }
-      if (isPopup) await _restorePanelWindow();
-    }
-  }
-
-  /// Saves the current window geometry and stages the window at the summary
-  /// panel's size (1080×760, centered). A failure degrades to "no staging" —
-  /// the panel still shows at whatever size the window has.
-  Future<void> _stagePanelWindow() async {
-    try {
-      _savedWindowSize ??= await windowManager.getSize();
-      await windowManager.setSize(QCopyShellDimens.panelStageSize);
-      await windowManager.center();
-    } catch (_) {
-      // Headless / unsupported environment — the surface shows anyway.
-    }
-  }
-
-  /// Restores the pre-staging window geometry (panel closed).
-  Future<void> _restorePanelWindow() async {
-    final size = _savedWindowSize;
-    _savedWindowSize = null;
-    if (size == null) return;
-    try {
-      await windowManager.setSize(size);
-    } catch (_) {
-      // Headless / unsupported — nothing to restore into.
+      if (isPopup) await panelWindowSession.restore();
     }
   }
 
   /// Shows and focuses the resident window.
   Future<void> _revealWindow() async {
     try {
+      // Back to a regular app BEFORE the window takes focus, so the Dock
+      // icon and activation behave normally again (tray-resident = accessory).
+      await dockIcon.setVisible(true);
       await windowManager.show();
       await windowManager.focus();
     } catch (_) {

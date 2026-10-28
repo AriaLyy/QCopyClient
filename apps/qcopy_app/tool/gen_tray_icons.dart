@@ -12,8 +12,9 @@
 // null HICON — the same invisible-icon failure as above. image's IcoEncoder
 // always PNG-compresses, so the BMP entry is assembled by hand below.
 //
-// 32×32 RGBA: a brand disc + a white "Q" drawn from primitives (ring + tail),
-// plus per-state overlays (status dot / pause bars / rotating reconnect arc).
+// 32×32 RGBA: a brand disc carrying the app mark (tool/qcopy_mark.dart — the
+// same geometry as the Dock tile and the macOS menu bar), plus per-state
+// overlays (status dot / pause bars / rotating reconnect arc).
 library;
 
 import 'dart:io';
@@ -21,6 +22,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
+
+import 'qcopy_mark.dart';
 
 const int _size = 32;
 final img.Color _blue = img.ColorRgba8(47, 107, 255, 255);
@@ -47,8 +50,8 @@ void main() {
 
   write('tray_base.ico', _base());
   write('tray_online.ico', _withDot(_base(), _green));
-  write('tray_offline.ico', _withQ(_filled(_gray)));
-  write('tray_pairing.ico', _withQ(_filled(_amber)));
+  write('tray_offline.ico', _withMark(_filled(_gray)));
+  write('tray_pairing.ico', _withMark(_filled(_amber)));
   write('tray_paused.ico', _paused());
   for (var frame = 0; frame < 6; frame++) {
     write('tray_reconnecting_$frame.ico', _reconnecting(frame));
@@ -61,31 +64,17 @@ img.Image _filled(img.Color color) {
   return image;
 }
 
-img.Image _base() => _withQ(_filled(_blue));
+img.Image _base() => _withMark(_filled(_blue));
 
-/// White ring + tail — reads as the app's "Q" at tray sizes.
-img.Image _withQ(img.Image image) {
-  // Ring: 5 ≤ dist ≤ 7 from (15, 15).
-  for (var y = 0; y < _size; y++) {
-    for (var x = 0; x < _size; x++) {
-      final dx = x - 15.0;
-      final dy = y - 15.0;
-      final d = sqrt(dx * dx + dy * dy);
-      if (d >= 5 && d <= 7) {
-        image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
-      }
-    }
-  }
-  // Tail: 2px diagonal from (18, 19) towards (23, 24).
-  for (var t = 0; t <= 5; t++) {
-    for (var w = 0; w < 2; w++) {
-      final x = 17 + t + w;
-      final y = 18 + t;
-      if (x < _size && y < _size) {
-        image.setPixelRgba(x, y, _white.r, _white.g, _white.b, _white.a);
-      }
-    }
-  }
+/// Rendered once — the 1024-unit master costs a full pixel sweep.
+final img.Image _markMaster =
+    renderMark(color: img.ColorRgba8(255, 255, 255, 255), k: 1.45);
+
+/// The app mark, white on whatever disc the state paints first. 22px inside a
+/// 28px disc: any bigger and the tilted corners spill past the disc edge and
+/// collide with the top-right status dot.
+img.Image _withMark(img.Image image) {
+  img.compositeImage(image, resize(_markMaster, 22), dstX: 5, dstY: 5);
   return image;
 }
 

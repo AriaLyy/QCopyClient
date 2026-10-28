@@ -20,6 +20,8 @@ import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
+import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
+import 'package:qcopy_app/platform/desktop/auto_paste.dart';
 import 'package:qcopy_sync/qcopy_sync.dart'
     show DiscoveredServer, MdnsInterface;
 
@@ -31,6 +33,22 @@ class _FakeMdns implements MdnsInterface {
   }) async {
     return const [];
   }
+}
+
+/// 未授权辅助功能的自动填充 seam (2026-10)：进入 app 时应当弹引导。
+class _UntrustedAutoPaste extends AutoPaste {
+  _UntrustedAutoPaste() : super(enabled: true);
+  int requested = 0;
+  int opened = 0;
+
+  @override
+  Future<bool> isAccessibilityTrusted() async => false;
+
+  @override
+  Future<void> requestAccessibility() async => requested++;
+
+  @override
+  Future<void> openAccessibilitySettings() async => opened++;
 }
 
 /// In-memory secure-storage double.
@@ -51,12 +69,16 @@ class _InMemoryBackend implements SecureStorageBackend {
   }
 }
 
-Widget _bootApp({required FutureOr<bool> Function(Ref) needsPairing}) {
+Widget _bootApp({
+  required FutureOr<bool> Function(Ref) needsPairing,
+  List<Override> extraOverrides = const [],
+}) {
   return ProviderScope(
     overrides: [
       needsPairingProvider.overrideWith(needsPairing),
       secureStorageBackendProvider.overrideWithValue(_InMemoryBackend()),
       mdnsProvider.overrideWithValue(_FakeMdns()),
+      ...extraOverrides,
     ],
     child: const QCopyApp(),
   );
@@ -84,6 +106,55 @@ void main() {
 
     expect(find.byType(AssistantPage), findsOneWidget);
     expect(find.byType(PairingGuidePage), findsNothing);
+    // 已授权（seam 缺席也算已授权）时进 app 不打扰。
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('进入 app 时未授权辅助功能 → 弹「去设置」引导 (2026-10)',
+      (tester) async {
+    AccessibilityGuide.resetNagGuard();
+    final seam = _UntrustedAutoPaste();
+    await tester.pumpWidget(_bootApp(
+      needsPairing: (ref) async => false,
+      extraOverrides: [autoPasteProvider.overrideWithValue(seam)],
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(find.text('Auto-fill needs Accessibility access'), findsOneWidget);
+    expect(seam.requested, 1);
+
+    await tester.tap(find.text('Open Settings'));
+    await tester.pumpAndSettle();
+    expect(seam.opened, 1);
+    expect(find.text('Auto-fill needs Accessibility access'), findsNothing);
+  });
+
+  testWidgets('引导每进程只自动弹一次（选了「稍后」不再打扰）', (tester) async {
+    AccessibilityGuide.resetNagGuard();
+    final seam = _UntrustedAutoPaste();
+    List<Override> overrides() => [
+          autoPasteProvider.overrideWithValue(seam),
+        ];
+
+    await tester.pumpWidget(_bootApp(
+      needsPairing: (ref) async => false,
+      extraOverrides: overrides(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    // 重新进入 gate（同一进程）：自动路径静默。
+    await tester.pumpWidget(_bootApp(
+      needsPairing: (ref) async => false,
+      extraOverrides: overrides(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
   });
 
   testWidgets('shows the localized boot placeholder while checking',

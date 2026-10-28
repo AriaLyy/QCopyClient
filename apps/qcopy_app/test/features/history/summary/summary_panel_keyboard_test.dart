@@ -17,6 +17,7 @@ import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_app/features/history/summary/summary_card.dart';
 import 'package:qcopy_app/features/history/summary/summary_panel_page.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 const _now = 1759279200000; // any fixed "today" timestamp
@@ -94,6 +95,38 @@ void main() {
     return card.selected;
   }
 
+  testWidgets('the panel is ONE Paste-style strip with a type band per card',
+      (tester) async {
+    await pumpPanel(tester);
+
+    // 2026-10: the 置顶/今天/近期 group rows are gone — one continuous flow.
+    expect(find.byType(QCopySectionHeader), findsNothing);
+
+    // Every card shares ONE row: a stacked-group layout would put the later
+    // groups at a different y.
+    final tops = [
+      for (final hash in ['p1', 'p2', 'r1', 'r2'])
+        tester.getRect(find.byKey(Key('summary_card_$hash'))).top,
+    ];
+    expect(tops.every((top) => (top - tops.first).abs() < 1), isTrue,
+        reason: 'one horizontal strip, not one row per group');
+
+    // AC11: the cards take the panel body height (Paste's tall cards). Three
+    // stacked rows at this viewport left each card ~150px short.
+    final card = tester.getRect(find.byKey(const Key('summary_card_p1')));
+    expect(card.height, greaterThan(300),
+        reason: 'the strip fills the body, so a card reads like Paste');
+
+    // The band names the clip type — the header stripe Paste cards lead with.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('summary_card_p1')),
+        matching: find.text('Text'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('←/→ moves the card cursor across the flow (AC12)',
       (tester) async {
     await pumpPanel(tester);
@@ -114,6 +147,34 @@ void main() {
     await tester.pump();
     expect(selectedAt(tester, 'r1'), isFalse);
     expect(selectedAt(tester, 'p2'), isTrue);
+  });
+
+  testWidgets('Esc 收起后再次召唤，←/→ 仍然生效 (2026-10)', (tester) async {
+    // 第二次召唤是全新挂载（生产里收起时路由也被 pop）， FocusManager 里
+    // 残留的焦点状态会吞掉新页面的 autofocus —— 键盘契约必须显式回到
+    // 面板上，而不是依赖 autofocus。
+    var closed = 0;
+    await pumpPanel(tester, onClose: () => closed++);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(selectedAt(tester, 'p2'), isTrue);
+
+    // Esc：真正的 dismiss 路径（stripVisible=false、焦点释放）。
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(closed, 1);
+
+    // 重新召唤 = 全新挂载。
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await pumpPanel(tester, onClose: () => closed++);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    expect(selectedAt(tester, 'p1'), isTrue, reason: '重新召唤光标回到第一张');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(selectedAt(tester, 'p2'), isTrue,
+        reason: '第二次召唤 ←/→ 必须仍然生效');
   });
 
   testWidgets('the cursor clamps at both ends of the flow', (tester) async {
@@ -197,6 +258,8 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
+    // The dismissal waits out the 280ms slide-out before calling onClose.
+    await tester.pump(const Duration(milliseconds: 300));
     expect(closed, 1);
   });
 }

@@ -6,6 +6,7 @@
 //   * [GlobalHotkey.register] / [GlobalHotkey.unregisterAll] — registration,
 //     callback dispatch, teardown. Driven through the injectable
 //     [HotkeyRegistrar] seam so no `hotkey_manager` platform code runs here.
+import 'package:flutter/services.dart' show MethodCall, MethodChannel, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/desktop/global_hotkey.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -70,6 +71,54 @@ void main() {
       registrar.trigger('cmd+comma');
       expect(popup, 1);
       expect(settings, 1);
+    });
+
+    testWidgets(
+        'cmd+k also arms the NSEvent global-monitor fallback, and Carbon + '
+        'monitor dedup to one summon per press', (tester) async {
+      const monitorChannel =
+          MethodChannel('com.qcopy.desktop/global_hotkey');
+      final starts = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        monitorChannel,
+        (call) async {
+          starts.add(call);
+          return true;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(monitorChannel, null));
+
+      final registrar = _RecordingRegistrar();
+      final hotkey = GlobalHotkey(registrar: registrar);
+      var fired = 0;
+      await hotkey.register('cmd+k', () => fired++);
+
+      expect(starts, hasLength(1),
+          reason: '2026-10: the Carbon path alone went silent outside the '
+              'app — the NSEvent global monitor is the fallback layer');
+      expect(starts.single.arguments['keyCode'], 40); // kVK_ANSI_K
+
+      // Carbon fires → one summon.
+      registrar.trigger('cmd+k');
+      expect(fired, 1);
+
+      // The monitor observing the SAME physical press (inside the dedup
+      // window) must not double-summon.
+      final onTrigger = const StandardMethodCodec()
+          .encodeMethodCall(const MethodCall('onTrigger'));
+      await tester.binding.defaultBinaryMessenger
+          .handlePlatformMessage(monitorChannel.name, onTrigger, (_) {});
+      expect(fired, 1);
+
+      // Past the window, the monitor summons on its own.
+      // Real 120ms — the dedup stamp reads DateTime.now(), which the fake
+      // frame clock does not advance.
+      await tester.runAsync(() =>
+          Future<void>.delayed(const Duration(milliseconds: 120)));
+      await tester.binding.defaultBinaryMessenger
+          .handlePlatformMessage(monitorChannel.name, onTrigger, (_) {});
+      expect(fired, 2);
     });
   });
 

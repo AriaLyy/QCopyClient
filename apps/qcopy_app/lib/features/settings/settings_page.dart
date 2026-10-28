@@ -27,6 +27,7 @@ import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart'
 import 'package:qcopy_app/features/settings/widgets/fingerprint_section.dart';
 import 'package:qcopy_app/features/settings/widgets/fingerprint_warning_bar.dart';
 import 'package:qcopy_app/features/settings/widgets/hub_section.dart';
+import 'package:qcopy_app/features/settings/widgets/hotkey_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
@@ -87,10 +88,12 @@ class SettingsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final isDesktop = Platform.isWindows || Platform.isMacOS;
-    // POST_NOTIFICATIONS permission exists on Android only (iOS reserved);
-    // this mirrors the mobileNotificationsProvider gate so the desktop page
-    // never renders the section against a provider that throws.
-    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    // The runtime notification prompt is a mobile entitlement (Android's
+    // POST_NOTIFICATIONS, iOS's UNUserNotificationCenter request); this mirrors
+    // the mobileNotificationsProvider gate so the desktop page never renders
+    // the section against a provider that throws.
+    final isMobileHost = defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
 
     return AnimatedTheme(
       data: theme,
@@ -140,7 +143,7 @@ class SettingsPage extends ConsumerWidget {
                           FingerprintSection(
                             onRepair: () => _confirmAndRepair(context, ref),
                           ),
-                          if (isAndroid) ...[
+                          if (isMobileHost) ...[
                             SizedBox(height: QCopySpacing.space5),
                             const NotificationSection(),
                           ],
@@ -153,6 +156,8 @@ class SettingsPage extends ConsumerWidget {
                             const AutostartSection(),
                             SizedBox(height: QCopySpacing.space5),
                             const MinimizeToTraySection(),
+                            SizedBox(height: QCopySpacing.space5),
+                            const HotkeySection(),
                           ],
                           SizedBox(height: QCopySpacing.space5),
                           const AboutSection(),

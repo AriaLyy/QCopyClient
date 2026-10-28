@@ -16,7 +16,8 @@
 /// `BonjourBrowser` seam pattern).
 library;
 
-import 'package:flutter/services.dart' show PhysicalKeyboardKey;
+import 'dart:io' show Platform;
+import 'package:flutter/services.dart' show MethodChannel, PhysicalKeyboardKey;
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -61,7 +62,17 @@ abstract class HotkeyRegistrar {
 /// accelerator string. The backend (default [HotkeyManagerRegistrar]) holds
 /// the real OS hotkey registrations and dispatches callbacks directly.
 class GlobalHotkey implements HotkeyInterface {
+  /// NSEvent global-monitor channel (macOS host only, see
+  /// `MacosGlobalHotkeyChannel` on the Runner side).
+  static const MethodChannel _globalMonitorChannel =
+      MethodChannel('com.qcopy.desktop/global_hotkey');
+
   final HotkeyRegistrar _registrar;
+
+  /// Dedup stamps per accelerator: the Carbon hotkey and the NSEvent global
+  /// monitor can both observe the same physical press — one summon per press
+  /// per combo (distinct combos never suppress each other).
+  final Map<String, DateTime> _lastFireByAccelerator = {};
 
   /// [registrar] defaults to the real [HotkeyManagerRegistrar]; tests inject
   /// a fake to avoid platform channels.
@@ -71,13 +82,42 @@ class GlobalHotkey implements HotkeyInterface {
   @override
   Future<void> register(String accelerator, HotkeyTriggerCallback onTrigger) async {
     final normalized = normalizeAccelerator(accelerator);
+    void dedupedTrigger() {
+      final now = DateTime.now();
+      final last = _lastFireByAccelerator[normalized];
+      if (last != null &&
+          now.difference(last) < const Duration(milliseconds: 100)) {
+        return;
+      }
+      _lastFireByAccelerator[normalized] = now;
+      onTrigger();
+    }
+
     try {
-      await _registrar.register(normalized, onTrigger);
+      await _registrar.register(normalized, dedupedTrigger);
     } catch (e) {
       throw HotkeyRegistrationException(
         'Failed to register global hotkey "$normalized".',
         cause: e,
       );
+    }
+    // 2026-10 fallback: an NSEvent GLOBAL monitor fires when ANOTHER app is
+    // frontmost — the exact case where the Carbon registration was reported
+    // dead (「⌘K 只在应用内有效」). The best-effort channel may itself be
+    // unavailable until the macOS 「输入监控」 permission is granted; the
+    // Carbon path stays the primary either way. Failures here are swallowed
+    // BY DESIGN: a missing monitor must never fail the registration.
+    if (!Platform.isMacOS || normalized != 'cmd+k') return;
+    try {
+      _globalMonitorChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onTrigger') dedupedTrigger();
+        return null;
+      });
+      await _globalMonitorChannel.invokeMethod('start', <String, Object>{
+        'keyCode': 40, // kVK_ANSI_K
+      });
+    } on Object {
+      // Headless / test binding / permission pending — Carbon-only.
     }
   }
 

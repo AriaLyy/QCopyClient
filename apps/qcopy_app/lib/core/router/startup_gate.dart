@@ -24,6 +24,7 @@ import 'package:qcopy_app/core/di/app_startup.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -154,7 +155,18 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
       'redirect → $target (needsPairing=${widget.needsPairing} '
           'bootstrap=${creds == null ? 'unpaired/null' : '${creds.host}:${creds.port}'})',
     );
-    Navigator.of(context).pushReplacementNamed(target);
+    // 「进入 app」抓的是 Navigator 自己的 context：本路由马上要被 replace 掉，
+    // 而引导弹窗挂在 Navigator 的 overlay 上，跟 gate 的存活无关。
+    final NavigatorState navigator = Navigator.of(context);
+    final seam = ref.read(autoPasteProvider);
+    navigator.pushReplacementNamed(target);
+    if (!widget.needsPairing) {
+      // 2026-10: 自动填充需要「辅助功能」授权，进入主面时先引导一次
+      //（每进程一次；未授权才弹，非 macOS 由 seam 直接报已授权）。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(AccessibilityGuide.prompt(navigator.context, seam: seam));
+      });
+    }
   }
 
   @override

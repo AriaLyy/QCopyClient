@@ -53,4 +53,32 @@ void main() {
     // jsonEncode emits no space after the colon — assert the decoded value.
     expect(jsonDecode(content)['minimizeToTray'], isFalse);
   });
+
+  group('popup hotkey (2026-10 修改快捷键)', () {
+    test('missing / corrupt / non-string values read as the default (null)',
+        () async {
+      expect(await prefsOver(temp).loadPopupHotkey(), isNull);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{not json at all');
+      expect(await prefsOver(temp).loadPopupHotkey(), isNull);
+      File('${temp.path}/window_prefs.json').writeAsStringSync('{"popupHotkey": 7}');
+      expect(await prefsOver(temp).loadPopupHotkey(), isNull);
+    });
+
+    test('save + load round-trips, and null clears the override', () async {
+      final store = prefsOver(temp);
+      await store.savePopupHotkey('cmd+shift+p');
+
+      expect(await store.loadPopupHotkey(), 'cmd+shift+p');
+      // Same file, fresh instance — the choice survives a restart.
+      expect(await prefsOver(temp).loadPopupHotkey(), 'cmd+shift+p');
+      // The minimize-to-tray key survives the hotkey write.
+      await store.saveMinimizeToTray(false);
+      expect(await store.loadMinimizeToTray(), isFalse);
+
+      await store.savePopupHotkey(null);
+      expect(await store.loadPopupHotkey(), isNull);
+      expect(await store.loadMinimizeToTray(), isFalse);
+    });
+  });
 }

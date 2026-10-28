@@ -44,6 +44,7 @@ import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_brand_mark.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -246,8 +247,10 @@ class ShellNavRail extends ConsumerWidget {
                     color: scheme.primary,
                     borderRadius: BorderRadius.circular(QCopyRadius.sm),
                   ),
-                  child: Icon(Icons.content_paste,
-                      size: QCopyIconSize.sm, color: scheme.onPrimary),
+                  child: QCopyBrandMark(
+                    color: scheme.onPrimary,
+                    knockout: scheme.primary,
+                  ),
                 ),
                 const SizedBox(height: QCopySpacing.space1),
                 Container(
@@ -268,8 +271,10 @@ class ShellNavRail extends ConsumerWidget {
                     color: scheme.primary,
                     borderRadius: BorderRadius.circular(QCopyRadius.sm),
                   ),
-                  child: Icon(Icons.content_paste,
-                      size: QCopyIconSize.sm, color: scheme.onPrimary),
+                  child: QCopyBrandMark(
+                    color: scheme.onPrimary,
+                    knockout: scheme.primary,
+                  ),
                 ),
                 const SizedBox(width: QCopySpacing.space2),
                 Expanded(
@@ -487,7 +492,7 @@ class _SearchTrigger extends StatelessWidget {
                           ),
                         ),
                       ),
-                      QCopyKeyHint(label: l10n.shellSearchShortcut),
+                      QCopyKeyHint.search(),
                     ],
                   ),
           ),

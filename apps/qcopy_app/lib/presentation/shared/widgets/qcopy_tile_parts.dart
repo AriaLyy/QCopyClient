@@ -7,9 +7,13 @@
 /// implementation serves the Fluent and the macOS look instead of two.
 library;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/platform/desktop/global_hotkey.dart'
+    show GlobalHotkey;
+import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart';
 
 /// Selection / hover decoration for a list row.
 ///
@@ -163,29 +167,111 @@ class QCopyKindChip extends StatelessWidget {
   }
 }
 
-/// Keyboard hint chip ('Ctrl K') parked at the trailing edge of a search
-/// field — F 预览① carries it in the rail field and the files toolbar alike.
+/// The search surfaces' keyboard hint, rendered as one keycap per key
+/// (`⌘` `K` / `Ctrl` `K`) — F 预览① carries it in the rail field and the
+/// files toolbar alike.
+///
+/// The modifier follows the HOST, not the locale: key names are not
+/// translatable — a single localized 'Ctrl K' string taught macOS users a
+/// shortcut that does nothing there. The shortcut is user-configurable
+/// (设置 → 快捷键), so `.search()` reads the LIVE [popupHotkeySetting] at
+/// build time and rebuilds when the user picks a new combo; an explicit
+/// `keys` list stays fixed.
 class QCopyKeyHint extends StatelessWidget {
-  /// Constructs the chip.
-  const QCopyKeyHint({required this.label, super.key});
+  /// Constructs the hint from explicit [keys].
+  const QCopyKeyHint({required this.keys, super.key});
 
-  /// The shortcut label (already localized; 'Ctrl K' in both locales).
+  /// Constructs the hint for the popup hotkey as it is armed RIGHT NOW.
+  const QCopyKeyHint.search({super.key}) : keys = null;
+
+  /// One label per keycap, in reading order; null = the live popup hotkey.
+  final List<String>? keys;
+
+  /// Host-correct keycaps: `⌘` `K` on macOS, `Ctrl` `K` elsewhere — until the
+  /// user customizes the accelerator, after which the caps spell exactly what
+  /// was registered.
+  static List<String> get searchShortcutKeys {
+    final accelerator = popupHotkeySetting.value;
+    final isDefaultAccelerator =
+        accelerator == GlobalHotkey.normalizeAccelerator(popupHotkeyAccelerator);
+    if (isDefaultAccelerator) {
+      return defaultTargetPlatform == TargetPlatform.macOS
+          ? const ['⌘', 'K']
+          : const ['Ctrl', 'K'];
+    }
+    return acceleratorKeyCaps(accelerator);
+  }
+
+  /// The whole shortcut as one string — what a screen reader announces and
+  /// what a tooltip shows (the caps are read piecewise otherwise).
+  static String searchShortcutLabel({TargetPlatform? platformOverride}) {
+    final platform = platformOverride ?? defaultTargetPlatform;
+    final accelerator = popupHotkeySetting.value;
+    final isDefaultAccelerator = accelerator ==
+        GlobalHotkey.normalizeAccelerator(popupHotkeyAccelerator);
+    if (isDefaultAccelerator) {
+      return platform == TargetPlatform.macOS ? '⌘K' : 'Ctrl K';
+    }
+    return acceleratorLabel(accelerator);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fixed = keys;
+    if (fixed != null) return _caps(context, fixed);
+    return ValueListenableBuilder<String>(
+      valueListenable: popupHotkeySetting,
+      builder: (context, _, __) => _caps(context, searchShortcutKeys),
+    );
+  }
+
+  Widget _caps(BuildContext context, List<String> caps) {
+    return Semantics(
+      label: caps.join(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, key) in caps.indexed) ...[
+            if (index > 0) const SizedBox(width: QCopySpacing.space1),
+            _KeyCap(label: key),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One keycap: a hairline-outlined tile, sized to sit inside a 34px field
+/// without touching its edges (the filled block this replaces had no height
+/// of its own, so the input decorator's 48px suffix box pushed it below the
+/// field's bottom border).
+class _KeyCap extends StatelessWidget {
+  const _KeyCap({required this.label});
+
   final String label;
+
+  /// Cap height — 16px of text box inside a 34px field leaves ≥8px clear
+  /// above and below, so the hint never overlaps the border.
+  static const double height = 18;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Container(
+      height: height,
+      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space1),
+      constraints: const BoxConstraints(minWidth: 18),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(QCopyRadius.xs),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Text(
         label,
         style: theme.textTheme.labelSmall?.copyWith(
           fontSize: 10.5,
+          height: 1.1,
           color: scheme.onSurfaceVariant,
         ),
       ),

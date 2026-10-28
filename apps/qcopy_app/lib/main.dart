@@ -25,8 +25,11 @@ import 'package:qcopy_app/core/di/desktop_providers.dart'
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show connectionStatusOverrides;
 import 'package:qcopy_app/core/router/app.dart'
-    show QCopyApp, appNavigatorKey, shellRouteTracker;
+    show QCopyApp, appNavigatorKey, dismissHistorySurface, shellRouteTracker;
 import 'package:qcopy_app/core/router/routes.dart' show Routes;
+import 'package:qcopy_app/core/router/window_shell.dart'
+    show panelWindowSession;
+import 'package:qcopy_app/platform/desktop/dock_icon.dart';
 import 'package:qcopy_app/platform/desktop/windows_start_menu_shortcut.dart';
 import 'package:qcopy_app/services/window_preferences.dart'
     show minimizeToTraySetting;
@@ -86,6 +89,13 @@ Future<void> _initDesktopWindow() async {
     logPipeline('boot',
         'window manager ready (close hides to tray='
         '${minimizeToTraySetting.value} nativePreventClose=$nativePreventClose)');
+    // TEMP diagnostic (strip verification): what the window_manager actually
+    // sees at boot.
+    final diagVisible = await windowManager.isVisible();
+    final diagBounds = await windowManager.getBounds();
+    logPipeline('boot.window.diag',
+        'visible=$diagVisible bounds=${diagBounds.left},${diagBounds.top} '
+        '${diagBounds.width}x${diagBounds.height}');
   } catch (e, st) {
     // Headless / unsupported environment — skip window setup.
     logPipelineError('boot.window', e, st);
@@ -127,6 +137,8 @@ class _ResidentWindowListener implements WindowListener {
         'resident listener fired (hide=${minimizeToTraySetting.value})');
     if (minimizeToTraySetting.value) {
       windowManager.hide();
+      // 收进托盘 = 常驻态：Dock 图标一并收起，托盘是唯一入口。
+      unawaited(dockIcon.setVisible(false));
     } else {
       // 「✕ 真的退出」: destroy, then leave deliberately. The macOS runner
       // answers applicationShouldTerminateAfterLastWindowClosed with false —
@@ -148,7 +160,14 @@ class _ResidentWindowListener implements WindowListener {
     // against the live shell.
     final navigator = appNavigatorKey.currentState;
     if (navigator != null && shellRouteTracker.topRouteName == Routes.history) {
-      windowManager.hide();
+      // Paste 版式 (2026-10): the dismissal also un-stages the bottom-strip
+      // frame — a blurred strip is dismissed, not parked.
+      unawaited(panelWindowSession.restoreAndHide());
+      // …and the route goes with it: a hidden strip must never resurface as
+      // a full page (Dock/reopen lands on the chat home instead).
+      dismissHistorySurface();
+      // 常驻态（2026-10）：窗口全部隐藏后 Dock 里不再展示 QCopy。
+      unawaited(dockIcon.setVisible(false));
     }
   }
 

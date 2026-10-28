@@ -33,7 +33,6 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
-import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
@@ -351,11 +350,11 @@ class StartupApplier {
     }
 
     // 4. Foreground instant-read lifecycle observer (US-T04).
-    //    Android-only: it pulls the latest pasteboard through
-    //    `AndroidClipboard.readLatest`, and `clipboardProvider` only yields
-    //    that type on Android — everywhere else the cast threw a TypeError
+    //    Mobile arm: it pulls the latest pasteboard through the mobile
+    //    clipboard's readLatest(), a type `clipboardProvider` only yields on
+    //    Android and iOS — everywhere else the cast would throw a TypeError
     //    (desktop is covered by the outbound watcher at step 3b).
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       try {
         _read(appLifecycleObserverProvider);
         logPipeline('startup.lifecycle', 'instant-read observer armed');
@@ -365,7 +364,7 @@ class StartupApplier {
       }
     } else {
       logPipeline('startup.lifecycle',
-          'skipped — instant-read is Android-only (outbound watcher covers desktop)');
+          'skipped — instant-read is a mobile arm (outbound watcher covers desktop)');
     }
 
     // 5. Share entry: foreground stream + the one-shot cold-start drain
@@ -402,15 +401,12 @@ class StartupApplier {
     }
 
     try {
-      await _read(desktop_di.hotkeyProvider).register(
-        desktop_di.kHistoryHotkeyAccelerator,
-        () => windowIntentBus.emit(const WindowIntent(
-              WindowRoutes.history,
-              kind: WindowKind.popup,
-            )),
-      );
+      // 2026-10: the popup accelerator is user-configurable (设置 → 快捷键) —
+      // arm whatever is persisted, default when nothing is. arm() also brings
+      // the settings accelerator (⌘, / Ctrl+,) back on the same lifetime.
+      final armed = await _read(desktop_di.popupHotkeyControllerProvider).arm();
       logPipeline('startup.hotkey',
-          'global hotkey armed (${desktop_di.kHistoryHotkeyAccelerator} → history popup)');
+          'global hotkey armed ($armed → history popup)');
     } on Object catch (e, st) {
       logPipelineError('startup.hotkey', e, st);
       // Degraded hotkey: the popup stays reachable from the tray menu.

@@ -35,6 +35,8 @@ import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
+    show QCopyKeyHint;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart'
     show liveConnectionStatusProvider;
@@ -152,9 +154,9 @@ void main() {
       expect(find.byIcon(Icons.search), findsOneWidget,
           reason: 'collapsed search is an icon button (Icons.search)');
 
-      // No placeholder / shortcut badge — there is no room for copy in 72px.
+      // No placeholder / shortcut caps — there is no room for copy in 72px.
       expect(find.text(l10n.shellSearchPlaceholder), findsNothing);
-      expect(find.text(l10n.shellSearchShortcut), findsNothing);
+      expect(find.byType(QCopyKeyHint), findsNothing);
 
       // The affordance is still announced: tooltip + Semantics button.
       expect(find.byTooltip(l10n.assistantSearchTooltip), findsOneWidget,
@@ -343,8 +345,8 @@ void main() {
         // Search: the real field, not an icon button.
         expect(find.byKey(const Key('shell_search_field')), findsOneWidget);
         expect(find.text(l10n.shellSearchPlaceholder), findsOneWidget);
-        expect(find.text(l10n.shellSearchShortcut), findsOneWidget,
-            reason: 'the Ctrl K badge only exists in the expanded field');
+        expect(find.byType(QCopyKeyHint), findsOneWidget,
+            reason: 'the ⌘K / Ctrl K caps only exist in the expanded field');
         expect(find.byTooltip(l10n.assistantSearchTooltip), findsNothing,
             reason: 'expanded field reads its own placeholder — no tooltip');
 
