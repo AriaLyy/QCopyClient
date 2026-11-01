@@ -295,11 +295,23 @@ class _ImagePreview extends StatelessWidget {
         final image = (bytes == null || bytes.isEmpty)
             ? null
             : Uint8List.fromList(bytes);
+        // Decode at CARD size, not source size (2026-10-31 Windows crash):
+        // an uncached Image.memory rasterises every photo at full resolution
+        // — a strip of 200 phone pictures OOMs the process right after
+        // history.load. cacheWidth bounds the decode to the 216 dp card
+        // (× device pixel ratio, covered: BoxFit.cover only ever shows the
+        // card-sized window).
+        final cacheWidth = image == null
+            ? null
+            : (SummaryCard.cardWidth *
+                    MediaQuery.devicePixelRatioOf(context))
+                .round();
         return Stack(
           fit: StackFit.expand,
           children: [
             if (image != null)
-              Image.memory(image, fit: BoxFit.cover)
+              Image.memory(image,
+                  fit: BoxFit.cover, cacheWidth: cacheWidth)
             else
               Center(
                 child: Icon(

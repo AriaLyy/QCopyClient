@@ -257,9 +257,8 @@ void main() {
 
       // AC12 link-up: moving the ←/→ cursor onto a card far outside the
       // viewport must scroll the flow (ensureVisible finds the viewport).
-      // NOTE: the top bar's type tabs also live in a horizontal scroll
-      // view — anchor on the scrollable that OWNS a summary card, not
-      // just any Scrollable inside the panel.
+      // Anchor on the scrollable that OWNS a summary card, not just any
+      // Scrollable inside the panel.
       await tester.pump(const Duration(milliseconds: 300));
       final scrollable = find
           .ancestor(
@@ -269,8 +268,11 @@ void main() {
           .first;
       expect(scrollable, findsOneWidget,
           reason: 'the card flow must expose a Scrollable for ensureVisible');
-      final before =
-          tester.state<ScrollableState>(scrollable).position.pixels;
+      // Hold the POSITION, not the finder: the flow is lazy (ListView.builder),
+      // so once the cursor scrolls away the anchoring card is recycled and a
+      // card-anchored finder can no longer reach the same Scrollable.
+      final position = tester.state<ScrollableState>(scrollable).position;
+      final before = position.pixels;
       for (var i = 0; i < 13; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
         await tester.pump();
@@ -289,8 +291,7 @@ void main() {
         isTrue,
         reason: 'keyboard events must move the cursor before scrolling',
       );
-      final after =
-          tester.state<ScrollableState>(scrollable).position.pixels;
+      final after = position.pixels;
       // (Round-2 root-cause probe removed: it asserted
       // GlobalObjectKey('summary_flow_today10').currentContext != null, which
       // contradicts the fix mechanism — GlobalObjectKey.== is identity on the

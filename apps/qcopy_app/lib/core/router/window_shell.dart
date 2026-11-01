@@ -18,6 +18,7 @@
 /// Registered only on desktop hosts (main.dart); no-op elsewhere.
 library;
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:screen_retriever/screen_retriever.dart';
@@ -48,9 +49,20 @@ class PanelWindowSession {
 
   bool _staged = false;
   bool _wasVisible = false;
+  bool _summoning = false;
   Rect? _savedBounds;
   int _generation = 0;
   Timer? _hideTimer;
+
+  /// Whether [stageBottomStrip] is currently in flight.
+  ///
+  /// The staging itself hides the window and shows it again, and on Windows
+  /// those two calls emit blur/focus — the blur handler treats "panel lost
+  /// focus" as a dismissal, so it popped the freshly-pushed /history route
+  /// 16ms after the summon and the strip resurfaced showing the page beneath
+  /// (2026-10-31 Ctrl+K report). The blur path must stay silent while the
+  /// summon is still being assembled.
+  bool get summoning => _summoning;
 
   /// Listenable mirror of [_staged]: the desktop shell reads it to hide the
   /// nav rail while the strip owns the window (the rail inside a bottom strip
@@ -78,6 +90,7 @@ class PanelWindowSession {
   /// applied BEFORE `show()`, so a hidden window comes back as just the
   /// strip. A failure degrades to "no staging" — the surface still pushes.
   Future<void> stageBottomStrip() async {
+    _summoning = true;
     try {
       // A re-summon cancels a pending animated dismissal and invalidates its
       // deferred hide (the generation check in [restoreAndHide]).
@@ -116,6 +129,14 @@ class PanelWindowSession {
       await windowManager.setBounds(strip);
       await windowManager.show();
       await windowManager.focus();
+      // The panel is now on screen: this flag drives its slide-in on a
+      // re-summon and marks the summon as complete for the blur guard.
+      //
+      // WINDOWS ONLY: macOS never raised this flag before (its panel plays
+      // the enter animation on mount), so flipping it there would replay the
+      // slide-in on every summon. The Windows arm needs it because its
+      // mount-time focus request is dropped while the window is still hidden.
+      if (Platform.isWindows) stripVisible.value = true;
       logPipeline('window.panel',
           'staged frame=$strip wasVisible=$_wasVisible');
     } catch (e, st) {
@@ -123,6 +144,8 @@ class PanelWindowSession {
       // Logged: a silently swallowed failure here read as "summon broke" for
       // a whole session (the strip is frame-shaped by whatever came before).
       logPipelineError('window.panel.stage', e, st);
+    } finally {
+      _summoning = false;
     }
   }
 
@@ -136,6 +159,9 @@ class PanelWindowSession {
     }
     _staged = false;
     stagedNotifier.value = false;
+    // Only Windows ever raises stripVisible; on macOS this stays a no-op
+    // write (ValueNotifier does not notify on an equal value).
+    stripVisible.value = false;
     try {
       await windowManager.setSkipTaskbar(false);
       await windowManager.setAlwaysOnTop(false);
@@ -218,8 +244,18 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
 
   Future<void> _onIntent(WindowIntent intent) async {
     final navigator = widget.navigatorKey.currentState;
-    if (navigator == null) return;
-    if (!_surfaces.contains(intent.route)) return;
+    if (navigator == null) {
+      logPipeline('window.intent', 'dropped ${intent.route} — no navigator');
+      return;
+    }
+    if (!_surfaces.contains(intent.route)) {
+      logPipeline('window.intent',
+          'dropped ${intent.route} — not a desktop surface');
+      return;
+    }
+    final topBefore = widget.topRouteName();
+    logPipeline('window.intent',
+        'route=${intent.route} kind=${intent.kind.name} top=$topBefore');
 
     // Paste 版式 (2026-10): a popup intent re-frames the window into the
     // bottom strip WITHOUT revealing the resident main window — staging
@@ -242,13 +278,18 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     // pushNamed 的 future（Navigator 只在 pop 时 complete），于是那个值永远
     // 停在 /history —— 之后的 ⌘K 就只重排了窗口、不再推页面，条里露出的是
     // 底下的文件页（用户 2026-10 的「历史悬浮窗不是 paste 的 UI」）。
-    if (widget.topRouteName() == intent.route) return;
+    if (widget.topRouteName() == intent.route) {
+      logPipeline('window.intent',
+          'skipped push — ${intent.route} already on top');
+      return;
+    }
 
     _popupActive = isPopup;
     await _setAlwaysOnTop(isPopup);
 
     try {
       await navigator.pushNamed(intent.route);
+      logPipeline('window.intent', 'pushed ${intent.route} (closed)');
     } finally {
       // pushNamed completes when the route is popped (or removed).
       if (_popupActive) {

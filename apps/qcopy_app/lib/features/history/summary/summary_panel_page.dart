@@ -134,6 +134,14 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       } else {
         _enterController.forward();
       }
+      // The panel mounts while the strip window is still hidden, so the
+      // initState requestFocus lands on a window that is not OS-focused yet
+      // and is dropped — Esc / ←→ / Enter then do nothing (2026-10-31 Ctrl+K
+      // on Windows). The visibility ping arrives AFTER the window is shown
+      // and focused, so this is the moment the keyboard contract can take
+      // hold. Deliberately the panel node, not the search field: re-summon
+      // must not put the caret back into search.
+      _panelFocus.requestFocus();
     } else {
       _enterController.reverse();
       // 收起时把光标从搜索框里拿走：条是反复唤起的同一个 surface，不然下次
@@ -175,6 +183,7 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     _searchFocus.dispose();
     _panelFocus.dispose();
     _enterController.dispose();
+    _cardScroll.dispose();
     super.dispose();
   }
 
@@ -450,6 +459,15 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
   GlobalKey _cardKey(String hash) =>
       _cardKeys.putIfAbsent(hash, () => GlobalKey(debugLabel: hash));
 
+  /// Drives the off-screen branch of [_scrollToCursor] — with the lazy card
+  /// list an unbuilt card has no context, so the scroll goes by index
+  /// geometry instead (fixed [itemExtent] makes index → offset exact).
+  final ScrollController _cardScroll = ScrollController();
+
+  /// One card's occupied width in the flow (card + its horizontal padding).
+  static const double _cardExtent =
+      SummaryCard.cardWidth + 2 * QCopySpacing.space1;
+
   void _scrollToCursor() {
     final state = ref.read(clipHistoryNotifierProvider).valueOrNull;
     if (state == null) return;
@@ -459,12 +477,27 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     final cursor =
         ref.read(summaryPanelStateProvider).cursor.clamp(0, cards.length - 1);
     final context = _cardKey(cards[cursor].dedupHash).currentContext;
-    if (context == null) return;
-    Scrollable.ensureVisible(
-      context,
+    if (context != null) {
+      Scrollable.ensureVisible(
+        context,
+        duration: QCopyMotion.fast,
+        curve: QCopyMotion.easeOut,
+        alignment: 0.15,
+      );
+      return;
+    }
+    // The card is outside the lazy viewport (never built → no context):
+    // scroll by index geometry — the fixed itemExtent keeps the mapping
+    // exact. Same 0.15 leading alignment the ensureVisible path uses.
+    if (!_cardScroll.hasClients) return;
+    final position = _cardScroll.position;
+    final slack = position.viewportDimension - _cardExtent;
+    final target = (cursor * _cardExtent - 0.15 * slack)
+        .clamp(0.0, position.maxScrollExtent);
+    _cardScroll.animateTo(
+      target,
       duration: QCopyMotion.fast,
       curve: QCopyMotion.easeOut,
-      alignment: 0.15,
     );
   }
 
@@ -545,18 +578,14 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     );
   }
 
-  /// Top bar: search + type tabs + terminal filter.
+  /// Top bar: the search field, nothing else (2026-10-31 user request: the
+  /// type-tab row and the 「全部终端」 flyout under the search box are gone —
+  /// the strip is 320px tall and the chips were eating the card flow).
   Widget _buildTopBar(
     AppLocalizations l10n,
     ThemeData theme,
     QCopyStyleProfile style,
   ) {
-    final state = ref.watch(clipHistoryNotifierProvider).valueOrNull;
-    final terminals = <String>{
-      for (final item in state?.items ?? const <RecentItem>[])
-        if (item.sourceDevice?.isNotEmpty ?? false) item.sourceDevice!,
-    }.toList()..sort();
-
     return Padding(
       padding: EdgeInsets.fromLTRB(
         style.gutter,
@@ -564,56 +593,17 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
         style.gutter,
         QCopySpacing.space2,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          QCopySearchField(
-            controller: _searchController,
-            focusNode: _searchFocus,
-            hintText: l10n.historySearchHint,
-            onChanged: _onSearchChanged,
-            onClear: () {
-              _searchController.clear();
-              ref
-                  .read(clipHistoryNotifierProvider.notifier)
-                  .clearSearch();
-              ref.read(summaryPanelStateProvider.notifier).resetCursor();
-            },
-            clearTooltip: l10n.historyClearSearch,
-          ),
-          const SizedBox(height: QCopySpacing.space2),
-          Row(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final tab in SummaryPanelTab.values)
-                        _TabChip(
-                          tab: tab,
-                          selected: ref.watch(summaryPanelStateProvider).tab ==
-                              tab,
-                          onTap: () => ref
-                              .read(summaryPanelStateProvider.notifier)
-                              .setTab(tab),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: QCopySpacing.space2),
-              _TerminalFilter(
-                terminals: terminals,
-                selected:
-                    ref.watch(summaryPanelStateProvider).terminalFilter,
-                onSelected: (terminal) => ref
-                    .read(summaryPanelStateProvider.notifier)
-                    .setTerminal(terminal),
-              ),
-            ],
-          ),
-        ],
+      child: QCopySearchField(
+        controller: _searchController,
+        focusNode: _searchFocus,
+        hintText: l10n.historySearchHint,
+        onChanged: _onSearchChanged,
+        onClear: () {
+          _searchController.clear();
+          ref.read(clipHistoryNotifierProvider.notifier).clearSearch();
+          ref.read(summaryPanelStateProvider.notifier).resetCursor();
+        },
+        clearTooltip: l10n.historyClearSearch,
       ),
     );
   }
@@ -643,16 +633,6 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     }
 
     final visible = _visibleItems(state, ui);
-    if (ui.tab == SummaryPanelTab.snippet) {
-      // 新建片段 tab: empty-state placeholder until a snippet store lands.
-      return Center(
-        child: Text(
-          l10n.panelSnippetEmptyTitle,
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
-      );
-    }
     if (visible.isEmpty) {
       return Center(
         child: Text(
@@ -682,31 +662,40 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
   /// viewport is the scrollable ancestor [Scrollable.ensureVisible] targets
   /// in [_scrollToCursor] — the ←/→ cursor always brings the selected card
   /// into view. Cards stretch to the strip's full height (AC11) via the
-  /// Row's cross-axis stretch against the viewport's tight height.
+  /// viewport's tight height against each item.
+  ///
+  /// LAZY on purpose (2026-10-31 Windows crash): a SingleChildScrollView+Row
+  /// built ALL `getRecent(200)` cards in one frame, and every image-shaped
+  /// card decoded its full-resolution bytes ([SummaryCard._ImagePreview] /
+  /// [bubblePreviewProvider]) — a history full of photos blew the process up
+  /// right after `history.load`, with no Dart-level trace. [ListView.builder]
+  /// instantiates only the visible window; the byte loads follow the
+  /// listeners, so memory now scales with what is on screen, not with the
+  /// store. [itemExtent] is the fixed card geometry (216 card + 2×4 padding)
+  /// so layout cost stays O(visible) too.
   Widget _cardRow(
     List<RecentItem> items,
     int offset,
     int cursor,
   ) {
-    return SingleChildScrollView(
+    return ListView.builder(
       scrollDirection: Axis.horizontal,
+      controller: _cardScroll,
       padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < items.length; i++)
-            KeyedSubtree(
-              key: _cardKey(items[i].dedupHash),
-              child: SummaryCard(
-                item: items[i],
-                selected: offset + i == cursor,
-                onTap: () => _selectItem(items[i]),
-                onSecondaryTap: (position) =>
-                    _openCardMenu(items[i], position),
-              ),
-            ),
-        ],
-      ),
+      itemExtent: SummaryCard.cardWidth + 2 * QCopySpacing.space1,
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        return KeyedSubtree(
+          key: _cardKey(items[i].dedupHash),
+          child: SummaryCard(
+            item: items[i],
+            selected: offset + i == cursor,
+            onTap: () => _selectItem(items[i]),
+            onSecondaryTap: (position) =>
+                _openCardMenu(items[i], position),
+          ),
+        );
+      },
     );
   }
 
@@ -838,120 +827,3 @@ enum _PictureStaging {
   unsupported,
 }
 
-/// One type tab of the top bar.
-class _TabChip extends StatelessWidget {
-  const _TabChip({
-    required this.tab,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final SummaryPanelTab tab;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final label = switch (tab) {
-      SummaryPanelTab.all => l10n.filterAll,
-      SummaryPanelTab.text => l10n.filterText,
-      SummaryPanelTab.image => l10n.filterImage,
-      SummaryPanelTab.file => l10n.filterFile,
-      SummaryPanelTab.favorite => l10n.panelTabFavorite,
-      SummaryPanelTab.snippet => l10n.panelTabNewSnippet,
-    };
-    return Padding(
-      padding: const EdgeInsets.only(right: QCopySpacing.space1),
-      child: Material(
-        color: selected
-            ? (theme.brightness == Brightness.light
-                ? QCopyColors.accentSoftLight
-                : QCopyColors.accentSoftDark)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(QCopyRadius.pill),
-        child: InkWell(
-          key: Key('summary_tab_${tab.name}'),
-          borderRadius: BorderRadius.circular(QCopyRadius.pill),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QCopySpacing.space3,
-              vertical: 4,
-            ),
-            child: Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: selected ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Terminal filter flyout (全部终端 + every source terminal seen in data).
-class _TerminalFilter extends StatelessWidget {
-  const _TerminalFilter({
-    required this.terminals,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final List<String> terminals;
-  final String? selected;
-  final ValueChanged<String?> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    return PopupMenuButton<String?>(
-      tooltip: l10n.panelTerminalAll,
-      initialValue: selected,
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        PopupMenuItem<String?>(
-          value: null,
-          child: Text(l10n.panelTerminalAll),
-        ),
-        for (final terminal in terminals)
-          PopupMenuItem<String?>(
-            value: terminal,
-            child: Text(
-              terminal,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(fontFamily: QCopyTypography.monoFontFamily),
-            ),
-          ),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: QCopySpacing.space2,
-          vertical: 4,
-        ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(QCopyRadius.sm),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.devices_other,
-                size: QCopyIconSize.xs,
-                color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(width: QCopySpacing.space1),
-            Text(
-              selected ?? l10n.panelTerminalAll,
-              style: theme.textTheme.labelSmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

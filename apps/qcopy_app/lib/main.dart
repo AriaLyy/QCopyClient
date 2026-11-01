@@ -78,6 +78,14 @@ Future<void> _initDesktopWindow() async {
     minimizeToTraySetting.value =
         await windowPreferences.loadMinimizeToTray();
     await windowManager.ensureInitialized();
+    // Windows ONLY: the plugin creates its ITaskbarList COM object here, and
+    // `setSkipTaskbar` (the ⌘K strip hides the taskbar entry) dereferences it
+    // unconditionally — without this call, summoning the strip was an
+    // access-violation crash (0xc0000005) 1s after Ctrl+K. The macOS runner
+    // never hit that path and keeps its own boot sequence untouched.
+    if (Platform.isWindows) {
+      await windowManager.waitUntilReadyToShow();
+    }
     await windowManager.setSize(_kDefaultWindowSize);
     await windowManager.setTitle('QCopy');
     await windowManager.setPreventClose(true);
@@ -153,6 +161,12 @@ class _ResidentWindowListener implements WindowListener {
 
   @override
   void onWindowBlur() {
+    // The summon itself hides/shows the window and those calls emit blur on
+    // Windows — dismissing here would pop the panel it is still assembling
+    // (2026-10-31 Ctrl+K: the strip came back showing the page beneath).
+    // Windows-only: the macOS arm hides atomically without a stray blur, so
+    // its dismissal behaviour stays exactly as before.
+    if (Platform.isWindows && panelWindowSession.summoning) return;
     // D-F03: the history popup is a summon surface — it dismisses when focus
     // leaves (Esc / click elsewhere / blur). Other routes stay open.
     // #7: read the top route from the observer — the popUntil idiom in

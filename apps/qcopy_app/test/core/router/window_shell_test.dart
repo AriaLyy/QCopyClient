@@ -56,6 +56,10 @@ void _mockChannels() {
           'x': 0, 'y': 0, 'width': 100, 'height': 100,
         };
       }
+      // StripWindow's non-macOS fallback asks isVisible first; a null answer
+      // trips its `FutureOr<bool>` cast and staging never stages (the test
+      // host is not macOS, so the native strip channel above is not used).
+      if (call.method == 'isVisible') return true;
       return null;
     })
     ..setMockMethodCallHandler(_dockChannel, (call) async => null)
