@@ -9,6 +9,8 @@
 // `debugDefaultTargetPlatformOverride` must be cleared inside the test body:
 // the binding's invariant check runs before `addTearDown`.
 import 'package:flutter/foundation.dart';
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
@@ -65,12 +67,14 @@ void main() {
     ));
     await tester.pump();
 
+    // acceleratorKeyCaps spells the host's own modifier names: the Command
+    // glyph on macOS, 「Win」 for a cmd token on Windows.
     expect(
       tester
           .widgetList<Text>(find.byType(Text))
           .map((text) => text.data ?? '')
           .toList(),
-      ['⌘', '⇧', 'P'],
+      Platform.isWindows ? ['Win', '⇧', 'P'] : ['⌘', '⇧', 'P'],
     );
   });
 }

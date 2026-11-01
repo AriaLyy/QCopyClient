@@ -87,9 +87,15 @@ void main() {
 
     test('accepts the full key vocabulary', () {
       expect(PopupHotkeyController.tryCanonicalize('cmd+space'), 'cmd+space');
-      expect(PopupHotkeyController.tryCanonicalize('ctrl+comma'),
-          'ctrl+comma');
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+j'), 'ctrl+j');
       expect(PopupHotkeyController.tryCanonicalize('alt+9'), 'alt+9');
+      // The settings shortcut is reserved on EVERY host (ctrl+comma on
+      // Windows, cmd+comma elsewhere) — the popup may never take it.
+      expect(
+        PopupHotkeyController.tryCanonicalize(
+            GlobalHotkey.normalizeAccelerator(settingsHotkeyAccelerator)),
+        isNull,
+      );
     });
   });
 

@@ -26,7 +26,9 @@ void main() {
       return true;
     });
 
-    final dock = DockIcon();
+    // Pin the seam ON: the production default follows the host (macOS only),
+    // and this contract is about the channel round-trip.
+    final dock = DockIcon(enabled: true);
     await dock.setVisible(false);
     await dock.setVisible(true);
 

@@ -6,6 +6,8 @@
 //   * [GlobalHotkey.register] / [GlobalHotkey.unregisterAll] — registration,
 //     callback dispatch, teardown. Driven through the injectable
 //     [HotkeyRegistrar] seam so no `hotkey_manager` platform code runs here.
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart' show MethodCall, MethodChannel, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/desktop/global_hotkey.dart';
@@ -119,7 +121,10 @@ void main() {
       await tester.binding.defaultBinaryMessenger
           .handlePlatformMessage(monitorChannel.name, onTrigger, (_) {});
       expect(fired, 2);
-    });
+      // The NSEvent global monitor is the macOS fallback arm; on Windows the
+      // registrar is the sole path and this channel is never touched.
+      // (macOS-only arm: skipped on Windows/Linux hosts.)
+    }, skip: !Platform.isMacOS);
   });
 
   group('GlobalHotkey.unregisterAll (AC-T21-1 teardown)', () {
