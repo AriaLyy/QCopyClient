@@ -26,12 +26,8 @@
 ///   picker ([FilePickerImpl], T-33 — Android and desktop arms). Each
 ///   task replaces exactly one branch — the surrounding seam stays untouched
 ///   (OCP).
-/// * iOS branch — the same arms where the adapter is host-neutral (the
-///   ed25519 keystore, the no-polling clipboard, the receive_sharing_intent
-///   receiver, the mobile_scanner QR controller, the file picker, the
-///   share_plus share sheet) and an iOS-specific one where the OS differs:
-///   notifications ([IosNotifications], UNUserNotificationCenter). Discovery
-///   rides the system responder alone ([BonsoirBackend]) behind the
+/// * iOS reuses the host-neutral adapters; notifications remain unimplemented.
+///   Discovery rides the system responder alone ([BonsoirBackend]) behind the
 ///   `NSLocalNetworkUsageDescription` + `NSBonjourServices` bundle keys, which
 ///   is why [localNetworkAccessProvider] resolves no prompt of its own here.
 /// * Tests — every provider is an override point; fakes inject via
@@ -45,8 +41,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/platform/mobile/android_clipboard.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
-import 'package:qcopy_app/platform/mobile/ios_notifications.dart';
-import 'package:qcopy_app/platform/mobile/mobile_notifications.dart';
 import 'package:qcopy_app/platform/discovery/access/android_local_network.dart';
 import 'package:qcopy_app/platform/discovery/backends/bonsoir_backend.dart';
 import 'package:qcopy_app/platform/discovery/backends/raw_mdns_backend.dart';
@@ -192,8 +186,7 @@ final clipboardProvider = Provider<ClipboardInterface>((ref) {
 /// Windows / macOS: [DesktopNotification] over local_notifier, which drives
 /// the Toast API and the macOS user notification center from one Dart surface
 /// (so neither host needs runner-side native code). Android:
-/// [AndroidNotifications] / iOS: [IosNotifications] (both construct purely —
-/// channels are touched by the first notification/permission call only).
+/// [AndroidNotifications]. iOS notifications remain unimplemented.
 final notificationProvider = Provider<NotificationInterface>((ref) {
   final host = _hostTarget();
   if (host == TargetPlatform.windows || host == TargetPlatform.macOS) {
@@ -213,25 +206,19 @@ final notificationProvider = Provider<NotificationInterface>((ref) {
     return notifications;
   }
   if (host == TargetPlatform.iOS) {
-    final notifications = IosNotifications();
-    ref.onDispose(notifications.dispose);
-    return notifications;
+    throw UnimplementedError('iOS 通知适配器尚未实现');
   }
   return _throwUnarmedHost(host);
 });
 
-/// Mobile-only notification extension surface (progress notifications, tap
-/// events, the runtime permission prompt) — ISP: this surface stays off the
-/// kernel [NotificationInterface].
-///
-/// Resolves the same adapter instance as [notificationProvider] — typed
-/// through [MobileNotifications] so the Android and iOS arms are one seam for
-/// every consumer here — so kernel-driven file receipts and mobile progress
-/// notifications share one notification center.
-final mobileNotificationsProvider = Provider<MobileNotifications>((ref) {
+/// Android progress, tap and permission APIs share [notificationProvider]'s instance.
+final mobileNotificationsProvider = Provider<AndroidNotifications>((ref) {
   final host = _hostTarget();
-  if (host == TargetPlatform.android || host == TargetPlatform.iOS) {
-    return ref.watch(notificationProvider) as MobileNotifications;
+  if (host == TargetPlatform.android) {
+    return ref.watch(notificationProvider) as AndroidNotifications;
+  }
+  if (host == TargetPlatform.iOS) {
+    throw UnimplementedError('iOS 通知适配器尚未实现');
   }
   return _throwUnarmedHost(host);
 });

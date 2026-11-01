@@ -19,6 +19,7 @@ import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/platform/desktop/desktop_notification.dart';
 import 'package:qcopy_app/platform/mobile/android_clipboard.dart';
 import 'package:qcopy_app/platform/mobile/android_keystore.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
@@ -219,13 +220,20 @@ void main() {
     });
   });
 
-  group('iOS branch (seam reserved for the next iteration)', () {
+  // 4dad60b expanded the iOS arm: the host-neutral adapters resolve there and
+  // only the notification adapter is still unimplemented. These expectations
+  // mirror that dispatch (they were left on the pre-4dad60b "every seam
+  // throws" contract and could not even compile until the missing
+  // notification imports were restored).
+  group('iOS branch (host-neutral adapters; notifications reserved)', () {
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    });
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    test('every seam throws UnimplementedError on iOS', () {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    test('notifications stay reserved on iOS', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
@@ -240,13 +248,22 @@ void main() {
         );
       }
 
-      expectIosReserved(keystoreProvider);
-      expectIosReserved(clipboardProvider);
       expectIosReserved(notificationProvider);
-      expectIosReserved(mdnsProvider);
-      expectIosReserved(shareReceiverProvider);
-      expectIosReserved(qrScannerProvider);
-      expectIosReserved(filePickerProvider);
+      expectIosReserved(mobileNotificationsProvider);
+    });
+
+    test('the host-neutral seams resolve their adapters on iOS', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(keystoreProvider), isA<AndroidKeystore>());
+      expect(container.read(clipboardProvider), isA<AndroidClipboard>());
+      expect(container.read(mdnsProvider), isA<LanMdns>());
+      expect(container.read(shareReceiverProvider), isA<ShareReceiverImpl>());
+      expect(container.read(qrScannerProvider), isA<MobileQrScanner>());
+      expect(container.read(filePickerProvider), isA<FilePickerImpl>());
+      expect(container.read(nearbyShareProvider),
+          isA<SharePlusNearbyShare>());
     });
   });
 
@@ -361,6 +378,22 @@ void main() {
     setUp(() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
     });
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    for (final host in [TargetPlatform.windows, TargetPlatform.macOS]) {
+      test('${host.name} uses the desktop notification adapter', () {
+        debugDefaultTargetPlatformOverride = host;
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        final notifications = container.read(notificationProvider);
+        expect(notifications, isA<DesktopNotification>());
+        expect((notifications as DesktopNotification).onFileNotificationTap,
+            isNotNull);
+        expect(() => container.read(mobileNotificationsProvider),
+            throwsA(isA<UnimplementedError>()));
+      });
+    }
 
     test('notificationProvider resolves AndroidNotifications without touching '
         'platform channels at construction', () {
@@ -374,15 +407,17 @@ void main() {
       expect(container.read(mobileNotificationsProvider), same(notifications));
     });
 
-    test('mobileNotificationsProvider stays reserved on iOS', () {
+    test('notification adapters stay reserved on iOS', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
+      expect(() => container.read(notificationProvider),
+          throwsA(isA<UnimplementedError>().having(
+              (e) => e.message, 'reserved iOS message', contains('iOS'))));
       expect(() => container.read(mobileNotificationsProvider),
           throwsA(isA<UnimplementedError>().having(
               (e) => e.message, 'reserved iOS message', contains('iOS'))));
-      debugDefaultTargetPlatformOverride = null;
     });
   });
 
@@ -397,16 +432,16 @@ void main() {
           isA<SharePlusNearbyShare>());
     });
 
-    test('only the reserved iOS host resolves no surface', () {
-      // Nullable rather than the reserved UnimplementedError: the transcript
-      // reads this provider while building every bubble, and a throw over one
-      // optional affordance would take the whole page down.
+    test('the reserved iOS host now binds the share sheet too', () {
+      // 4dad60b made iOS resolve the share_plus sheet (AirDrop) like every
+      // other Runner host; the provider never throws, it stays nullable for
+      // the surfaces that genuinely have no sheet.
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       final container = ProviderContainer();
       addTearDown(container.dispose);
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-      expect(container.read(nearbyShareProvider), isNull);
+      expect(container.read(nearbyShareProvider), isA<SharePlusNearbyShare>());
     });
   });
 }
