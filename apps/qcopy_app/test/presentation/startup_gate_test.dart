@@ -1,12 +1,13 @@
 // T-25 (AC-T25-2): first launch routes by the needsPairing gate —
-// unpaired → the pairing guide, paired → /assistant. Both branches are
-// exercised via fake overrides of [needsPairingProvider] (the seam the real
-// PairDeviceUseCase wiring plugs into once keystore/fingerprint land).
+// unpaired → the animated onboarding (2026-11 方案A), paired → /assistant.
+// Both branches are exercised via fake overrides of [needsPairingProvider]
+// (the seam the real PairDeviceUseCase wiring plugs into once
+// keystore/fingerprint land).
 //
-// PAIR_BY_CODE unification: the gate lands on the real pairing guide on
-// every host (the scan-first page is gone). The guide's discovery step
-// auto-starts one mDNS query — overridden with an empty fake — so the route
-// transition is pumped with bounded pumps.
+// PAIR_BY_CODE unification: the guide stays reachable on every host — the
+// onboarding's primary CTA replaces onto it, asserted here end-to-end. The
+// onboarding scenes run repeating controllers, so the route transitions are
+// pumped with bounded pumps.
 library;
 
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
+import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
@@ -85,17 +87,30 @@ Widget _bootApp({
 }
 
 void main() {
-  testWidgets('routes to the pairing guide when the device needs pairing',
+  testWidgets('unpaired lands on onboarding; its CTA hands off to the guide',
       (tester) async {
     await tester.pumpWidget(
         _bootApp(needsPairing: (ref) async => true));
-    // Bounded pumps: gate future → redirect → guide first frame.
+    // Bounded pumps: gate future → redirect → onboarding first frame. The
+    // onboarding scenes keep repeating controllers, so never pumpAndSettle.
     await tester.pump(); // gate future resolves → redirect state
     await tester.pump(const Duration(milliseconds: 300)); // post-frame redirect
-    await tester.pump(const Duration(milliseconds: 300)); // guide builds
+    await tester.pump(const Duration(milliseconds: 300)); // onboarding builds
+
+    expect(find.byType(OnboardingPage), findsOneWidget);
+    expect(find.byType(AssistantPage), findsNothing);
+    expect(find.byType(PairingGuidePage), findsNothing);
+
+    // 方案A contract: the primary CTA replaces onto the pairing guide.
+    await tester.tap(find.byKey(const ValueKey('onboarding-cta-primary')));
+    // Route transition (~300ms) plus outgoing-route disposal — bounded pumps
+    // well past both.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.byType(PairingGuidePage), findsOneWidget);
-    expect(find.byType(AssistantPage), findsNothing);
+    expect(find.byType(OnboardingPage), findsNothing);
   });
 
   testWidgets('routes to /assistant when pairing already succeeded',

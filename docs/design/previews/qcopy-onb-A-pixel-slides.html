@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN" data-th="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>引导 A · 三幕滑动（Pixel 首次设置语言）</title>
+<style>
+/* ===== QCopy "Neutral Transit" token（逐值抄 qcopy_ui_tokens.dart） ===== */
+:root{
+  --brand:#2563EB; --brandC:#BFDBFE; --onBrandC:#1E3A8A;
+  --win:#F5F7FA; --surf:#FFFFFF; --elev:#FFFFFF;
+  --cLowest:#FFFFFF; --cLow:#F8FAFC; --cCont:#F1F5F9; --cHigh:#E9EEF5; --cHighest:#E2E8F0;
+  --fg1:#0F172A; --fg2:#475569; --fg3:#5B6B7E; --fg4:#94A3B8;
+  --bdS:#E4E8EE; --bdF:#7D8DA1; --accentSoft:#E7EEFD;
+  --ok:#15803D; --warn:#B45309; --danger:#DC2626; --info:#0369A1;
+  --img:#7C3AED; --arch:#EA580C;
+  --inv:#1D2530; --onInv:#F1F5F9;
+  --sans:'Inter','PingFang SC','Microsoft YaHei',-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono','SF Mono',Consolas,monospace;
+  --r-xs:4px; --r-sm:8px; --r-md:10px; --r-lg:12px; --r-xl:16px; --r-pill:9999px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+  --easeOut:cubic-bezier(.16,1,.3,1); --easeStd:cubic-bezier(.2,0,0,1); --easeIO:cubic-bezier(.65,0,.35,1);
+  --fast:150ms; --norm:250ms; --slow:400ms;
+}
+html[data-th="dark"]{
+  --brand:#2563EB; --brandC:#1E3A8A; --onBrandC:#C9DCFF;
+  --win:#0D1117; --surf:#161C24; --elev:#1C242E;
+  --cLowest:#10151C; --cLow:#131922; --cCont:#1A212B; --cHigh:#1F2833; --cHighest:#232D3A;
+  --fg1:#E6EBF2; --fg2:#9DA7B4; --fg3:#8792A1; --fg4:#525D6B;
+  --bdS:#262E38; --bdF:#6B7684; --accentSoft:#1E2A45;
+  --ok:#4ADE80; --warn:#FBBF24; --danger:#F87171; --info:#38BDF8;
+  --img:#A78BFA; --arch:#FB923C;
+  --inv:#E9EEF5; --onInv:#1D2530;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);background:#080d14;color:var(--fg1);line-height:1.5}
+button{font-family:inherit}
+
+/* 评审壳 */
+.reviewbar{position:fixed;top:10px;right:12px;z-index:99;display:flex;gap:6px;align-items:center;
+  background:rgba(10,16,26,.8);backdrop-filter:blur(8px);padding:5px 8px;border-radius:var(--r-pill);border:1px solid rgba(148,163,184,.24)}
+.reviewbar b{color:#e2e8f0;font-size:11px;margin-right:4px}
+.rb{border:0;background:transparent;color:#94a3b8;font-size:11px;padding:3px 9px;border-radius:var(--r-pill);cursor:pointer}
+.rb:hover{color:#fff}.rb[aria-pressed="true"]{background:var(--brand);color:#fff}
+body.inframe .reviewbar{display:none}
+.stage{display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:44px 20px 40px}
+.app{position:relative;flex:none;width:390px;height:844px;transform-origin:top center;overflow:hidden;
+  background:var(--win);border-radius:34px;border:1px solid #1e293b;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.app.win{border-radius:10px;width:1180px;height:760px}
+.app.tab{border-radius:22px;width:768px;height:1024px}
+
+/* 状态栏（手机/平板档） */
+.sbar{flex:0 0 34px;display:flex;align-items:center;justify-content:space-between;padding:0 var(--s6) 0 var(--s8);
+  font-family:var(--mono);font-size:12px;color:var(--fg2)}
+.app.win .sbar{display:none}
+.sbar__r{display:flex;gap:5px;align-items:center}
+.sbar__r i{display:block;width:15px;height:9px;border:1.4px solid currentColor;border-radius:2px;position:relative}
+.sbar__r i::after{content:'';position:absolute;left:1px;top:1px;bottom:1px;width:9px;background:currentColor}
+
+/* 顶：跳过 */
+.top{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;padding:var(--s2) var(--s5) var(--s2)}
+.skip{border:0;background:transparent;color:var(--fg3);font-size:13.5px;font-weight:600;padding:6px 10px;border-radius:var(--r-sm);cursor:pointer}
+.skip:hover{background:var(--cCont);color:var(--fg1)}
+
+/* 动画舞台 */
+.deck{flex:1;min-height:0;position:relative;overflow:hidden}
+.slide{position:absolute;inset:0;display:flex;flex-direction:column;padding:0 var(--s6);
+  opacity:0;transform:translateX(28px);transition:opacity var(--slow) var(--easeOut),transform var(--slow) var(--easeOut);pointer-events:none}
+.slide.on{opacity:1;transform:none;pointer-events:auto}
+.slide.prev{transform:translateX(-28px)}
+.art{flex:1;min-height:0;display:grid;place-items:center}
+.cap h2{margin:0 0 var(--s2);font-size:26px;font-weight:600;line-height:1.25;letter-spacing:-.02em}
+.cap p{margin:0;font-size:16px;color:var(--fg2);line-height:1.55}
+.cap .mono{font-family:var(--mono);font-size:13.5px;color:var(--fg3)}
+
+/* 底部：圆点 + 按钮 */
+.foot{flex:0 0 auto;padding:var(--s6) var(--s6) var(--s8);display:flex;flex-direction:column;gap:var(--s5)}
+.dots{display:flex;gap:var(--s2);align-items:center}
+.dot{width:7px;height:7px;border-radius:var(--r-pill);background:var(--bdF);border:0;padding:0;cursor:pointer;transition:all var(--norm) var(--easeStd)}
+.dot[aria-current="true"]{width:22px;background:var(--brand)}
+.cta{display:flex;gap:var(--s3)}
+.btn{flex:1;height:48px;border-radius:var(--r-sm);border:1px solid var(--bdF);background:var(--surf);color:var(--fg1);
+  font-size:14.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform var(--fast) var(--easeStd)}
+.btn:active{transform:scale(.985)}
+.btn--p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn--p:hover{background:#1D4ED8}
+.btn--t{flex:0 0 auto;border-color:transparent;background:transparent;color:var(--brand);padding:0 var(--s4)}
+.foot__n{font-size:12.5px;color:var(--fg3);text-align:center;margin:0}
+.foot__n b{color:var(--fg2);font-weight:600}
+
+/* ===== 幕 1：复制 → 另一台粘贴 ===== */
+.d1{width:100%;max-width:330px;position:relative;height:270px}
+.dev{position:absolute;width:104px;height:150px;border-radius:14px;background:var(--surf);border:1px solid var(--bdS);
+  box-shadow:0 2px 6px rgba(15,23,42,.08);padding:10px;display:flex;flex-direction:column;gap:6px}
+html[data-th="dark"] .dev{box-shadow:none}
+.dev--a{left:0;top:60px}
+.dev--b{right:0;top:60px}
+.dev__bar{height:6px;border-radius:3px;background:var(--cHighest)}
+.dev__hd{font-family:var(--mono);font-size:9.5px;color:var(--fg4);letter-spacing:.04em}
+.bub{border-radius:8px;padding:7px 8px;font-size:10.5px;font-family:var(--mono);line-height:1.35}
+.bub--me{background:var(--brandC);color:var(--onBrandC)}
+.bub--in{background:var(--cHighest);color:var(--fg1)}
+.fly{position:absolute;left:50%;top:104px;width:96px;transform:translateX(-50%);opacity:0;
+  animation:fly 3.6s var(--easeStd) infinite}
+@keyframes fly{
+  0%{opacity:0;transform:translate(-96px,0) scale(.86)}
+  14%{opacity:1;transform:translate(-70px,-6px) scale(1)}
+  58%{opacity:1;transform:translate(0,-14px) scale(1)}
+  80%{opacity:1;transform:translate(70px,-6px) scale(1)}
+  92%{opacity:0;transform:translate(96px,0) scale(.9)}
+  100%{opacity:0}
+}
+.spark{position:absolute;left:50%;top:52px;width:120px;height:2px;transform:translateX(-50%);
+  background:linear-gradient(90deg,transparent,var(--brand),transparent);opacity:0;animation:spark 3.6s var(--easeIO) infinite}
+@keyframes spark{0%,18%{opacity:0}40%{opacity:.9}70%{opacity:.35}100%{opacity:0}}
+.recv{position:absolute;right:6px;top:78px;font-family:var(--mono);font-size:9px;color:var(--ok);opacity:0;animation:recv 3.6s linear infinite}
+@keyframes recv{0%,72%{opacity:0}80%,94%{opacity:1}100%{opacity:0}}
+
+/* ===== 幕 2：中枢在 NAS ===== */
+.d2{width:100%;max-width:330px;height:270px;position:relative}
+.d2 svg{position:absolute;inset:0;width:100%;height:100%}
+.link{stroke:var(--bdF);stroke-width:1.4;fill:none;stroke-dasharray:5 4;animation:flow 1.8s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-18}}
+.nas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:112px;height:74px;border-radius:12px;
+  background:linear-gradient(160deg,var(--brand),#0D9488);display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 12px;
+  box-shadow:0 8px 24px rgba(37,99,235,.28)}
+.nas i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.9);animation:blink 2.4s var(--easeIO) infinite}
+.nas i:nth-child(2){width:66%;animation-delay:.25s;opacity:.7}
+.nas i:nth-child(3){width:40%;animation-delay:.5s;opacity:.45}
+@keyframes blink{0%,100%{opacity:.95}50%{opacity:.45}}
+.orbit{position:absolute;width:52px;height:52px;border-radius:var(--r-lg);background:var(--surf);border:1px solid var(--bdS);
+  display:grid;place-items:center;font-family:var(--mono);font-size:9px;color:var(--fg2);text-align:center;line-height:1.2}
+.orbit.o1{left:6px;top:6px}.orbit.o2{right:6px;top:6px}.orbit.o3{left:50%;bottom:2px;transform:translateX(-50%)}
+.orbit svg{width:20px;height:20px;stroke:var(--brand);fill:none;stroke-width:1.7;position:static}
+.taglan{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);font-family:var(--mono);font-size:10px;
+  color:var(--info);background:color-mix(in srgb,var(--info) 10%,var(--surf));border:1px solid color-mix(in srgb,var(--info) 26%,transparent);
+  border-radius:var(--r-pill);padding:2px 9px;white-space:nowrap}
+
+/* ===== 幕 3：三步接上 ===== */
+.d3{width:100%;max-width:330px;height:270px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s4)}
+.qrframe{position:relative;width:150px;height:150px;border-radius:var(--r-lg);background:var(--surf);border:1px solid var(--bdS);padding:10px}
+.qrframe svg{width:100%;height:100%;shape-rendering:crispEdges}
+.arm{position:absolute;width:22px;height:22px;border:2.5px solid var(--brand);border-radius:3px}
+.arm.tl{left:-1px;top:-1px;border-right:0;border-bottom:0}
+.arm.tr{right:-1px;top:-1px;border-left:0;border-bottom:0}
+.arm.bl{left:-1px;bottom:-1px;border-right:0;border-top:0}
+.arm.br{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.laser{position:absolute;left:8px;right:8px;height:2px;background:linear-gradient(90deg,transparent,var(--brand),transparent);
+  box-shadow:0 0 10px var(--brand);animation:scan 2.6s var(--easeIO) infinite}
+@keyframes scan{0%{top:12px;opacity:0}12%{opacity:1}50%{top:calc(100% - 14px);opacity:1}88%{opacity:1}100%{top:12px;opacity:0}}
+.steps3{display:flex;flex-direction:column;gap:7px;width:100%}
+.st3{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--fg2);padding:8px 12px;border-radius:var(--r-md);
+  background:var(--surf);border:1px solid var(--bdS)}
+.st3 b{font-family:var(--mono);font-size:11px;width:18px;height:18px;border-radius:var(--r-pill);background:var(--cHighest);
+  color:var(--fg3);display:grid;place-items:center;font-weight:600}
+.st3[data-hot="1"]{border-color:var(--brand);background:var(--accentSoft);color:var(--fg1)}
+.st3[data-hot="1"] b{background:var(--brand);color:#fff}
+.fpstrip{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;color:var(--fg2);
+  background:var(--cLow);border:1px dashed var(--bdF);border-radius:var(--r-sm);padding:6px 10px;width:100%}
+.fpstrip em{font-style:normal;color:var(--brand);animation:glow 2.6s var(--easeIO) infinite}
+@keyframes glow{0%,100%{opacity:.45}50%{opacity:1}}
+
+/* 完成幕 */
+.done .art{align-items:flex-start;padding-top:var(--s6)}
+.tick{width:72px;height:72px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--ok) 14%,var(--surf));
+  border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);display:grid;place-items:center;margin:0 auto var(--s5)}
+.tick svg{width:34px;height:34px;stroke:var(--ok);fill:none;stroke-width:2.6;stroke-linecap:round;
+  stroke-dasharray:40;stroke-dashoffset:40;animation:draw .6s var(--easeOut) .1s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.perm{background:var(--surf);border:1px solid var(--bdS);border-radius:var(--r-lg);padding:var(--s4);font-size:13px;color:var(--fg2);
+  box-shadow:0 8px 24px rgba(15,23,42,.1)}
+.perm b{color:var(--fg1)}
+.perm__row{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
+.perm__row svg{width:18px;height:18px;flex:0 0 18px;stroke:var(--brand);fill:none;stroke-width:1.8;margin-top:1px}
+
+/* 桌面档：左右分栏 */
+.app.win .deck{display:block}
+.app.win .slide{padding:0 var(--s10)}
+.app.win .slide.on{display:grid;grid-template-columns:1fr 420px;align-items:center;gap:var(--s10)}
+.app.win .art{order:2}
+.app.win .cap h2{font-size:34px}
+.app.win .cap p{font-size:17px}
+.app.win .foot{padding:var(--s5) var(--s10) var(--s8)}
+.app.win .dots{justify-content:flex-start}
+.app.win .cta{max-width:420px}
+.app.tab .slide.on{display:grid;grid-template-columns:1fr;align-content:center}
+.app.tab .cap{order:2;text-align:center}
+.app.tab .art{order:1}
+.app.tab .cap h2{font-size:30px}
+</style>
+</head>
+<body>
+<div class="reviewbar"><b>评审</b>
+  <button class="rb" data-vp="phone" aria-pressed="true">390×844 手机</button>
+  <button class="rb" data-vp="tab" aria-pressed="false">768×1024 平板</button>
+  <button class="rb" data-vp="win" aria-pressed="false">1180×760 桌面</button>
+  <button class="rb" data-th>配色</button><button class="rb" data-replay>重播动画</button>
+</div>
+
+<div class="stage"><div class="app" id="app">
+  <div class="sbar"><span>21:47</span><span class="sbar__r">5G <i></i></span></div>
+  <div class="top"><button class="skip" id="skip">跳过</button></div>
+
+  <div class="deck" id="deck">
+    <!-- 幕 1 -->
+    <section class="slide on" data-i="0">
+      <div class="art"><div class="d1">
+        <div class="dev dev--a"><span class="dev__hd">台式机</span><div class="dev__bar" style="width:70%"></div>
+          <div class="bub bub--me">git push origin HEAD</div><div class="dev__bar" style="width:52%"></div></div>
+        <div class="dev dev--b"><span class="dev__hd">这台设备</span><div class="dev__bar" style="width:64%"></div>
+          <div class="bub bub--in">git push origin HEAD</div><div class="dev__bar" style="width:44%"></div></div>
+        <div class="spark"></div>
+        <div class="fly"><div class="bub bub--me" style="white-space:nowrap">git push origin HEAD</div></div>
+        <div class="recv">已同步 0.2s</div>
+      </div></div>
+      <div class="cap"><h2>复制，<br>在另一台设备上粘贴</h2>
+        <p>文本、图片、文件在同一局域网的设备之间实时桥接。剪贴板历史留在你自己的中枢里。</p></div>
+    </section>
+
+    <!-- 幕 2 -->
+    <section class="slide" data-i="1">
+      <div class="art"><div class="d2">
+        <svg viewBox="0 0 330 270" aria-hidden="true">
+          <path class="link" d="M60 40 C 110 70, 130 90, 148 112"/>
+          <path class="link" d="M270 40 C 220 70, 200 90, 182 112" style="animation-delay:.4s"/>
+          <path class="link" d="M165 220 L165 188" style="animation-delay:.8s"/>
+        </svg>
+        <div class="orbit o1"><svg viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 19h2"/></svg>Android</div>
+        <div class="orbit o2"><svg viewBox="0 0 24 24"><path d="M3 5l8-1v7H3zM13 4l8-1v8h-8zM3 13h8v6l-8-1z"/></svg>Windows</div>
+        <div class="orbit o3"><svg viewBox="0 0 24 24"><path d="M5 6h14v9H5zM2 18h20"/></svg>macOS</div>
+        <div class="nas"><i></i><i></i><i></i></div>
+        <div class="taglan">飞牛 NAS · 192.168.50.210 · 9443</div>
+      </div></div>
+      <div class="cap"><h2>中转站是<br>你自己的 NAS</h2>
+        <p>中枢装在飞牛 NAS 上，只在局域网里说话。不上传第三方，不做跨网，<span class="mono">XChaCha20</span> 加密的会话只在设备与中枢之间。</p></div>
+    </section>
+
+    <!-- 幕 3 -->
+    <section class="slide" data-i="2">
+      <div class="art"><div class="d3">
+        <div class="qrframe">
+          <svg id="qr" viewBox="0 0 29 29"></svg>
+          <span class="arm tl"></span><span class="arm tr"></span><span class="arm bl"></span><span class="arm br"></span>
+          <span class="laser"></span>
+        </div>
+        <div class="steps3">
+          <div class="st3" data-hot="0"><b>1</b>仪表板「快速创建邀请」出码</div>
+          <div class="st3" data-hot="1"><b>2</b>对准摄像头扫一下</div>
+          <div class="st3" data-hot="0"><b>3</b>核对指纹再确认</div>
+        </div>
+        <div class="fpstrip">中枢指纹（前 8 字节）<em>17e875c9</em></div>
+      </div></div>
+      <div class="cap"><h2>三步接上中枢</h2>
+        <p>扫不了码也能<b>手动输入地址</b>：<span class="mono">192.168.50.210:9443</span> + 8 位配对码 + 6 位动态码。Android 需要放行<b>本地网络</b>权限，否则搜不到中枢。</p></div>
+    </section>
+
+    <!-- 完成幕 -->
+    <section class="slide done" data-i="3">
+      <div class="art"><div style="width:100%">
+        <div class="tick"><svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6"/></svg></div>
+        <div class="perm"><b>开始之前，两件事</b>
+          <div class="perm__row"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M12 3l9 16H3z"/></svg>
+            <span>这台设备要和中枢在<b>同一个局域网</b>。跨网不支持，也不用配。</span></div>
+          <div class="perm__row"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 1 7 7v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-4a7 7 0 0 1 7-7zM9 21h6"/></svg>
+            <span>Android 会申请<b>本地网络 / 附近设备</b>权限，拒绝后只能手输地址。</span></div>
+        </div>
+      </div></div>
+      <div class="cap"><h2>准备好了吗</h2>
+        <p>下面直接进配对引导，第一步就是扫描中枢仪表板上的二维码。</p></div>
+    </section>
+  </div>
+
+  <div class="foot">
+    <div class="dots" id="dots"></div>
+    <div class="cta">
+      <button class="btn btn--p" id="scan">扫描二维码</button>
+      <button class="btn btn--t" id="manual">手动输入地址</button>
+    </div>
+    <p class="foot__n" id="footn">中枢要在跑着 —— 飞牛应用中心里的 <b>App.QCopy.Hub</b></p>
+  </div>
+</div></div>
+
+<script>
+(function(){
+  'use strict';
+  if(window.self!==window.top) document.body.classList.add('inframe');
+  var root=document.getElementById('app'), deck=document.getElementById('deck');
+  var slides=Array.prototype.slice.call(deck.querySelectorAll('.slide'));
+  var dots=document.getElementById('dots');
+  var i=0, hot=null;
+
+  slides.forEach(function(s,n){var b=document.createElement('button');b.className='dot';b.dataset.n=n;
+    b.setAttribute('aria-current',String(n===0));b.addEventListener('click',function(){show(n)});dots.appendChild(b)});
+
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    slides.forEach(function(s,k){ s.classList.toggle('on',k===i); s.classList.toggle('prev',k<i) });
+    Array.prototype.forEach.call(dots.children,function(d,k){d.setAttribute('aria-current',String(k===i))});
+    var last=i===slides.length-1;
+    document.getElementById('scan').textContent = last?'进入配对引导':'扫描中枢二维码';
+    document.getElementById('manual').style.visibility = last?'hidden':'visible';
+    document.getElementById('skip').style.visibility = last?'hidden':'visible';
+    document.getElementById('footn').innerHTML = last
+      ? '配对成功后，<b>剪贴板历史</b>与<b>文件</b>页就开始有内容'
+      : '中枢要在跑着 —— 飞牛应用中心里的 <b>App.QCopy.Hub</b>';
+    replay();
+  }
+  function replay(){
+    // 重播：把舞台摘下来再挂回去，动画从头开始
+    var h=deck.innerHTML; deck.innerHTML=''; deck.innerHTML=h;
+    slides=Array.prototype.slice.call(deck.querySelectorAll('.slide'));
+  }
+  /* 手势：左右滑 */
+  var x0=null;
+  deck.addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:true});
+  deck.addEventListener('touchend',function(e){ if(x0===null)return; var dx=e.changedTouches[0].clientX-x0;
+    if(Math.abs(dx)>48) show(i+(dx<0?1:-1)); x0=null });
+  deck.addEventListener('wheel',function(e){ if(Math.abs(e.deltaX)>26){ show(i+(e.deltaX>0?1:-1)) } },{passive:true});
+
+  document.getElementById('skip').addEventListener('click',function(){ show(slides.length-1) });
+  document.getElementById('scan').addEventListener('click',function(){ toast('预览：跳 /pairing/guide 发现步（扫描二维码）') });
+  document.getElementById('manual').addEventListener('click',function(){ toast('预览：跳 /pairing/guide 发现步（手动输入地址）') });
+
+  var tt=null,tip=null;
+  function toast(m){
+    if(!tip){ tip=document.createElement('div'); tip.style.cssText='position:absolute;left:50%;bottom:120px;transform:translateX(-50%);'+
+      'background:var(--inv);color:var(--onInv);padding:9px 14px;border-radius:var(--r-sm);font-size:12.5px;opacity:0;'+
+      'transition:opacity var(--norm) var(--easeOut);pointer-events:none;white-space:nowrap;z-index:80';
+      root.appendChild(tip) }
+    tip.textContent=m; tip.style.opacity='1'; if(tt)clearTimeout(tt);
+    tt=setTimeout(function(){tip.style.opacity='0'},2200);
+  }
+
+  /* 示意二维码（真实实现由仪表板下发 payload） */
+  (function(){
+    var N=29,m=[],x,y;
+    for(y=0;y<N;y++){m[y]=[];for(x=0;x<N;x++)m[y][x]=Math.random()>.5?1:0}
+    function fin(ox,oy){for(var a=0;a<7;a++)for(var b=0;b<7;b++){
+      var on=(b===0||b===6||a===0||a===6||(b>1&&b<5&&a>1&&a<5));m[oy+a][ox+b]=on?1:0}}
+    function clr(ox,oy){for(var a=-1;a<=7;a++)for(var b=-1;b<=7;b++){var p=oy+a,q=ox+b;if(p>=0&&q>=0&&p<N&&q<N)m[p][q]=0}}
+    clr(0,0);fin(0,0);clr(22,0);fin(22,0);clr(0,22);fin(0,22);
+    for(var t=8;t<N-8;t++){m[6][t]=t%2?0:1;m[t][6]=t%2?0:1}
+    var g='';for(var a2=0;a2<N;a2++)for(var b2=0;b2<N;b2++)if(m[a2][b2])g+='M'+b2+' '+a2+'h1v1h-1z';
+    document.getElementById('qr').innerHTML='<rect width="29" height="29" fill="#fff"/><path d="'+g+'" fill="#111"/>';
+  })();
+
+  /* 幕 3 的三步高亮轮播 */
+  var hotIdx=0;
+  setInterval(function(){
+    var st=deck.querySelectorAll('.st3'); if(!st.length)return;
+    hotIdx=(hotIdx+1)%3;
+    Array.prototype.forEach.call(st,function(s,k){s.dataset.hot=(k===hotIdx)?'1':'0'});
+  },2600);
+
+  /* 视口 / 配色 */
+  var VPS={phone:[390,844],tab:[768,1024],win:[1180,760]};
+  function cur(){var b=document.querySelector('.rb[aria-pressed="true"][data-vp]');return b?b.dataset.vp:'phone'}
+  function fit(){
+    var k=cur(),w=VPS[k][0],h=VPS[k][1];
+    root.classList.toggle('win',k==='win'); root.classList.toggle('tab',k==='tab');
+    root.style.width=w+'px'; root.style.height=h+'px';
+    var s=Math.min(1,(window.innerWidth-40)/w, (window.innerHeight-70)/h);
+    root.style.transform='scale('+s+')';
+    document.querySelector('.stage').style.height=(h*s+84)+'px';
+  }
+  document.querySelectorAll('[data-vp]').forEach(function(b){b.addEventListener('click',function(){
+    document.querySelectorAll('[data-vp]').forEach(function(x){x.setAttribute('aria-pressed','false')});
+    b.setAttribute('aria-pressed','true'); fit(); sync() })});
+  document.querySelectorAll('[data-theme]').forEach(function(b){b.addEventListener('click',function(){
+    document.documentElement.dataset.th=b.dataset.theme; sync() })});
+  document.querySelector('.rb[data-th]').addEventListener('click',function(){
+    document.documentElement.dataset.th = document.documentElement.dataset.th==='dark'?'light':'dark'; sync() });
+  document.querySelector('[data-replay]').addEventListener('click',function(){ replay() });
+  function sync(){ location.hash='vp='+cur()+'&th='+document.documentElement.dataset.th+'&i='+i }
+  (function(){
+    var p=new URLSearchParams(location.hash.slice(1));
+    if(p.get('th')) document.documentElement.dataset.th=p.get('th');
+    if(p.get('vp')) document.querySelectorAll('[data-vp]').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.vp===p.get('vp')))});
+    fit(); if(p.get('i')) show(+p.get('i'));
+  })();
+  window.addEventListener('resize',fit);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN" data-th="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>引导 B · 单屏活演示（AirPods 配对语言）</title>
+<style>
+:root{
+  --brand:#2563EB; --brandC:#BFDBFE; --onBrandC:#1E3A8A;
+  --win:#F5F7FA; --surf:#FFFFFF; --elev:#FFFFFF;
+  --cLow:#F8FAFC; --cCont:#F1F5F9; --cHigh:#E9EEF5; --cHighest:#E2E8F0;
+  --fg1:#0F172A; --fg2:#475569; --fg3:#5B6B7E; --fg4:#94A3B8;
+  --bdS:#E4E8EE; --bdF:#7D8DA1; --accentSoft:#E7EEFD;
+  --ok:#15803D; --warn:#B45309; --info:#0369A1; --img:#7C3AED; --arch:#EA580C;
+  --inv:#1D2530; --onInv:#F1F5F9;
+  --sans:'Inter','PingFang SC','Microsoft YaHei',-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono','SF Mono',Consolas,monospace;
+  --r-sm:8px; --r-md:10px; --r-lg:12px; --r-xl:16px; --r-pill:9999px;
+  --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+  --easeOut:cubic-bezier(.16,1,.3,1); --easeStd:cubic-bezier(.2,0,0,1);
+}
+html[data-th="dark"]{
+  --brand:#2563EB; --brandC:#1E3A8A; --onBrandC:#C9DCFF;
+  --win:#0D1117; --surf:#161C24; --elev:#1C242E;
+  --cLow:#131922; --cCont:#1A212B; --cHigh:#1F2833; --cHighest:#232D3A;
+  --fg1:#E6EBF2; --fg2:#9DA7B4; --fg3:#8792A1; --fg4:#525D6B;
+  --bdS:#262E38; --bdF:#6B7684; --accentSoft:#1E2A45;
+  --ok:#4ADE80; --warn:#FBBF24; --info:#38BDF8; --img:#A78BFA; --arch:#FB923C;
+  --inv:#E9EEF5; --onInv:#1D2530;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);background:#080d14;color:var(--fg1);line-height:1.5}
+button{font-family:inherit}
+.reviewbar{position:fixed;top:10px;right:12px;z-index:99;display:flex;gap:6px;align-items:center;
+  background:rgba(10,16,26,.8);backdrop-filter:blur(8px);padding:5px 8px;border-radius:var(--r-pill);border:1px solid rgba(148,163,184,.24)}
+.reviewbar b{color:#e2e8f0;font-size:11px;margin-right:4px}
+.rb{border:0;background:transparent;color:#94a3b8;font-size:11px;padding:3px 9px;border-radius:var(--r-pill);cursor:pointer}
+.rb:hover{color:#fff}.rb[aria-pressed="true"]{background:var(--brand);color:#fff}
+body.inframe .reviewbar{display:none}
+.stage{display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:44px 20px 40px}
+.app{position:relative;flex:none;width:1180px;height:760px;transform-origin:top center;overflow:hidden;
+  background:var(--win);border:1px solid #1e293b;border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column}
+
+/* 窗口条（桌面档） */
+.wbar{flex:0 0 40px;display:flex;align-items:center;gap:10px;padding:0 var(--s5);border-bottom:1px solid var(--bdS);background:var(--surf)}
+.wbar i{width:11px;height:11px;border-radius:50%;background:var(--cHighest);display:block}
+.wbar__t{font-family:var(--mono);font-size:11.5px;color:var(--fg3);margin-left:6px}
+.wbar__sp{flex:1}
+.wbar__th{display:flex;background:var(--cCont);border:1px solid var(--bdS);border-radius:var(--r-sm);padding:2px}
+.wbar__th button{border:0;background:transparent;color:var(--fg3);font-size:11.5px;padding:2px 9px;border-radius:6px;cursor:pointer}
+.wbar__th button[aria-pressed="true"]{background:var(--surf);color:var(--fg1);font-weight:600}
+.app.phone .wbar,.app.tab .wbar{display:none}
+
+.body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:var(--s10);
+  padding:var(--s8) var(--s10) 0;align-items:center}
+.app.phone .body,.app.tab .body{grid-template-columns:minmax(0,1fr);padding:var(--s6) var(--s6) 0;gap:var(--s6);align-content:center}
+
+/* 左：主张 */
+.pitch .kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--brand);margin:0 0 var(--s3)}
+.pitch h1{margin:0 0 var(--s4);font-size:34px;font-weight:600;line-height:1.18;letter-spacing:-.03em}
+.pitch p{margin:0 0 var(--s6);font-size:16px;color:var(--fg2);line-height:1.6}
+.facts{display:flex;flex-direction:column;gap:10px;margin:0 0 var(--s6);padding:0;list-style:none}
+.facts li{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--fg2)}
+.facts svg{width:17px;height:17px;flex:0 0 17px;margin-top:2px;stroke:var(--brand);fill:none;stroke-width:1.8}
+.facts b{color:var(--fg1);font-weight:600}
+.facts code{font-family:var(--mono);font-size:12.5px;color:var(--fg3)}
+.acts{display:flex;gap:var(--s3);flex-wrap:wrap}
+.btn{height:48px;padding:0 var(--s6);border-radius:var(--r-sm);border:1px solid var(--bdF);background:var(--surf);color:var(--fg1);
+  font-size:15px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:9px;transition:transform var(--fast,150ms) var(--easeStd)}
+.btn:active{transform:scale(.985)}
+.btn--p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn--p:hover{background:#1D4ED8}
+.btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9}
+.btn--g{border-color:transparent;background:transparent;color:var(--fg3);font-weight:500;font-size:13.5px;padding:0 var(--s3)}
+.btn--g:hover{color:var(--brand)}
+
+/* 右：活演示舞台（固定设计尺寸 620×484，JS 等比缩放居中，盒子和连线永不错位） */
+.sceneCell{position:relative;min-height:0;align-self:stretch;overflow:hidden}
+.app.phone .sceneCell{height:340px;align-self:auto}
+.app.tab .sceneCell{height:520px;align-self:auto}
+.app.phone .body,.app.tab .body{overflow:auto;align-content:start}
+.sceneWrap{position:absolute;left:0;top:0;width:620px;transform-origin:0 0;display:flex;flex-direction:column;gap:14px}
+.scene{position:relative;width:620px;height:380px;flex:none}
+.scene svg.wire{position:absolute;left:0;top:0;width:620px;height:380px;pointer-events:none}
+.wire path{stroke:var(--bdF);stroke-width:1.5;fill:none;stroke-dasharray:6 5;animation:dash 2.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-22}}
+.wire path.hot{stroke:var(--brand);animation-duration:1.1s}
+
+.node{position:absolute;background:var(--surf);border:1px solid var(--bdS);border-radius:var(--r-lg);
+  box-shadow:0 2px 6px rgba(15,23,42,.06);padding:9px 12px;display:flex;align-items:center;gap:9px;
+  max-width:186px;transition:border-color var(--norm,250ms) var(--easeStd)}
+html[data-th="dark"] .node{box-shadow:none}
+.node svg{width:19px;height:19px;stroke:var(--fg2);fill:none;stroke-width:1.7;flex:0 0 19px}
+.node__n{font-size:12.5px;font-weight:600;line-height:1.3;display:block;white-space:nowrap}
+.node__m{font-family:var(--mono);font-size:10px;color:var(--fg4);display:block;white-space:nowrap}
+.node[data-live="1"]{border-color:var(--brand);background:var(--accentSoft)}
+.node[data-live="1"] svg{stroke:var(--brand)}
+.node--hub{background:linear-gradient(150deg,var(--brand),#0D9488);border-color:transparent;color:#fff;padding:12px 14px;
+  box-shadow:0 10px 28px rgba(37,99,235,.3)}
+.node--hub svg{stroke:#fff}
+.node--hub .node__n{color:#fff}
+.node--hub .node__m{color:rgba(255,255,255,.78)}
+.node--hub .led{width:8px;height:8px;border-radius:50%;background:#7CFFB2;animation:led 1.6s var(--easeStd) infinite}
+@keyframes led{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* 飞行中的剪贴板 */
+.clip{position:absolute;left:0;top:0;font-family:var(--mono);font-size:11.5px;padding:6px 10px;border-radius:var(--r-md);
+  background:var(--surf);border:1px solid var(--brand);color:var(--fg1);box-shadow:0 6px 18px rgba(37,99,235,.22);white-space:nowrap;
+  opacity:0;will-change:transform,opacity}
+.clip::after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--brand);border-radius:3px 0 0 3px}
+.clip[data-kind="image"]{border-color:var(--img)}.clip[data-kind="image"]::after{background:var(--img)}
+.clip[data-kind="file"]{border-color:var(--arch)}.clip[data-kind="file"]::after{background:var(--arch)}
+.c1{animation:trip1 9s var(--easeStd) infinite}
+.c2{animation:trip2 9s var(--easeStd) 3s infinite}
+.c3{animation:trip3 9s var(--easeStd) 6s infinite}
+@keyframes trip1{
+  0%{opacity:0;transform:translate(230px,84px) scale(.85)}
+  10%{opacity:1;transform:translate(252px,100px) scale(1)}
+  36%{opacity:1;transform:translate(306px,148px) scale(1)}
+  46%{opacity:1;transform:translate(318px,150px) scale(1)}
+  72%{opacity:1;transform:translate(398px,140px) scale(1)}
+  84%{opacity:1;transform:translate(426px,92px) scale(1)}
+  92%{opacity:0;transform:translate(438px,76px) scale(.86)}
+  100%{opacity:0;transform:translate(438px,76px) scale(.86)}
+}
+@keyframes trip2{
+  0%{opacity:0;transform:translate(436px,64px) scale(.85)}
+  10%{opacity:1;transform:translate(420px,88px) scale(1)}
+  42%{opacity:1;transform:translate(352px,160px) scale(1)}
+  70%{opacity:1;transform:translate(312px,240px) scale(1)}
+  84%{opacity:1;transform:translate(308px,286px) scale(1)}
+  92%{opacity:0;transform:translate(306px,300px) scale(.86)}
+  100%{opacity:0;transform:translate(306px,300px) scale(.86)}
+}
+@keyframes trip3{
+  0%{opacity:0;transform:translate(204px,288px) scale(.85)}
+  12%{opacity:1;transform:translate(222px,262px) scale(1)}
+  46%{opacity:1;transform:translate(284px,180px) scale(1)}
+  76%{opacity:1;transform:translate(232px,128px) scale(1)}
+  88%{opacity:1;transform:translate(216px,106px) scale(1)}
+  96%{opacity:0;transform:translate(208px,96px) scale(.86)}
+  100%{opacity:0;transform:translate(208px,96px) scale(.86)}
+}
+/* 落点高亮 */
+.pulse{position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid var(--brand);opacity:0}
+.p1{left:206px;top:88px;animation:pl 9s linear infinite}
+.p2{left:414px;top:66px;animation:pl 9s linear 3s infinite}
+.p3{left:298px;top:280px;animation:pl 9s linear 6s infinite}
+@keyframes pl{0%,60%{opacity:0;transform:scale(.4)}66%{opacity:.9;transform:scale(1)}74%,100%{opacity:0;transform:scale(1.9)}}
+
+/* 状态条 */
+.status{width:100%;display:flex;align-items:center;gap:var(--s3);
+  background:var(--surf);border:1px solid var(--bdS);border-radius:var(--r-md);padding:9px var(--s4);font-size:12.5px;color:var(--fg2)}
+.status .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}
+.status code{font-family:var(--mono);font-size:11.5px;color:var(--fg3);margin-left:auto}
+.status .log{font-family:var(--mono);font-size:11.5px;color:var(--brand);animation:swap 3s steps(1) infinite}
+@keyframes swap{0%{content:''}}
+
+/* 三步小条 */
+.steps{width:100%;display:flex;gap:var(--s3);align-items:center;
+  font-size:12px;color:var(--fg3);background:var(--cLow);border:1px dashed var(--bdS);border-radius:var(--r-md);padding:8px var(--s4)}
+.steps b{font-family:var(--mono);font-size:10.5px;width:17px;height:17px;border-radius:var(--r-pill);background:var(--brand);color:#fff;
+  display:inline-grid;place-items:center;margin-right:7px;font-weight:600}
+.steps span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps .sep{flex:0 0 auto;color:var(--fg4)}
+
+/* 手机/平板档 */
+.app.phone{width:390px;height:844px;border-radius:34px}
+.app.phone .body{padding:var(--s5) var(--s5) 0}
+.app.phone .pitch h1{font-size:28px}
+.app.phone .pitch p{font-size:15px}
+.app.phone .facts{font-size:13px}
+.app.phone .acts{flex-direction:column}
+.app.phone .btn{width:100%;justify-content:center}
+.app.phone .steps{flex-wrap:wrap;gap:var(--s2)}
+.app.tab{width:768px;height:1024px;border-radius:22px}
+.app.tab .body{grid-template-columns:minmax(0,1fr)}
+.foot{flex:0 0 auto;display:flex;align-items:center;gap:var(--s4);padding:var(--s5) var(--s10) var(--s6);border-top:1px solid var(--bdS);margin-top:var(--s6)}
+.foot__n{font-size:12.5px;color:var(--fg3);margin:0}
+.foot__n b{color:var(--fg2);font-weight:600}
+.app.phone .foot,.app.tab .foot{padding:var(--s4) var(--s5) var(--s6)}
+</style>
+</head>
+<body>
+<div class="reviewbar"><b>评审</b>
+  <button class="rb" data-vp="win" aria-pressed="true">1180×760 桌面</button>
+  <button class="rb" data-vp="tab" aria-pressed="false">768×1024 平板</button>
+  <button class="rb" data-vp="phone" aria-pressed="false">390×844 手机</button>
+  <button class="rb" data-th>配色</button><button class="rb" data-pause aria-pressed="false">暂停动画</button>
+</div>
+
+<div class="stage"><div class="app" id="app">
+  <div class="wbar"><i></i><i></i><i></i><span class="wbar__t">QCopy · 首次启动</span><span class="wbar__sp"></span>
+    <div class="wbar__th" role="group" aria-label="配色"><button data-theme="light" aria-pressed="true">亮色</button><button data-theme="dark" aria-pressed="false">暗色</button></div>
+  </div>
+
+  <div class="body">
+    <div class="pitch">
+      <p class="kicker">QCOPY · 局域网剪贴板</p>
+      <h1>你的剪贴板，<br>只在你自己的设备之间流动</h1>
+      <p>这台中枢跑在你的飞牛 NAS 上。复制一次，另一台设备上直接粘贴 —— 文本、图片、文件都算。</p>
+      <ul class="facts">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg><span><b>只走局域网</b>：设备与中枢直连，<code>9443</code> 裸 TCP 会话，不做跨网。</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg><span><b>会话加密</b>：配对后装载 <code>XChaCha20-Poly1305</code>，指纹前 8 字节由你核对。</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>历史留在中枢</b>：文本即时桥接，文件超 <code>512 KiB</code> 分块存 NAS，可回看可下载。</span></li>
+      </ul>
+      <div class="acts">
+        <button class="btn btn--p" id="scan"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v6h-6"/></svg>扫描中枢二维码</button>
+        <button class="btn" id="manual">手动输入地址</button>
+      </div>
+    </div>
+
+    <div class="sceneCell"><div class="sceneWrap" id="sceneWrap">
+      <div class="steps">
+        <span><b>1</b>仪表板出码</span><i class="sep">→</i>
+        <span><b>2</b>扫一下</span><i class="sep">→</i>
+        <span><b>3</b>核对指纹</span>
+      </div>
+
+      <div class="scene">
+        <svg class="wire" viewBox="0 0 620 380" aria-hidden="true">
+          <path d="M216 100 C 258 112, 282 138, 300 164"/>
+          <path d="M396 178 C 440 160, 450 122, 430 88"/>
+          <path d="M310 224 C 310 252, 308 276, 306 292"/>
+        </svg>
+
+        <div class="node" style="left:36px;top:76px"><svg viewBox="0 0 24 24"><path d="M5 6h14v9H5zM2 18h20"/></svg>
+          <span><span class="node__n">Windows 台式机</span><span class="node__m">已配对 · 3 天前</span></span></div>
+        <div class="node" style="left:424px;top:56px"><svg viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 19h2"/></svg>
+          <span><span class="node__n">小米 14 Pro</span><span class="node__m">已配对 · 昨天</span></span></div>
+        <div class="node node--hub" style="left:228px;top:168px"><span class="led"></span>
+          <span><span class="node__n">QCopy 中枢</span><span class="node__m">192.168.50.210 · 9443</span></span></div>
+        <div class="node" style="left:212px;top:292px"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 1 7 7v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-4a7 7 0 0 1 7-7z"/></svg>
+          <span><span class="node__n">这台设备</span><span class="node__m">还没配对 —— 就是你现在这里</span></span></div>
+
+        <div class="clip c1" data-kind="text">git push origin HEAD</div>
+        <div class="clip c2" data-kind="text">ssh lyy@192.168.50.210</div>
+        <div class="clip c3" data-kind="file">screenshot-2…png · 1.2 MB</div>
+        <span class="pulse p1"></span><span class="pulse p2"></span><span class="pulse p3"></span>
+      </div>
+
+      <div class="status"><span class="dot"></span>中枢在线 · <span class="log" id="log">BROADCAST_CLIP 已送达 2 台设备</span>
+        <code id="clock">21:47:03</code></div>
+    </div></div>
+  </div>
+
+  <div class="foot">
+    <p class="foot__n">还没装中枢？先在飞牛应用中心装 <b>App.QCopy.Hub</b>，或从 <b>Releases</b> 下 fpk 手动装</p>
+    <span style="flex:1"></span>
+    <button class="btn btn--g" id="skip">跳过，先看界面</button>
+  </div>
+</div></div>
+
+<script>
+(function(){
+  'use strict';
+  if(window.self!==window.top) document.body.classList.add('inframe');
+  var root=document.getElementById('app');
+  var LOGS=['BROADCAST_CLIP 已送达 2 台设备','AUTH_OK · 会话密钥已装载','file_small 分块 3/3 已入库','mDNS 应答 _qcopy._tcp','剪贴板去重命中，跳过回显'];
+  var li=0, logEl=document.getElementById('log');
+  setInterval(function(){ li=(li+1)%LOGS.length; logEl.textContent=LOGS[li] },3000);
+  var clk=document.getElementById('clock');
+  setInterval(function(){ clk.textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false}) },1000);
+
+  /* 落点节点跟着脉冲亮一下 */
+  var nodes=root.querySelectorAll('.node');
+  setInterval(function(){
+    Array.prototype.forEach.call(nodes,function(n){n.dataset.live='0'});
+    var pick=[0,1,3][ (Math.floor(Date.now()/3000)%3) ];
+    if(nodes[pick]) nodes[pick].dataset.live='1';
+  },3000);
+
+  document.getElementById('scan').addEventListener('click',function(){ toast('预览：跳 /pairing/guide 发现步（扫描二维码）') });
+  document.getElementById('manual').addEventListener('click',function(){ toast('预览：跳 /pairing/guide 发现步（手动输入地址）') });
+  document.getElementById('skip').addEventListener('click',function(){ toast('预览：跳过引导，直接进助手页') });
+
+  var tt=null,tip=null;
+  function toast(m){
+    if(!tip){ tip=document.createElement('div'); tip.style.cssText='position:absolute;left:50%;bottom:74px;transform:translateX(-50%);'+
+      'background:var(--inv);color:var(--onInv);padding:9px 14px;border-radius:var(--r-sm);font-size:12.5px;opacity:0;'+
+      'transition:opacity 250ms var(--easeOut);pointer-events:none;white-space:nowrap;z-index:80';
+      root.appendChild(tip) }
+    tip.textContent=m; tip.style.opacity='1'; if(tt)clearTimeout(tt); tt=setTimeout(function(){tip.style.opacity='0'},2200);
+  }
+
+  var paused=false;
+  document.querySelector('[data-pause]').addEventListener('click',function(){
+    paused=!paused; this.setAttribute('aria-pressed',String(paused)); this.textContent=paused?'播放动画':'暂停动画';
+    root.style.setProperty('--play',paused?'paused':'running');
+    Array.prototype.forEach.call(root.querySelectorAll('*'),function(el){
+      var a=getComputedStyle(el).animationName; if(a&&a!=='none') el.style.animationPlayState=paused?'paused':'' });
+  });
+
+  var VPS={win:[1180,760],tab:[768,1024],phone:[390,844]};
+  function cur(){var b=document.querySelector('.rb[aria-pressed="true"][data-vp]');return b?b.dataset.vp:'win'}
+  var wrapEl=document.getElementById('sceneWrap'), cellEl=document.querySelector('.sceneCell');
+  function fitScene(){ if(!wrapEl||!cellEl)return;
+    var cw=cellEl.clientWidth, ch=cellEl.clientHeight;
+    var s=Math.min(1,cw/620,ch/500);
+    wrapEl.style.transform='translate('+((cw-620*s)/2).toFixed(1)+'px,'+((ch-500*s)/2).toFixed(1)+'px) scale('+s.toFixed(4)+')'; }
+  function fit(){ var k=cur(),w=VPS[k][0],h=VPS[k][1];
+    root.classList.remove('win','tab','phone'); root.classList.add(k);
+    root.style.width=w+'px'; root.style.height=h+'px';
+    var s=Math.min(1,(window.innerWidth-40)/w,(window.innerHeight-70)/h);
+    root.style.transform='scale('+s+')';
+    document.querySelector('.stage').style.height=(h*s+84)+'px'; fitScene(); }
+  document.querySelectorAll('[data-vp]').forEach(function(b){b.addEventListener('click',function(){
+    document.querySelectorAll('[data-vp]').forEach(function(x){x.setAttribute('aria-pressed','false')});
+    b.setAttribute('aria-pressed','true'); fit(); sync() })});
+  document.querySelectorAll('[data-theme]').forEach(function(b){b.addEventListener('click',function(){
+    document.documentElement.dataset.th=b.dataset.theme;
+    document.querySelectorAll('[data-theme]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))}); sync() })});
+  document.querySelector('.rb[data-th]').addEventListener('click',function(){
+    var n=document.documentElement.dataset.th==='dark'?'light':'dark'; document.documentElement.dataset.th=n;
+    document.querySelectorAll('[data-theme]').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.theme===n))}); sync() });
+  function sync(){ location.hash='vp='+cur()+'&th='+document.documentElement.dataset.th }
+  (function(){ var p=new URLSearchParams(location.hash.slice(1));
+    if(p.get('th')){ document.documentElement.dataset.th=p.get('th');
+      document.querySelectorAll('[data-theme]').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.theme===p.get('th')))}) }
+    if(p.get('vp')) document.querySelectorAll('[data-vp]').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.vp===p.get('vp')))});
+    fit() })();
+  window.addEventListener('resize',fit);
+})();
+</script>
+</body>
+</html>

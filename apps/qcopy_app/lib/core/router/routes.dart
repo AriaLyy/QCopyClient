@@ -40,6 +40,11 @@ abstract final class Routes {
   /// PAIR_BY_CODE pairing wizard, on every host.
   static const String pairingGuide = '/pairing/guide';
 
+  /// First-launch animated onboarding (方案A「三幕滑动」). The startup gate
+  /// lands here instead of [pairingGuide] when unpaired; both CTAs hand off
+  /// to the guide, so nothing else navigates to this route.
+  static const String onboarding = '/onboarding';
+
   // --- desktop-only surfaces (T-103) ---
 
   /// History popup (tray / hotkey summon).

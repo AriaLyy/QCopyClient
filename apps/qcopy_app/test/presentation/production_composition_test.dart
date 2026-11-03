@@ -29,11 +29,11 @@ import 'package:qcopy_app/services/app_startup.dart' show AppStartupResult;
 import 'package:qcopy_app/services/sync_session.dart'
     show SessionEvent, SessionKeyUnavailable, SessionRevoked, SessionRevocationSource;
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
+import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
-import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 
@@ -222,12 +222,14 @@ Future<void> _exerciseProductionComposition(
     ),
   );
   await tester.pump(); // needsPairing resolves → redirect scheduled
+  // 2026-11 方案A: unpaired mounts the onboarding first; the shell still
+  // routes through the startup gate, which is what this test pins.
   final landed = await pumpUntil(
     tester,
-    () => find.byType(PairingGuidePage).evaluate().isNotEmpty,
+    () => find.byType(OnboardingPage).evaluate().isNotEmpty,
   );
-  expect(landed, isTrue, reason: 'the gate never reached the pairing guide');
-  expect(find.byType(PairingGuidePage), findsOneWidget,
+  expect(landed, isTrue, reason: 'the gate never reached the onboarding');
+  expect(find.byType(OnboardingPage), findsOneWidget,
       reason: 'the shell must actually mount through the startup gate');
 
   final ctx = tester.element(find.byType(QCopyApp));

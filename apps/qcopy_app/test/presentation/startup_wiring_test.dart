@@ -23,6 +23,7 @@ import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
+import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/core/router/startup_gate.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -292,7 +293,7 @@ void main() {
     });
 
     testWidgets(
-        'unpaired device: routes to the pairing guide and activates nothing',
+        'unpaired device: routes to the onboarding (then the guide) and activates nothing',
         (tester) async {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
@@ -307,12 +308,15 @@ void main() {
         // timeout timer pending in the test binding.
         mdnsProvider.overrideWith((ref) => _NoopMdns()),
       ]));
+      // 2026-11 方案A: unpaired lands on the animated onboarding; its CTA
+      // hands off to the pairing guide — so the guide page may appear after
+      // the onboarding page during this wait.
       await _pumpUntil(
-          tester, () => find.byType(PairingGuidePage).evaluate().isNotEmpty);
+          tester, () => find.byType(OnboardingPage).evaluate().isNotEmpty);
       // Give any (wrongly started) chain a chance to show itself.
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(PairingGuidePage), findsOneWidget);
+      expect(find.byType(OnboardingPage), findsOneWidget);
       expect(hub.sent, isEmpty);
       expect(receiver.coldStartCalls, 0);
 

@@ -40,6 +40,7 @@ import 'package:qcopy_app/core/router/window_shell.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
+import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart'
@@ -254,6 +255,7 @@ class QCopyApp extends ConsumerWidget {
               },
             ),
         Routes.pairingGuide: (_) => const PairingGuidePage(),
+        Routes.onboarding: (_) => const OnboardingPage(),
         Routes.files: (_) => const FileListPage(),
       },
       home: const StartupGate(),

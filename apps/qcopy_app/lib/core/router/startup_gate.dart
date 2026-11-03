@@ -143,12 +143,14 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
       // await, so the destination route builds against a live graph.
       unawaited(ref.read(startupApplierProvider).apply(result));
     }
-    // Unpaired lands on the wizard on every host (T-104). Paired desktop
-    // lands on the ASSISTANT (the main chat/send surface): landing on the
-    // history popup made the app look like it quits on launch, because the
-    // popup hides on blur (D-F03) — the popup stays reachable as a SUMMON
-    // surface via tray / Ctrl+K.
-    final target = widget.needsPairing ? Routes.pairingGuide : Routes.assistant;
+    // Unpaired lands on the animated onboarding (2026-11 方案A), which hands
+    // off to the wizard; every host keeps reaching the wizard either way
+    // (T-104). Paired desktop lands on the ASSISTANT (the main chat/send
+    // surface): landing on the history popup made the app look like it quits
+    // on launch, because the popup hides on blur (D-F03) — the popup stays
+    // reachable as a SUMMON surface via tray / Ctrl+K.
+    final target =
+        widget.needsPairing ? Routes.onboarding : Routes.assistant;
     final creds = widget.applyResult?.credentials;
     logPipeline(
       'startup.gate',

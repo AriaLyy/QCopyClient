@@ -1467,5 +1467,113 @@
   "fileListCopyUnavailable": "文件尚未下载到本地，请先下载",
   "@fileListCopyUnavailable": {
     "description": "Snackbar when a copy is asked for a blob that is not cached locally."
+  },
+  "onboardingSkip": "跳过",
+  "@onboardingSkip": {
+    "description": "First-launch onboarding: skip button (jumps to the ready page)."
+  },
+  "onboardingS1Title": "复制，\n在另一台设备上粘贴",
+  "@onboardingS1Title": {
+    "description": "Onboarding page 1 headline."
+  },
+  "onboardingS1Body": "文本、图片、文件在同一局域网的设备之间实时桥接。剪贴板历史留在你自己的中枢里。",
+  "@onboardingS1Body": {
+    "description": "Onboarding page 1 body."
+  },
+  "onboardingS2Title": "中转站是\n你自己的 NAS",
+  "@onboardingS2Title": {
+    "description": "Onboarding page 2 headline."
+  },
+  "onboardingS2Body": "中枢装在飞牛 NAS 上，只在局域网里说话。不上传第三方，不做跨网，XChaCha20 加密的会话只在设备与中枢之间。",
+  "@onboardingS2Body": {
+    "description": "Onboarding page 2 body."
+  },
+  "onboardingS3Title": "三步接上中枢",
+  "@onboardingS3Title": {
+    "description": "Onboarding page 3 headline."
+  },
+  "onboardingS3Body": "扫不了码也能手动输入地址：host:9443 + 8 位配对码 + 6 位动态码。Android 需要放行「本地网络」权限，否则搜不到中枢。",
+  "@onboardingS3Body": {
+    "description": "Onboarding page 3 body."
+  },
+  "onboardingS4Title": "准备好了吗",
+  "@onboardingS4Title": {
+    "description": "Onboarding page 4 (ready) headline."
+  },
+  "onboardingS4Body": "下面直接进配对引导，第一步就是扫描中枢仪表板上的二维码。",
+  "@onboardingS4Body": {
+    "description": "Onboarding page 4 (ready) body."
+  },
+  "onboardingReadyCardTitle": "开始之前，两件事",
+  "@onboardingReadyCardTitle": {
+    "description": "Onboarding ready-page card title."
+  },
+  "onboardingReadyLan": "这台设备要和中枢在同一个局域网。跨网不支持，也不用配。",
+  "@onboardingReadyLan": {
+    "description": "Onboarding ready-page LAN fact."
+  },
+  "onboardingReadyPerm": "Android 会申请「本地网络 / 附近设备」权限，拒绝后只能手输地址。",
+  "@onboardingReadyPerm": {
+    "description": "Onboarding ready-page permission fact."
+  },
+  "onboardingCtaScan": "扫描中枢二维码",
+  "@onboardingCtaScan": {
+    "description": "Onboarding primary CTA on pages 1-3 (hands off to the pairing guide)."
+  },
+  "onboardingCtaStart": "进入配对引导",
+  "@onboardingCtaStart": {
+    "description": "Onboarding primary CTA on the ready page."
+  },
+  "onboardingCtaManual": "手动输入地址",
+  "@onboardingCtaManual": {
+    "description": "Onboarding secondary CTA (also lands on the guide)."
+  },
+  "onboardingFootHub": "中枢要在跑着 —— 飞牛应用中心里的 App.QCopy.Hub",
+  "@onboardingFootHub": {
+    "description": "Onboarding footer note on pages 1-3."
+  },
+  "onboardingFootDone": "配对成功后，剪贴板历史与文件页就开始有内容",
+  "@onboardingFootDone": {
+    "description": "Onboarding footer note on the ready page."
+  },
+  "onboardingSceneDesktop": "台式机",
+  "@onboardingSceneDesktop": {
+    "description": "Scene label: the other (already paired) device."
+  },
+  "onboardingSceneThis": "这台设备",
+  "@onboardingSceneThis": {
+    "description": "Scene label: the device being onboarded."
+  },
+  "onboardingSceneHubTag": "中枢在你的飞牛 NAS 上 · 网关 9443",
+  "@onboardingSceneHubTag": {
+    "description": "Scene label under the hub box (page 2)."
+  },
+  "onboardingSyncDone": "已同步 0.2s",
+  "@onboardingSyncDone": {
+    "description": "Scene label: landing confirmation (page 1)."
+  },
+  "onboardingStep1": "仪表板「快速创建邀请」出码",
+  "@onboardingStep1": {
+    "description": "Onboarding page 3, step 1 label."
+  },
+  "onboardingStep2": "对准摄像头扫一下",
+  "@onboardingStep2": {
+    "description": "Onboarding page 3, step 2 label."
+  },
+  "onboardingStep3": "核对指纹再确认",
+  "@onboardingStep3": {
+    "description": "Onboarding page 3, step 3 label."
+  },
+  "onboardingFpLabel": "中枢指纹（前 8 字节）",
+  "@onboardingFpLabel": {
+    "description": "Onboarding page 3 fingerprint strip label."
+  },
+  "onboardingFpSample": "17E875C9 · 示例",
+  "@onboardingFpSample": {
+    "description": "Onboarding page 3 fingerprint sample value, explicitly marked as an example."
+  },
+  "onboardingSampleClip": "git push origin HEAD",
+  "@onboardingSampleClip": {
+    "description": "Sample clipboard content used by the page-1 scene (locale-neutral command line)."
   }
 }

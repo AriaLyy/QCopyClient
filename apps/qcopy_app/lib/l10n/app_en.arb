@@ -2198,5 +2198,113 @@
   "fileListCopyUnavailable": "Not on this device yet — download it first",
   "@fileListCopyUnavailable": {
     "description": "Snackbar when a copy is asked for a blob that is not cached locally."
+  },
+  "onboardingSkip": "Skip",
+  "@onboardingSkip": {
+    "description": "First-launch onboarding: skip button (jumps to the ready page)."
+  },
+  "onboardingS1Title": "Copy here,\npaste on another device",
+  "@onboardingS1Title": {
+    "description": "Onboarding page 1 headline."
+  },
+  "onboardingS1Body": "Text, images and files bridge in real time between devices on the same LAN. Clipboard history stays on your own hub.",
+  "@onboardingS1Body": {
+    "description": "Onboarding page 1 body."
+  },
+  "onboardingS2Title": "The relay is\nyour own NAS",
+  "@onboardingS2Title": {
+    "description": "Onboarding page 2 headline."
+  },
+  "onboardingS2Body": "The hub runs on your fnOS NAS and only speaks on the LAN. No third-party upload, no cross-network — the XChaCha20-encrypted session lives only between your devices and the hub.",
+  "@onboardingS2Body": {
+    "description": "Onboarding page 2 body."
+  },
+  "onboardingS3Title": "Connect your hub in three steps",
+  "@onboardingS3Title": {
+    "description": "Onboarding page 3 headline."
+  },
+  "onboardingS3Body": "Can't scan? Enter the address by hand: host:9443 + the 8-char pairing code + the 6-digit rotating code. Android needs the \"local network\" permission or discovery finds nothing.",
+  "@onboardingS3Body": {
+    "description": "Onboarding page 3 body."
+  },
+  "onboardingS4Title": "Ready?",
+  "@onboardingS4Title": {
+    "description": "Onboarding page 4 (ready) headline."
+  },
+  "onboardingS4Body": "Next is the pairing guide — step one is scanning the QR code on the hub dashboard.",
+  "@onboardingS4Body": {
+    "description": "Onboarding page 4 (ready) body."
+  },
+  "onboardingReadyCardTitle": "Before you start, two things",
+  "@onboardingReadyCardTitle": {
+    "description": "Onboarding ready-page card title."
+  },
+  "onboardingReadyLan": "This device must be on the same LAN as the hub. Cross-network is not supported — and not needed.",
+  "@onboardingReadyLan": {
+    "description": "Onboarding ready-page LAN fact."
+  },
+  "onboardingReadyPerm": "Android will ask for the \"nearby devices / local network\" permission; without it you can only enter the address by hand.",
+  "@onboardingReadyPerm": {
+    "description": "Onboarding ready-page permission fact."
+  },
+  "onboardingCtaScan": "Scan the hub QR code",
+  "@onboardingCtaScan": {
+    "description": "Onboarding primary CTA on pages 1-3 (hands off to the pairing guide)."
+  },
+  "onboardingCtaStart": "Open the pairing guide",
+  "@onboardingCtaStart": {
+    "description": "Onboarding primary CTA on the ready page."
+  },
+  "onboardingCtaManual": "Enter address manually",
+  "@onboardingCtaManual": {
+    "description": "Onboarding secondary CTA (also lands on the guide)."
+  },
+  "onboardingFootHub": "The hub must be running — App.QCopy.Hub from the fnOS app center",
+  "@onboardingFootHub": {
+    "description": "Onboarding footer note on pages 1-3."
+  },
+  "onboardingFootDone": "Once paired, the clipboard history and files pages start filling up",
+  "@onboardingFootDone": {
+    "description": "Onboarding footer note on the ready page."
+  },
+  "onboardingSceneDesktop": "Desktop",
+  "@onboardingSceneDesktop": {
+    "description": "Scene label: the other (already paired) device."
+  },
+  "onboardingSceneThis": "This device",
+  "@onboardingSceneThis": {
+    "description": "Scene label: the device being onboarded."
+  },
+  "onboardingSceneHubTag": "Hub on your fnOS NAS · gateway 9443",
+  "@onboardingSceneHubTag": {
+    "description": "Scene label under the hub box (page 2)."
+  },
+  "onboardingSyncDone": "synced 0.2s",
+  "@onboardingSyncDone": {
+    "description": "Scene label: landing confirmation (page 1)."
+  },
+  "onboardingStep1": "Create the invite on the dashboard",
+  "@onboardingStep1": {
+    "description": "Onboarding page 3, step 1 label."
+  },
+  "onboardingStep2": "Point the camera at the QR",
+  "@onboardingStep2": {
+    "description": "Onboarding page 3, step 2 label."
+  },
+  "onboardingStep3": "Verify the fingerprint, confirm",
+  "@onboardingStep3": {
+    "description": "Onboarding page 3, step 3 label."
+  },
+  "onboardingFpLabel": "Hub fingerprint (first 8 bytes)",
+  "@onboardingFpLabel": {
+    "description": "Onboarding page 3 fingerprint strip label."
+  },
+  "onboardingFpSample": "17E875C9 · sample",
+  "@onboardingFpSample": {
+    "description": "Onboarding page 3 fingerprint sample value, explicitly marked as an example."
+  },
+  "onboardingSampleClip": "git push origin HEAD",
+  "@onboardingSampleClip": {
+    "description": "Sample clipboard content used by the page-1 scene (locale-neutral command line)."
   }
 }
