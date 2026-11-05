@@ -8,10 +8,10 @@
 //     delay = min(base * 2^attempt, max), then ±jitter, clamped to [0, max]
 //   slow tier    (attempt >= threshold):
 //     delay = slowModeDelay, then ±jitter (NOT clamped to max — slow mode
-//     deliberately exceeds the normal cap so retries back off to ~5min)
+//     deliberately exceeds the normal cap so retries back off to ~60s)
 //
 // Defaults honour BR-T06: base=1s, max=30s, jitter=20%, threshold=10,
-// slow=5min. A deterministic [Random] seed makes the sequence reproducible
+// slow=60s. A deterministic [Random] seed makes the sequence reproducible
 // (used by tests and by the connection orchestrator for logging).
 //
 // This file is pure Dart (zero host-framework dependency).
@@ -29,7 +29,7 @@ class ReconnectBackoff {
   ReconnectBackoff({
     Duration baseDelay = const Duration(seconds: 1),
     Duration maxDelay = const Duration(seconds: 30),
-    Duration slowModeDelay = const Duration(minutes: 5),
+    Duration slowModeDelay = const Duration(seconds: 60),
     double jitter = 0.20,
     int slowModeThreshold = 10,
     Random? random,
@@ -60,7 +60,7 @@ class ReconnectBackoff {
   Duration nextDelay(int attempt) {
     final a = attempt < 0 ? 0 : attempt;
 
-    // Slow tier: 5min/attempt after the threshold consecutive failures.
+    // Slow tier: 60s/attempt after the threshold consecutive failures.
     if (a >= _slowModeThreshold) {
       return _jittered(_slowModeDelayMs, clampToMax: false);
     }

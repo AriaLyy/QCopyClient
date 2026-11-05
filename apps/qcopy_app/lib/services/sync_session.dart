@@ -110,7 +110,7 @@ class MobileSyncSession {
   ///
   /// Defaults follow the protocol contract: WSS-only endpoint `/ws`
   /// (contract §1.1 mandates TLS), BR-T06 backoff (1s base / 30s max /
-  /// ±20% jitter / 5min slow after 10 consecutive failures) and §2.3
+  /// ±20% jitter / 60s slow after 10 consecutive failures) and §2.3
   /// heartbeat (30s PING, drop after 3 misses).
   MobileSyncSession({
     required TransportFactory transportFactory,

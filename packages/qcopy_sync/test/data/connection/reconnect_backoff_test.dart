@@ -5,7 +5,7 @@
 // sampling many times with a seeded Random (deterministic and reproducible).
 //
 // AC-T08-1: base=1s, max=30s, jitter=20%; after 10 consecutive failures the
-// backoff enters slow mode at 5min/attempt.
+// backoff enters slow mode at 60s/attempt.
 import 'dart:math';
 
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -84,21 +84,21 @@ void main() {
     // ── AC-T08-1: slow mode after 10 consecutive failures ────────────────
 
     test(
-      'AC-T08-1: attempt >= 10 enters slow mode at 5min ±20% per attempt',
+      'AC-T08-1: attempt >= 10 enters slow mode at 60s ±20% per attempt',
       () {
         final backoff = ReconnectBackoff(random: Random(2024));
-        const slowMs = 5 * 60 * 1000; // 300_000 ms
+        const slowMs = 60 * 1000; // 60_000 ms
         for (final attempt in [10, 11, 15, 50, 1000]) {
           for (var i = 0; i < 500; i++) {
             final ms = backoff.nextDelay(attempt).inMilliseconds;
             expect(ms, inInclusiveRange(slowMs - slowMs ~/ 5, slowMs + slowMs ~/ 5),
-                reason: 'slow-mode attempt $attempt must be ~5min ±20%');
+                reason: 'slow-mode attempt $attempt must be ~60s ±20%');
           }
         }
       },
     );
 
-    test('AC-T08-1: threshold boundary — attempt 9 is still 30s, not 5min', () {
+    test('AC-T08-1: threshold boundary — attempt 9 is still 30s, not 60s', () {
       final backoff = ReconnectBackoff(random: Random(2024));
       for (var i = 0; i < 500; i++) {
         final ms = backoff.nextDelay(9).inMilliseconds;

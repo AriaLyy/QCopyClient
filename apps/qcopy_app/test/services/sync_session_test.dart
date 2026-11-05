@@ -11,7 +11,7 @@
 //
 // Backoff windows are derived independently from the spec (BR-T06):
 // delay_r ∈ (0.8·c_r, min(1.2·c_r, 30s)] with c_r = min(1s·2^(r-1), 30s),
-// slow tier 5min after 10 consecutive failures. The expectations never call
+// slow tier 60s after 10 consecutive failures. The expectations never call
 // the kernel backoff code to compute expected values (no tautology).
 library;
 
@@ -409,14 +409,14 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // AC-T28-2: three states + backoff base 1s / max 30s / jitter 20% / slow 5m
+  // AC-T28-2: three states + backoff base 1s / max 30s / jitter 20% / slow 60s
   // -------------------------------------------------------------------------
 
   group('AC-T28-2 reconnect backoff', () {
-    // Spec-derived retry centers: c_r = min(1s·2^(r-1), 30s); slow 5min
+    // Spec-derived retry centers: c_r = min(1s·2^(r-1), 30s); slow 60s
     // after 10 consecutive failures (BR-T06). Independent of kernel code.
     final centers = <int>[
-      for (var r = 1; r <= 11; r++) r <= 10 ? min(1000 << (r - 1), 30000) : 300000,
+      for (var r = 1; r <= 11; r++) r <= 10 ? min(1000 << (r - 1), 30000) : 60000,
     ];
     // delay_r ∈ [round(0.8·c), min(round(1.2·c), 30s)] (clamped jitter); the
     // slow tier is not clamped. ±2ms absorbs round().
@@ -425,7 +425,7 @@ void main() {
     ];
     final upperBounds = <int>[
       for (final c in centers)
-        (c == 300000 ? 360000 : min(c * 6 ~/ 5, 30000)) + 2,
+        (c == 60000 ? 72000 : min(c * 6 ~/ 5, 30000)) + 2,
     ];
 
     int sum(Iterable<int> xs) => xs.fold(0, (a, b) => a + b);
@@ -474,7 +474,7 @@ void main() {
       });
     });
 
-    test('should switch to ~5min slow retries after 10 consecutive failures',
+    test('should switch to ~60s slow retries after 10 consecutive failures',
         () {
       fakeAsync((async) {
         final statuses = <ConnectionStatus>[];
@@ -494,18 +494,18 @@ void main() {
           async.flushMicrotasks();
         }
 
-        // Walk past retry 10, then assert retry 11 lands in the 5min window
-        // (4min–6min after the 10th failure's own window).
+        // Walk past retry 10, then assert retry 11 lands in the 60s window
+        // (48s–72s after the 10th failure's own window).
         elapseTo(sum(upperBounds.sublist(0, 10)));
         expect(hub.created.length, 11, reason: 'first 10 retries exhausted');
 
         final slowLo = sum(lowerBounds.sublist(0, 11));
         final slowHi = sum(upperBounds.sublist(0, 11));
         elapseTo(slowLo);
-        expect(hub.created.length, 11, reason: 'slow retry not before 4min');
+        expect(hub.created.length, 11, reason: 'slow retry not before 48s');
         elapseTo(slowHi);
         expect(hub.created.length, 12,
-            reason: 'slow retry fires within 6min (5min ± 20%)');
+            reason: 'slow retry fires within 72s (60s ± 20%)');
         expect(statuses.last.reconnectAttempt,
             greaterThanOrEqualTo(10)); // BR-T06 threshold reached
       });
