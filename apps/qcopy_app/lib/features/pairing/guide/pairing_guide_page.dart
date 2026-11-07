@@ -271,17 +271,17 @@ class _GuideActions extends StatelessWidget {
           );
         } else {
           // Mobile pairs two ways: read the dashboard's pairing QR, or type
-          // it. Scanning waits for the discovery window to close because the
-          // scanned code is dialled at the address that step settled on.
+          // it. The QR is self-contained (contract §7: host, gateway port and
+          // REST port all ride in the payload), so scanning never waits for
+          // the mDNS window — applyScannedPairing falls back to the QR's own
+          // address when discovery hasn't answered yet.
           actions.add(
             FilledButton(
-              onPressed: state.isDiscovering
-                  ? null
-                  : () async {
-                      final payload = await showQrScanPage(context);
-                      if (payload == null) return;
-                      await notifier.applyScannedPairing(payload);
-                    },
+              onPressed: () async {
+                final payload = await showQrScanPage(context);
+                if (payload == null) return;
+                await notifier.applyScannedPairing(payload);
+              },
               child: Text(l10n.pairingGuideScanQr),
             ),
           );
