@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/services/clipboard_watcher.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -45,6 +46,7 @@ void main() {
       FileHasher? hashFile,
       FileBytesReader? readFileBytes,
       void Function(ClipboardSnapshot snapshot, int sizeBytes)? onOversized,
+      ClipLedger? ledger,
     }) {
       return ClipboardWatcher(
         clipboard: clipboard,
@@ -59,6 +61,7 @@ void main() {
         hashFile: hashFile ?? ((_) async => 'fake-file-hash'),
         readFileBytes: readFileBytes ?? ((_) async => []),
         onOversized: onOversized,
+        ledger: ledger,
       );
     }
 
@@ -287,6 +290,108 @@ void main() {
     });
 
     // ------------------------------------------------------------------
+    // Offline mode: a parked copy is ledger-recorded immediately
+    // ------------------------------------------------------------------
+
+    test(
+        'offline mode: an OFFLINE-parked copy lands in the local ledger '
+        'right away (serverTs falls back to clientTs)',
+        () async {
+      pushFn.alwaysThrow = const PushClipException(code: 'OFFLINE');
+      final ledger = ClipLedger();
+      final landed = <ClipLanded>[];
+      final sub = ledger.stream.listen(landed.add);
+      final watcher = buildWatcher(ledger: ledger);
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'offline copy'));
+      await watcherIdle();
+
+      // Parked exactly once (enqueue is identity-idempotent) and visible
+      // locally the moment the copy happened — hub or no hub.
+      expect(offlineQueue.length, 1);
+      expect(landed, hasLength(1));
+      final item = landed.single.item;
+      expect(item.dedupHash, pushFn.calls.single.dedupHash);
+      expect(item.serverTs, item.clientTs);
+      expect(item.payload, contains('offline copy'));
+      expect(item.sourceDevice, 'test-device');
+
+      await sub.cancel();
+      await ledger.dispose();
+      watcher.stop();
+    });
+
+    test(
+        'offline mode: a STREAM_CLOSED copy (parked by the session) is also '
+        'ledger-recorded with the clientTs fallback',
+        () async {
+      pushFn.alwaysThrow = const PushClipException(code: 'STREAM_CLOSED');
+      final ledger = ClipLedger();
+      final landed = <ClipLanded>[];
+      final sub = ledger.stream.listen(landed.add);
+      final watcher = buildWatcher(ledger: ledger);
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'mid-send death'));
+      await watcherIdle();
+
+      expect(offlineQueue.length, 1);
+      expect(landed, hasLength(1));
+      expect(landed.single.item.serverTs, landed.single.item.clientTs);
+
+      await sub.cancel();
+      await ledger.dispose();
+      watcher.stop();
+    });
+
+    test(
+        'offline mode: a business rejection (QUOTA_EXCEEDED) is queued but '
+        'NOT recorded — the content never landed anywhere',
+        () async {
+      pushFn.alwaysThrow = const PushClipException(code: 'QUOTA_EXCEEDED');
+      final ledger = ClipLedger();
+      final landed = <ClipLanded>[];
+      final sub = ledger.stream.listen(landed.add);
+      final watcher = buildWatcher(ledger: ledger);
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'quota me'));
+      await watcherIdle();
+
+      expect(offlineQueue.length, 1);
+      expect(landed, isEmpty);
+
+      await sub.cancel();
+      await ledger.dispose();
+      watcher.stop();
+    });
+
+    test(
+        'BR-M04: an accepted push records to the ledger with the hub '
+        'serverTs (not the clientTs fallback)',
+        () async {
+      final ledger = ClipLedger();
+      final landed = <ClipLanded>[];
+      final sub = ledger.stream.listen(landed.add);
+      final watcher = buildWatcher(ledger: ledger);
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'online copy'));
+      await watcherIdle();
+
+      expect(pushFn.calls, hasLength(1));
+      expect(landed, hasLength(1));
+      expect(landed.single.item.serverTs, pushFn.results.single.serverTs);
+      expect(
+          landed.single.item.serverTs, isNot(landed.single.item.clientTs));
+
+      await sub.cancel();
+      await ledger.dispose();
+      watcher.stop();
+    });
+
+    // ------------------------------------------------------------------
     // AC-T17-5: change → PUSH trigger <200ms
     // ------------------------------------------------------------------
 
@@ -493,6 +598,7 @@ class UploadCall {
 /// throws to simulate failure.
 class RecordingPushFn {
   final List<PushClipPayload> calls = [];
+  final List<PushClipResult> results = [];
   PushClipException? throwOnNext;
   PushClipException? alwaysThrow;
 
@@ -506,10 +612,15 @@ class RecordingPushFn {
       throwOnNext = null;
       throw e;
     }
-    return PushClipResult(
+    final result = PushClipResult(
       accepted: true,
       duplicate: false,
-      serverTs: DateTime.now().millisecondsSinceEpoch,
+      // Deterministic sentinel — real serverTs comes from the hub clock and
+      // must differ from the locally-minted clientTs (both are "now"
+      // otherwise, and the distinction under test would flake per-millisecond).
+      serverTs: 1700000000123,
     );
+    results.add(result);
+    return result;
   }
 }

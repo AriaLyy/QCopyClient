@@ -104,7 +104,19 @@ class OfflineQueue {
   List<PushClipPayload> get pending => List.unmodifiable(_pending);
 
   /// Records [payload] for later replay while the transport is offline.
+  ///
+  /// Identity-collapse: a payload whose (dedup_hash, client_ts) identity is
+  /// already pending is dropped. Both the session (which parks OFFLINE /
+  /// STREAM_CLOSED sends before throwing) and the desktop watcher's failure
+  /// path (which enqueues every push failure) legitimately enqueue the SAME
+  /// copy — without the collapse the backlog counted it twice and [drain]
+  /// pushed it twice (the hub answered the second with DUP_PUSH). Same
+  /// identity as [restore]'s merge key, so runtime and rehydration agree.
   void enqueue(PushClipPayload payload) {
+    final id = _identity(payload);
+    for (final pending in _pending) {
+      if (_identity(pending) == id) return; // already parked by the other arm
+    }
     _pending.add(payload);
     _persist();
   }

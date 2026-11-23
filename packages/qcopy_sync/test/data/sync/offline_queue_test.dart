@@ -150,19 +150,67 @@ void main() {
         expect(queue.length, 0);
       },
     );
+
+    // ── Offline mode: enqueue identity collapse ─────────────────────────
+    // The session parks OFFLINE / STREAM_CLOSED sends before throwing, and
+    // the watcher's failure path enqueues every push failure — the same copy
+    // legitimately reaches enqueue twice. The queue must hold it once.
+
+    test(
+      'enqueue collapses a payload the other arm already parked '
+      '(same dedup_hash + client_ts identity)',
+      () {
+        final payload = _payload(clientTs: 1000);
+        queue.enqueue(payload);
+        queue.enqueue(payload); // watcher failure path re-parks the same copy
+
+        expect(queue.length, 1);
+      },
+    );
+
+    test(
+      'enqueue collapse is keyed by (dedup_hash, client_ts) only — '
+      'different content still queues',
+      () {
+        queue.enqueue(_payload(clientTs: 1000));
+        queue.enqueue(
+            _payload(clientTs: 1000, text: 'other', hash: 'hash-other'));
+
+        expect(queue.length, 2);
+      },
+    );
+
+    test(
+      'a drained identity may be parked again (collapse follows the live '
+      'backlog, not a stale set)',
+      () async {
+        final payload = _payload(clientTs: 1000);
+        queue.enqueue(payload);
+        await queue.drain(push: _alwaysAccepted);
+        expect(queue.length, 0);
+
+        queue.enqueue(payload); // re-parked after a later STREAM_CLOSED
+
+        expect(queue.length, 1);
+      },
+    );
   });
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-PushClipPayload _payload({required int clientTs}) {
+PushClipPayload _payload({
+  required int clientTs,
+  String? text,
+  String? hash,
+}) {
   return PushClipPayload(
     type: ClipType.text,
-    body: ClipBody(text: 'msg-$clientTs'),
+    body: ClipBody(text: text ?? 'msg-$clientTs'),
     sourceDevice: 'device-A',
     sourceApp: 'com.qcopy.desktop',
     clientTs: clientTs,
-    dedupHash: 'hash-$clientTs',
+    dedupHash: hash ?? 'hash-$clientTs',
   );
 }
 

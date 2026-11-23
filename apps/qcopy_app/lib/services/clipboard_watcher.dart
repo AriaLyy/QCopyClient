@@ -9,7 +9,13 @@
 //     → DedupGuard.shouldSkip suppresses broadcast-loop duplicates
 //     → FileRouter splits text vs image/file, inline vs upload (512 KB)
 //     → PushClipUseCase.push sends PUSH_CLIP
-//     → on failure: OfflineQueue.enqueue for reconnect replay
+//     → on success: ledger.record mirrors the clip into the local cache +
+//       live feed (BR-M04)
+//     → on parked failure (OFFLINE / STREAM_CLOSED — the session already
+//       enqueued it): OfflineQueue owns reconnect replay AND the clip is
+//       ledger-recorded immediately with its client_ts, so an offline copy
+//       is visible locally right away (offline mode) and converges to the
+//       hub's server_ts via the hash-keyed upsert after replay/resync
 //     → content > 50 MB: rejected with onOversized callback (AC-T17-6)
 //
 // Dependencies are all abstractions (DIP/LoD): the watcher never reaches
@@ -314,6 +320,16 @@ class ClipboardWatcher {
   }
 
   /// Attempts to push [payload]; on failure enqueues it for later replay.
+  ///
+  /// Offline mode: when the session parked the payload (OFFLINE /
+  /// STREAM_CLOSED — the codes [MobileSyncSession.push] enqueues before
+  /// throwing, mirroring [ClipSendService]'s queued classification), the clip
+  /// is ALSO ledger-recorded immediately with its client_ts as the ordering
+  /// fallback. The copy therefore shows up in the chat/live feed/history the
+  /// moment it happens, hub or no hub; once the backlog drains, the
+  /// hash-keyed upsert (and the next resync) collapses the row onto the
+  /// hub's authoritative record. Business rejections are NOT recorded — the
+  /// content never landed anywhere and must not look sent.
   Future<void> _tryPush(PushClipPayload payload, {List<int>? preview}) async {
     final hash = payload.dedupHash;
     // Persist-before-send: the picture is cached locally before the hub is
@@ -326,29 +342,57 @@ class ClipboardWatcher {
       final result = await _push(payload);
       logPipeline('clipboard.watch',
           'pushed ${payload.type.name} ${_shortHash(payload.dedupHash ?? '')}');
-      final ledger = _ledger;
-      if (ledger != null && hash != null && hash.isNotEmpty) {
-        await ledger.record(
-          RecentItem(
-            dedupHash: hash,
-            type: _ledgerType(payload.type),
-            payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
-            serverTs: result.serverTs,
-            clientTs: payload.clientTs,
-            sourceDevice: payload.sourceDevice,
-            sourceApp: payload.sourceApp,
-          ),
-          preview: preview,
-        );
-      }
+      await _recordLedger(payload, result.serverTs, preview);
     } catch (e, st) {
       // AC-T17-4: transport/push failure → offline queue for reconnect
-      // replay. The queue preserves client_ts ascending order.
+      // replay. The queue preserves client_ts ascending order. Enqueue is
+      // identity-idempotent (dedup_hash + client_ts), so a payload the
+      // session already parked is not double-counted.
       logPipelineError('clipboard.watch', e, st);
       logPipeline('clipboard.watch',
           'push failed — queued for replay (${payload.type.name})');
       _offlineQueue.enqueue(payload);
+      if (e is PushClipException && _sessionParkedCodes.contains(e.code)) {
+        logPipeline('clipboard.watch',
+            'offline copy recorded locally (serverTs falls back to clientTs)');
+        await _recordLedger(payload, payload.clientTs, preview);
+      }
     }
+  }
+
+  /// Session contract: [MobileSyncSession.push] parks the payload in its
+  /// offline queue for exactly these codes before rethrowing (mirrors
+  /// [ClipSendService._queuedCodes] — "queued, not failed").
+  static const List<String> _sessionParkedCodes = <String>[
+    'OFFLINE',
+    'STREAM_CLOSED',
+  ];
+
+  /// Mirrors an accepted/parked push into the local cache + live feed.
+  ///
+  /// [serverTs] is the hub's authoritative timestamp for accepted pushes and
+  /// the payload's client_ts for offline-parked copies (clock-skew-tolerant
+  /// ordering fallback until replay/resync converges the row).
+  Future<void> _recordLedger(
+    PushClipPayload payload,
+    int serverTs,
+    List<int>? preview,
+  ) async {
+    final ledger = _ledger;
+    final hash = payload.dedupHash;
+    if (ledger == null || hash == null || hash.isEmpty) return;
+    await ledger.record(
+      RecentItem(
+        dedupHash: hash,
+        type: _ledgerType(payload.type),
+        payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+        serverTs: serverTs,
+        clientTs: payload.clientTs,
+        sourceDevice: payload.sourceDevice,
+        sourceApp: payload.sourceApp,
+      ),
+      preview: preview,
+    );
   }
 
   static ClipItemType _ledgerType(ClipType type) => switch (type) {
