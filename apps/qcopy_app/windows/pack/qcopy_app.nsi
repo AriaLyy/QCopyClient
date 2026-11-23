@@ -22,6 +22,10 @@ Unicode true
 
 !include "MUI2.nsh"
 
+; 安装器/卸载器 exe 图标 = 应用图标（替代 NSIS 默认图标）
+!define MUI_ICON "windows\runner\resources\app_icon.ico"
+!define MUI_UNICON "windows\runner\resources\app_icon.ico"
+
 Name "${APP_NAME} ${APP_VERSION}"
 OutFile "build\windows\qcopy_app-${APP_VERSION}-windows-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\QCopy"
