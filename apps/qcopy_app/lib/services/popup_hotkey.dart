@@ -22,12 +22,15 @@ import 'package:qcopy_app/services/window_preferences.dart';
 
 /// Keys the current registrar seam can actually arm (see
 /// `HotkeyManagerRegistrar._keyForToken`); a combo outside this vocabulary
-/// would silently register as `k`.
+/// would silently register as `k`. Punctuation tokens come from the shared
+/// vocabulary ([kPunctuationKeyLabels]) so the recorder, the canonicalizer
+/// and the registrar can never drift apart.
 final Set<String> _keyTokens = {
   for (var c = 'a'.codeUnitAt(0); c <= 'z'.codeUnitAt(0); c++)
     String.fromCharCode(c),
   for (var d = 0; d <= 9; d++) '$d',
-  'comma', 'period', 'space',
+  ...kPunctuationKeyLabels.keys,
+  'space',
 };
 
 /// Owns the popup hotkey's persistence + live registration.
@@ -52,7 +55,9 @@ class PopupHotkeyController {
   static String? tryCanonicalize(String raw) {
     final tokens = GlobalHotkey.normalizeAccelerator(raw).split('+');
     if (tokens.length < 2) return null;
-    final key = tokens.last;
+    // Accept the typed-character spelling too (`ctrl+`` == `ctrl+backquote`)
+    // so a hand-edited or legacy value still canonicalizes.
+    final key = kPunctuationTokensByLabel[tokens.last] ?? tokens.last;
     if (!_keyTokens.contains(key)) return null;
     const order = ['cmd', 'ctrl', 'alt', 'shift'];
     final mods = tokens.sublist(0, tokens.length - 1).toSet();

@@ -125,6 +125,29 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('records ⌘`, applies it, and the caps follow (2026-11: 特殊字符如 `)',
+      (tester) async {
+    await pumpSection(tester);
+
+    await tester.tap(find.byKey(const Key('hotkey_caps')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hotkey_recorder')), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.backquote);
+    await tester.pump();
+
+    await tester.tap(find.text(l10nOf(tester).settingsHotkeyApply));
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.backquote);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+
+    expect(popupHotkeySetting.value, 'cmd+backquote');
+    expect(prefs.hotkey, 'cmd+backquote');
+    expect(hotkey.registered, contains('cmd+backquote'));
+    expect(find.byKey(const Key('hotkey_recorder')), findsNothing);
+  });
+
   testWidgets('a modifier-less combo is reported and not applicable',
       (tester) async {
     await pumpSection(tester);

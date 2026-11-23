@@ -35,4 +35,28 @@ void main() {
       }
     });
   });
+
+  group('punctuation vocabulary (2026-11: 特殊字符如 `)', () {
+    test('the token/label maps are exact inverses', () {
+      expect(kPunctuationTokensByLabel['`'], 'backquote');
+      expect(kPunctuationKeyLabels['backquote'], '`');
+      expect(
+        kPunctuationTokensByLabel.keys.toSet(),
+        kPunctuationKeyLabels.values.toSet(),
+        reason: 'every label must have exactly one token',
+      );
+    });
+
+    test('keycaps render punctuation verbatim, never upper-cased', () {
+      expect(acceleratorKeyCaps('ctrl+backquote'),
+          Platform.isWindows ? ['Ctrl', '`'] : ['⌃', '`']);
+      expect(acceleratorKeyCaps('cmd+shift+minus'),
+          Platform.isWindows ? ['Win', '⇧', '-'] : ['⌘', '⇧', '-']);
+      expect(acceleratorKeyCaps('alt+bracketleft'),
+          Platform.isWindows ? ['Alt', '['] : ['⌥', '[']);
+      // Pre-existing behaviour unchanged: comma renders as the keycap.
+      expect(acceleratorKeyCaps('ctrl+comma'),
+          Platform.isWindows ? ['Ctrl', ','] : ['⌃', ',']);
+    });
+  });
 }

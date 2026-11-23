@@ -97,6 +97,25 @@ void main() {
         isNull,
       );
     });
+
+    test('accepts the punctuation vocabulary (2026-11: 特殊字符如 `)', () {
+      // Token spelling — what the recorder emits.
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+backquote'),
+          'ctrl+backquote');
+      expect(PopupHotkeyController.tryCanonicalize('cmd+shift+minus'),
+          'cmd+shift+minus');
+      expect(PopupHotkeyController.tryCanonicalize('alt+bracketleft'),
+          'alt+bracketleft');
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+alt+backslash'),
+          'ctrl+alt+backslash');
+      expect(
+          PopupHotkeyController.tryCanonicalize('alt+semicolon'), 'alt+semicolon');
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+quote'), 'ctrl+quote');
+      expect(PopupHotkeyController.tryCanonicalize('alt+slash'), 'alt+slash');
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+equal'), 'ctrl+equal');
+      // Typed-character spelling canonicalizes onto the same token.
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+`'), 'ctrl+backquote');
+    });
   });
 
   group('arm (startup)', () {

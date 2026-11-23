@@ -224,6 +224,33 @@ class HotkeyManagerRegistrar implements HotkeyRegistrar {
       case 'period':
       case '.':
         return PhysicalKeyboardKey.period;
+      case 'slash':
+      case '/':
+        return PhysicalKeyboardKey.slash;
+      case 'semicolon':
+      case ';':
+        return PhysicalKeyboardKey.semicolon;
+      case 'quote':
+      case "'":
+        return PhysicalKeyboardKey.quote;
+      case 'backquote':
+      case '`':
+        return PhysicalKeyboardKey.backquote;
+      case 'minus':
+      case '-':
+        return PhysicalKeyboardKey.minus;
+      case 'equal':
+      case '=':
+        return PhysicalKeyboardKey.equal;
+      case 'bracketleft':
+      case '[':
+        return PhysicalKeyboardKey.bracketLeft;
+      case 'bracketright':
+      case ']':
+        return PhysicalKeyboardKey.bracketRight;
+      case 'backslash':
+      case '\\':
+        return PhysicalKeyboardKey.backslash;
       case 'space':
         return PhysicalKeyboardKey.space;
       case '0':

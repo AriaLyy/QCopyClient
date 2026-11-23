@@ -5,8 +5,9 @@
 /// combo another app already owns is reported, not silently adopted.
 ///
 /// Recording constraint (mirrors what the registrar can arm): at least one
-/// main modifier (⌘/Ctrl/Alt) plus a letter, digit, `,` `.` or Space. Esc
-/// cancels, ⌫ clears what was caught.
+/// main modifier (⌘/Ctrl/Alt) plus a letter, digit, a punctuation key
+/// (`` ` `` `-` `=` `[` `]` `\` `;` `'` `/` `,` `.`) or Space. Esc cancels,
+/// ⌫ clears what was caught.
 library;
 
 import 'package:flutter/material.dart';
@@ -187,7 +188,9 @@ class HotkeySection extends ConsumerWidget {
   }
 
   /// The key token the registrar vocabulary uses, or null for keys it cannot
-  /// arm (arrows, F-keys, tab, …).
+  /// arm (arrows, F-keys, tab, …). Punctuation keys resolve through the
+  /// shared vocabulary ([kPunctuationKeyLabels]) — `` ` `` / `-` / `=` / `[`
+  /// `]` / `\` / `;` / `'` / `/` record just like `,` and `.` do.
   static String? _keyToken(LogicalKeyboardKey key) {
     final label = key.keyLabel;
     if (label.length == 1) {
@@ -196,8 +199,7 @@ class HotkeySection extends ConsumerWidget {
       final isLetter = code >= 'a'.codeUnitAt(0) && code <= 'z'.codeUnitAt(0);
       final isDigit = code >= '0'.codeUnitAt(0) && code <= '9'.codeUnitAt(0);
       if (isLetter || isDigit) return lower;
-      if (label == ',') return 'comma';
-      if (label == '.') return 'period';
+      return kPunctuationTokensByLabel[label];
     }
     if (key == LogicalKeyboardKey.space) return 'space';
     return null;
