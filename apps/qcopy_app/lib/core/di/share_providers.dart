@@ -132,7 +132,7 @@ final clipSendServiceProvider = Provider<ClipSendService>((ref) {
     ),
     // Placeholder while unpaired — the hub stamps the authenticated device
     // id on every record it persists (gateway bridge.rs:372).
-    sourceDevice: config?.deviceId ?? 'local-unpaired',
+    sourceDevice: config?.deviceId ?? kLocalUnpairedDeviceId,
     dedupGuard: ref.watch(dedupGuardProvider),
     // Images land in the local content cache BEFORE the hub is contacted.
     contentCache: ref.watch(imagePreviewStoreProvider),

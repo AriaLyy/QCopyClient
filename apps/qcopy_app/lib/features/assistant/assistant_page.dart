@@ -174,7 +174,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         const <String, DownloadState>{};
 
     // Chat alignment rule input: THIS device's id; null while unpaired /
-    // not loaded → every bubble degrades to "other device" (left).
+    // not loaded — the direction still goes through [isOwnClip], which
+    // treats the unpaired local-first marker as mine (本地的消息永远在右边).
     final myDeviceId = ref.watch(myDeviceIdProvider);
 
     // B3 (2026-11 user report): with the shell rail mounted, the rail brand
@@ -417,7 +418,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       child: QCopyItemRow(
         key: rowKey,
         layout: QCopyItemRowLayout.bubble,
-        direction: myDeviceId != null && item.sourceDevice == myDeviceId
+        direction: isOwnClip(item, myDeviceId)
             ? QCopyItemDirection.mine
             : QCopyItemDirection.other,
         keySeed: item.dedupHash,
@@ -541,7 +542,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// PRD §5: the from-device phrase — this device's sends vs other
   /// devices' messages — spoken with the copyability contract.
   String _sourcePhrase(AppLocalizations l10n, RecentItem item) {
-    final isMine = item.sourceDevice == ref.read(myDeviceIdProvider);
+    final isMine = isOwnClip(item, ref.read(myDeviceIdProvider));
     return switch (item.type) {
       ClipItemType.text => isMine
           ? l10n.bubbleA11yMineText

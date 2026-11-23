@@ -15,7 +15,6 @@ import 'package:qcopy_app/core/di/platform_providers.dart' as host_di;
 import 'package:qcopy_app/core/di/share_providers.dart' show shareFileHttpProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/services/clipboard_watcher.dart';
-import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// REST uploader bound to the loaded session coordinates. Reads the config
@@ -65,7 +64,7 @@ final desktopClipboardWatcherProvider = Provider<ClipboardWatcher>((ref) {
     fileRouter: ref.watch(desktopFileRouterProvider),
     push: ref.watch(sessionPushProvider),
     offlineQueue: ref.watch(offlineQueueProvider),
-    sourceDevice: coords?.deviceId ?? 'local-unpaired',
+    sourceDevice: coords?.deviceId ?? kLocalUnpairedDeviceId,
     sourceApp: 'qcopy_app',
     // Accepted AND parked copies land in the local cache + live feed so the
     // chat shows what this device copied without a resync (BR-M04; offline

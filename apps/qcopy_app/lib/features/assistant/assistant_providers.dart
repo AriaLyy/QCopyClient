@@ -90,11 +90,30 @@ final assistantUndoWindowProvider = Provider<Duration>(
 /// session config.
 ///
 /// `null` while unpaired / the T-37 bootstrap has not loaded the config —
-/// the chat UI degrades EVERY bubble to "other device" (left-aligned) then,
-/// never crashing on the not-loaded config.
+/// alignment must NOT branch on it directly: the unpaired local-first arm
+/// (桌面端允许未配对) keeps capturing clips, and those rows read
+/// [kLocalUnpairedDeviceId] as their source. Classify through [isOwnClip].
 final myDeviceIdProvider = Provider<String?>(
   (ref) => ref.watch(loadedSessionConfigProvider)?.deviceId,
 );
+
+/// Chat own-side classification (2026-11 user report: 本地的消息永远在右边).
+///
+/// A bubble is MINE when its record was produced by THIS device — either the
+/// hub-issued id recorded at pairing time, or the [kLocalUnpairedDeviceId]
+/// marker the local-first arm stamps on copies captured before pairing /
+/// while the hub is unreachable (the marker only ever exists in LOCAL rows:
+/// the hub overwrites source_device with the authenticated id on persist, so
+/// it can never collide with another device's record).
+///
+/// `myDeviceId` may be null (unpaired / config not loaded yet) — that is
+/// exactly the state the unpaired marker exists for; null never matches a
+/// hub-issued id, so rows from OTHER devices stay left-aligned.
+bool isOwnClip(RecentItem item, String? myDeviceId) {
+  final source = item.sourceDevice;
+  if (source == null) return false;
+  return source == myDeviceId || source == kLocalUnpairedDeviceId;
+}
 
 /// Locator of the item the assistant should surface (US-T06 AC2 /
 /// AC-T34-2 跳文件助手并定位).
@@ -673,7 +692,7 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     logPipeline('assistant.ledger',
         'landed clip type=${landed.item.type.name} '
         'hash=${landed.item.dedupHash} '
-        'mine=${landed.item.sourceDevice == ref.read(myDeviceIdProvider)}');
+        'mine=${isOwnClip(landed.item, ref.read(myDeviceIdProvider))}');
   }
 
   /// Pull-to-refresh: replays missed SYNC records into the cache, then

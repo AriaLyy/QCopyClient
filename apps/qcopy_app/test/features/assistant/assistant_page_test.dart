@@ -470,6 +470,19 @@ const mineItem = RecentItem(
   sourceApp: 'watcher',
 );
 
+/// Local-first row: captured while UNPAIRED — the watcher / send pipeline
+/// stamps the [kLocalUnpairedDeviceId] marker (the hub overwrites it with
+/// the authenticated id once pairing exists).
+const unpairedLocalItem = RecentItem(
+  dedupHash: 'u1',
+  type: ClipItemType.text,
+  payload: 'copied before pairing',
+  serverTs: 450,
+  clientTs: 450,
+  sourceDevice: kLocalUnpairedDeviceId,
+  sourceApp: 'qcopy_app',
+);
+
 void main() {
   group('chat stream rendering (2026-10 redesign)', () {
     /// Reads the chat-alignment flag of the bubble rendering [hash] — the
@@ -529,6 +542,38 @@ void main() {
 
       expect(isMine(tester, 'm1'), isTrue, reason: 'own sends align right');
       expect(isMine(tester, 't1'), isFalse, reason: 'other devices align left');
+    });
+
+    // Regression (2026-11 user report: 离线的消息在左边): local-first rows
+    // captured before pairing carry the unpaired marker, not a hub-issued
+    // device id — they are STILL this device's own messages and must align
+    // right, paired or not.
+    testWidgets(
+        'alignment rule: unpaired local-first copies align right even '
+        'with no session config (本地的消息永远在右边)', (tester) async {
+      // No session config at all — the exact unpaired desktop state.
+      await _pump(tester, items: const [textItem, unpairedLocalItem]);
+
+      expect(isMine(tester, 'u1'), isTrue,
+          reason: 'unpaired local captures are this device\'s own sends');
+      expect(isMine(tester, 't1'), isFalse,
+          reason: 'other devices\' rows still align left');
+    });
+
+    testWidgets(
+        'alignment rule: the unpaired marker stays right after pairing '
+        '(marker never collides with a hub-issued id)', (tester) async {
+      await _pump(
+        tester,
+        items: const [mineItem, unpairedLocalItem],
+        sessionConfig: const SyncSessionConfig(
+            deviceId: 'phone-9', host: 'hub.local', port: 8443),
+      );
+
+      expect(isMine(tester, 'u1'), isTrue,
+          reason: 'pre-pairing local rows keep their own-side alignment');
+      expect(isMine(tester, 'm1'), isTrue,
+          reason: 'hub-issued own rows align right');
     });
 
     testWidgets('the bubble meta line carries the time only — no device id',
