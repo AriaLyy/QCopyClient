@@ -340,6 +340,11 @@ void main() {
         ),
         syncTransportFactoryProvider.overrideWithValue(() => hub),
         shareReceiverProvider.overrideWithValue(_FakeReceiver()),
+        // The degraded (unpaired) apply still starts the local-first
+        // clipboard watcher — the real PollingClipboard would leave its
+        // poll timer pending at teardown (the same reason the unpaired
+        // case overrides mDNS).
+        clipboardProvider.overrideWithValue(_RecordingClipboard()),
       ]));
       await _pumpUntil(
           tester, () => find.byType(AssistantPage).evaluate().isNotEmpty);

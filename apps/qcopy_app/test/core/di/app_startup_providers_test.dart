@@ -7,7 +7,9 @@
 //   * StartupApplier — feeds the slots from a paired bootstrap result and
 //     activates the resident service chain (session connect loop, broadcast
 //     receive pipeline, share entry incl. the cold-start drain).
-//   * Progressive degradation — an unpaired result activates nothing.
+//   * Progressive degradation — an unpaired result activates nothing
+//     pairing-derived (session / receipts); the LOCAL desktop surfaces
+//     (tray / hotkey) arm even unpaired so a hidden window stays reachable.
 //   * Idempotence — a second apply never re-drains the cold-start share.
 //
 // The full-chain test runs the REAL providers (only the platform seams and
@@ -416,10 +418,13 @@ void main() {
       expect(receiver.coldStartCalls, 0);
       expect(hub.status, TransportStatus.idle,
           reason: 'the session connect loop must never start unpaired');
-      // The desktop resident surfaces stay silent too (#6/#19).
-      expect(tray.states, isEmpty, reason: 'tray must stay unarmed unpaired');
-      expect(hotkey.registered, isEmpty,
-          reason: 'hotkey must stay unarmed unpaired');
+      // Tray + hotkey are LOCAL surfaces (restore / quit / summon): they arm
+      // unpaired too, or a hidden window is an unreachable ghost process —
+      // exactly the 「点 X 后找不回应用」 symptom (2026-11 user report).
+      expect(tray.states, isNotEmpty, reason: 'tray must arm even unpaired');
+      expect(tray.states.first, TrayState.offline);
+      expect(hotkey.registered, isNotEmpty,
+          reason: 'the summon hotkey must arm even unpaired');
       expect(
           container.read(desktop_di.desktopBroadcastHandlerProvider).isRunning,
           isFalse,

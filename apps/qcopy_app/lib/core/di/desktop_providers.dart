@@ -170,7 +170,7 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
   // (container teardown, Flutter hot restart) must NOT close it, or every
   // tray/hotkey entry point goes silently dead until the process restarts.
   // The explicit quit path (onQuit below) is the only legitimate close.
-  return TrayController(
+  final controller = TrayController(
     tray: ref.watch(trayProvider),
     statusStream: ref.watch(connectionStatusStreamProvider),
     l10n: l10n,
@@ -208,6 +208,11 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
       windowIntentBus.emit(const WindowIntent(WindowRoutes.pairingGuide));
     },
   );
+  // The status-stream override re-runs on the unpaired → paired transition
+  // (it watches the config slot); this controller must unsubscribe then, or
+  // two controllers feed the same native tray slot.
+  ref.onDispose(controller.stop);
+  return controller;
 });
 
 /// Global-hotkey accelerator that summons the history popup (D-F02):

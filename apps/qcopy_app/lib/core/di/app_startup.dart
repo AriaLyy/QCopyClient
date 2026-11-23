@@ -273,9 +273,15 @@ class StartupApplier {
       }
       _read(startupAppliedProvider.notifier).state = true;
       logPipeline('startup.apply',
-          'unpaired result — desktop local-first arm (store + watcher), session silent');
+          'unpaired result — desktop local-first arm (store + watcher + tray), session silent');
       await _armDesktopLocalFirst();
-      return; // session / tray / hotkeys / receipts stay silent.
+      // Tray + global hotkey are LOCAL surfaces (restore / quit / summon):
+      // without them a hidden window is an unreachable ghost process —
+      // exactly the 「点 X 后找不回应用」 symptom. Receipts stay silent
+      // (they need the session's incoming stream). Desktop hosts only —
+      // the tray/hotkey seams have no mobile arm.
+      if (_isDesktopHost) unawaited(_armDesktopShell());
+      return; // session / receipts stay silent.
     }
     if (_read(startupActivatedProvider)) {
       logPipeline('startup.apply', 'skipped — resident chain already live');

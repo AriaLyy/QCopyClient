@@ -16,6 +16,7 @@
 // in platform_providers.dart. Tests override every seam with fakes.
 library;
 
+import 'dart:async' show StreamController;
 import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -301,6 +302,14 @@ class UnpairedUploader implements FileUploader {
   }
 }
 
+/// sourceDevice marker for clips captured BEFORE pairing (桌面端允许未配对).
+///
+/// The hub stamps the authenticated device id on every record it persists
+/// (gateway bridge.rs:372), so this value only ever lives in LOCAL rows —
+/// the chat's own-side classification (`isOwnClip`) treats it as "mine",
+/// and pairing-time rows written after it are hub-authoritative.
+const String kLocalUnpairedDeviceId = 'local-unpaired';
+
 /// The M3 session orchestrator, composed purely from kernel parts and the
 /// seams above (DIP: no concrete transport or platform class in between).
 final syncSessionProvider = Provider<MobileSyncSession>((ref) {
@@ -331,14 +340,30 @@ final sessionEventsProvider = StreamProvider<SessionEvent>(
 /// [connectionStatusStreamProvider] with the live session status stream
 /// (tech spec §5.1 decision 1 — the kernel is not modified).
 ///
+/// Unpaired-tolerant (桌面端允许未配对): with no session the override hands
+/// out a broadcast stream holding one offline snapshot — the tray and the
+/// status strip stay alive and the window keeps hiding to a REAL tray icon.
+/// Watching the config slot makes the override re-run when pairing fills
+/// it, handing every consumer the live session stream.
+///
 /// Usage at app startup:
 /// ```dart
 /// ProviderScope(overrides: connectionStatusOverrides())
 /// ```
 List<Override> connectionStatusOverrides() {
   return [
-    connectionStatusStreamProvider.overrideWith(
-      (ref) => ref.watch(syncSessionProvider).status,
-    ),
+    connectionStatusStreamProvider.overrideWith((ref) {
+      // Watching (not reading) the slot: the unpaired → paired transition
+      // re-runs this create so the tray/strip upgrade to the live stream.
+      ref.watch(loadedSessionConfigProvider);
+      try {
+        return ref.watch(syncSessionProvider).status;
+      } on StateError {
+        final controller = StreamController<ConnectionStatus>.broadcast();
+        controller.add(const ConnectionStatus.offline());
+        ref.onDispose(controller.close);
+        return controller.stream;
+      }
+    }),
   ];
 }
