@@ -6,11 +6,12 @@
 #   run.cmd <platform> [mode]    (cmd / PowerShell - forwards to this script)
 #
 #   platform: windows | macos | android
-#   mode:     debug (default) | release
+#   mode:     debug (default) | release | pack (windows 出安装包)
 #
 # Examples:
 #   ./run.sh windows              # run desktop with hot reload (flutter run)
 #   ./run.sh windows release      # build release exe and launch it
+#   ./run.sh windows pack         # build release + NSIS 安装包（免 UAC，带卸载）
 #   ./run.sh android              # build debug apk, install, launch on device
 #   ./run.sh android release      # build release apk, install, launch
 #   ./run.sh macos                # (macOS host only)
@@ -33,8 +34,8 @@ if [[ -z "$PLATFORM" ]]; then
 fi
 
 case "$MODE" in
-  debug|release) ;;
-  *) echo "未知模式: $MODE(可选 debug | release)"; exit 1 ;;
+  debug|release|pack) ;;
+  *) echo "未知模式: $MODE(可选 debug | release | pack)"; exit 1 ;;
 esac
 
 # ---------------------------------------------------------------------------
@@ -120,6 +121,13 @@ case "$PLATFORM" in
       flutter build windows --release
       echo ">> 启动 build/windows/x64/runner/Release/qcopy_app.exe"
       start "" "build/windows/x64/runner/Release/qcopy_app.exe"
+    elif [[ "$MODE" == "pack" ]]; then
+      # 出安装包：release 构建 + NSIS 打包（脚本 windows/pack/qcopy_app.nsi）。
+      # 依赖 scoop 的 nsis（makensis shim 在 PATH）；按用户安装免 UAC。
+      flutter build windows --release
+      version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
+      makensis -DAPP_VERSION="${version}" windows/pack/qcopy_app.nsi
+      echo ">> 产物: build/windows/qcopy_app-${version}-windows-setup.exe"
     else
       flutter run -d windows
     fi
