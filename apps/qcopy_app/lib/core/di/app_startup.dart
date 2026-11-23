@@ -226,7 +226,40 @@ class StartupApplier {
     }
   }
 
-  /// Applies [result]: paired → slots + resident chain; unpaired → nothing.
+  /// Desktop local-first arm (桌面端允许未配对): open the local store and
+  /// start the clipboard watcher WITHOUT pairing, so copies land in the
+  /// local history and the shared offline queue while the app is unpaired;
+  /// the session the pairing-done apply starts restores + drains them.
+  ///
+  /// The session, tray, hotkeys and receipts stay silent — those remain
+  /// pairing-derived. Never throws (each stage fault-isolated).
+  Future<void> _armDesktopLocalFirst() async {
+    if (!_isDesktopHost) return;
+    // 1. Store slot — the local history must exist before anything reads it.
+    try {
+      if (_read(loadedLocalStoreProvider) == null) {
+        final store = await _read(localStoreOpenerProvider)();
+        _read(loadedLocalStoreProvider.notifier).state = store;
+        _read(_localStoreDisposerProvider);
+        logPipeline('startup.localStore',
+            'store opened for the unpaired local-first arm');
+      }
+    } on Object catch (e, st) {
+      logPipelineError('startup.localStore', e, st);
+    }
+    // 2. Outbound watcher — capture → ledger + offline queue; pushes park.
+    try {
+      _read(desktopClipboardWatcherProvider).start();
+      logPipeline('startup.outbound',
+          'clipboard watcher started (unpaired local-first)');
+    } on Object catch (e, st) {
+      logPipelineError('startup.outbound', e, st);
+    }
+  }
+
+  /// Applies [result]: paired → slots + resident chain; unpaired → desktop
+  /// local-first arm (store + watcher; 桌面端允许未配对) with the sync
+  /// session still silent.
   ///
   /// Never throws: each activation stage is fault-isolated (a broken service
   /// must not block the rest), and the guard flag is set before any work so
@@ -240,8 +273,9 @@ class StartupApplier {
       }
       _read(startupAppliedProvider.notifier).state = true;
       logPipeline('startup.apply',
-          'unpaired result — slots stay empty, resident services stay silent');
-      return; // unpaired: everything stays silent.
+          'unpaired result — desktop local-first arm (store + watcher), session silent');
+      await _armDesktopLocalFirst();
+      return; // session / tray / hotkeys / receipts stay silent.
     }
     if (_read(startupActivatedProvider)) {
       logPipeline('startup.apply', 'skipped — resident chain already live');
@@ -254,7 +288,26 @@ class StartupApplier {
         'paired device=${credentials.deviceId} hub=${credentials.host}:${credentials.port}');
 
     // 1. Persistence slots FIRST — session construction reads both.
-    _read(loadedLocalStoreProvider.notifier).state = result.localStore;
+    //
+    // Handle reuse: the unpaired local-first arm may already have opened the
+    // db. Two FFI handles on one sqlite file fight over locks, so the
+    // bootstrap's fresh open is DISCARDED when a slot store exists.
+    final existingStore = _read(loadedLocalStoreProvider);
+    if (existingStore != null) {
+      final fresh = result.localStore;
+      if (!identical(existingStore, fresh) && fresh != null) {
+        try {
+          await fresh.close();
+        } on Object catch (e) {
+          logPipelineError('startup.localStore', e);
+        }
+        logPipeline('startup.apply',
+            'store slot reused (opened by the unpaired local-first arm)');
+      }
+    } else {
+      _read(loadedLocalStoreProvider.notifier).state = result.localStore;
+      _read(_localStoreDisposerProvider);
+    }
     _read(loadedSessionConfigProvider.notifier).state = SyncSessionConfig(
       deviceId: credentials.deviceId,
       host: credentials.host,
@@ -263,9 +316,8 @@ class StartupApplier {
       restPort: credentials.restPort,
       restScheme: credentials.restScheme,
     );
-    _read(_localStoreDisposerProvider);
     logPipeline('startup.apply',
-        'slots set (localStore=${result.localStore != null}, sessionConfig ready)');
+        'slots set (localStore=${existingStore != null || result.localStore != null}, sessionConfig ready)');
 
     // 1b. TLS pinning (W7): load the paired hub certificate into the
     //     SecurityContext slot BEFORE the session constructs its transport —

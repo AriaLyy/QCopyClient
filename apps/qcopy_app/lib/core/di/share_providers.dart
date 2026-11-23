@@ -105,29 +105,34 @@ final fileHttpDioProvider = Provider<Dio>((ref) {
 });
 
 /// The share send pipeline (sha256 → dedup → 512KB shunt → PUSH_CLIP).
+///
+/// Constructible BEFORE pairing (桌面端允许未配对): the push closure parks
+/// unpaired sends into the shared offline queue (sessionPushProvider) and
+/// the >512 KB shunt degrades to the upload stub — pairing flips both onto
+/// the live endpoints by re-evaluating this provider.
 final clipSendServiceProvider = Provider<ClipSendService>((ref) {
-  final config = ref.watch(syncSessionConfigProvider);
-  // Upload is REST: the gateway only bridges PING/PUSH_CLIP/SYNC/PIN/DELETE
-  // (bridge.rs:151-162), so bytes must go to the REST endpoint pairing
-  // recorded, never the gateway port the session dials. The scheme comes
-  // from the pairing record too (dev hubs serve plain HTTP).
-  final rest = config.restEndpoint;
+  final config = ref.watch(loadedSessionConfigProvider);
+  final rest = config?.restEndpoint;
   return ClipSendService(
-    push: ref.watch(syncSessionProvider).push,
+    push: ref.watch(sessionPushProvider),
     fileRouter: FileRouter(
-      uploader: FileUploader(
-        baseRestUri: Uri(
-          scheme: rest.scheme,
-          host: rest.host,
-          port: rest.port,
-        ),
-        signer: RestSigner(deviceId: config.deviceId),
-        keystore: ref.watch(keystoreProvider),
-        http: ref.watch(shareFileHttpProvider),
-        onLog: (message) => logPipeline('send.upload', message),
-      ),
+      uploader: config == null
+          ? UnpairedUploader()
+          : FileUploader(
+              baseRestUri: Uri(
+                scheme: rest!.scheme,
+                host: rest.host,
+                port: rest.port,
+              ),
+              signer: RestSigner(deviceId: config.deviceId),
+              keystore: ref.watch(keystoreProvider),
+              http: ref.watch(shareFileHttpProvider),
+              onLog: (message) => logPipeline('send.upload', message),
+            ),
     ),
-    sourceDevice: config.deviceId,
+    // Placeholder while unpaired — the hub stamps the authenticated device
+    // id on every record it persists (gateway bridge.rs:372).
+    sourceDevice: config?.deviceId ?? 'local-unpaired',
     dedupGuard: ref.watch(dedupGuardProvider),
     // Images land in the local content cache BEFORE the hub is contacted.
     contentCache: ref.watch(imagePreviewStoreProvider),

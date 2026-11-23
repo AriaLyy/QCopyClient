@@ -20,12 +20,15 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// REST uploader bound to the loaded session coordinates. Reads the config
 /// lazily — providers here are first read from the startup applier AFTER
-/// bootstrap has loaded the config (pairing coordinates), so the non-null
-/// assertion reflects the guaranteed sequence.
+/// bootstrap has loaded the config (pairing coordinates) — EXCEPT while
+/// unpaired (桌面端允许未配对), where the stub keeps the watcher
+/// constructible: inline content still captures and parks; >512 KB content
+/// has no hub to upload to and is dropped until pairing (contract §2.4
+/// shunt needs REST).
 final desktopFileUploaderProvider = Provider<FileUploader>((ref) {
   final coords = ref.watch(loadedSessionConfigProvider);
   if (coords == null) {
-    throw StateError('desktop outbound read the config before bootstrap');
+    return UnpairedUploader();
   }
   // REST lives on the endpoint pairing recorded — the gateway port the
   // session dials is a raw-TCP channel that can never answer HTTP.
@@ -45,27 +48,35 @@ final desktopFileRouterProvider = Provider<FileRouter>((ref) {
   return FileRouter(uploader: ref.watch(desktopFileUploaderProvider));
 });
 
-/// The desktop clipboard watcher: poll → dedup → route → session push,
-/// sharing the session's offline queue and dedup guard instances.
+/// The desktop clipboard watcher: poll → dedup → route → push, sharing the
+/// app-wide dedup guard and offline queue instances.
+///
+/// Constructible BEFORE pairing (桌面端允许未配对): the config is read
+/// tolerantly (null = unpaired → placeholder source device; the hub stamps
+/// the authenticated device id on every record it persists), the push
+/// closure parks unpaired captures into the shared queue, and the >512 KB
+/// upload shunt degrades to the unpaired stub.
 final desktopClipboardWatcherProvider = Provider<ClipboardWatcher>((ref) {
-  final session = ref.watch(syncSessionProvider);
   final coords = ref.watch(loadedSessionConfigProvider);
-  if (coords == null) {
-    throw StateError('desktop outbound read the config before bootstrap');
-  }
-  return ClipboardWatcher(
+  final watcher = ClipboardWatcher(
     clipboard: ref.watch(host_di.clipboardProvider),
     hasher: const Sha256Hasher(),
-    dedupGuard: session.dedupGuard,
+    dedupGuard: ref.watch(dedupGuardProvider),
     fileRouter: ref.watch(desktopFileRouterProvider),
-    push: session.push,
-    offlineQueue: session.offlineQueue,
-    sourceDevice: coords.deviceId,
+    push: ref.watch(sessionPushProvider),
+    offlineQueue: ref.watch(offlineQueueProvider),
+    sourceDevice: coords?.deviceId ?? 'local-unpaired',
     sourceApp: 'qcopy_app',
-    // Accepted copies land in the local cache + live feed so the assistant
-    // chat shows what this device copied without a resync (BR-M04).
+    // Accepted AND parked copies land in the local cache + live feed so the
+    // chat shows what this device copied without a resync (BR-M04; offline
+    // records converge via the hash-keyed upsert after replay).
     ledger: ref.watch(clipLedgerProvider),
     // Copied images are cached locally BEFORE the push.
     contentCache: ref.watch(imagePreviewStoreProvider),
   );
+  // The config slot filling (unpaired → paired) re-evaluates this provider:
+  // the OLD watcher must stop listening, or both instances capture every
+  // change and the transcript doubles.
+  ref.onDispose(watcher.stop);
+  return watcher;
 });

@@ -22,6 +22,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
+import 'package:qcopy_app/core/di/desktop_outbound.dart'
+    as desktop_outbound;
 import 'package:qcopy_app/core/di/desktop_providers.dart' as desktop_di;
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
@@ -291,6 +293,9 @@ ProviderContainer _wiredContainer({
     keystoreProvider.overrideWithValue(_FakeKeystore()),
     fingerprintStoreProvider.overrideWithValue(_FakeFingerprintStore()),
     clipboardProvider.overrideWithValue(clipboard),
+    // The unpaired local-first arm opens the store through this seam; the
+    // stub keeps the test off the real sqlite path.
+    localStoreOpenerProvider.overrideWith((ref) => () async => _StoreStub()),
     notificationProvider.overrideWithValue(_FakeNotifications()),
     shareReceiverProvider.overrideWithValue(receiver),
     foregroundShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
@@ -373,8 +378,9 @@ void main() {
   });
 
   group('AC-T37-W StartupApplier', () {
-    test('an unpaired result activates nothing (progressive degradation)',
-        () async {
+    test(
+        'an unpaired result arms the desktop local-first chain, session '
+        'stays silent (桌面端允许未配对)', () async {
       final hub = _HubTransport();
       final receiver = _FakeReceiver();
       final clipboard = _RecordingClipboard();
@@ -395,8 +401,18 @@ void main() {
       await applier.apply(const AppStartupResult.unpaired());
       await _pump();
 
+      // Local-first arm: the store opened and the watcher is capturing —
+      // copies land in the local history + shared offline queue and upload
+      // once pairing completes.
+      expect(container.read(loadedLocalStoreProvider), isA<LocalStore>());
+      expect(
+          container
+              .read(desktop_outbound.desktopClipboardWatcherProvider)
+              .isRunning,
+          isTrue,
+          reason: 'unpaired captures must land in the local-first chain');
+      // The pairing-derived chain stays silent.
       expect(container.read(loadedSessionConfigProvider), isNull);
-      expect(container.read(loadedLocalStoreProvider), isNull);
       expect(receiver.coldStartCalls, 0);
       expect(hub.status, TransportStatus.idle,
           reason: 'the session connect loop must never start unpaired');

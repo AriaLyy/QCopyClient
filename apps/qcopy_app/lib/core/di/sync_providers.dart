@@ -229,6 +229,78 @@ final loadedTlsPinningProvider = StateProvider<TlsPinning?>((ref) => null);
 /// hashes. Two instances would re-open the push→broadcast→push loop.
 final dedupGuardProvider = Provider<DedupGuard>((ref) => DedupGuard());
 
+/// ONE offline backlog for the whole app: the session parks OFFLINE /
+/// STREAM_CLOSED sends here and drains it on reconnect; the desktop watcher
+/// parks captures while offline OR UNPAIRED (桌面端允许未配对) and the
+/// pairing-done session restores + drains the same backlog.
+///
+/// The store dependency is probed LAZILY per snapshot call (not watched) on
+/// purpose: the provider must never re-evaluate — a slot-fill rebuild would
+/// swap the queue instance mid-run and split the backlog the session drains
+/// from the one the watcher parks into. Persistence rides the store's
+/// snapshot capability (T-F09); stores without it keep the queue memory-only.
+final offlineQueueProvider = Provider<OfflineQueue>((ref) {
+  LocalStore? probedStore;
+  bool? snapshotCapable;
+
+  QueueSnapshotStore? _capableStore() {
+    final store = ref.read(loadedLocalStoreProvider);
+    if (store == null) return null;
+    if (!identical(probedStore, store)) {
+      probedStore = store;
+      snapshotCapable = store is QueueSnapshotStore;
+    }
+    return snapshotCapable! ? store as QueueSnapshotStore : null;
+  }
+
+  return OfflineQueue(
+    loadSnapshot: () async => _capableStore()?.getQueueSnapshot(),
+    saveSnapshot: (blob) async {
+      await _capableStore()?.setQueueSnapshot(blob);
+    },
+  );
+});
+
+/// The canonical send push fn: ride the live session, or — while unpaired
+/// (桌面端允许未配对) — park into the shared offline queue and surface
+/// "queued, not delivered" (OFFLINE). The pairing-done session restores the
+/// persisted snapshot and drains those captures.
+///
+/// Used by the desktop watcher AND the chat input bar / share send pipeline
+/// so every send entry behaves identically before pairing exists.
+final sessionPushProvider = Provider<PushFn>((ref) {
+  return (payload) async {
+    try {
+      final session = ref.read(syncSessionProvider);
+      return await session.push(payload);
+    } on StateError {
+      ref.read(offlineQueueProvider).enqueue(payload);
+      logPipeline('send.unpaired',
+          'parked (queue=${ref.read(offlineQueueProvider).length})');
+      throw const PushClipException(code: 'OFFLINE');
+    }
+  };
+});
+
+/// Upload stub for the unpaired graph: every >512 KB route fails honestly —
+/// there is no REST endpoint to upload to before pairing. Inline content
+/// (text, ≤512 KB images/files) never reaches this class; oversized sends
+/// surface as a failed/oversized send instead of a crash.
+class UnpairedUploader implements FileUploader {
+  @override
+  void Function(String message)? get onLog => null;
+
+  @override
+  Future<String> upload({
+    required List<int> bytes,
+    String? mime,
+    void Function(int sent, int total)? onProgress,
+    String? bodySha256Hex,
+  }) async {
+    throw StateError('upload unavailable — hub not paired yet');
+  }
+}
+
 /// The M3 session orchestrator, composed purely from kernel parts and the
 /// seams above (DIP: no concrete transport or platform class in between).
 final syncSessionProvider = Provider<MobileSyncSession>((ref) {
@@ -239,6 +311,10 @@ final syncSessionProvider = Provider<MobileSyncSession>((ref) {
     fingerprintStore: ref.watch(fingerprintStoreProvider),
     localStore: ref.watch(syncLocalStoreProvider),
     dedupGuard: ref.watch(dedupGuardProvider),
+    // The SHARED backlog (offlineQueueProvider): out-of-band senders park
+    // into the same queue this session drains, and unpaired captures made
+    // before the session ever existed ride the same persistence.
+    offlineQueue: ref.watch(offlineQueueProvider),
     deviceId: config.deviceId,
     host: config.host,
     port: config.port,
