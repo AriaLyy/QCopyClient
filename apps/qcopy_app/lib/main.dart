@@ -175,13 +175,20 @@ class _ResidentWindowListener implements WindowListener {
     final navigator = appNavigatorKey.currentState;
     if (navigator != null && shellRouteTracker.topRouteName == Routes.history) {
       // Paste 版式 (2026-10): the dismissal also un-stages the bottom-strip
-      // frame — a blurred strip is dismissed, not parked.
-      unawaited(panelWindowSession.restoreAndHide());
-      // …and the route goes with it: a hidden strip must never resurface as
-      // a full page (Dock/reopen lands on the chat home instead).
-      dismissHistorySurface();
-      // 常驻态（2026-10）：窗口全部隐藏后 Dock 里不再展示 QCopy。
-      unawaited(dockIcon.setVisible(false));
+      // frame — a blurred strip is dismissed, not parked. The route pops only
+      // AFTER the window is actually hidden (2026-11 「收起后闪一下主窗口」
+      // ×2): popping first repaints the chat home inside the still-visible
+      // strip for the slide-out's whole 280ms. `false` = a re-summon
+      // interrupted the dismissal — the strip is being re-used, pop nothing.
+      unawaited(() async {
+        final dismissed = await panelWindowSession.restoreAndHide();
+        if (!dismissed) return;
+        // …and the route goes with it: a hidden strip must never resurface as
+        // a full page (Dock/reopen lands on the chat home instead).
+        dismissHistorySurface();
+        // 常驻态（2026-10）：窗口全部隐藏后 Dock 里不再展示 QCopy。
+        unawaited(dockIcon.setVisible(false));
+      }());
     }
   }
 
@@ -195,7 +202,11 @@ class _ResidentWindowListener implements WindowListener {
   void onWindowMinimize() {}
 
   @override
-  void onWindowRestore() {}
+  void onWindowRestore() {
+    // A restore while resident (window hidden / strip dismissed) is exactly
+    // a flash source — 2026-11 收起闪主窗 investigation logging.
+    logPipeline('window.event', 'restore');
+  }
 
   @override
   void onWindowResize() {}
@@ -216,7 +227,16 @@ class _ResidentWindowListener implements WindowListener {
   void onWindowLeaveFullScreen() {}
 
   @override
-  void onWindowEvent(String eventName) {}
+  void onWindowEvent(String eventName) {
+    // Every native window event lands here — the strip dismissal must be
+    // flash-free by construction, so any unexpected show/focus/restore
+    // between close and hide is diagnosable from the log. The resize/move
+    // family is skipped: a drag would flood the file with hundreds of lines.
+    if (const {
+      'resize', 'resized', 'move', 'moved',
+    }.contains(eventName)) return;
+    logPipeline('window.event', eventName);
+  }
 
   @override
   void onWindowDocked() {}

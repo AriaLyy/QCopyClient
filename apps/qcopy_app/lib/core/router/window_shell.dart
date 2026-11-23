@@ -50,9 +50,17 @@ class PanelWindowSession {
   bool _staged = false;
   bool _wasVisible = false;
   bool _summoning = false;
+
+  /// Whether the window's FRAME is currently strip-shaped (bottom bar,
+  /// frameless, topmost, taskbar-skipped). The frame RESTORE is deferred:
+  /// closing only hides — [restyleMain] puts the frame back right before the
+  /// next main-window reveal, still while hidden. (2026-11 「收起后闪一下
+  /// 主窗口」×3: every platform call between the strip being dismissed and
+  /// the window leaving the screen was a chance to repaint the full chat
+  /// page; with nothing but the hide left, there is nothing left to flash.)
+  bool _frameIsStrip = false;
   Rect? _savedBounds;
   int _generation = 0;
-  Timer? _hideTimer;
 
   /// Whether [stageBottomStrip] is currently in flight.
   ///
@@ -92,10 +100,9 @@ class PanelWindowSession {
   Future<void> stageBottomStrip() async {
     _summoning = true;
     try {
-      // A re-summon cancels a pending animated dismissal and invalidates its
-      // deferred hide (the generation check in [restoreAndHide]).
-      _hideTimer?.cancel();
-      _hideTimer = null;
+      // A re-summon invalidates any dismissal still playing its slide-out:
+      // the generation check in [restoreAndHide] must see a newer number or
+      // it would hide the strip this summon is re-using.
       _generation++;
       // 第一个平台调用必须是「原子隐藏」：主窗可见时，saveFrontmost /
       // isVisible 这类前置 await 每多一个就多闪一帧主页（用户两次报告）。
@@ -104,7 +111,13 @@ class PanelWindowSession {
       _wasVisible = await _strip.hideAndSnapshot();
       await _autoPaste.saveFrontmost();
       if (!_staged) {
-        _savedBounds = await windowManager.getBounds();
+        // Capture the main bounds ONCE per strip-shape cycle: while the
+        // frame is strip-shaped (a close deferred the restore), getBounds
+        // would answer the STRIP frame and permanently overwrite the main
+        // window's saved geometry.
+        if (!_frameIsStrip) {
+          _savedBounds = await windowManager.getBounds();
+        }
         _staged = true;
         stagedNotifier.value = true;
       }
@@ -127,6 +140,7 @@ class PanelWindowSession {
       await windowManager.setAlwaysOnTop(true);
       await windowManager.setSkipTaskbar(true);
       await windowManager.setBounds(strip);
+      _frameIsStrip = true;
       await windowManager.show();
       await windowManager.focus();
       // The panel is now on screen: this flag drives its slide-in on a
@@ -149,19 +163,40 @@ class PanelWindowSession {
     }
   }
 
-  /// Puts the window back the way the summon found it (frame, chrome), then
-  /// tucks it away: 常驻态下条收起后窗口一律回到隐藏（无论召唤前是否可见），
-  /// Dock 图标随之收起 —— 回到主页面只有一条路：托盘/Dock 明确唤起。
+  /// Dismisses the strip with ONE platform call: the hide. 常驻态下条收起后
+  /// 窗口一律回到隐藏（无论召唤前是否可见）—— 回到主页面只有一条路：托盘/
+  /// Dock 明确唤起（走 [restyleMain]）。
+  ///
+  /// The frame (taskbar / topmost / title bar / bounds) stays strip-shaped
+  /// while hidden ON PURPOSE (2026-11 「收起后闪一下主窗口」×3): every earlier
+  /// version that restored the frame at close time found some platform call
+  /// repainting the full chat page before the window left the screen. With
+  /// the hide as the ONLY call, there is nothing left to flash by
+  /// construction. [restyleMain] puts the frame back before the next reveal,
+  /// still behind the curtain of a hidden window.
   Future<void> restore() async {
-    if (!_staged) {
-      await windowManager.hide();
-      return;
+    if (_staged) {
+      _staged = false;
+      stagedNotifier.value = false;
+      // Only Windows ever raises stripVisible; on macOS this stays a no-op
+      // write (ValueNotifier does not notify on an equal value).
+      stripVisible.value = false;
     }
-    _staged = false;
-    stagedNotifier.value = false;
-    // Only Windows ever raises stripVisible; on macOS this stays a no-op
-    // write (ValueNotifier does not notify on an equal value).
-    stripVisible.value = false;
+    try {
+      await windowManager.hide();
+    } catch (_) {
+      // Headless / unsupported.
+    }
+  }
+
+  /// Puts the main-window frame back (taskbar / topmost / title bar /
+  /// bounds) — called right BEFORE the window is revealed as the main
+  /// window again (the reveal path), while it is still hidden, so the
+  /// restore itself can never flash. A no-op when the frame was never
+  /// strip-shaped.
+  Future<void> restyleMain() async {
+    if (!_frameIsStrip) return;
+    _frameIsStrip = false;
     try {
       await windowManager.setSkipTaskbar(false);
       await windowManager.setAlwaysOnTop(false);
@@ -172,29 +207,36 @@ class PanelWindowSession {
     } catch (_) {
       // Headless / unsupported — nothing to restore into.
     }
-    try {
-      await windowManager.hide();
-    } catch (_) {
-      // Headless / unsupported.
-    }
   }
 
   /// The blur→hide residency path (main.dart, D-F03): the panel slides out
   /// first — the page watches [stripVisible] and plays the reverse — and the
   /// window hides + restores its frame only after that has played. A
-  /// re-summon during the dismissal cancels the deferred hide (generation
-  /// check).
-  Future<void> restoreAndHide() async {
+  /// re-summon during the dismissal aborts via the generation check.
+  ///
+  /// Completes only when the window is actually OFF SCREEN (or was never
+  /// staged) and returns whether the dismissal ran to the end: `false` means
+  /// a re-summon interrupted it and the caller must NOT pop the route / hide
+  /// the Dock icon — the strip is being re-used. Callers that pop the
+  /// /history route should do so only AFTER this lands (隐藏后弹路由):
+  /// popping while the strip is still visible repaints the page beneath
+  /// (the chat home) inside the strip frame — the 「收起后闪一下主窗口」
+  /// report, twice.
+  Future<bool> restoreAndHide() async {
     if (!_staged) {
-      await windowManager.hide();
-      return;
+      try {
+        await windowManager.hide();
+      } catch (_) {
+        // Headless / unsupported.
+      }
+      return true;
     }
     final gen = ++_generation;
     stripVisible.value = false; // page plays the slide-out
-    _hideTimer = Timer(const Duration(milliseconds: 280), () async {
-      if (gen != _generation) return; // re-summoned mid-dismissal
-      await restore(); // ends hidden (常驻态), the frame is back for next time
-    });
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+    if (gen != _generation) return false; // re-summoned mid-dismissal
+    await restore(); // ends hidden (常驻态), the frame is back for next time
+    return true;
   }
 }
 
@@ -267,8 +309,9 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
       // platform calls; stage's own try/catch absorbs their failures.
       unawaited(panelWindowSession.stageBottomStrip());
     } else {
-      // 普通入口永远落在正常窗口：条还挂着（⌘K 召唤中）时先还原框架/
-      // 层级/标题栏，否则 文件/设置 就被塞进 paste 条里（用户 2026-10）。
+      // 普通入口永远落在正常窗口：条还挂着（⌘K 召唤中）时先收掉它，再在
+      // 隐藏状态下还原主窗框架，否则 文件/设置 就被塞进 paste 条里
+      // （用户 2026-10）。
       if (panelWindowSession.staged) await panelWindowSession.restore();
       await _revealWindow();
     }
@@ -306,6 +349,10 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
       // Back to a regular app BEFORE the window takes focus, so the Dock
       // icon and activation behave normally again (tray-resident = accessory).
       await dockIcon.setVisible(true);
+      // Strip → main frame swap happens while STILL hidden: the reveal must
+      // never show a strip-sized or titlebar-less main window (the deferred
+      // counterpart of the close path's hide-only rule).
+      await panelWindowSession.restyleMain();
       await windowManager.show();
       await windowManager.focus();
     } catch (_) {

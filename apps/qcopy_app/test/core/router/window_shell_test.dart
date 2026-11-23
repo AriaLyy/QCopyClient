@@ -46,9 +46,13 @@ const MethodChannel _autoPasteChannel =
 const MethodChannel _screenRetrieverChannel =
     MethodChannel('dev.leanflutter.plugins/screen_retriever');
 
+/// window_manager method calls in order — the un-staging order test reads it.
+final wmCalls = <String>[];
+
 void _mockChannels() {
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
     ..setMockMethodCallHandler(_windowManagerChannel, (call) async {
+      wmCalls.add(call.method);
       // getBounds must answer a real frame, or stageBottomStrip's snapshot
       // throws and the session never stages (the flash fix needs it staged).
       if (call.method == 'getBounds') {
@@ -60,6 +64,9 @@ void _mockChannels() {
       // trips its `FutureOr<bool>` cast and staging never stages (the test
       // host is not macOS, so the native strip channel above is not used).
       if (call.method == 'isVisible') return true;
+      // window_manager's show() probes isMinimized first; a null answer
+      // throws inside show() and the reveal silently skips show/focus.
+      if (call.method == 'isMinimized') return false;
       return null;
     })
     ..setMockMethodCallHandler(_dockChannel, (call) async => null)
@@ -107,6 +114,7 @@ Widget _host(GlobalKey<NavigatorState> key, _PushObserver observer) {
 
 void main() {
   setUp(() {
+    wmCalls.clear();
     _mockChannels();
   });
 
@@ -201,6 +209,74 @@ void main() {
         ['/', Routes.history, Routes.files, Routes.history],
         reason: '悬浮条必须重新显示 paste 面板，而不是底下的文件页');
     expect(observer.topName, Routes.history);
+  });
+
+  // Regression (2026-11 用户报告「收起后闪一下主窗口」×3): closing makes ONE
+  // platform call — the hide. Every frame-restoring call at close time was a
+  // chance to repaint the full chat page before the window left the screen;
+  // with only the hide left there is nothing left to flash, by construction.
+  testWidgets('un-staging makes exactly ONE call: hide', (tester) async {
+    await panelWindowSession.stageBottomStrip();
+    expect(panelWindowSession.staged, isTrue,
+        reason: 'precondition: the strip must be staged (mocks feed staging)');
+    wmCalls.clear();
+
+    await panelWindowSession.restore();
+
+    expect(wmCalls, ['hide'],
+        reason: '收起的唯一平台调用是 hide —— 其它任何调用都可能闪主窗');
+    expect(panelWindowSession.staged, isFalse);
+  });
+
+  // The deferred counterpart: restyleMain puts the frame back while the
+  // window is STILL hidden — before any show.
+  testWidgets('restyleMain restores the frame while hidden (no show)', (
+      tester) async {
+    await panelWindowSession.stageBottomStrip();
+    await panelWindowSession.restore();
+    wmCalls.clear();
+
+    await panelWindowSession.restyleMain();
+
+    expect(wmCalls, isNot(contains('show')),
+        reason: 'the frame restore must stay behind the curtain of a hidden '
+            'window');
+    expect(
+      wmCalls,
+      containsAllInOrder(
+          ['setSkipTaskbar', 'setAlwaysOnTop', 'setTitleBarStyle', 'setBounds']),
+    );
+  });
+
+  // A normal intent (tray → settings) while the strip is up: restore (hide)
+  // → restyle (hidden) → show. The reveal must never show the strip frame.
+  testWidgets('a normal intent reveals a RESTYLED main window', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    final observer = _PushObserver();
+    await tester.pumpWidget(_host(key, observer));
+
+    windowIntentBus.emit(
+      const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+    );
+    await tester.pumpAndSettle();
+    wmCalls.clear();
+
+    windowIntentBus.emit(const WindowIntent(WindowRoutes.settings));
+    await tester.pumpAndSettle();
+
+    final showAt = wmCalls.indexOf('show');
+    expect(showAt, greaterThanOrEqualTo(0), reason: 'the reveal must show');
+    for (final m in [
+      'setSkipTaskbar',
+      'setAlwaysOnTop',
+      'setTitleBarStyle',
+      'setBounds',
+    ]) {
+      expect(wmCalls.indexOf(m), lessThan(showAt),
+          reason: '$m must precede show — the reveal must never show the '
+              'strip frame');
+    }
+    expect(observer.pushed.last, Routes.settings);
   });
 
   testWidgets('dismissHistorySurface pops the strip so Dock lands on home',

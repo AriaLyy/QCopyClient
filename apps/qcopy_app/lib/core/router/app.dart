@@ -248,8 +248,17 @@ class QCopyApp extends ConsumerWidget {
               // never resurface as a full page (Dock reopen lands on the
               // chat home, the summon always re-enters as the Paste strip).
               // Everything hidden = tray-resident: the Dock icon goes too.
-              onClose: () {
-                windowManager.hide();
+              //
+              // The hide is AWAITED before the pop (2026-11 「收起后闪一下主
+              // 窗口」×2): the route pop is what repaints the chat home, and
+              // painting it while the strip is still on screen flashes the
+              // main page — hidden windows repaint for free.
+              onClose: () async {
+                try {
+                  await windowManager.hide();
+                } catch (_) {
+                  // Headless / unsupported — pop anyway.
+                }
                 dismissHistorySurface();
                 unawaited(dockIcon.setVisible(false));
               },
