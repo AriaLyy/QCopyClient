@@ -9,6 +9,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/app_startup.dart'
+    show startupAppliedProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
@@ -200,6 +202,47 @@ void main() {
       expect(channel.sent.map((e) => (e.payload as DeletePayload).recordId),
           ['a', 'b'],
           reason: 'the newest delete still waits out its own window');
+    });
+  });
+
+  group('assistantStoreReadyProvider (chat page B1 root fix)', () {
+    test('resolves through the store seam when it is loaded', () async {
+      final store = FakeLocalStore();
+      final container = _container(store: store, channel: RecordingPinChannel());
+      addTearDown(container.dispose);
+
+      expect(await container.read(assistantStoreReadyProvider.future),
+          same(store));
+    });
+
+    test(
+        'pends while the bootstrap is in flight (no slot, startup not '
+        'applied) — the build stays AsyncLoading instead of pinning an error',
+        () async {
+      final container = ProviderContainer(overrides: [
+        startupAppliedProvider.overrideWith((ref) => false),
+      ]);
+      addTearDown(container.dispose);
+
+      // The seam still throws (store not loaded) and no slot is set: the
+      // ready future must stay pending — only a rebuild can end it.
+      expect(container.read(assistantStoreReadyProvider.future),
+          doesNotComplete);
+    });
+
+    test(
+        'errors honestly once startup applied WITHOUT a store (unpaired / '
+        'opener failure)',
+        () async {
+      final container = ProviderContainer(overrides: [
+        startupAppliedProvider.overrideWith((ref) => true),
+      ]);
+      addTearDown(container.dispose);
+
+      await expectLater(
+        container.read(assistantStoreReadyProvider.future),
+        throwsA(isA<StateError>()),
+      );
     });
   });
 }

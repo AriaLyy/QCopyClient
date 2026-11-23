@@ -19,6 +19,8 @@ import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/platform/mobile/kernel_mobile_download_service.dart';
 import 'package:qcopy_app/core/di/debug_log.dart'
     show logPipeline, logPipelineError;
+import 'package:qcopy_app/core/di/app_startup.dart'
+    show startupAppliedProvider;
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
@@ -277,6 +279,35 @@ final downloadCacheStoreProvider = Provider<DownloadCacheStore>((ref) {
   );
 });
 
+/// The assistant page's LocalStore, tolerant of the startup race (the file
+/// list's B1 root fix, mirrored here).
+///
+/// Watches the T-37 slots instead of the throwing [syncLocalStoreProvider]:
+/// while the bootstrap is in flight the build PENDS (AsyncLoading skeleton —
+/// the slot watch re-runs this build when the store fills), and only an
+/// applied-but-storeless graph (unpaired / opener failure) errors — honestly,
+/// with the cause on the pipeline log instead of a bare StateError.
+final assistantStoreReadyProvider = FutureProvider<LocalStore>((ref) async {
+  try {
+    return ref.watch(syncLocalStoreProvider);
+  } on Object {
+    // Store seam not loaded yet (T-37 bootstrap in flight) — wait below.
+  }
+  final slot = ref.watch(loadedLocalStoreProvider);
+  final applied = ref.watch(startupAppliedProvider);
+  if (slot != null) return slot;
+  if (applied) {
+    throw StateError(
+      'QCopy: local store unavailable (unpaired or bootstrap open failed)',
+    );
+  }
+  // Bootstrap still running: pend. The watches above re-run this build when
+  // the slot fills, so this future only ever ends via a rebuild — abandoned,
+  // never errored, keeping the awaiter in AsyncLoading.
+  await Completer<void>().future;
+  throw StateError('assistantStoreReadyProvider: rebuild dropped the await');
+});
+
 /// The assistant page facade.
 final assistantNotifierProvider =
     AsyncNotifierProvider<AssistantNotifier, AssistantState>(
@@ -314,9 +345,19 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     final ledgerSub =
         ref.watch(clipLedgerProvider).stream.listen(_onLedgerClip);
     ref.onDispose(() => unawaited(ledgerSub.cancel()));
-    final store = ref.watch(syncLocalStoreProvider);
-    final items = await store.getRecent(kLoadLimit);
-    return AssistantState(items: _sorted(items));
+    try {
+      // B1 root fix (assistant arm): AWAIT the store (watch, not read) so a
+      // bootstrap in flight keeps the page in AsyncLoading instead of
+      // pinning the fixed 「本地数据读取失败」 copy on a first-read race.
+      final store = await ref.watch(assistantStoreReadyProvider.future);
+      final items = await store.getRecent(kLoadLimit);
+      return AssistantState(items: _sorted(items));
+    } on Object catch (e, st) {
+      // The UI only ever shows the fixed error copy; without this line the
+      // real cause (unpaired graph, db failure, …) reaches no surface.
+      logPipelineError('assistant.load', e, st);
+      rethrow;
+    }
   }
 
   // -- Query / filter (US-T05 AC1) -------------------------------------------
