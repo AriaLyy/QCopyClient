@@ -884,6 +884,14 @@
   "@errorRetry": {
     "description": "Local-cache error state action."
   },
+  "unpairedMessage": "尚未与中枢配对，本机剪贴板同步未开启",
+  "@unpairedMessage": {
+    "description": "Unpaired desktop state (chat/files surfaces): names the situation instead of a cache error."
+  },
+  "unpairedAction": "去配对",
+  "@unpairedAction": {
+    "description": "Unpaired state action: opens the pairing guide."
+  },
   "inputHint": "输入要发送的文本…",
   "@inputHint": {
     "description": "Bottom input bar placeholder (UI §3.2)."

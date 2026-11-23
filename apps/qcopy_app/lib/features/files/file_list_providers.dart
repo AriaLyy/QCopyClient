@@ -94,8 +94,11 @@ final fileListStoreReadyProvider = FutureProvider<LocalStore>((ref) async {
   final applied = ref.watch(startupAppliedProvider);
   if (slot != null) return slot;
   if (applied) {
-    throw StateError(
+    // Typed so the page can branch: unpaired desktop is a supported state
+    // (pairing CTA), a genuinely broken db keeps the retryable error.
+    throw StoreUnavailableError(
       'QCopy: local store unavailable (unpaired or bootstrap open failed)',
+      unpaired: true,
     );
   }
   // Bootstrap still running: pend. The two watches above re-run this build

@@ -239,9 +239,12 @@ void main() {
       ]);
       addTearDown(container.dispose);
 
+      // Typed + flagged: the chat page branches on `unpaired` to show the
+      // pairing CTA (桌面端允许未配对) instead of the cache-error copy.
       await expectLater(
         container.read(assistantStoreReadyProvider.future),
-        throwsA(isA<StateError>()),
+        throwsA(isA<StoreUnavailableError>()
+            .having((e) => e.unpaired, 'unpaired', isTrue)),
       );
     });
   });

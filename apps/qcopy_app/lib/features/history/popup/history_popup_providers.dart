@@ -45,8 +45,18 @@ const Duration kSearchDebounce = Duration(milliseconds: 200);
 /// `UnimplementedError` because nothing in the production [ProviderScope]
 /// ever overrode it — that is what rendered 本地数据读取失败 on the desktop
 /// landing page. Tests still override this provider with an in-memory fake.
+///
+/// Typed rethrow: the summary panel branches on [StoreUnavailableError]
+/// (桌面端允许未配对 — pairing CTA instead of the cache-error copy).
 final localStoreProvider = Provider<LocalStore>((ref) {
-  return ref.watch(syncLocalStoreProvider);
+  try {
+    return ref.watch(syncLocalStoreProvider);
+  } on StateError {
+    throw StoreUnavailableError(
+      'QCopy: local store unavailable (unpaired or bootstrap open failed)',
+      unpaired: true,
+    );
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -276,14 +286,15 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
       );
     } catch (e, st) {
       // The UI only ever shows the fixed copy "本地数据读取失败"; the cause
-      // has to reach the log or the report is undiagnosable.
+      // has to reach the log or the report is undiagnosable. The error is
+      // kept TYPED in the state so the panel can branch on unpaired.
       logPipelineError('history.load', e, st);
       return ClipHistoryState(
         items: const [],
         query: prev?.query ?? '',
         isOffline: prev?.isOffline ?? false,
         isLoading: false,
-        error: e.toString(),
+        error: e,
       );
     }
   }

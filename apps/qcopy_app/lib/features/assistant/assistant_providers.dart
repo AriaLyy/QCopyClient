@@ -297,8 +297,11 @@ final assistantStoreReadyProvider = FutureProvider<LocalStore>((ref) async {
   final applied = ref.watch(startupAppliedProvider);
   if (slot != null) return slot;
   if (applied) {
-    throw StateError(
+    // 桌面端允许未配对: the UI branches on [StoreUnavailableError.unpaired]
+    // and shows the pairing CTA instead of a fake cache error.
+    throw StoreUnavailableError(
       'QCopy: local store unavailable (unpaired or bootstrap open failed)',
+      unpaired: true,
     );
   }
   // Bootstrap still running: pend. The watches above re-run this build when

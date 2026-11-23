@@ -30,7 +30,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show openClipProvider, StoreUnavailableError;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
@@ -44,6 +45,7 @@ import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_unpaired_state.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer_overlay.dart';
 import 'package:qcopy_app/presentation/shared/widgets/missed_files_banner.dart';
@@ -243,10 +245,19 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             asyncState.when(
               loading: () => const Expanded(child: AssistantSkeleton()),
               error: (error, _) => Expanded(
-                child: AssistantErrorPlaceholder(
-                  onRetry: () =>
-                      ref.read(assistantNotifierProvider.notifier).reload(),
-                ),
+                // 桌面端允许未配对: the unpaired graph is a supported state —
+                // surface the pairing CTA, not a fake cache error. Every
+                // other failure keeps the honest retryable placeholder.
+                child: error is StoreUnavailableError && error.unpaired
+                    ? QCopyUnpairedState(
+                        onPair: () => Navigator.of(context)
+                            .pushNamed(Routes.pairingGuide),
+                      )
+                    : AssistantErrorPlaceholder(
+                        onRetry: () => ref
+                            .read(assistantNotifierProvider.notifier)
+                            .reload(),
+                      ),
               ),
               data: (state) => Expanded(
                 child:

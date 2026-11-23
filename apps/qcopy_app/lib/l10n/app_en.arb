@@ -884,6 +884,14 @@
   "@errorRetry": {
     "description": "Local-cache error state action."
   },
+  "unpairedMessage": "Not paired with the hub yet — clipboard sync is off on this device",
+  "@unpairedMessage": {
+    "description": "Unpaired desktop state (chat/files surfaces): names the situation instead of a cache error."
+  },
+  "unpairedAction": "Pair now",
+  "@unpairedAction": {
+    "description": "Unpaired state action: opens the pairing guide."
+  },
   "inputHint": "Type to send…",
   "@inputHint": {
     "description": "Bottom input bar placeholder (UI §3.2)."

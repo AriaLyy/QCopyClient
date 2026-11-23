@@ -28,8 +28,9 @@ class ClipHistoryState {
   /// Whether data is being (re)loaded from the store.
   final bool isLoading;
 
-  /// Error message when the store read fails; null when healthy.
-  final String? error;
+  /// Load failure — kept TYPED ([StoreUnavailableError] carries the
+  /// unpaired flag the summary panel branches on); null when healthy.
+  final Object? error;
 
   /// Creates a state snapshot.
   const ClipHistoryState({
@@ -81,7 +82,7 @@ class ClipHistoryState {
     String? query,
     bool? isOffline,
     bool? isLoading,
-    String? error,
+    Object? error,
     bool clearError = false,
   }) {
     return ClipHistoryState(

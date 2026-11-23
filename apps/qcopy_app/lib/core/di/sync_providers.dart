@@ -153,6 +153,25 @@ final syncLocalStoreProvider = Provider<LocalStore>((ref) {
 /// writer; the disposer there closes the store with the container.
 final loadedLocalStoreProvider = StateProvider<LocalStore?>((ref) => null);
 
+/// The local-store slot cannot serve a read: the startup applied an unpaired
+/// graph (desktop treats this as a SUPPORTED state — surfaces degrade to
+/// their unpaired placeholder) or the db genuinely failed to open.
+///
+/// Extends [StateError] so existing not-loaded handling and tests keep
+/// matching while UI branches on [unpaired].
+class StoreUnavailableError extends StateError {
+  /// Creates the error. [message] carries the seam's diagnosis for the log;
+  /// [unpaired] = the graph applied without a store (today both unpaired and
+  /// opener-failure reach the applier as an unpaired result, so the flag is
+  /// always true — kept explicit so a future paired-open-failure path can
+  /// say so honestly).
+  StoreUnavailableError(super.message, {required this.unpaired});
+
+  /// Whether the cause is the unpaired graph (recoverable by pairing) as
+  /// opposed to a broken database.
+  final bool unpaired;
+}
+
 /// Persistent preview bytes for image bubbles (chat list), keyed by dedup
 /// hash; files live under the platform support directory.
 final imagePreviewStoreProvider = Provider<ImagePreviewStore>((ref) {

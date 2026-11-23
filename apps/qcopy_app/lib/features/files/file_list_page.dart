@@ -34,7 +34,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show openClipProvider, StoreUnavailableError;
+import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
@@ -58,6 +60,7 @@ import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_unpaired_state.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_file_palette.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
@@ -570,10 +573,20 @@ class _FileListPageState extends ConsumerState<FileListPage>
                         Expanded(child: FileListSkeleton()),
                       ],
                     ),
-                    error: (e, _) => FileListErrorState(
-                      onRetry: () =>
-                          ref.read(fileListNotifierProvider.notifier).refresh(),
-                    ),
+                    error: (e, _) =>
+                        // 桌面端允许未配对: unpaired graph degrades to the
+                        // pairing CTA; a genuinely broken db keeps the
+                        // retryable error.
+                        e is StoreUnavailableError && e.unpaired
+                            ? QCopyUnpairedState(
+                                onPair: () => Navigator.of(context)
+                                    .pushNamed(Routes.pairingGuide),
+                              )
+                            : FileListErrorState(
+                                onRetry: () => ref
+                                    .read(fileListNotifierProvider.notifier)
+                                    .refresh(),
+                              ),
                     data: (state) =>
                         _buildSurface(state, l10n, theme, selectedHash),
                   ),

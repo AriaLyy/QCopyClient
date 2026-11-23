@@ -27,7 +27,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/di/sync_providers.dart' show openClipProvider;
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show openClipProvider, StoreUnavailableError;
+import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
@@ -44,6 +46,7 @@ import 'package:qcopy_app/features/history/popup/widgets/history_states.dart';
 import 'package:qcopy_app/features/history/summary/summary_card.dart';
 import 'package:qcopy_app/features/history/summary/summary_panel_state.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_unpaired_state.dart';
 import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_context_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
@@ -551,11 +554,24 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
                       Expanded(
                         child: asyncState.when(
                           loading: () => const HistorySkeleton(),
-                          error: (_, __) => HistoryErrorState(
-                            onRetry: () => ref
-                                .read(clipHistoryNotifierProvider.notifier)
-                                .refresh(),
-                          ),
+                          error: (e, _) =>
+                              // 桌面端允许未配对: the summon panel stays
+                              // reachable from the tray while unpaired —
+                              // name the situation and hand over to the
+                              // guide (main window) instead of a fake
+                              // cache error.
+                              e is StoreUnavailableError && e.unpaired
+                                  ? QCopyUnpairedState(
+                                      onPair: () => windowIntentBus.emit(const
+                                          WindowIntent(
+                                          WindowRoutes.pairingGuide)),
+                                    )
+                                  : HistoryErrorState(
+                                      onRetry: () => ref
+                                          .read(clipHistoryNotifierProvider
+                                              .notifier)
+                                          .refresh(),
+                                    ),
                           data: (state) =>
                               _buildBody(state, ui, l10n, theme),
                         ),
@@ -616,6 +632,15 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     ThemeData theme,
   ) {
     if (state.error != null) {
+      // Unpaired graph (typed by the store seam): the panel degrades to the
+      // pairing CTA; any other load failure keeps the retryable error.
+      final err = state.error;
+      if (err is StoreUnavailableError && err.unpaired) {
+        return QCopyUnpairedState(
+          onPair: () =>
+              windowIntentBus.emit(const WindowIntent(WindowRoutes.pairingGuide)),
+        );
+      }
       return HistoryErrorState(
         onRetry: () =>
             ref.read(clipHistoryNotifierProvider.notifier).refresh(),
