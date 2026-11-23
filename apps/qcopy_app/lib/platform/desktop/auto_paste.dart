@@ -2,13 +2,17 @@
 /// app that was frontmost when it was summoned, and picking a text/image clip
 /// pastes the content straight back into that app — no manual ⌘V.
 ///
-/// macOS arm only (`MacosAutoPasteChannel` on the Runner side):
+/// macOS arm (`MacosAutoPasteChannel` on the Runner side):
 ///   * [saveFrontmost] runs at strip-staging time, BEFORE the window takes
 ///     focus — afterwards the frontmost app is QCopy itself;
 ///   * [activateSavedAndPaste] re-activates the saved app and posts ⌘V.
 /// Posting synthetic keystrokes requires the 「辅助功能」 permission; until it
 /// is granted the native side drops the events silently (the clipboard copy
 /// itself is unaffected).
+///
+/// Windows arm (2026-11, 点击历史条目自动粘贴): [WinAutoPaste] over user32
+/// FFI — same two-step contract, no runner native code, and no trust prompt
+/// ([isAccessibilityTrusted] stays true).
 ///
 /// Other platforms: not wired yet — the seam degrades to no-ops (callers
 /// treat every failure as "auto-paste unavailable", the copy still landed).
@@ -18,15 +22,28 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
+import 'package:qcopy_app/platform/desktop/win_auto_paste.dart';
+
 /// Auto-paste seam (DIP).
 class AutoPaste {
-  /// Creates the seam. [enabled] defaults to the macOS host — a runtime
-  /// check, so the constructor is intentionally not const.
-  AutoPaste({bool? enabled}) : enabled = enabled ?? Platform.isMacOS;
+  /// Creates the seam. [enabled] defaults to the hosts with a native arm
+  /// (macOS Runner channel, Windows FFI) — a runtime check, so the
+  /// constructor is intentionally not const. [winArm] is injectable for
+  /// tests; production lazily arms it on Windows hosts only.
+  AutoPaste({bool? enabled, WinAutoPaste? winArm})
+      : enabled = enabled ?? (Platform.isMacOS || Platform.isWindows),
+        // The process-wide arm, NOT a fresh instance: the summon site and
+        // the paste site are different AutoPaste objects (window_shell's
+        // own + the app-wide global) and the remembered HWND must cross
+        // them — the macOS channel holds it natively, Windows holds it in
+        // the shared [winAutoPasteArm].
+        _winArm = winArm ?? (Platform.isWindows ? winAutoPasteArm : null);
 
   /// Whether the native arm exists — false makes every call a no-op, so the
   /// panel flow never has to branch on platform.
   final bool enabled;
+
+  final WinAutoPaste? _winArm;
 
   static const MethodChannel _channel =
       MethodChannel('com.qcopy.desktop/auto_paste');
@@ -34,6 +51,8 @@ class AutoPaste {
   /// Records the currently frontmost app (call at strip-staging time).
   Future<void> saveFrontmost() async {
     if (!enabled) return;
+    final win = _winArm;
+    if (win != null) return win.saveFrontmost();
     try {
       await _channel.invokeMethod<void>('saveFrontmost');
     } on Object {
@@ -42,9 +61,10 @@ class AutoPaste {
   }
 
   /// Whether Accessibility (辅助功能) trust is granted — required to post the
-  /// synthetic ⌘V. [enabled] == false → true (no prompt needed off macOS).
+  /// synthetic ⌘V. [enabled] == false → true (no prompt needed off macOS);
+  /// the Windows FFI arm needs no trust grant at all.
   Future<bool> isAccessibilityTrusted() async {
-    if (!enabled) return true;
+    if (!enabled || _winArm != null) return true;
     try {
       return await _channel.invokeMethod<bool>('isAccessibilityTrusted') ??
           true;
@@ -91,10 +111,12 @@ class AutoPaste {
     }
   }
 
-  /// Re-activates the saved app and posts ⌘V (the clipboard already holds the
-  /// picked clip at this point).
+  /// Re-activates the saved app and posts ⌘V / Ctrl+V (the clipboard already
+  /// holds the picked clip at this point).
   Future<void> activateSavedAndPaste() async {
     if (!enabled) return;
+    final win = _winArm;
+    if (win != null) return win.activateSavedAndPaste();
     try {
       await _channel.invokeMethod<void>('activateSavedAndPaste');
     } on Object {
