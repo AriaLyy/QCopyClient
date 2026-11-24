@@ -1,0 +1,15 @@
+# fastforge DMG 布局(drag-to-install)。appdmg 规格,坐标是图标中心相对窗口左上角的点数。
+title: QCopy
+icon-size: 96
+window:
+  position: { x: 200, y: 120 }
+  size: { width: 640, height: 480 }
+contents:
+  - x: 180
+    y: 340
+    type: file
+    path: QCopy.app
+  - x: 460
+    y: 340
+    type: link
+    path: /Applications

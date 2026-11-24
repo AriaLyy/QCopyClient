@@ -1,0 +1,14 @@
+# fastforge Inno Setup 安装包(Windows EXE)。
+# app_id 是 Inno 的稳定安装标识,升级安装必须保持不变。
+app_id: "{7D3A9B52-4C1E-4F8A-9B6D-2E5C8A1F0D47}"
+executable_name: qcopy_app.exe
+display_name: QCopy
+publisher_name: QCopy
+create_desktop_icon: true
+launch_at_startup: false
+install_dir_name: '{autopf}\QCopy'
+setup_icon_file: windows/runner/resources/app_icon.ico
+privileges_required: lowest
+locales:
+  - zh
+  - en

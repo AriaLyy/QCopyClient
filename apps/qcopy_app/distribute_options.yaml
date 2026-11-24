@@ -1,0 +1,2 @@
+# fastforge 输出目录(正式产物随后由 package.sh 改名为 qcopy-<arch>-<ver>.<ext>)
+output: build/fastforge-dist/

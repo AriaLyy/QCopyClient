@@ -25,6 +25,14 @@ apps/qcopy_miniprogram/dist/
 apps/qcopy_app/native/
 native/**/target/
 
+# Android 正式签名(keystore 与口令不入库;见 apps/qcopy_app/README.md「正式包」)
+apps/qcopy_app/android/key.properties
+apps/qcopy_app/android/app/*.jks
+apps/qcopy_app/android/app/*.keystore
+
+# 各端签名证书与口令(自签材料、私钥,勿入库)
+apps/qcopy_app/certs/
+
 # 本地工具与会话产物（不入库；finish-pr.sh 内含 Gitea 令牌，勿提交）
 node_modules/
 .siyuan_tmp/
@@ -33,3 +41,6 @@ finish-pr.sh
 pr*.json
 pr*-body.md
 run-android-out.log
+
+# 七牛 OSS 凭证(勿入库)
+oss.txt

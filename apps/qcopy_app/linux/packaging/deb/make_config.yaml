@@ -1,0 +1,26 @@
+# fastforge Debian 包(deb)。结构对齐 Linux 桌面惯例:
+# bundle → /opt/qcopy_app,/usr/share/applications/qcopy_app.desktop,hicolor 图标。
+display_name: QCopy
+package_name: qcopy
+maintainer:
+  name: QCopy Dev
+  email: dev@qcopy.local
+priority: optional
+section: utils
+# 安装后约 90 MB(bundle 展开,_K 为单位),仅作元数据
+installed_size: 100000
+icon: macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png
+generic_name: Clipboard & File Transfer
+categories:
+  - Utility
+  - Network
+keywords:
+  - clipboard
+  - transfer
+  - qrcode
+startup_notify: true
+dependencies:
+  - libgtk-3-0
+  - libayatana-appindicator3-1
+  - libnotify4
+  - libxkbcommon0
