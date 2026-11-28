@@ -41,7 +41,9 @@ for app in "$BUILD_OUTPUT_DIRECTORY"/*.app; do
   if has_identity; then
     /usr/bin/codesign --force --deep --sign "$identity" "$app"
   else
-    echo "QCopy: 未找到代码签名身份「$identity」,改用 ad-hoc 重签" >&2
+    # ${identity} 必须带花括号:macOS runner 的 POSIX locale 下,$identity」 的
+    # 多字节引号会被并进变量名,set -u 直接 unbound 变量杀掉整个 hook(2026-11-28 CI 实录)
+    echo "QCopy: 未找到代码签名身份「${identity}」,改用 ad-hoc 重签" >&2
     /usr/bin/codesign --force --deep --sign - "$app"
   fi
 done

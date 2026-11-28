@@ -49,8 +49,9 @@
 #
 # 构建前置:packages/qcopy_sync 的 *.g.dart 是 gitignored 生成物,每个构建 job
 # 都要先 dart run build_runner build,否则 qcopy_app 编译失败。Flutter 钉官方
-# stable 3.50.1(注意:本机 ohos 分支自报的 3.41.10 官方并不存在,勿照抄;
-# 升级时以 storage.googleapis.com flutter_infra_release 的 releases JSON 为准)。
+# 3.41.0(对齐本机 ohos 分支的工具链时代):android 模板 Gradle 8.7 + AGP 8.6.1
+# 只被 3.41 的版本检查表接受,3.44+ 要求 Gradle 9.3.1+,升 android 模板后才能升 CI。
+# 注意:本机 ohos 分支自报的 3.41.10 官方并不存在,勿照抄。
 name: release
 
 on:
@@ -86,7 +87,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.1
+          flutter-version: 3.41.0
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -133,7 +134,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.1
+          flutter-version: 3.41.0
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -165,7 +166,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.1
+          flutter-version: 3.41.0
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -197,6 +198,10 @@ jobs:
       - name: Package windows exe (x64)
         env:
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          # runner 的 VS 2026(MSVC 14.5x)对 /await 实验协程硬报 STL1011,而
+          # flutter_local_notifications 插件仍在用;CL 环境变量给全部 cl.exe 注入
+          # 消除宏(插件升级去掉 /await 后可移除)
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: ./package.sh windows
 
       - name: Upload artifacts
@@ -221,7 +226,7 @@ jobs:
       # flutter 工具链按宿主 OS 架构出 arm64 产物;不指定 architecture 会找不到发行包
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.1
+          flutter-version: 3.41.0
           architecture: x64
           cache: true
 
@@ -254,6 +259,8 @@ jobs:
       - name: Package windows exe (arm64)
         env:
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          # 同 build-windows-x64:VS 2026 对 /await 硬报 STL1011,注入消除宏
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: ./package.sh windows
 
       - name: Upload artifacts
@@ -282,7 +289,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.1
+          flutter-version: 3.41.0
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
