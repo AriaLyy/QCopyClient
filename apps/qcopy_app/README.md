@@ -138,8 +138,12 @@ PUBLISH_PROXY=http://127.0.0.1:7890 ./publish.sh
 
 | 触发 | 行为 |
 |------|------|
-| 推 `v*` tag | macOS / iOS / Windows x64 / Windows arm64 / Android 五 job 并行构建 → 产物挂 GitHub Release → 上传 OSS + 落库 |
+| 推 `v*` tag | macOS(双 DMG)/ iOS / Windows x64 / Android 四 job 并行构建 → 产物挂 GitHub Release → 上传 OSS + 落库 |
 | Actions 手动 `workflow_dispatch` | 只构建出产物(勾选 `publish` 输入才发布;不挂 Release) |
+
+> Windows ARM64 构建已撤(2026-11-28):官方无 Windows ARM64 SDK
+> (flutter/flutter#136417),hosted runner 上 x64 SDK 模拟运行产出的是 x64 包,
+> 以 arm64 名义发布会发错包。等官方 SDK 或自托管原生 ARM64 工具链后再恢复。
 
 - tag 去 `v` 前缀必须等于 `pubspec.yaml` 的 `version:`,不一致发布任务失败;
   发布版本号以 pubspec 为准。

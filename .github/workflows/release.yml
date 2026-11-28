@@ -1,6 +1,6 @@
-# release — QCopy 客户端六类产物 CI:构建 → (可选)发布 OSS + 版本落库。
+# release — QCopy 客户端五类产物 CI:构建 → (可选)发布 OSS + 版本落库。
 #
-#   v* tag 推送          → 五端构建(macos/win-x64/win-arm64/android/ios)+ 自动发布
+#   v* tag 推送          → 四 job 构建(macos 双 dmg / win-x64 / android / ios)+ 自动发布
 #                         (产物挂 GitHub Release + 上传七牛 OSS + TaiChi app-versions 落库)
 #   workflow_dispatch     → 只构建出产物(Actions 页手动跑,勾选 publish 才发布;不挂 Release)
 #
@@ -8,7 +8,6 @@
 #   qcopy-macos-arm64-<ver>.dmg        → macos_arm64
 #   qcopy-macos-x64-<ver>.dmg          → macos_x64
 #   qcopy-windows-x64-<ver>-setup.exe  → windows_x64
-#   qcopy-windows-arm64-<ver>-setup.exe→ windows_arm64
 #   qcopy-android-arm64-<ver>.apk      → android_arm64
 #   qcopy-ios-arm64-<ver>.ipa          → ios_arm64(未签名,真机安装需重签/侧载)
 # 版本号取 pubspec.yaml 的 version:(与本地一致);tag 只做触发 + 一致性校验,
@@ -38,10 +37,12 @@
 #   1. macOS 一个 job 同时出 arm64 + x64 两个 DMG:Flutter macOS release 是
 #      universal 包,package.sh 用 ditto --arch 裁剪——与本地打包行为一致,
 #      无需 Intel runner,也不改 package.sh。
-#   2. Windows ARM64 跑在 windows-11-arm hosted runner 上(该 runner 对 public
-#      repo 免费,private repo 需付费计划;不可用时改 runs-on 为自托管标签)。
-#      Flutter 在 ARM64 Windows host 上产出 arm64 包(desktop_arch 自动命名),
-#      需较新的 stable 工具链;该 job 首跑失败先看 Flutter 版本兼容性。
+#   2. Windows ARM64 流程暂撤(2026-11-28 CI 实录):官方无 Windows ARM64 SDK
+#      (flutter/flutter#136417),windows-11-arm runner 上装 x64 SDK 模拟运行,
+#      产物实际是 x64(build\windows\x64 目录 + 链接器 target machine type x64
+#      双重实证)——若按 arm64 标签发布会发错包,故撤下。恢复条件:Flutter
+#      官方出 ARM64 Windows SDK,或自托管原生 ARM64 工具链;jni 插件还需
+#      对应架构的 JDK(jvm.lib 机器类型须与目标一致)。
 #   3. iOS 出未签名 ipa(flutter build ios --no-codesign,见 package.sh 的
 #      build_ios):无 Apple 开发者证书也能出包,真机安装需 AltStore/TrollStore
 #      侧载或自有证书重签;iOS 平台适配尚未完成(lib/platform 的 iOS seam 抛错
@@ -215,63 +216,8 @@ jobs:
           path: apps/qcopy_app/build/dist/qcopy-*
           if-no-files-found: error
 
-  build-windows-arm64:
-    name: Windows exe (arm64)
-    runs-on: windows-11-arm
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: apps/qcopy_app
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-
-      # 官方不发布 Windows ARM64 SDK:在 ARM64 host 上装 AMD64 SDK(x64 模拟运行),
-      # flutter 工具链按宿主 OS 架构出 arm64 产物;不指定 architecture 会找不到发行包。
-      # 版本 3.50.1 的原因同 build-windows-x64(VS 2026 镜像)
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.50.1
-          architecture: x64
-          cache: true
-
-      - name: Generate qcopy_sync code (build_runner)
-        working-directory: packages/qcopy_sync
-        run: |
-          dart pub get
-          dart run build_runner build --delete-conflicting-outputs
-
-      - name: Check Inno Setup (install if missing)
-        run: |
-          if [ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || command -v iscc >/dev/null 2>&1; then
-            echo ">> Inno Setup 已预装"
-          else
-            echo ">> 未找到 Inno Setup,choco 安装..."
-            choco install innosetup -y --no-progress
-          fi
-
-      - name: Restore Windows signing cert (optional)
-        env:
-          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
-        run: |
-          if [ -z "$WINDOWS_PFX_BASE64" ]; then
-            echo "::warning::未配置 WINDOWS_PFX_BASE64 / WINDOWS_PFX_PASSWORD,安装包不做 signtool 签名(SmartScreen 仍会提示未知发布者)"
-            exit 0
-          fi
-          mkdir -p certs/windows
-          echo "$WINDOWS_PFX_BASE64" | base64 -d > certs/windows/qcopy-codesign.pfx
-
-      - name: Package windows exe (arm64)
-        env:
-          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-        run: ./package.sh windows
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist-windows-arm64
-          path: apps/qcopy_app/build/dist/qcopy-*
-          if-no-files-found: error
+  # build-windows-arm64 已撤:官方无 Windows ARM64 SDK,windows-11-arm 上 x64 SDK
+  # 模拟运行产出的是 x64 包(会以 arm64 名义发错包),恢复条件见文件头说明 2。
 
   build-android:
     name: Android apk (arm64)
@@ -338,7 +284,6 @@ jobs:
       - build-macos
       - build-ios
       - build-windows-x64
-      - build-windows-arm64
       - build-android
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish == true
     runs-on: ubuntu-latest

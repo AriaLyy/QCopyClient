@@ -1,6 +1,9 @@
 # fastforge Inno Setup 安装包(Windows EXE)。
 # app_id 是 Inno 的稳定安装标识,升级安装必须保持不变。
-app_id: "{7D3A9B52-4C1E-4F8A-9B6D-2E5C8A1F0D47}"
+# 双花括号:fastforge 0.6.x 的 ISS 模板 AppId={{APP_ID}} 对值原样插值,单花括号
+# 会生成 AppId={GUID},Inno 把 {GUID} 当未知常量直接编译失败(2026-11-28 CI 实录;
+# 本地手工补的双括号同理)。双括号渲染出 AppId={{GUID}},Inno 的 {{ 即字面 {。
+app_id: "{{7D3A9B52-4C1E-4F8A-9B6D-2E5C8A1F0D47}}"
 executable_name: qcopy_app.exe
 display_name: QCopy
 publisher_name: QCopy
