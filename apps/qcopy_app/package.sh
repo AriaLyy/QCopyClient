@@ -5,9 +5,9 @@
 #   ./package.sh [targets...] [选项]        # macOS / Linux / Git Bash
 #   package.cmd [targets...] [选项]         # Windows cmd / PowerShell 转发入口
 #
-#   targets: macos | windows | linux | android | all
-#            省略 = 当前主机的桌面端; all = 当前主机桌面端 + android
-#            (macOS/Windows/Linux 包只能在对应宿主上构建;Android 不限宿主)
+#   targets: macos | windows | linux | android | ios | all
+#            省略 = 当前主机的桌面端; all = 当前主机桌面端 + ios(仅 macOS 宿主)+ android
+#            (macOS/Windows/Linux 包只能在对应宿主上构建;iOS 需 macOS(Xcode);Android 不限宿主)
 #
 # 选项:
 #   --aab           Android 额外产出上架用 .aab(默认只出 .apk)
@@ -21,12 +21,14 @@
 #   qcopy-windows-x64-<ver>-setup.exe fastforge exe(Inno Setup)+ signtool 签名
 #   qcopy-linux-amd64-<ver>.deb       fastforge deb + debsigs 签名
 #   qcopy-android-arm64-<ver>.apk     arm64-only APK,正式 keystore 签名
+#   qcopy-ios-arm64-<ver>.ipa         未签名 ipa(flutter build ios --no-codesign,
+#                                     真机安装需 AltStore/TrollStore 或自有证书重签)
 #   版本取自 pubspec.yaml 的 version:(x.y.z+build),发布前先改 pubspec。
 #   SHA256SUMS 必出;certs/linux/gnupg 存在时另出 SHA256SUMS.asc 与公钥。
 #
 # 依赖: flutter + fastforge(缺失时自动 dart pub global activate);
 #       macOS 需 appdmg(npm i -g appdmg);Windows 需 Inno Setup 6.3+;
-#       Linux 需 dpkg-deb(debsigs 可选,用于 deb 签名)。
+#       Linux 需 dpkg-deb(debsigs 可选,用于 deb 签名);iOS 需 macOS 主机 + Xcode。
 set -euo pipefail
 
 # 经 package.cmd 转发时 PATH 可能是裸 Windows PATH,coreutils 会解析到
@@ -57,7 +59,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || die "--out 缺参数"
       OUT_DIR="$2"; shift ;;
     -h|--help) usage 0 ;;
-    macos|windows|linux|android|all) TARGETS="$TARGETS $1" ;;
+    macos|windows|linux|android|ios|all) TARGETS="$TARGETS $1" ;;
     *) echo "错误: 未知参数: $1" >&2; usage 1 ;;
   esac
   shift
@@ -76,14 +78,21 @@ esac
 
 [ -n "${TARGETS// /}" ] || TARGETS="$HOST"
 case " $TARGETS " in
-  *" all "*) TARGETS="$HOST android" ;;
+  *" all "*)
+    TARGETS="$HOST android"
+    [ "$HOST" = macos ] && TARGETS="$HOST ios android"
+    ;;
 esac
 DEDUP=""
 for t in $TARGETS; do
   case " $DEDUP " in *" $t "*) continue ;; esac
   DEDUP="$DEDUP $t"
-  if [ "$t" != android ] && [ "$t" != "$HOST" ]; then
-    die "$t 包只能在 $t 主机上构建(当前宿主: $HOST);Android 包不限宿主。"
+  if [ "$t" != android ]; then
+    if [ "$t" = ios ]; then
+      [ "$HOST" = macos ] || die "ios 包只能在 macOS 主机上构建(需 Xcode;当前宿主: $HOST);Android 包不限宿主。"
+    elif [ "$t" != "$HOST" ]; then
+      die "$t 包只能在 $t 主机上构建(当前宿主: $HOST);Android 包不限宿主。"
+    fi
   fi
 done
 TARGETS="$DEDUP"
@@ -271,6 +280,27 @@ build_macos() {
   rm -rf "$snap"
 }
 
+# ---- iOS:未签名 ipa(flutter build ios --no-codesign) ----
+
+# 不走 fastforge:flutter build ipa 的导出阶段强制代码签名,无 Apple 证书时必败;
+# 未签名路径直接 --no-codesign 构建后手工压 Payload。产物不可直接对外分发,
+# 真机安装需 AltStore/TrollStore 侧载或自有证书重签(要正式签名时再加 Secrets 材料)。
+build_ios() {
+  local src out tmp
+  echo ">> iOS ipa (flutter build ios, 未签名)"
+  "$FLUTTER_BIN" build ios --release --no-codesign
+  src="build/ios/iphoneos/Runner.app"
+  [ -d "$src" ] || die "未产出 Runner.app(看上方 flutter 输出)"
+  tmp="$FF_OUT/ios-ipa"
+  rm -rf "$tmp"
+  mkdir -p "$tmp/Payload"
+  cp -R "$src" "$tmp/Payload/"
+  out="$OUT_DIR/qcopy-ios-arm64-$VERSION_NAME.ipa"
+  (cd "$tmp" && zip -qry "$out" Payload)
+  rm -rf "$tmp"
+  record "$out"
+}
+
 # ---- Windows:fastforge exe(Inno Setup)+ signtool ----
 
 find_iscc() {
@@ -450,6 +480,7 @@ build_android() {
 for t in $TARGETS; do
   case "$t" in
     macos)   build_macos ;;
+    ios)     build_ios ;;
     windows) build_windows ;;
     linux)   build_linux ;;
     android) build_android ;;

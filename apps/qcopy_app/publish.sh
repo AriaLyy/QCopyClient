@@ -7,7 +7,7 @@
 #   省略产物 = build/dist 下全部 qcopy-* 正式包;传目录则扫该目录。
 #
 # 选项:
-#   --only <macos|windows|linux|android>  只发布指定平台
+#   --only <macos|windows|linux|android|ios>  只发布指定平台
 #   --arch <arch>                         覆盖落库 arch(仅单产物时推荐)
 #   --app-id <id>                         覆盖 PORTAL_APP_ID
 #   --api <base>                          落库 API(默认 https://oecho-api.dddo.top)
@@ -28,8 +28,10 @@
 # 约定(arch 只允许字母/数字/下划线,且必须与门户查询的 arch 一致):
 #   OSS key: pkg/QCopy/qcopy-<platform>-<arch>-<version>.<ext>
 #   落库:    POST /api/v1/app-versions  {version, arch, ossUrl}
-#   arch:    macos_arm64 / macos_x64 / windows_x64 / linux_amd64 / android_arm64
-#            (可用 MACOS_ARCH / WINDOWS_ARCH / LINUX_ARCH / ANDROID_ARCH 覆盖)
+#   arch:    macos_arm64 / macos_x64 / windows_x64 / windows_arm64 / linux_amd64 /
+#            android_arm64 / ios_arm64
+#            (可用 MACOS_ARCH / WINDOWS_ARCH / LINUX_ARCH / ANDROID_ARCH /
+#            IOS_ARCH 覆盖)
 set -euo pipefail
 
 export PATH="/usr/bin:/bin:$PATH"
@@ -54,6 +56,7 @@ MACOS_ARCH="${MACOS_ARCH:-macos_arm64}"
 WINDOWS_ARCH="${WINDOWS_ARCH:-windows_x64}"
 LINUX_ARCH="${LINUX_ARCH:-linux_amd64}"
 ANDROID_ARCH="${ANDROID_ARCH:-android_arm64}"
+IOS_ARCH="${IOS_ARCH:-ios_arm64}"
 
 ONLY=""
 ARCH_OVERRIDE=""
@@ -112,7 +115,8 @@ for input in $INPUTS; do
   if [ -d "$input" ]; then
     found="$(find "$input" -maxdepth 1 -type f \
       \( -name 'qcopy-*.dmg' -o -name 'qcopy-*-setup.exe' \
-         -o -name 'qcopy-*.deb' -o -name 'qcopy-*.apk' \) | sort)"
+         -o -name 'qcopy-*.deb' -o -name 'qcopy-*.apk' \
+         -o -name 'qcopy-*.ipa' \) | sort)"
     [ -n "$found" ] || die "目录下没有可发布的产物: $input"
     FILES="$FILES $(printf '%s' "$found" | tr '\n' ' ')"
   elif [ -f "$input" ]; then
@@ -128,6 +132,7 @@ detect_platform() {
     *-windows-*-setup.exe|*-windows-*.exe) echo windows ;;
     *-linux-*.deb)                echo linux ;;
     *-android-*.apk)              echo android ;;
+    *-ios-*.ipa)                  echo ios ;;
     *) return 1 ;;
   esac
 }
@@ -146,6 +151,7 @@ arch_for() {
                *-android-universal-*) echo android_universal ;;
                *) echo "$ANDROID_ARCH" ;;
              esac ;;
+    ios)     echo "$IOS_ARCH" ;;
   esac
 }
 

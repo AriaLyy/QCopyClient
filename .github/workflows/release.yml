@@ -1,0 +1,425 @@
+# release — QCopy 客户端六类产物 CI:构建 → (可选)发布 OSS + 版本落库。
+#
+#   v* tag 推送          → 五端构建(macos/win-x64/win-arm64/android/ios)+ 自动发布
+#                         (产物挂 GitHub Release + 上传七牛 OSS + TaiChi app-versions 落库)
+#   workflow_dispatch     → 只构建出产物(Actions 页手动跑,勾选 publish 才发布;不挂 Release)
+#
+# 产物与落库 arch(命名/识别完全复用本地脚本,见 apps/qcopy_app/package.sh、publish.sh):
+#   qcopy-macos-arm64-<ver>.dmg        → macos_arm64
+#   qcopy-macos-x64-<ver>.dmg          → macos_x64
+#   qcopy-windows-x64-<ver>-setup.exe  → windows_x64
+#   qcopy-windows-arm64-<ver>-setup.exe→ windows_arm64
+#   qcopy-android-arm64-<ver>.apk      → android_arm64
+#   qcopy-ios-arm64-<ver>.ipa          → ios_arm64(未签名,真机安装需重签/侧载)
+# 版本号取 pubspec.yaml 的 version:(与本地一致);tag 只做触发 + 一致性校验,
+# tag 去 v 前缀必须等于 pubspec 版本,不一致 publish 任务响亮失败。
+#
+# 流程对齐 LnZip 的 Gitea fnos.yml(oss/register 任务):构建并行、发布单点,
+# 密钥全部走仓库 Secrets(Settings → Secrets and variables → Actions):
+#
+# tag 发布时产物同时挂到同 tag 的 GitHub Release:Release 不存在则创建,同名资产
+# --clobber 覆盖重传,重跑幂等;附带合并重算的 SHA256SUMS(各 job 只产部分校验和)。
+#
+#   OSS_AK / OSS_SK                     七牛 AK/SK(publish.sh 同名环境变量直接消费)
+#   PORTAL_APP_ID / PORTAL_APP_SECRET   TaiChi 落库(X-App-Id / X-App-Secret)
+#   ── 以上四个为发布必需:缺失时 publish 任务 ::error:: 点名,不发布 ──
+#
+#   ANDROID_KEYSTORE_BASE64             Android keystore(.jks)的 Base64
+#   ANDROID_STORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
+#                                       写入 android/key.properties 供 Gradle 签名
+#   WINDOWS_PFX_BASE64                  Windows 自签证书(.pfx)的 Base64
+#   WINDOWS_PFX_PASSWORD                signtool 口令
+#   MACOS_KEYCHAIN_BASE64               macOS 自签钥匙串(.keychain-db)的 Base64
+#   MACOS_KEYCHAIN_PASSWORD             钥匙串解锁口令
+#   ── 签名材料可选:未配置时响亮警告并按 package.sh 现有降级逻辑继续
+#      (Android debug 签名不可对外分发 / macOS ad-hoc / Windows 不签)──
+#
+# 两个平台特有说明:
+#   1. macOS 一个 job 同时出 arm64 + x64 两个 DMG:Flutter macOS release 是
+#      universal 包,package.sh 用 ditto --arch 裁剪——与本地打包行为一致,
+#      无需 Intel runner,也不改 package.sh。
+#   2. Windows ARM64 跑在 windows-11-arm hosted runner 上(该 runner 对 public
+#      repo 免费,private repo 需付费计划;不可用时改 runs-on 为自托管标签)。
+#      Flutter 在 ARM64 Windows host 上产出 arm64 包(desktop_arch 自动命名),
+#      需较新的 stable 工具链;该 job 首跑失败先看 Flutter 版本兼容性。
+#   3. iOS 出未签名 ipa(flutter build ios --no-codesign,见 package.sh 的
+#      build_ios):无 Apple 开发者证书也能出包,真机安装需 AltStore/TrollStore
+#      侧载或自有证书重签;iOS 平台适配尚未完成(lib/platform 的 iOS seam 抛错
+#      降级,不崩溃),产物目前用于流水线验证与测试。
+#
+# 构建前置:packages/qcopy_sync 的 *.g.dart 是 gitignored 生成物,每个构建 job
+# 都要先 dart run build_runner build,否则 qcopy_app 编译失败。Flutter 钉
+# 3.41.10(生成 ios/ 模板的本机版本,SPM 模式模板;官方无此版本时改回
+# channel: stable 并回验模板兼容)。
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '构建后执行发布(上传 OSS + 落库)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---- 构建矩阵:四端并行;产物命名交给 package.sh,与本地打包完全一致 ----
+
+  build-macos:
+    name: macOS dmg (arm64 + x64)
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/qcopy_app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.10
+          cache: true
+
+      - name: Generate qcopy_sync code (build_runner)
+        working-directory: packages/qcopy_sync
+        run: |
+          dart pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Install appdmg (dmg 打包依赖)
+        run: npm install -g appdmg
+
+      - name: Restore macOS keychain (optional)
+        env:
+          MACOS_KEYCHAIN_BASE64: ${{ secrets.MACOS_KEYCHAIN_BASE64 }}
+        run: |
+          if [ -z "$MACOS_KEYCHAIN_BASE64" ]; then
+            echo "::warning::未配置 MACOS_KEYCHAIN_BASE64 / MACOS_KEYCHAIN_PASSWORD,DMG 用 ad-hoc 签名(Gatekeeper 仍会拦截,右键打开)"
+            exit 0
+          fi
+          mkdir -p certs/macos
+          echo "$MACOS_KEYCHAIN_BASE64" | base64 -d > certs/macos/qcopy-codesign.keychain-db
+
+      - name: Package macos dmg
+        env:
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+        run: ./package.sh macos
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: apps/qcopy_app/build/dist/qcopy-*
+          if-no-files-found: error
+
+  build-ios:
+    name: iOS ipa (arm64, unsigned)
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/qcopy_app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.10
+          cache: true
+
+      - name: Generate qcopy_sync code (build_runner)
+        working-directory: packages/qcopy_sync
+        run: |
+          dart pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Package ios ipa (unsigned)
+        run: ./package.sh ios
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-ios
+          path: apps/qcopy_app/build/dist/qcopy-*
+          if-no-files-found: error
+
+  build-windows-x64:
+    name: Windows exe (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/qcopy_app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.10
+          cache: true
+
+      - name: Generate qcopy_sync code (build_runner)
+        working-directory: packages/qcopy_sync
+        run: |
+          dart pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Check Inno Setup (install if missing)
+        run: |
+          if [ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || command -v iscc >/dev/null 2>&1; then
+            echo ">> Inno Setup 已预装"
+          else
+            echo ">> 未找到 Inno Setup,choco 安装..."
+            choco install innosetup -y --no-progress
+          fi
+
+      - name: Restore Windows signing cert (optional)
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+        run: |
+          if [ -z "$WINDOWS_PFX_BASE64" ]; then
+            echo "::warning::未配置 WINDOWS_PFX_BASE64 / WINDOWS_PFX_PASSWORD,安装包不做 signtool 签名(SmartScreen 仍会提示未知发布者)"
+            exit 0
+          fi
+          mkdir -p certs/windows
+          echo "$WINDOWS_PFX_BASE64" | base64 -d > certs/windows/qcopy-codesign.pfx
+
+      - name: Package windows exe (x64)
+        env:
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: ./package.sh windows
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-x64
+          path: apps/qcopy_app/build/dist/qcopy-*
+          if-no-files-found: error
+
+  build-windows-arm64:
+    name: Windows exe (arm64)
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/qcopy_app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.10
+          cache: true
+
+      - name: Generate qcopy_sync code (build_runner)
+        working-directory: packages/qcopy_sync
+        run: |
+          dart pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Check Inno Setup (install if missing)
+        run: |
+          if [ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || command -v iscc >/dev/null 2>&1; then
+            echo ">> Inno Setup 已预装"
+          else
+            echo ">> 未找到 Inno Setup,choco 安装..."
+            choco install innosetup -y --no-progress
+          fi
+
+      - name: Restore Windows signing cert (optional)
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+        run: |
+          if [ -z "$WINDOWS_PFX_BASE64" ]; then
+            echo "::warning::未配置 WINDOWS_PFX_BASE64 / WINDOWS_PFX_PASSWORD,安装包不做 signtool 签名(SmartScreen 仍会提示未知发布者)"
+            exit 0
+          fi
+          mkdir -p certs/windows
+          echo "$WINDOWS_PFX_BASE64" | base64 -d > certs/windows/qcopy-codesign.pfx
+
+      - name: Package windows exe (arm64)
+        env:
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: ./package.sh windows
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-arm64
+          path: apps/qcopy_app/build/dist/qcopy-*
+          if-no-files-found: error
+
+  build-android:
+    name: Android apk (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/qcopy_app
+    steps:
+      - uses: actions/checkout@v4
+
+      # Gradle 拒绝 Java 25,README 要求 JDK 17~21;钉 17 最稳
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.10
+          cache: true
+
+      - name: Generate qcopy_sync code (build_runner)
+        working-directory: packages/qcopy_sync
+        run: |
+          dart pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Restore Android keystore (optional)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::未配置 Android 签名 Secrets(ANDROID_KEYSTORE_BASE64 / ANDROID_STORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD),APK 回退 debug 签名,不能对外正式分发"
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/qcopy-release.jks
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_STORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          storeFile=qcopy-release.jks
+          EOF
+
+      - name: Package android apk (arm64)
+        run: ./package.sh android
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: apps/qcopy_app/build/dist/qcopy-*
+          if-no-files-found: error
+
+  # ---- 发布:汇总四端产物,上传七牛 OSS + TaiChi 落库(复用 publish.sh,零重写) ----
+
+  publish:
+    name: Publish (OSS + register)
+    needs:
+      - build-macos
+      - build-ios
+      - build-windows-x64
+      - build-windows-arm64
+      - build-android
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 建/传 GitHub Release 需要 write;workflow 级保持 contents: read,最小权限
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify tag matches pubspec version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PUBSPEC_VERSION="$(sed -n 's/^version:[[:space:]]*//p' apps/qcopy_app/pubspec.yaml \
+            | head -1 | tr -d "'\"[:space:]" | cut -d+ -f1)"
+          if [ "$TAG_VERSION" != "$PUBSPEC_VERSION" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 pubspec.yaml version ${PUBSPEC_VERSION} 不一致——改 pubspec 或重打 tag 后重推(发布版本以 pubspec 为准)"
+            exit 1
+          fi
+          echo ">> tag 与 pubspec 版本一致: $TAG_VERSION"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: apps/qcopy_app/dist
+
+      - name: List artifacts
+        run: ls -la apps/qcopy_app/dist
+
+      # 各构建 job 只产自己那部分的 SHA256SUMS(未上传);这里对合并后的产物重算全量校验和
+      - name: Generate SHA256SUMS
+        run: |
+          cd apps/qcopy_app/dist
+          sha256sum qcopy-* > SHA256SUMS
+          cat SHA256SUMS
+
+      # 产物挂同 tag 的 GitHub Release(对齐 Gitea fnos.yml 的幂等语义):
+      # Release 不存在则创建(--verify-tag 防假 tag),同名资产 --clobber 覆盖重传。
+      # 放在 OSS/落库之前——即使发布密钥出问题,tag 上也已有完整产物可手动分发;
+      # publish.sh 上传同 key 覆盖、落库同键幂等,失败重跑安全。
+      - name: Attach artifacts to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          DIST="apps/qcopy_app/dist"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --generate-notes \
+              --title "QCopy ${TAG#v}"
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$DIST"/qcopy-* "$DIST"/SHA256SUMS
+          echo ">> 已挂到 Release $TAG:"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name'
+
+      - name: Check secrets
+        env:
+          OSS_AK: ${{ secrets.OSS_AK }}
+          OSS_SK: ${{ secrets.OSS_SK }}
+          PORTAL_APP_ID: ${{ secrets.PORTAL_APP_ID }}
+          PORTAL_APP_SECRET: ${{ secrets.PORTAL_APP_SECRET }}
+        run: |
+          set -euo pipefail
+          MISSING=""
+          for name in OSS_AK OSS_SK PORTAL_APP_ID PORTAL_APP_SECRET; do
+            [ -n "${!name}" ] || MISSING="$MISSING $name"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::仓库 Secrets 缺:$MISSING(Settings → Secrets and variables → Actions 补配后重跑本任务)"
+            exit 1
+          fi
+          # 凭证形状检查(只报形状不回显,对齐 Gitea fnos.yml):UI 粘贴常带进首尾空白
+          for name in OSS_AK OSS_SK PORTAL_APP_ID PORTAL_APP_SECRET; do
+            v="${!name}"
+            ws=none
+            case "$v" in
+              *[[:space:]]*) ws="含空白/换行(疑似粘贴带尾巴,重录该 Secret)" ;;
+            esac
+            echo "credential shape: $name len=${#v} whitespace=$ws"
+          done
+
+      - name: Upload to OSS & register versions
+        env:
+          OSS_AK: ${{ secrets.OSS_AK }}
+          OSS_SK: ${{ secrets.OSS_SK }}
+          PORTAL_APP_ID: ${{ secrets.PORTAL_APP_ID }}
+          PORTAL_APP_SECRET: ${{ secrets.PORTAL_APP_SECRET }}
+        run: |
+          # publish.sh 自己会 cd 到 apps/qcopy_app,产物目录必须传绝对路径
+          ./apps/qcopy_app/publish.sh "$GITHUB_WORKSPACE/apps/qcopy_app/dist"

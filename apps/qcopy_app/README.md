@@ -1,6 +1,7 @@
 # qcopy_app
 
-QCopy 统一 Flutter 客户端——**一套代码,多平台**(Windows / macOS / Android)。
+QCopy 统一 Flutter 客户端——**一套代码,多平台**(Windows / macOS / Android /
+iOS 构建链;iOS 平台适配未完成,lib/platform 的 iOS seam 抛错降级、不崩溃)。
 
 ## 结构(Flutter 标准单工程)
 
@@ -29,6 +30,7 @@ lib/
 | Windows | `flutter build windows` | |
 | Android | `flutter build apk` | **需 JDK 17~21**(Gradle 拒绝 Java 25;`-Dorg.gradle.java.home=<jdk>` 或 JAVA_HOME) |
 | macOS | `flutter build macos` | |
+| iOS | `flutter build ios` | 需 macOS 主机 + Xcode;本仓库正式出包走 `package.sh ios`(未签名 ipa) |
 | Linux | `flutter build linux` | 需 Linux 主机 + GTK 开发包(clang / cmake / ninja-build / libgtk-3-dev);产物 `build/linux/<arch>/release/bundle` |
 
 ## 启动脚本
@@ -63,16 +65,17 @@ Distributor);脚本找不到 CLI 时自动 `dart pub global activate fastforge 0
 | Windows | `qcopy-windows-x64-<ver>-setup.exe` | fastforge exe(Inno Setup)→ signtool 自签 |
 | Linux | `qcopy-linux-amd64-<ver>.deb` | fastforge deb(`/opt/qcopy_app` + 桌面入口/图标)→ debsigs |
 | Android | `qcopy-android-arm64-<ver>.apk` | arm64-only APK(`--target-platform android-arm64` + `ndk.abiFilters`)→ 正式 keystore;`--aab` 另出 `.aab` |
+| iOS | `qcopy-ios-arm64-<ver>.ipa` | **未签名**:`flutter build ios --no-codesign` + Payload zip(不走 fastforge——`flutter build ipa` 导出强制签名);真机安装需 AltStore/TrollStore 侧载或自有证书重签 |
 
-- targets 省略 = 当前宿主的桌面端;`all` = 当前宿主桌面端 + Android。桌面包
-  只能在对应宿主构建(Windows 在 Windows、macOS 在 Mac、Linux 在 Linux),
-  Android 不限宿主。
+- targets 省略 = 当前宿主的桌面端;`all` = 当前宿主桌面端 + iOS(仅 macOS 宿主)+
+  Android。桌面包只能在对应宿主构建(Windows 在 Windows、macOS 在 Mac、
+  Linux 在 Linux),Android 不限宿主,iOS 需 macOS(Xcode)。
 - 版本号取自 `pubspec.yaml` 的 `version:`(`x.y.z+build`),发布前先改 pubspec;
   同目录生成 `SHA256SUMS`,存在 GPG 密钥时另出 `SHA256SUMS.asc` 与
   `qcopy-signing-key.asc`。
-- 构建机依赖:macOS 装 `npm i -g appdmg`;Windows 装 Inno Setup 6.3+;
-  Linux 装 `dpkg-dev`(`debsigs` 可选,用于 deb 签名)。flutter 查找顺序:
-  `FLUTTER` 环境变量 → PATH → `~/fvm/default/bin/flutter`。
+- 构建机依赖:macOS 装 `npm i -g appdmg`(iOS 另需 Xcode);Windows 装
+  Inno Setup 6.3+;Linux 装 `dpkg-dev`(`debsigs` 可选,用于 deb 签名)。
+  flutter 查找顺序:`FLUTTER` 环境变量 → PATH → `~/fvm/default/bin/flutter`。
 - 打好的包用 `./publish.sh` 上传 OSS 并落库(见下节)。
 
 ### 签名材料(`certs/`,已 gitignore)
@@ -121,12 +124,46 @@ PUBLISH_PROXY=http://127.0.0.1:7890 ./publish.sh
 - 产物 → OSS key:`pkg/QCopy/qcopy-<platform>-<arch>-<version>.<ext>`,公网即
   `https://oecho-assets-pub.dddo.top/pkg/QCopy/…`;上传后自动 HEAD 校验。
 - 落库 arch(只能字母/数字/下划线,且必须与门户查询一致):`macos_arm64` /
-  `macos_x64` / `windows_x64` / `linux_amd64` / `android_arm64`;可用 `MACOS_ARCH`
-  等环境变量覆盖。
+  `macos_x64` / `windows_x64` / `windows_arm64` / `linux_amd64` / `android_arm64` /
+  `ios_arm64`;可用 `MACOS_ARCH` 等环境变量覆盖。
 - 落库体 `{version, arch, ossUrl}`,同 (app, version, arch) 覆盖,重跑幂等;
   支持 `--only <platform>` / `--skip-upload` / `--skip-register` / `--dry-run`。
 - `publish-macos.sh` 保留为旧入口(`.app` 压 zip 上传);新流程统一用
   `publish.sh`。
+
+## GitHub CI(五端产物构建 + 发布)
+
+`.github/workflows/release.yml` 与本地打包共用同一套 `package.sh` /
+`publish.sh`,产物与落库行为完全一致:
+
+| 触发 | 行为 |
+|------|------|
+| 推 `v*` tag | macOS / iOS / Windows x64 / Windows arm64 / Android 五 job 并行构建 → 产物挂 GitHub Release → 上传 OSS + 落库 |
+| Actions 手动 `workflow_dispatch` | 只构建出产物(勾选 `publish` 输入才发布;不挂 Release) |
+
+- tag 去 `v` 前缀必须等于 `pubspec.yaml` 的 `version:`,不一致发布任务失败;
+  发布版本号以 pubspec 为准。
+- tag 发布时产物同时挂到同 tag 的 GitHub Release(含合并重算的 SHA256SUMS;
+  同名资产覆盖重传,重跑幂等)。挂 Release 在 OSS/落库之前——发布密钥出问题时
+  tag 上也已有完整产物可手动分发。
+- iOS 产物为**未签名 ipa**(仓库无 Apple 开发者证书;真机安装需 AltStore/
+  TrollStore 侧载或自有证书重签),且 iOS 平台适配尚未完成(seam 降级),
+  产物用于流水线验证与测试;CI 的 Flutter 钉 3.41.10(生成 ios/ 模板的版本)。
+- macOS 单 job 出 arm64 + x64 两个 DMG(Flutter universal 包 `ditto` 裁剪,
+  同本地);Windows ARM64 跑在 `windows-11-arm` runner(public repo 免费,
+  private repo 需付费计划)。
+- `packages/qcopy_sync` 的 `*.g.dart` 是 gitignored 生成物,CI 每个构建 job
+  先跑 `dart run build_runner build`。
+
+仓库 Secrets(`Settings → Secrets and variables → Actions`):
+
+| Secret | 用途 |
+|--------|------|
+| `OSS_AK` / `OSS_SK` | 七牛上传(发布必需,缺失时 publish 任务报错点名) |
+| `PORTAL_APP_ID` / `PORTAL_APP_SECRET` | TaiChi 落库(发布必需) |
+| `ANDROID_KEYSTORE_BASE64` + `ANDROID_STORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | Android 正式签名;缺则 debug 签名并警告 |
+| `WINDOWS_PFX_BASE64` / `WINDOWS_PFX_PASSWORD` | Windows 安装包签名;缺则不签 |
+| `MACOS_KEYCHAIN_BASE64` / `MACOS_KEYCHAIN_PASSWORD` | macOS 自签钥匙串;缺则 ad-hoc |
 
 ## 平台能力
 
