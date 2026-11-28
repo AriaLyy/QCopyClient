@@ -423,3 +423,4 @@ jobs:
         run: |
           # publish.sh 自己会 cd 到 apps/qcopy_app,产物目录必须传绝对路径
           ./apps/qcopy_app/publish.sh "$GITHUB_WORKSPACE/apps/qcopy_app/dist"
+# (工作流登记探针:新仓库首推可能错过 Actions 索引,变更本文件触发登记)
