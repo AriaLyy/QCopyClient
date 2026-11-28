@@ -48,9 +48,9 @@
 #      降级,不崩溃),产物目前用于流水线验证与测试。
 #
 # 构建前置:packages/qcopy_sync 的 *.g.dart 是 gitignored 生成物,每个构建 job
-# 都要先 dart run build_runner build,否则 qcopy_app 编译失败。Flutter 钉
-# 3.41.10(生成 ios/ 模板的本机版本,SPM 模式模板;官方无此版本时改回
-# channel: stable 并回验模板兼容)。
+# 都要先 dart run build_runner build,否则 qcopy_app 编译失败。Flutter 钉官方
+# stable 3.50.1(注意:本机 ohos 分支自报的 3.41.10 官方并不存在,勿照抄;
+# 升级时以 storage.googleapis.com flutter_infra_release 的 releases JSON 为准)。
 name: release
 
 on:
@@ -86,7 +86,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.10
+          flutter-version: 3.50.1
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -133,7 +133,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.10
+          flutter-version: 3.50.1
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -165,7 +165,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.10
+          flutter-version: 3.50.1
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -217,9 +217,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 官方不发布 Windows ARM64 SDK:在 ARM64 host 上装 AMD64 SDK(x64 模拟运行),
+      # flutter 工具链按宿主 OS 架构出 arm64 产物;不指定 architecture 会找不到发行包
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.10
+          flutter-version: 3.50.1
+          architecture: x64
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -279,7 +282,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.10
+          flutter-version: 3.50.1
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
