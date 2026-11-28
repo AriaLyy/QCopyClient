@@ -48,9 +48,14 @@
 #      降级,不崩溃),产物目前用于流水线验证与测试。
 #
 # 构建前置:packages/qcopy_sync 的 *.g.dart 是 gitignored 生成物,每个构建 job
-# 都要先 dart run build_runner build,否则 qcopy_app 编译失败。Flutter 钉官方
-# 3.41.0(对齐本机 ohos 分支的工具链时代):android 模板 Gradle 8.7 + AGP 8.6.1
-# 只被 3.41 的版本检查表接受,3.44+ 要求 Gradle 9.3.1+,升 android 模板后才能升 CI。
+# 都要先 dart run build_runner build,否则 qcopy_app 编译失败。
+#
+# Flutter 版本是按平台钉的分档(2026-11-28 CI 实录,升模板后统一):
+#   android/mac/ios → 3.41.0:android 模板 Gradle 8.7 + AGP 8.6.1 只被 3.41 的
+#     版本检查表接受(agpMax 8.6.99 → minRequiredGradle 8.7),3.44+ 强制 Gradle
+#     9.3.1+;SPM-only 的 receive_sharing_intent 已钉回 1.8.1(见 app pubspec),
+#     插件走 Podfile 回退,不再需要 SPM。
+#   windows → 3.50.1:runner 镜像只剩 VS 2026,3.41.0 的 CMake 探测找不到编译器。
 # 注意:本机 ohos 分支自报的 3.41.10 官方并不存在,勿照抄。
 name: release
 
@@ -164,9 +169,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # windows 与其他平台版本不同:runner 镜像只有 VS 2026,3.41.0 认不出
+      # (CMake 找不到编译器),3.50.1 才支持;android/mac/ios 钉 3.41.0 的原因
+      # 见文件头注释
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.0
+          flutter-version: 3.50.1
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
@@ -223,10 +231,11 @@ jobs:
       - uses: actions/checkout@v4
 
       # 官方不发布 Windows ARM64 SDK:在 ARM64 host 上装 AMD64 SDK(x64 模拟运行),
-      # flutter 工具链按宿主 OS 架构出 arm64 产物;不指定 architecture 会找不到发行包
+      # flutter 工具链按宿主 OS 架构出 arm64 产物;不指定 architecture 会找不到发行包。
+      # 版本 3.50.1 的原因同 build-windows-x64(VS 2026 镜像)
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.41.0
+          flutter-version: 3.50.1
           architecture: x64
           cache: true
 
