@@ -206,10 +206,6 @@ jobs:
       - name: Package windows exe (x64)
         env:
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          # runner 的 VS 2026(MSVC 14.5x)对 /await 实验协程硬报 STL1011,而
-          # flutter_local_notifications 插件仍在用;CL 环境变量给全部 cl.exe 注入
-          # 消除宏(插件升级去掉 /await 后可移除)
-          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: ./package.sh windows
 
       - name: Upload artifacts
@@ -268,8 +264,6 @@ jobs:
       - name: Package windows exe (arm64)
         env:
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          # 同 build-windows-x64:VS 2026 对 /await 硬报 STL1011,注入消除宏
-          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: ./package.sh windows
 
       - name: Upload artifacts

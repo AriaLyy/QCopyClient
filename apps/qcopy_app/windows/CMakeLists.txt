@@ -32,6 +32,13 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# VS 2026(MSVC 14.5x)对 experimental/coroutine(/await)硬报 STL1011,而
+# flutter_local_notifications_windows 插件仍在用;add_compile_definitions 会
+# 被下方 add_subdirectory/include 的插件子目录继承(2026-11-28 CI 实录;曾试过
+# CL 环境变量注入,但 CL 会破坏 CMake 的编译器探测,勿用)。插件升级去掉
+# /await 后可移除本行。
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
