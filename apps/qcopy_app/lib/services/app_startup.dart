@@ -163,7 +163,7 @@ class AppStartupCoordinator {
       // for this run by dialing the REST port once, the same path the
       // gateway transport uses. The self-heal persists the IP separately.
       if (rest != null && InternetAddress.tryParse(rest.host) == null) {
-        rest = await _resolveRestHostByDial(rest);
+        rest = await resolveRestHostByDial(rest);
       }
       return AppStartupResult.paired(
         AppStartupCredentials(
@@ -182,30 +182,33 @@ class AppStartupCoordinator {
       return const AppStartupResult.unpaired();
     }
   }
+}
 
-  /// Resolves a non-IP REST host to an IP literal by dialing it once.
-  ///
-  /// `InternetAddress.lookup` does not resolve mDNS (`.local`) names on this
-  /// platform, while `Socket.connect` goes through the resolver path that
-  /// successfully dials the gateway — so the probe borrows it and reads the
-  /// peer address. Falls back to the record's host unchanged.
-  Future<HubAddress> _resolveRestHostByDial(HubAddress rest) async {
-    try {
-      final socket = await Socket.connect(
-        rest.host,
-        rest.port,
-        timeout: const Duration(seconds: 3),
-      );
-      final ip = socket.remoteAddress.address;
-      socket.destroy();
-      logPipeline('startup.restResolve',
-          '${rest.host} → $ip (dial probe, port ${rest.port})');
-      return HubAddress(host: ip, port: rest.port, scheme: rest.scheme);
-    } on Object catch (e) {
-      logPipeline('startup.restResolve',
-          'dial probe failed for ${rest.host}:${rest.port} — keeping name ($e)');
-      return rest;
-    }
+/// Resolves a non-IP REST host to an IP literal by dialing it once.
+///
+/// `InternetAddress.lookup` does not resolve mDNS (`.local`) names on this
+/// platform, while `Socket.connect` goes through the resolver path that
+/// successfully dials the gateway — so the probe borrows it and reads the
+/// peer address. Falls back to the record's host unchanged.
+///
+/// Top-level so the re-pair re-arm (`StartupApplier.rearmAfterPairing`) gives
+/// the fresh REST record the same per-run resolution a launch gets.
+Future<HubAddress> resolveRestHostByDial(HubAddress rest) async {
+  try {
+    final socket = await Socket.connect(
+      rest.host,
+      rest.port,
+      timeout: const Duration(seconds: 3),
+    );
+    final ip = socket.remoteAddress.address;
+    socket.destroy();
+    logPipeline('startup.restResolve',
+        '${rest.host} → $ip (dial probe, port ${rest.port})');
+    return HubAddress(host: ip, port: rest.port, scheme: rest.scheme);
+  } on Object catch (e) {
+    logPipeline('startup.restResolve',
+        'dial probe failed for ${rest.host}:${rest.port} — keeping name ($e)');
+    return rest;
   }
 }
 

@@ -31,7 +31,7 @@ import 'package:qcopy_app/core/di/sync_providers.dart'
     show sessionEventsProvider;
 import 'package:qcopy_app/core/shell/shell_scaffold.dart';
 import 'package:qcopy_app/services/sync_session.dart'
-    show SessionKeyUnavailable, SessionRevoked;
+    show SessionEvent, SessionKeyUnavailable, SessionRevoked;
 import 'package:qcopy_app/core/di/share_providers.dart'
     show scaffoldMessengerKeyProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -84,6 +84,39 @@ void dismissHistorySurface({
       topRouteName ?? () => shellRouteTracker.topRouteName;
   if (navigator == null || readTop() != Routes.history) return;
   navigator.pop();
+}
+
+/// The terminal verdict a session-event state change must route on, or null
+/// when nothing may be pushed (US-T08 AC8/AC9, BR-T08).
+///
+/// Pure decision — no Navigator access — so the `/revoked` redirect policy
+/// is unit-testable. Returns the [SessionRevoked] / [SessionKeyUnavailable]
+/// to act on, or null when:
+///   * the state is loading — never a verdict. Rebuilding the session
+///     (pairing-done re-arm, revoked-page 重试连接) makes Riverpod replay
+///     the PREVIOUS event inside the new loading state
+///     (`StreamProviderElement.create` → `asyncTransition(AsyncLoading(),
+///     seamless: false)` keeps the last value). That is history: acting on
+///     it bounced a freshly restored device straight back to /revoked
+///     (2026-11-29), and the rebuild lands AFTER the re-arm returns, so
+///     route order alone cannot keep it out.
+///   * the state carries no terminal verdict, or
+///   * the visible route already is a pairing surface (gate / revoked /
+///     guide): the event is being handled there, never stack a second one.
+SessionEvent? revokedRedirectFor(
+  AsyncValue<SessionEvent> state, {
+  required String? topRouteName,
+}) {
+  if (state.isLoading) return null;
+  final event = state.valueOrNull;
+  if (event is! SessionRevoked && event is! SessionKeyUnavailable) return null;
+  const inPairingSurface = {
+    Routes.boot,
+    Routes.revoked,
+    Routes.pairingGuide,
+  };
+  if (inPairingSurface.contains(topRouteName)) return null;
+  return event;
 }
 
 /// Mirrors the shell navigator's route stack non-destructively (#7).
@@ -182,20 +215,14 @@ class QCopyApp extends ConsumerWidget {
     // Must stay in build(): LayoutBuilder's callback runs during layout, where
     // Riverpod rejects ref.listen (debugDoingBuild assertion).
     ref.listen(sessionEventsProvider, (previous, next) {
-      final event = next.valueOrNull;
-      if (event is! SessionRevoked && event is! SessionKeyUnavailable) return;
-      final navigator = appNavigatorKey.currentState;
-      if (navigator == null) return;
       // #7: non-destructive visibility check — the popUntil idiom in
       // topRouteName (routes.dart) pops the whole stack, so the tracker
       // observer mounted on the MaterialApp below is the source of truth.
       final current = shellRouteTracker.topRouteName;
-      const inPairingSurface = {
-        Routes.boot,
-        Routes.revoked,
-        Routes.pairingGuide,
-      };
-      if (inPairingSurface.contains(current)) return;
+      final event = revokedRedirectFor(next, topRouteName: current);
+      if (event == null) return;
+      final navigator = appNavigatorKey.currentState;
+      if (navigator == null) return;
       logPipeline('router.revoked',
           '${event.runtimeType} on $current → ${Routes.revoked}');
       navigator.pushNamed(Routes.revoked);

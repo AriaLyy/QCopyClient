@@ -490,13 +490,17 @@
   "@revokedTitle": {
     "description": "Revoked-device full-screen page title (UI §5.8)."
   },
-  "revokedBody": "管理员已在中枢吊销此设备。如需继续使用，请重新配对。",
+  "revokedBody": "中枢拒绝了本机的连接：设备已被加入黑名单或已被移除。若管理员已将本机移出黑名单，可直接重试连接；否则需要重新配对。",
   "@revokedBody": {
     "description": "Revoked-device explanation shown before routing back to pairing."
   },
-  "revokedHint": "若为换机/重装导致，请在仪表板吊销旧设备后再配对。",
+  "revokedHint": "若为换机/重装导致，请先在仪表板将旧设备加入黑名单或删除，再配对新设备。",
   "@revokedHint": {
     "description": "Secondary hint on the revoked page about switching devices / reinstalls."
+  },
+  "revokedRetry": "重试连接",
+  "@revokedRetry": {
+    "description": "Button on the revoked page that rebuilds the session from the persisted trust — for a device whose blacklist was lifted on the hub."
   },
   "revokedRepairAction": "重新配对",
   "@revokedRepairAction": {
@@ -793,7 +797,11 @@
   "@menuCancel": {
     "description": "Context-menu dismissal action."
   },
-  "copiedSnackbar": "已复制",
+  "clipTextViewerTitle": "文本全文",
+  "@clipTextViewerTitle": {
+    "description": "滚动全文查看弹窗的标题（2026-11 长文本报告）"
+  },
+"copiedSnackbar": "已复制",
   "@copiedSnackbar": {
     "description": "SnackBar confirmation after a copy (US-T05 AC3)."
   },
@@ -996,7 +1004,7 @@
   "trayMenuFiles": "文件",
   "trayMenuRepairPairing": "重新配对…",
   "trayMenuQuit": "退出 QCopy",
-  "trayKickedToast": "此设备已被吊销",
+  "trayKickedToast": "此设备已被加入黑名单或移除",
   "panelAutoFillNeedPermissionTitle": "自动填充需要辅助功能权限",
   "panelAutoFillNeedPermissionBody": "macOS 要求授权辅助功能后，才能把选中的内容粘贴到其它应用。点击「去设置」，在列表中勾选 QCopy，再回来重试。",
   "panelAutoFillOpenSettings": "去设置",
@@ -1085,6 +1093,8 @@
   "pairingGuideFailBlocked": "已被限流, {minutes} 分钟后解封",
   "pairingGuideFailNetwork": "网络错误, 请检查网络后重试",
   "pairingGuideFailUnknown": "未知错误: {reason}",
+  "pairingGuideFailRevoked": "中枢已登记配对, 但此设备在中枢上已被移除, 同一身份无法重新配对。重置本机身份后将以新设备重新配对。",
+  "pairingGuideResetIdentity": "重置本机身份并重新配对",
   "pairingGuideRetryInput": "返回重填",
   "pairingGuideRediscover": "重新发现",
   "pairingGuideClose": "关闭",

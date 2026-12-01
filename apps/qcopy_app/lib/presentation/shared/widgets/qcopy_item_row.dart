@@ -34,6 +34,8 @@ import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart'
+    show kClipBubbleMaxLines;
 import 'package:qcopy_app/domain/usecases/text_clip_kind.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
@@ -99,6 +101,7 @@ class QCopyItemRowData {
     this.actions = const {},
     this.primaryAction,
     this.primaryActionEnabled = true,
+    this.opensTextViewer = false,
     this.menuActions = const {},
     this.trailingLabel,
   });
@@ -138,6 +141,12 @@ class QCopyItemRowData {
   /// the list layout's inline command button, the bubble file card's control.
   final QCopyItemAction? primaryAction;
 
+  /// Whether the primary TEXT content exceeds the bubble cap and tapping
+  /// should open the scrollable 全文 viewer instead of copying (the page
+  /// decides — it knows the untruncated payload; the row renders the capped
+  /// string only).
+  final bool opensTextViewer;
+
   /// Whether [primaryAction] is enabled (a non-retryable failure renders it
   /// faded out instead of omitting it).
   final bool primaryActionEnabled;
@@ -167,6 +176,7 @@ class QCopyItemRow extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.onAction,
+    this.onOpenText,
     this.semanticLabel,
     this.keySeed,
     this.animateEntrance = false,
@@ -197,6 +207,12 @@ class QCopyItemRow extends StatefulWidget {
 
   /// The single command port every button on the row reports through.
   final ValueChanged<QCopyItemAction>? onAction;
+
+  /// 全文查看器入口: a TEXT bubble whose payload exceeds the bubble cap
+  /// ([QCopyItemRowData.opensTextViewer]) routes its tap HERE instead of the
+  /// copy pulse — 长文本在滚动弹窗里看, 复制入口在弹窗与右键菜单里
+  /// (2026-11-28 长文本卡死报告的交互定稿).
+  final VoidCallback? onOpenText;
 
   /// Screen-reader label. Defaults to `primary, secondary[, Pinned]`; the
   /// surfaces usually compose the fuller announcement themselves.
@@ -277,6 +293,11 @@ class _QCopyItemRowState extends State<QCopyItemRow>
   /// hands the clip to [QCopyItemRow.onTap] (the system-viewer route).
   void _handleBubbleTap() {
     if (widget.data.type == ClipItemType.text) {
+      // 超限长文本: 点击进全文查看器, 复制留给弹窗 / 右键菜单.
+      if (widget.data.opensTextViewer && widget.onOpenText != null) {
+        widget.onOpenText!();
+        return;
+      }
       _pulseTimer?.cancel();
       setState(() => _pulse = true);
       _pulseTimer = Timer(QCopyMotion.copyPulse, () {
@@ -1127,6 +1148,10 @@ class _BubbleContentCell extends StatelessWidget {
       return SelectionArea(
         child: Text(
           data.primary,
+          // 20 行视觉上限兜底 —— 展示字符串已由页面截断(排版预算有界),
+          // 这一行只负责短文本超行的视觉收口.
+          maxLines: kClipBubbleMaxLines,
+          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyMedium?.copyWith(color: onBubble),
         ),
       );

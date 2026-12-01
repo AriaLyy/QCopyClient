@@ -25,6 +25,7 @@ import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show SessionPinChannel;
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
+import 'package:qcopy_app/services/clip_ledger.dart' show ClipLanded;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Maximum number of recent items loaded for browsing (spec §3.1 list).
@@ -111,13 +112,24 @@ final historyConnectionStatusProvider = StreamProvider<ConnectionStatus>(
 class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
   Timer? _debounceTimer;
   String _pendingQuery = '';
+  StreamSubscription<ClipLanded>? _ledgerSub;
 
   @override
   Future<ClipHistoryState> build() async {
     ref.onDispose(() {
       _debounceTimer?.cancel();
+      unawaited(_ledgerSub?.cancel());
+      _ledgerSub = null;
     });
     _observeConnectionStatus();
+    // The notifier is a process-lifetime singleton (non-autoDispose): the
+    // panel mounts/unmounts per summon but this build runs ONCE. Without a
+    // ledger subscription every summon after the first shows the first-load
+    // snapshot — offline copies only reach the store and stayed invisible
+    // (2026-11-28 用户报告: 离线复制后历史面板看不到最新条目).
+    _ledgerSub = ref.watch(clipLedgerProvider).stream.listen((_) {
+      unawaited(reloadQuietly());
+    });
     final loaded = await _load(null);
     // A snapshot that arrived while the store read was in flight was dropped
     // by setOffline (state still AsyncLoading) — fold the live snapshot in so
@@ -125,6 +137,16 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     final live = _offlineOf(ref.read(historyConnectionStatusProvider));
     if (live == loaded.isOffline) return loaded;
     return loaded.copyWith(isOffline: live);
+  }
+
+  /// Silent re-read for BOTH freshness triggers (ledger landings and the
+  /// panel's per-summon mount): no [AsyncLoading] intermediate, so the strip
+  /// never flashes a skeleton. A failed read (unpaired / broken store) keeps
+  /// the current state — the panel already renders its error / unpaired
+  /// branch from it, and overwriting it with a fresh error would only re-fade.
+  Future<void> reloadQuietly() async {
+    final loaded = await AsyncValue.guard(() => _load(state.valueOrNull));
+    if (loaded.hasValue) state = loaded;
   }
 
   /// #20: mirrors the live session status into [ClipHistoryState.isOffline].

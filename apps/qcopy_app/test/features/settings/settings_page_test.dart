@@ -345,6 +345,26 @@ void main() {
     expect(find.text('a1b2c3d4 e5f6a7b8'), findsNothing);
   });
 
+  testWidgets(
+      '2026-11-28 unpaired: 开始配对 navigates STRAIGHT to /pairing — the '
+      'danger clear-trust dialog must not gate the entry', (tester) async {
+    await _pumpSettings(tester);
+    final l10n = _l10n(tester);
+
+    final start = find.text(l10n.settingsStartPairing);
+    await _show(tester, start);
+    await tester.tap(start);
+    await _settle(tester);
+
+    // Direct entry: the pairing guide route, NOT the clear-trust dialog. An
+    // unpaired device has nothing to clear — the danger dialog is the
+    // re-pair policy and belongs to the PAIRED rows only.
+    expect(find.text(l10n.settingsRePairConfirmTitle), findsNothing,
+        reason: 'the unpaired entry must not run the re-pair danger policy');
+    expect(find.byKey(const Key('pairing-route-target')), findsOneWidget,
+        reason: 'one tap enters the pairing flow');
+  });
+
   testWidgets('AC-T36-2 re-pair opens the danger dialog; cancel keeps the page',
       (tester) async {
     await _pumpSettings(tester,

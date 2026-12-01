@@ -402,6 +402,31 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
 
   // -- Failure recovery --
 
+  /// Revoked-device recovery (2026-11-28 field repro): the hub preserves the
+  /// revoked device row for a known pubkey (`device_trust.pubkey` UNIQUE +
+  /// re-pair refresh keeps `revoked`), so re-pairing with the SAME identity
+  /// is refused by the post-pair AUTH start (AUTH_FAIL REVOKED) forever.
+  /// Regenerate the ed25519 keypair — a fresh identity gets a fresh hub
+  /// device row — clear the local trust records, and return to the input
+  /// step. Never leaves the identity half-reset: a failed regeneration
+  /// aborts before any trust is cleared.
+  Future<void> resetIdentityAndRetry() async {
+    try {
+      await ref.read(keystoreProvider).generateKeyPair();
+      logPipeline('pairing.guide', 'identity reset: keypair regenerated');
+    } catch (e, st) {
+      logPipelineError('pairing.guide', e, st);
+      return;
+    }
+    try {
+      await ref.read(guideTrustStoreProvider).clearTrust();
+      logPipeline('pairing.guide', 'identity reset: trust records cleared');
+    } catch (e, st) {
+      logPipelineError('pairing.guide', e, st);
+    }
+    retryFromHostInput();
+  }
+
   /// Clears a finished run so reopening the guide starts at discovery
   /// instead of replaying the success screen.
   void reset() {
@@ -478,6 +503,8 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
         return PairingFailureCode.expired;
       case LanPairingErrorCode.blocked:
         return PairingFailureCode.blocked;
+      case LanPairingErrorCode.revoked:
+        return PairingFailureCode.revoked;
       case LanPairingErrorCode.malformed:
       case LanPairingErrorCode.protocol:
         return PairingFailureCode.unknown;

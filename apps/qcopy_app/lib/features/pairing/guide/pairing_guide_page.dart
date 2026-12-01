@@ -11,6 +11,8 @@
 // under reduce-motion the slide collapses to a jump. Escape closes the wizard.
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,7 +91,16 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
     }
   }
 
-  void _close() => Navigator.of(context).maybePop();
+  void _close() {
+    // Leaving the SUCCESS screen must complete the pairing handoff (session
+    // activation / re-arm) exactly like the Done button — a bare pop would
+    // strand the fresh trust material with a dead session (2026-11-28).
+    if (ref.read(pairingGuideNotifierProvider).step == PairingStep.success) {
+      unawaited(finishPairingRun(context, ref));
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
 
   void _syncPage(int target, {required bool animated}) {
     if (!_pageController.hasClients) {
@@ -341,6 +352,17 @@ class _GuideActions extends StatelessWidget {
           FilledButton(onPressed: onDone, child: Text(l10n.pairingGuideDone)),
         );
       case PairingStep.failure:
+        if (state.failureCode == PairingFailureCode.revoked) {
+          // The hub preserves the revoked row for this pubkey — a plain
+          // retry would fail identically forever. The only way back is a
+          // fresh identity (new keypair → new hub device row).
+          actions.add(
+            FilledButton(
+              onPressed: notifier.resetIdentityAndRetry,
+              child: Text(l10n.pairingGuideResetIdentity),
+            ),
+          );
+        }
         actions.add(
           TextButton(
             onPressed: notifier.retryFromHostInput,

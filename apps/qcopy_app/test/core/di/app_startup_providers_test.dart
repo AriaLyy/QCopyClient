@@ -35,6 +35,8 @@ import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/sync_session.dart'
+    show MobileSyncSession, SessionEvent, SessionRevoked;
 import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -222,7 +224,7 @@ class _FakeReceiver implements ShareReceiver {
 /// Scripted hub wire: AUTH happy path + push ACK + PONG + test-controlled
 /// inbound emission.
 class _HubTransport implements Transport {
-  final StreamController<MessageEnvelope> _incoming =
+  StreamController<MessageEnvelope> _incoming =
       StreamController<MessageEnvelope>.broadcast();
 
   final List<MessageEnvelope> sent = [];
@@ -236,6 +238,14 @@ class _HubTransport implements Transport {
 
   @override
   Future<void> connect(Uri uri) async {
+    // The session treats transports as one-shot and dials a fresh one per
+    // attempt; this shared scripted hub must therefore accept re-dials after
+    // a close — the re-pair re-arm stops the OLD session (whose teardown
+    // seals the shared incoming stream) and starts the rebuilt session on
+    // the same factory.
+    if (_incoming.isClosed) {
+      _incoming = StreamController<MessageEnvelope>.broadcast();
+    }
     status = TransportStatus.connected;
   }
 
@@ -491,6 +501,217 @@ void main() {
       await _pump();
 
       expect(receiver.coldStartCalls, 1);
+    });
+  });
+
+  group('rearmAfterPairing (2026-11-28 re-pair fix)', () {
+    /// Writes fresh pairing trust into the backend the way the guide does.
+    Future<void> writeTrust(
+      _InMemorySecureBackend backend, {
+      String deviceId = 'device-2',
+      String hubAddress = '192.168.1.99:9443',
+      String? restAddress = 'http://192.168.1.99:8080',
+    }) async {
+      await backend.write('qcopy.device_id', deviceId);
+      await backend.write('qcopy.hub_address', hubAddress);
+      await backend.write('qcopy.server_cert_pem', _kCertPem);
+      if (restAddress != null) {
+        await backend.write('qcopy.hub_rest_address', restAddress);
+      }
+    }
+
+    test(
+        'an already-live chain swaps the session over to the fresh trust '
+        'material (设置页重新配对)', () async {
+      final backend = _InMemorySecureBackend();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+      );
+      addTearDown(container.dispose);
+
+      // First activation, exactly as the startup gate does it.
+      final applier = StartupApplier(read: container.read);
+      await applier.apply(_pairedResult);
+      await _until(() => container.read(syncSessionProvider).isOnline);
+
+      // The guide just persisted NEW trust material: a re-issued device id on
+      // a different hub endpoint. The IP-literal REST record keeps the test
+      // off real sockets (only non-IP hosts dial-resolve).
+      await writeTrust(backend);
+
+      await applier.rearmAfterPairing();
+
+      // Config slot swapped to the fresh material.
+      final config = container.read(syncSessionConfigProvider);
+      expect(config.deviceId, 'device-2');
+      expect(config.host, '192.168.1.99');
+      expect(config.port, 9443);
+      expect(config.restEndpoint.scheme, 'http');
+      expect(config.restEndpoint.port, 8080);
+      // The TLS pin slot took the freshly persisted certificate.
+      expect(container.read(loadedTlsPinningProvider), isNotNull);
+      // The rebuilt session dials and authenticates against the scripted hub.
+      await _until(() => container.read(syncSessionProvider).isOnline);
+    });
+
+    test('missing/unparsable trust material keeps the live session as-is',
+        () async {
+      final backend = _InMemorySecureBackend();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+      );
+      addTearDown(container.dispose);
+
+      final applier = StartupApplier(read: container.read);
+      await applier.apply(_pairedResult);
+      await _until(() => container.read(syncSessionProvider).isOnline);
+      final sessionBefore = container.read(syncSessionProvider);
+
+      // Nothing persisted by the guide (or an unparsable address) — the
+      // conservative no-op must not stop or rebuild the working session.
+      await backend.write('qcopy.hub_address', 'not-a-host-port');
+
+      await applier.rearmAfterPairing();
+
+      final config = container.read(syncSessionConfigProvider);
+      expect(config.deviceId, 'device-1');
+      expect(config.host, '192.168.1.10');
+      expect(container.read(syncSessionProvider), same(sessionBefore));
+      expect(container.read(syncSessionProvider).isOnline, isTrue);
+    });
+
+    test(
+        'a never-activated chain runs the full first activation (field case: '
+        'the gate never re-ran after the first pairing)', () async {
+      final backend = _InMemorySecureBackend();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+      );
+      addTearDown(container.dispose);
+
+      final applier = StartupApplier(read: container.read);
+      // The unpaired local-first arm ran at boot; the gate never re-applied
+      // after pairing (the field log's silent-pop branch).
+      await applier.apply(const AppStartupResult.unpaired());
+      expect(container.read(loadedSessionConfigProvider), isNull);
+
+      await writeTrust(backend);
+      await applier.rearmAfterPairing();
+      await _pump();
+
+      expect(container.read(startupActivatedProvider), isTrue);
+      expect(container.read(syncSessionConfigProvider).deviceId, 'device-2');
+      await _until(() => container.read(syncSessionProvider).isOnline);
+    });
+
+    /// Pairs the container, then has the hub KICK the live session — the
+    /// gateway's reaction to 加入黑名单. Returns the parked session.
+    Future<MobileSyncSession> kickedSession(
+      ProviderContainer container,
+      StartupApplier applier,
+      _HubTransport hub,
+    ) async {
+      await applier.apply(_pairedResult);
+      await _until(() => container.read(syncSessionProvider).isOnline);
+      final live = container.read(syncSessionProvider);
+
+      hub.emit(_env(MessageType.kicked, const KickedPayload(reason: 'revoked')));
+      await _until(() => !live.isOnline);
+      return live;
+    }
+
+    test(
+        'rearmSession revives a KICKED session from UNCHANGED trust — the '
+        'unblacklist → 重试连接 contract (2026-11-29)', () async {
+      // A blacklist never touches what the device persisted: same device id,
+      // same hub. Once the admin lifts it, nothing needs re-pairing — only
+      // the parked session has to go.
+      final backend = _InMemorySecureBackend();
+      await backend.write('qcopy.device_id', 'device-1');
+      await backend.write('qcopy.hub_address', '192.168.1.10:8443');
+      final hub = _HubTransport();
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+      );
+      addTearDown(container.dispose);
+      final applier = StartupApplier(read: container.read, isDesktopHost: false);
+
+      final parked = await kickedSession(container, applier, hub);
+      // The parked session cannot restart itself: start() is refused while
+      // the machine sits in needsPairing.
+      await parked.start();
+      expect(parked.isOnline, isFalse);
+
+      await applier.rearmSession();
+      await _pump();
+
+      expect(container.read(syncSessionProvider), isNot(same(parked)),
+          reason: 'a machine parked in needsPairing has no way back — the '
+              'session must be rebuilt');
+      expect(container.read(syncSessionConfigProvider).deviceId, 'device-1',
+          reason: 'the same identity comes back; no re-pair happened');
+      expect(await backend.read('qcopy.device_id'), 'device-1',
+          reason: 'a retry must never clear the persisted trust');
+      await _until(() => container.read(syncSessionProvider).isOnline);
+    });
+
+    test(
+        'rebuilding the session replays the last SessionRevoked inside a '
+        'loading state (why the router ignores loading replays)', () async {
+      // Characterisation of Riverpod 2.6.1: a StreamProvider that rebuilds
+      // after a dependency change hands its listeners the PREVIOUS value in
+      // the new loading state. The app shell routes on this stream, so the
+      // replay is what bounced a re-armed device back to /revoked. If this
+      // ever fails, the loading guard in revokedRedirectFor is obsolete.
+      final backend = _InMemorySecureBackend();
+      await backend.write('qcopy.device_id', 'device-1');
+      await backend.write('qcopy.hub_address', '192.168.1.10:8443');
+      final hub = _HubTransport();
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+      );
+      addTearDown(container.dispose);
+      final applier = StartupApplier(read: container.read, isDesktopHost: false);
+
+      final seen = <AsyncValue<SessionEvent>>[];
+      final subscription = container.listen(
+        sessionEventsProvider,
+        (_, next) => seen.add(next),
+      );
+      addTearDown(subscription.close);
+
+      await kickedSession(container, applier, hub);
+      await _pump();
+      // The kick itself is a real verdict.
+      expect(
+        seen.any((s) => !s.isLoading && s.valueOrNull is SessionRevoked),
+        isTrue,
+        reason: 'precondition: the KICKED verdict reached the stream',
+      );
+
+      await applier.rearmAfterPairing();
+      await _pump();
+
+      expect(
+        seen.any((s) => s.isLoading && s.valueOrNull is SessionRevoked),
+        isTrue,
+        reason: 'the rebuild replays the stale verdict while loading',
+      );
     });
   });
 

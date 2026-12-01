@@ -490,13 +490,17 @@
   "@revokedTitle": {
     "description": "Revoked-device full-screen page title (UI §5.8)."
   },
-  "revokedBody": "The administrator revoked this device on the hub. To continue using QCopy, pair again.",
+  "revokedBody": "The hub refused this device: it was blacklisted or removed. If the administrator has taken it off the blacklist, retry the connection; otherwise pair again.",
   "@revokedBody": {
     "description": "Revoked-device explanation shown before routing back to pairing."
   },
-  "revokedHint": "If this comes from switching devices or reinstalling, revoke the old device on the dashboard before pairing again.",
+  "revokedHint": "If this comes from switching devices or reinstalling, blacklist or delete the old device on the dashboard before pairing the new one.",
   "@revokedHint": {
     "description": "Secondary hint on the revoked page about switching devices / reinstalls."
+  },
+  "revokedRetry": "Retry connection",
+  "@revokedRetry": {
+    "description": "Button on the revoked page that rebuilds the session from the persisted trust — for a device whose blacklist was lifted on the hub."
   },
   "revokedRepairAction": "Pair again",
   "@revokedRepairAction": {
@@ -793,7 +797,11 @@
   "@menuCancel": {
     "description": "Context-menu dismissal action."
   },
-  "copiedSnackbar": "Copied",
+  "clipTextViewerTitle": "Full text",
+  "@clipTextViewerTitle": {
+    "description": "Title of the scrollable full-text viewer dialog (2026-11 long-text report)."
+  },
+"copiedSnackbar": "Copied",
   "@copiedSnackbar": {
     "description": "SnackBar confirmation after a copy (US-T05 AC3)."
   },
@@ -1081,9 +1089,9 @@
   "@trayMenuQuit": {
     "description": "Context-menu item: quit the application."
   },
-  "trayKickedToast": "This device has been revoked",
+  "trayKickedToast": "This device was blacklisted or removed",
   "@trayKickedToast": {
-    "description": "System toast shown when the server kicks (revokes) this device."
+    "description": "System toast shown when the server kicks this device (blacklisted or deleted on the hub)."
   },
   "panelAutoFillNeedPermissionTitle": "Auto-fill needs Accessibility access",
   "panelAutoFillNeedPermissionBody": "macOS requires Accessibility access to paste the picked content into other apps. Open System Settings, enable QCopy in the list, then try again.",
@@ -1458,6 +1466,14 @@
         "type": "String"
       }
     }
+  },
+  "pairingGuideFailRevoked": "The hub registered the pairing, but this device has been removed on the hub; the same identity cannot re-pair. Resetting this device's identity will pair it as a new device.",
+  "@pairingGuideFailRevoked": {
+    "description": "Failure reason when the hub's post-pair AUTH start refuses a revoked device row (AUTH_FAIL REVOKED)."
+  },
+  "pairingGuideResetIdentity": "Reset identity and re-pair",
+  "@pairingGuideResetIdentity": {
+    "description": "Button on the failure step for the revoked case: regenerate the ed25519 keypair and clear local trust, then retry pairing as a new device."
   },
   "pairingGuideRetryInput": "Back to input",
   "@pairingGuideRetryInput": {

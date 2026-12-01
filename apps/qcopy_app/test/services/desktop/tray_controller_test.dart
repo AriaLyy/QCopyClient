@@ -200,7 +200,7 @@ void main() {
 
       // Brief red/offline dot per UI §4.3.
       expect(tray.states, contains(TrayState.offline));
-      expect(toasts, ['This device has been revoked']);
+      expect(toasts, ['This device was blacklisted or removed']);
       expect(navigations, ['pairing']);
     });
   });

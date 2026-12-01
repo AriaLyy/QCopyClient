@@ -1,8 +1,11 @@
 // T-36 (UI design §6): fingerprint & trust group — the trusted hub fingerprint
 // (monospace, selectable, copyable) or the "not paired yet" entry, plus the
 // re-pair action kept as the last, danger-toned row of the card so a destructive
-// control never sits next than a routine one. The confirm dialog and the
-// /pairing navigation stay with the page (injected as [onRepair]).
+// control never sits next than a routine one. The page owns BOTH policies:
+// [onRepair] carries the danger clear-trust dialog + /pairing navigation
+// (paired rows: the fingerprint section's re-pair row and the mismatch
+// banner), while [onStartPairing] is the DIRECT pairing entry for the
+// unpaired state — nothing to clear, so no dialog may gate it (2026-11-28).
 library;
 
 import 'dart:async';
@@ -23,11 +26,20 @@ const Duration kCopyThrottle = Duration(milliseconds: 500);
 /// The fingerprint & trust group (AC-T36-2).
 class FingerprintSection extends ConsumerStatefulWidget {
   /// Constructs the section.
-  const FingerprintSection({super.key, required this.onRepair});
+  const FingerprintSection({
+    super.key,
+    required this.onRepair,
+    required this.onStartPairing,
+  });
 
-  /// Invoked for both the re-pair and the start-pairing rows (the page owns
-  /// the danger dialog + /pairing navigation).
+  /// Invoked from the PAIRED rows (the re-pair tile): the page owns the
+  /// danger clear-trust dialog + /pairing navigation.
   final VoidCallback onRepair;
+
+  /// Invoked from the UNPAIRED start-pairing tile: a DIRECT entry into the
+  /// pairing flow. Never routed through [onRepair] — an unpaired device has
+  /// nothing to clear, so the danger dialog would be a false gate.
+  final VoidCallback onStartPairing;
 
   @override
   ConsumerState<FingerprintSection> createState() => _FingerprintSectionState();
@@ -76,7 +88,8 @@ class _FingerprintSectionState extends ConsumerState<FingerprintSection> {
 
     if (display == null) {
       // Unpaired: no trusted fingerprint exists yet — the group becomes the
-      // single entry into pairing.
+      // single DIRECT entry into pairing (no clear-trust dialog; the device
+      // has nothing to clear).
       return SettingsGroup(
         icon: Icons.fingerprint,
         title: l10n.settingsFingerprintSection,
@@ -86,7 +99,7 @@ class _FingerprintSectionState extends ConsumerState<FingerprintSection> {
             subtitle: l10n.settingsFingerprintNone,
             icon: Icons.add_link,
             iconTone: QCopyTone.brand,
-            onTap: widget.onRepair,
+            onTap: widget.onStartPairing,
           ),
         ],
       );

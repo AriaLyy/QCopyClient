@@ -180,6 +180,96 @@ void main() {
     }
   });
 
+  test('AUTH_FAIL wire code mapping: REVOKED → revoked', () {
+    // The gateway answers AUTH_FAIL — not PAIR_FAIL — when the code redeemed
+    // but the POST-PAIR AUTH start refused (device row revoked on the hub).
+    // 2026-11-28 field repro: re-pairing with the same keypair against a
+    // revoked row dead-ended as a bare "expected AUTH_CHALLENGE" protocol
+    // error; the wire code must map so the UI can route the fix.
+    expect(
+        LanPairingErrorCode.fromWire('REVOKED'), LanPairingErrorCode.revoked);
+  });
+
+  test('AUTH_FAIL REVOKED at the challenge stage surfaces as the typed '
+      'revoked error with the hub reason', () async {
+    hubScript = (socket, envelope) async {
+      reply(socket, 'AUTH_FAIL', {
+        'code': 'REVOKED',
+        'reason': 'device revoked',
+      });
+    };
+
+    await expectLater(
+      makeClient().startPairing(
+        host: '127.0.0.1',
+        port: port,
+        pairCode: 'ABCD2345',
+        deviceName: 'pc',
+        platform: 'windows',
+      ),
+      throwsA(isA<LanPairingException>()
+          .having((e) => e.code, 'code', LanPairingErrorCode.revoked)
+          .having((e) => e.reason, 'reason', 'device revoked')),
+    );
+  });
+
+  test('the dial logs the pubkey fingerprint so identity changes are '
+      'traceable across retries (2026-11-28 revoked-row diagnosis)', () async {
+    final logs = <String>[];
+    hubScript = (socket, envelope) async {
+      reply(socket, 'AUTH_CHALLENGE', challengePayload());
+    };
+
+    await LanPairingClient(
+      keystore: _InMemoryKeystore(),
+      fingerprintStore: fingerprintStore,
+      onLog: logs.add,
+    ).startPairing(
+      host: '127.0.0.1',
+      port: port,
+      pairCode: 'ABCD2345',
+      deviceName: 'pc',
+      platform: 'windows',
+    );
+
+    final pairLine =
+        logs.firstWhere((l) => l.contains('PAIR_BY_CODE sent'));
+    // A 16-hex pubkey marker on the wire line: after an identity reset the
+    // marker MUST change, so a repeated failure with the same marker proves
+    // the old (revoked) identity was reused.
+    expect(pairLine, matches(RegExp(r'pubkey=[0-9a-f]{16}')));
+  });
+
+  test('an AUTH_FAIL REVOKED logs the typed code and the hub reason',
+      () async {
+    final logs = <String>[];
+    hubScript = (socket, envelope) async {
+      reply(socket, 'AUTH_FAIL', {
+        'code': 'REVOKED',
+        'reason': 'device revoked',
+      });
+    };
+
+    await expectLater(
+      LanPairingClient(
+        keystore: _InMemoryKeystore(),
+        fingerprintStore: fingerprintStore,
+        onLog: logs.add,
+      ).startPairing(
+        host: '127.0.0.1',
+        port: port,
+        pairCode: 'ABCD2345',
+        deviceName: 'pc',
+        platform: 'windows',
+      ),
+      throwsA(isA<LanPairingException>()),
+    );
+
+    final failLine = logs.firstWhere((l) => l.contains('AUTH_FAIL code='));
+    expect(failLine, contains('code=revoked'));
+    expect(failLine, contains('reason=device revoked'));
+  });
+
   test('connect refused surfaces as network error', () async {
     // Nothing listens on this ephemeral port.
     final dead = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

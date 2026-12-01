@@ -85,7 +85,7 @@ class TrayL10n {
         menuSettings = 'Settings…',
         menuRepairPairing = 'Repair pairing…',
         menuQuit = 'Quit QCopy',
-        kickedToast = 'This device has been revoked';
+        kickedToast = 'This device was blacklisted or removed';
 
   final String tooltipOnline;
   final String Function(int attempt, int seconds) tooltipReconnecting;

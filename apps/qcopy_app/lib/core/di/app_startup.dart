@@ -443,6 +443,151 @@ class StartupApplier {
     }
   }
 
+  /// Re-arms the resident chain after a completed pairing run (UI §6 重新配对).
+  ///
+  /// The pairing guide's Done path calls this INSTEAD of relying on the
+  /// startup gate whenever the chain is already live (2026-11-28: pairing
+  /// success must never leave the session un-started, whichever surface the
+  /// guide was opened from — settings re-pair, tray, status dot, revoked).
+  /// The trust material may have changed (new device id / hub); the revoked
+  /// page's 重试连接 is the same engine with nothing changed — see
+  /// [rearmSession]. Never throws.
+  Future<void> rearmAfterPairing() => rearmSession();
+
+  /// Rebuilds and restarts the resident session from the persisted trust
+  /// material — the shared engine behind [rearmAfterPairing] and the revoked
+  /// page's 重试连接 (2026-11-29).
+  ///
+  /// Not-yet-activated chain → the full first activation via [apply] over a
+  /// fresh coordinator bootstrap. Already-live chain → a controlled swap:
+  /// stop the running session, refresh the config + TLS-pin slots from the
+  /// trust material on disk, start the rebuilt session, and restart the
+  /// desktop consumers that hold loops over the OLD session's streams.
+  ///
+  /// The swap is what makes a retry without re-pairing possible: a session
+  /// parked in needsPairing (KICKED / AUTH_FAIL REVOKED) has no in-process
+  /// way back, while the rebuilt instance starts from a fresh machine. When
+  /// an admin lifts a blacklist the trust on disk is already valid, so this
+  /// alone restores the connection.
+  ///
+  /// The rebuild replays the previous terminal event on
+  /// `sessionEventsProvider` (see `revokedRedirectFor`); callers that leave
+  /// `/revoked` are protected by that guard. Never throws.
+  Future<void> rearmSession() async {
+    if (!_read(startupActivatedProvider)) {
+      logPipeline('startup.rearm', 'chain not live yet — full first activation');
+      try {
+        // Read the coordinator directly: the bootstrap provider may hold a
+        // stale pre-pairing snapshot here (this path runs exactly when the
+        // gate never re-ran), and bootstrap() is a plain reload.
+        final result = await _read(appStartupCoordinatorProvider).bootstrap();
+        await apply(result);
+      } on Object catch (e, st) {
+        logPipelineError('startup.rearm', e, st);
+      }
+      return;
+    }
+    await _swapLiveSession();
+  }
+
+  /// The already-live re-arm: swap the resident session over to the fresh
+  /// trust material (re-pair may mint a new device id or a different hub).
+  ///
+  /// The applier otherwise never hot-swaps the config mid-run (see
+  /// `_healRestEndpoint`); this is the one sanctioned swap, and it is safe
+  /// only because the old connect loop is stopped BEFORE the slot write and
+  /// the consumers that need a live restart are re-started below.
+  Future<void> _swapLiveSession() async {
+    // 1. Read the trust material the guide just persisted. Missing/unparsable
+    //    material keeps the current session untouched (conservative).
+    String? deviceId;
+    HubAddress? address;
+    try {
+      deviceId = await _read(deviceIdStoreProvider).read();
+      final hubText =
+          await _read(secureTrustStoreProvider).hubAddressStore.read();
+      address = hubText == null ? null : parseHubAddress(hubText);
+    } on Object catch (e, st) {
+      logPipelineError('startup.rearm', e, st);
+    }
+    if (deviceId == null || deviceId.isEmpty || address == null) {
+      logPipeline('startup.rearm',
+          'trust material missing/unparsable — session kept as-is');
+      return;
+    }
+
+    // 2. Stop the live session BEFORE the slot write, so its connect loop
+    //    cannot outlive the config it was built from.
+    try {
+      await _read(syncSessionProvider).stop();
+    } on StateError {
+      // Unpaired graph (session seam still degraded) — nothing to stop.
+    } on Object catch (e, st) {
+      logPipelineError('startup.rearm', e, st);
+    }
+
+    // 3. Refresh the slots the resident chain reads. The swap invalidates
+    //    syncSessionProvider (fresh device id / host / port), the status and
+    //    event streams, and the broadcast pipelines that watch them; the
+    //    mobile pipeline restarts inside its own provider build.
+    String? restText;
+    try {
+      restText = await _read(secureTrustStoreProvider).restAddressStore.read();
+    } on Object catch (e, st) {
+      logPipelineError('startup.rearm', e, st);
+    }
+    var rest = restText == null ? null : parseHubAddress(restText);
+    if (rest != null && InternetAddress.tryParse(rest.host) == null) {
+      rest = await resolveRestHostByDial(rest);
+    }
+    _read(loadedSessionConfigProvider.notifier).state = SyncSessionConfig(
+      deviceId: deviceId,
+      host: address.host,
+      port: address.port,
+      restHost: rest?.host,
+      restPort: rest?.port,
+      restScheme: rest?.scheme,
+    );
+    try {
+      final pem = await _read(secureTrustStoreProvider).serverCertStore.read();
+      _read(loadedTlsPinningProvider.notifier).state = buildTlsPinning(pem);
+    } on Object catch (e, st) {
+      logPipelineError('startup.rearm', e, st);
+      // Secure-storage read failure: degrade to the default trust chain.
+    }
+    logPipeline('startup.rearm',
+        'slots refreshed device=$deviceId hub=${address.host}:${address.port}');
+
+    // 4. Start the rebuilt session — a fresh instance has a fresh machine, so
+    //    the needsPairing park of the OLD instance cannot refuse this start.
+    try {
+      await _read(syncSessionProvider).start();
+      logPipeline('startup.session', 're-paired connect loop started');
+    } on Object catch (e, st) {
+      logPipelineError('startup.session', e, st);
+    }
+
+    // 5. Desktop: consumers rebuilt over the new session/status streams hold
+    //    no live loop until started again (the applier normally does this
+    //    once at apply time). Same fault isolation as apply() 3c/3d.
+    if (_isDesktopHost) {
+      try {
+        final tray = await _read(desktop_di.trayControllerProvider.future);
+        await tray.start();
+        logPipeline('startup.tray', 'tray controller restarted over the new session');
+      } on Object catch (e, st) {
+        logPipelineError('startup.tray', e, st);
+      }
+      try {
+        _read(desktop_di.desktopBroadcastHandlerProvider).start();
+        logPipeline('startup.receive.desktop',
+            'desktop broadcast handler restarted (new session)');
+      } on Object catch (e, st) {
+        logPipelineError('startup.receive.desktop', e, st);
+      }
+    }
+  }
+
   /// Arms the desktop shell services (tray + hotkey) off the activation path.
   ///
   /// Each stage is independently fault-isolated: a failed tray never blocks

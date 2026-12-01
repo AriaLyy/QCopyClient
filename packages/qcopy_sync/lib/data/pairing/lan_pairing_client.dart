@@ -66,6 +66,12 @@ enum LanPairingErrorCode {
   /// `BLOCKED` — source IP tripped the shared blocklist ladder.
   blocked,
 
+  /// `REVOKED` — the hub registered the pairing but the post-pair AUTH start
+  /// refused: this pubkey's device row is revoked on the hub (dashboard
+  /// delete = soft revoke, row preserved). Re-pairing needs a fresh
+  /// identity — the client must regenerate its keypair (resetIdentity).
+  revoked,
+
   /// Socket connect/read/write failure or timeout.
   network,
 
@@ -85,6 +91,8 @@ enum LanPairingErrorCode {
         return LanPairingErrorCode.malformed;
       case 'BLOCKED':
         return LanPairingErrorCode.blocked;
+      case 'REVOKED':
+        return LanPairingErrorCode.revoked;
       default:
         return LanPairingErrorCode.protocol;
     }
@@ -232,13 +240,27 @@ class LanPairingClient {
           'totp': totp.trim(),
         },
       }));
-      _log('PAIR_BY_CODE sent (code=$pairCode, platform=$platform)');
+      _log('PAIR_BY_CODE sent (code=$pairCode, platform=$platform, '
+          // First 16 hex of the identity pubkey: after an identity reset the
+          // marker changes, so a repeated AUTH_FAIL REVOKED with the SAME
+          // marker proves the revoked identity was reused (2026-11-28).
+          'pubkey=${pubkeyHex.substring(0, 16)}…)');
 
       final reply = await channel.readEnvelope();
       final type = reply['type'] as String?;
       if (type == 'PAIR_FAIL') {
         final fail = _failException(reply);
         _log('PAIR_FAIL code=${fail.code.name} reason=${fail.reason}');
+        throw fail;
+      }
+      // The gateway answers AUTH_FAIL — not PAIR_FAIL — when the code redeemed
+      // but the POST-PAIR AUTH start refused (device row revoked on the hub:
+      // dashboard delete keeps the row + pubkey, redeem refreshes it, auth
+      // start refuses revoked). Typed so the UI can route the fix (identity
+      // reset) instead of a bare protocol error (2026-11-28 field repro).
+      if (type == 'AUTH_FAIL') {
+        final fail = _failException(reply);
+        _log('AUTH_FAIL code=${fail.code.name} reason=${fail.reason}');
         throw fail;
       }
       if (type != 'AUTH_CHALLENGE') {

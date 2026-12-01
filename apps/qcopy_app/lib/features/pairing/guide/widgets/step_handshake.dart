@@ -22,37 +22,52 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// Leaves the guide after a successful pair.
 ///
-/// Pushed from the tray it is an ordinary route → pop. On first run the
-/// startup gate *replaced* the root with the guide, so there is nothing to
-/// pop; re-enter the gate instead — with the trust material just persisted
-/// it runs the bootstrap and activates the resident session chain.
+/// Branches on the resident-chain state (2026-11-28 fix for 「配对成功仍显示
+/// 未连接·离线」):
+///  * never activated (first pairing) → re-enter the startup gate REGARDLESS
+///    of whether the guide can pop — the gate is the only path that runs the
+///    full [StartupApplier.apply] and routes to the assistant. The old
+///    `canPop()` shortcut silently skipped activation, and a first run can
+///    pop too (field log: pairing succeeded, session never started).
+///  * already live (re-pair from settings / tray / status dot / revoked) →
+///    re-arm the session over the fresh trust material, then pop back to
+///    where the user came from.
 Future<void> finishPairingRun(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
-  if (navigator.canPop()) {
-    navigator.pop();
+  if (!ref.read(startupActivatedProvider)) {
+    logPipeline(
+        'pairing.guide', 'done → re-entering startup gate (chain not live)');
+    ref.invalidate(needsPairingProvider);
+    ref.invalidate(startupBootstrapProvider);
+    // The fresh read must land BEFORE the gate mounts: invalidation disposes the
+    // provider at the end of the frame, so a same-frame push hands the gate the
+    // boot-time "unpaired" snapshot and it bounces straight back to the guide.
+    bool needsPairing;
+    try {
+      needsPairing = await ref.read(needsPairingProvider.future);
+    } catch (e, st) {
+      // Host seams unavailable (broken store): the conservative answer routes
+      // back to the guide rather than stranding the user on a dead success
+      // screen pretending the app is paired.
+      logPipelineError('pairing.guide', e, st);
+      needsPairing = true;
+    }
+    logPipeline(
+        'pairing.guide', 'post-pairing gate read: needsPairing=$needsPairing');
+    if (!context.mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil(Routes.boot, (route) => false);
     return;
   }
-  logPipeline(
-      'pairing.guide', 'done → re-entering startup gate (first-run root)');
-  ref.invalidate(needsPairingProvider);
-  ref.invalidate(startupBootstrapProvider);
-  // The fresh read must land BEFORE the gate mounts: invalidation disposes the
-  // provider at the end of the frame, so a same-frame push hands the gate the
-  // boot-time "unpaired" snapshot and it bounces straight back to the guide.
-  bool needsPairing;
+  logPipeline('pairing.guide', 'done → re-arming live session chain');
   try {
-    needsPairing = await ref.read(needsPairingProvider.future);
+    await ref.read(startupApplierProvider).rearmAfterPairing();
   } catch (e, st) {
-    // Host seams unavailable (broken store): the conservative answer routes
-    // back to the guide rather than stranding the user on a dead success
-    // screen pretending the app is paired.
+    // Re-arm must never block leaving the wizard — the swap stages log their
+    // own failures; this only guards the call itself.
     logPipelineError('pairing.guide', e, st);
-    needsPairing = true;
   }
-  logPipeline(
-      'pairing.guide', 'post-pairing gate read: needsPairing=$needsPairing');
   if (!context.mounted) return;
-  Navigator.of(context).pushNamedAndRemoveUntil(Routes.boot, (route) => false);
+  if (navigator.canPop()) navigator.pop();
 }
 
 /// Step 3/3x: handshake / success / failure composite view.
@@ -452,6 +467,11 @@ class _FailureView extends StatelessWidget {
         return l10n.pairingGuideFailUsed;
       case PairingFailureCode.blocked:
         return l10n.pairingGuideFailBlocked(s.blockedMinutes ?? 5);
+      case PairingFailureCode.revoked:
+        // The hub redeemed the code but refused the post-pair AUTH start:
+        // this pubkey's device row is revoked there. Explain the WHY (the
+        // same identity can never re-pair) and route to the identity reset.
+        return l10n.pairingGuideFailRevoked;
       case PairingFailureCode.unknown:
         // Network error — if the reason looks like a socket/timeout, show
         // the network message; otherwise show unknown.

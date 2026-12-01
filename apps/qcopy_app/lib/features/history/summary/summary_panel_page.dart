@@ -109,6 +109,12 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       if (!mounted) return;
       ref.read(clipHistoryNotifierProvider.notifier).clearSearch();
       ref.read(summaryPanelStateProvider.notifier).resetCursor();
+      // 每次召唤静默重读 store：通知器是进程级单例，首次 build 的快照会一直
+      // 旧下去 —— 关着面板时离线复制的行就永远上不了屏（2026-11-28 用户报
+      // 告）。reloadQuietly 无 AsyncLoading 中间态，不闪骨架。
+      unawaited(
+        ref.read(clipHistoryNotifierProvider.notifier).reloadQuietly(),
+      );
       // ←/→ · Enter · Esc 的键盘契约从挂起的这一刻就绪。
       _panelFocus.requestFocus();
     });

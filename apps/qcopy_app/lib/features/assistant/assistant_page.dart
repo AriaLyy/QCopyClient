@@ -55,8 +55,9 @@ import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
-import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
+import 'package:qcopy_app/presentation/shared/widgets/clip_text_viewer.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_context_menu.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -430,6 +431,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         // bubble opens its action sheet (打开 / 隔空分享 / 下载); an image
         // bubble goes straight to the fullscreen viewer.
         onTap: () => _tapBubble(l10n, item, preview),
+        onOpenText: () => _openTextViewer(item),
         onLongPress: (position) => _openMenu(l10n, item, position),
         onAction: (action) => switch (action) {
           QCopyItemAction.copy => _copy(l10n, item),
@@ -455,7 +457,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     DownloadState? download,
     List<int>? preview,
   ) {
-    final label = clipDisplayLabel(item);
+    final label = clipBubbleDisplayLabel(item);
     final isFile = item.type == ClipItemType.fileSmall ||
         item.type == ClipItemType.fileLarge;
     final List<int>? previewBytes =
@@ -499,6 +501,11 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     return QCopyItemRowData(
       type: item.type,
       primary: label,
+      // 长文本 (2026-11-28 卡死报告): 气泡只渲染截断串（排版预算有界），
+      // 超限条目点击打开滚动查看器看全文；复制入口保留在右键菜单与查看器内。
+      opensTextViewer:
+          item.type == ClipItemType.text &&
+          clipTextExceedsBubbleCap(item.payload ?? ''),
       // The bubble meta line carries the time only — the sender identity
       // stays in the screen-reader label.
       secondary: _formatTs(item.serverTs),
@@ -527,7 +534,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     RecentItem item,
     DownloadState? download,
   ) {
-    final label = clipDisplayLabel(item);
+    final label = clipBubbleDisplayLabel(item);
     final isFile = item.type == ClipItemType.fileSmall ||
         item.type == ClipItemType.fileLarge;
     return [
@@ -620,6 +627,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(l10n.copiedSnackbar)),
     );
+  }
+
+  /// 超限长文本的全文查看器（2026-11-28 交互定稿）：滚动弹窗展示完整
+  /// payload，弹窗内带复制入口。
+  Future<void> _openTextViewer(RecentItem item) async {
+    await showClipTextViewer(context, text: item.payload ?? '');
   }
 
   /// 点击气泡的分流（2026-10-21 交互定稿）：文件 → 弹操作菜单，「打开 /

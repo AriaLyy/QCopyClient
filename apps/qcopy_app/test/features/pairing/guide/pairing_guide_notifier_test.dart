@@ -6,6 +6,7 @@
 // fakes so no real mDNS / sockets / Keychain I/O occurs.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_providers.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_state.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
@@ -101,6 +102,27 @@ class _FakePairingClient implements LanPairingClient {
   FingerprintStore? get fingerprintStore => null;
 }
 
+/// KeyStore double for the identity-reset gate: counts regenerations and can
+/// simulate secure-storage failure.
+class _RecordingKeystore implements KeyStoreInterface {
+  int generateCalls = 0;
+  Object? generateError;
+
+  @override
+  Future<String> generateKeyPair() async {
+    generateCalls++;
+    final error = generateError;
+    if (error != null) throw error;
+    return 'new-public-key-b64';
+  }
+
+  @override
+  Future<String?> getPublicKey() async => 'old-public-key-b64';
+
+  @override
+  Future<String> sign(List<int> challenge) async => 'sig';
+}
+
 /// Test-only challenge stand-in (never handed to the real client).
 class _TestChallenge implements LanPairingChallenge {
   const _TestChallenge(this.fingerprint);
@@ -126,6 +148,7 @@ class _RecordingTrustStore implements SecureTrustStore {
   final hubAddressWrites = <String>[];
   final restAddressWrites = <String>[];
   final certWrites = <String>[];
+  int clearCalls = 0;
 
   @override
   SecureDeviceIdStore get deviceIdStore => _DeviceIdRecorder(deviceIdWrites);
@@ -148,7 +171,9 @@ class _RecordingTrustStore implements SecureTrustStore {
   SecureFingerprintStore get fingerprintStore => throw UnimplementedError();
 
   @override
-  Future<void> clearTrust() async {}
+  Future<void> clearTrust() async {
+    clearCalls++;
+  }
 }
 
 class _DeviceIdRecorder implements SecureDeviceIdStore {
@@ -215,12 +240,14 @@ ProviderContainer _container({
   MdnsInterface? mdns,
   LanPairingClient? client,
   SecureTrustStore? trust,
+  KeyStoreInterface? keystore,
 }) {
   final container = ProviderContainer(overrides: [
     pairingGuideMdnsProvider.overrideWithValue(mdns ?? _FakeMdns(const [])),
     lanPairingClientProvider.overrideWithValue(
         client ?? _FakePairingClient(challenge: _challenge(), result: _result())),
     guideTrustStoreProvider.overrideWithValue(trust ?? _RecordingTrustStore()),
+    if (keystore != null) keystoreProvider.overrideWithValue(keystore),
     deviceNameProvider.overrideWithValue('test-pc'),
     platformNameProvider.overrideWithValue('windows'),
   ]);
@@ -504,6 +531,88 @@ void main() {
       expect(s.step, PairingStep.failure);
       expect(s.failureCode, PairingFailureCode.blocked);
       expect(s.blockedMinutes, 5);
+    });
+  });
+
+  group('2026-11-28: revoked-device re-pair dead end (AUTH_FAIL REVOKED)', () {
+    // The hub preserves the revoked device row for a known pubkey
+    // (device_trust.pubkey UNIQUE + re-pair refresh keeps revoked), so
+    // re-pairing with the SAME identity is refused by the post-pair AUTH
+    // start forever. The guide must make that failure DISTINGUISHABLE (not
+    // "unknown") and offer the only real way back: a fresh identity.
+
+    LanPairingException revokedError() => LanPairingException(
+          LanPairingErrorCode.revoked,
+          'device revoked',
+        );
+
+    Future<PairingGuideNotifier> reachRevokedFailure(
+      ProviderContainer container,
+    ) async {
+      final notifier = await _read(container);
+      notifier.setHostPort('192.168.1.10:9443');
+      notifier.setPairingCode('ABCD2345');
+      await notifier.startPairing();
+      expect(_state(container).step, PairingStep.failure);
+      return notifier;
+    }
+
+    test('AUTH_FAIL REVOKED at the challenge stage routes to the revoked '
+        'failure code, never unknown', () async {
+      final client = _FakePairingClient();
+      client.startError = revokedError();
+      final container = _container(client: client);
+
+      await reachRevokedFailure(container);
+
+      final s = _state(container);
+      expect(s.failureCode, PairingFailureCode.revoked,
+          reason: 'the dead end must be distinguishable from unknown so the '
+              'failure screen can offer the identity reset');
+      expect(s.failureReason, 'device revoked');
+    });
+
+    test('resetIdentityAndRetry regenerates the keypair, clears trust and '
+        'returns to the input step', () async {
+      final client = _FakePairingClient();
+      client.startError = revokedError();
+      final keystore = _RecordingKeystore();
+      final trust = _RecordingTrustStore();
+      final container =
+          _container(client: client, keystore: keystore, trust: trust);
+
+      final notifier = await reachRevokedFailure(container);
+
+      await notifier.resetIdentityAndRetry();
+
+      expect(keystore.generateCalls, 1,
+          reason: 'a fresh keypair is the only way past a revoked hub row');
+      expect(trust.clearCalls, 1,
+          reason: 'stale fingerprint/cert of the revoked pairing must go');
+      final s = _state(container);
+      expect(s.step, PairingStep.hostInput);
+      expect(s.failureCode, isNull);
+    });
+
+    test('a failed key regeneration aborts the reset (no half-reset identity)',
+        () async {
+      final client = _FakePairingClient();
+      client.startError = revokedError();
+      final keystore = _RecordingKeystore();
+      keystore.generateError = Exception('secure storage unavailable');
+      final trust = _RecordingTrustStore();
+      final container =
+          _container(client: client, keystore: keystore, trust: trust);
+
+      final notifier = await reachRevokedFailure(container);
+
+      await notifier.resetIdentityAndRetry();
+
+      expect(keystore.generateCalls, 1);
+      expect(trust.clearCalls, 0,
+          reason: 'never clear trust when the new identity failed to persist '
+              '— retrying with the OLD key would fail identically');
+      expect(_state(container).step, PairingStep.failure);
     });
   });
 

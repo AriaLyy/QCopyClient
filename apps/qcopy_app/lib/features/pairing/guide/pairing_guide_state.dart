@@ -61,6 +61,13 @@ enum PairingFailureCode {
   /// IP blocked by the failure ladder.
   blocked,
 
+  /// The hub redeemed the code but the post-pair AUTH start refused: this
+  /// pubkey's device row is revoked on the hub (dashboard delete = soft
+  /// revoke; the row and its pubkey are preserved by design). Re-pairing
+  /// with the SAME identity can never succeed — the failure screen offers an
+  /// identity reset (regenerate the keypair) instead of a plain retry.
+  revoked,
+
   /// Everything else — network/protocol/malformed.
   unknown,
 }

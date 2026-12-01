@@ -31,6 +31,56 @@ String clipDisplayLabel(RecentItem item) {
   return FileMetadata.fromItem(item).filename;
 }
 
+/// 聊天气泡的文本上限 (2026-11-28 用户报告: 复制几千行长文本聊天页卡死).
+///
+/// 上限有两把尺: 行数是视觉上限 ([kClipBubbleMaxLines]), 字符数是排版预算
+/// —— Flutter 的 Text 即使设了 maxLines 也要对整串做断行布局, 40 万字符
+/// 每帧都卡. 超限条目的全文走滚动查看器 ([showClipTextViewer]), 不进转写.
+const int kClipBubbleMaxLines = 20;
+const int kClipBubbleMaxChars = 1200;
+
+/// Bubbles' display text: file clips resolve the filename; TEXT clips are
+/// capped to the bubble budget above. The full payload never rides the
+/// transcript — the tap opens the viewer with [RecentItem.payload] intact.
+String capBubbleText(String text) {
+  final lines = text.split('\n');
+  final overLines = lines.length > kClipBubbleMaxLines;
+  var capped = overLines
+      ? lines.take(kClipBubbleMaxLines).join('\n')
+      : text;
+  final overChars = capped.length > kClipBubbleMaxChars;
+  if (overChars) {
+    capped = capped.substring(0, kClipBubbleMaxChars);
+  }
+  if (overLines || overChars) {
+    capped = '$capped…';
+  }
+  return capped;
+}
+
+/// Whether the payload needs the 全文 viewer (anything the bubble caps cut).
+bool clipTextExceedsBubbleCap(String payload) {
+  if (payload.length > kClipBubbleMaxChars) return true;
+  var newlines = 0;
+  for (var i = 0; i < payload.length; i++) {
+    if (payload.codeUnitAt(i) == 0x0A) {
+      newlines++;
+      if (newlines >= kClipBubbleMaxLines) return true;
+    }
+  }
+  return false;
+}
+
+/// Chat bubble label: capped display text for TEXT clips, the file / other
+/// label otherwise. The a11y phrase rides the same cap — a 400k-char
+/// Semantics label is its own freeze source.
+String clipBubbleDisplayLabel(RecentItem item) {
+  if (item.type == ClipItemType.text) {
+    return capBubbleText(item.payload ?? '');
+  }
+  return clipDisplayLabel(item);
+}
+
 /// The renderable preview bytes of a landed clip, when one rode inline.
 ///
 /// Wire `thumbnail_b64` for image clips, and for image-shaped file clips the

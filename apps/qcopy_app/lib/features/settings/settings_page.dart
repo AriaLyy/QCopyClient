@@ -7,10 +7,12 @@
 /// semantics (no save button): every mutation writes a provider the shell or
 /// the sync layer already watches.
 ///
-/// The page owns the re-pair policy shared by the fingerprint section and the
-/// mismatch warning banner: a danger confirmation dialog, then
-/// [SettingsNotifier.repairPairing] (clears local trust) and a push to
-/// `/pairing/guide`.
+/// The page owns the re-pair policy shared by the fingerprint section's
+/// paired rows and the mismatch warning banner: a danger confirmation dialog,
+/// then [SettingsNotifier.repairPairing] (clears local trust) and a push to
+/// `/pairing/guide`. The UNPAIRED start-pairing tile is a different policy:
+/// a direct push into the pairing flow with no dialog (nothing to clear,
+/// 2026-11-28).
 ///
 /// AC-T36-4: theme changes animate through a page-level [AnimatedTheme]
 /// (200ms, ease-in-out; snaps to zero under reduce-motion).
@@ -142,6 +144,14 @@ class SettingsPage extends ConsumerWidget {
                           SizedBox(height: QCopySpacing.space5),
                           FingerprintSection(
                             onRepair: () => _confirmAndRepair(context, ref),
+                            // Unpaired start-pairing entry: a DIRECT push —
+                            // nothing to clear, so the danger dialog that
+                            // guards the re-pair rows must not gate it
+                            // (2026-11-28).
+                            onStartPairing: () {
+                              Navigator.of(context)
+                                  .pushNamed(Routes.pairingGuide);
+                            },
                           ),
                           if (isMobileHost) ...[
                             SizedBox(height: QCopySpacing.space5),
