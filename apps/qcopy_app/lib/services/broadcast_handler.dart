@@ -247,6 +247,8 @@ class BroadcastHandler {
       clientTs: payload.clientTs,
       sourceDevice: payload.sourceDevice,
       sourceApp: payload.sourceApp,
+      // T-12: a clip the hub already favorited lands favorited (E16).
+      pinned: payload.pinned,
     );
     final preview = imagePreviewOfClip(payload);
     await ledger.record(item, preview: preview);

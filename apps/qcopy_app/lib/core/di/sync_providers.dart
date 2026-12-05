@@ -34,6 +34,7 @@ import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart' show removeItemProvider;
 import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/outbox_sync.dart';
+import 'package:qcopy_app/services/remote_change_handler.dart';
 import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -359,6 +360,19 @@ final outboxSyncProvider = Provider<OutboxSync>((ref) => OutboxSync(
       transport: ref.watch(controlTransportProvider),
       removeItem: ref.watch(removeItemProvider),
     ));
+
+/// T-12: real-time handling of remote favorite/delete changes.
+final remoteChangeHandlerProvider = Provider<RemoteChangeHandler>((ref) {
+  final handler = RemoteChangeHandler(
+    incoming: ref.watch(syncSessionProvider).incoming,
+    localStore: ref.watch(syncLocalStoreProvider),
+    ledger: ref.watch(clipLedgerProvider),
+    removeItem: ref.watch(removeItemProvider),
+    deviceId: ref.watch(syncSessionConfigProvider).deviceId,
+  );
+  ref.onDispose(() => handler.stop());
+  return handler;
+});
 
 /// T-9: local-first favorite toggling over the app store.
 final toggleFavoriteProvider = Provider<ToggleFavorite>(

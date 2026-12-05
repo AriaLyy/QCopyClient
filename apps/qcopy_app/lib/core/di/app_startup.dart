@@ -392,6 +392,14 @@ class StartupApplier {
         _read(desktop_di.desktopBroadcastHandlerProvider).start();
         logPipeline('startup.receive.desktop',
             'desktop broadcast handler armed (file receipts notify)');
+        // T-12: remote favorite/delete changes land in real time.
+        try {
+          _read(remoteChangeHandlerProvider).start();
+          logPipeline('startup.receive.favorites',
+              'remote change handler armed');
+        } on Object catch (e, st) {
+          logPipelineError('startup.receive.favorites', e, st);
+        }
       } on Object catch (e, st) {
         logPipelineError('startup.receive.desktop', e, st);
         // Degraded receipts: desktop file arrivals stay silent.
