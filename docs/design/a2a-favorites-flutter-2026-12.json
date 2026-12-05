@@ -1,0 +1,1856 @@
+{
+  "proto": "flutter_tdd_a2a/v2",
+  "from": "arch",
+  "to": "eng",
+  "hid": "224ef12d-3d1c-44b1-8db9-b70e42fd260c",
+  "ts": "2026-12-05T00:40:37.328Z",
+  "tech": {
+    "title": "收藏 · 客户端技术方案（2026-12）",
+    "prd_sum": "把收藏做成本地优先、跨设备收敛的功能，并让删除与它对称（PRD P0-1 至 P0-9 的客户端部分）。现状：离线点收藏没有反应；同一条内容在三个界面、不同设备上各说各话；收藏会被之后 200 条内容挤出列表；「收藏」「置顶」两个名字两种图标；收藏与删除从未写进中枢；删除是「本地硬删 + 只发一次」，离线即丢。本次：点击即本地生效并持久化（待发状态随行存储），联网后补发；实时广播 + 重连对账；多界面经账本变更流保持一致；加载规则改为「全部收藏 + 最近未收藏」（上限 1000）；推送帧转发内容键；文案图标统一；手机端收藏筛选；「已收藏」成为导航栏顶层项；删除进持久化的待发队列、他机的删除实时移除、离线期间错过的在重连对账时补齐（2026-12-04 用户决定）。不做：旧版本兼容与回填、按收藏时间排序、仪表板删除的传播。",
+    "ui_sum": "一个词、一个图标、一种颜色、一个即时反馈。词：收藏 / 取消收藏 / 已收藏（英文 Favorite / Unfavorite / Favorites）；图标 Icons.star_border / Icons.star，图钉退役；颜色统一收藏类别色（亮 #EA580C / 暗 #FB923C）；点击后星标在 150ms 内切换，不弹 Toast、不等网络，不做位移动画。「仅本机收藏」是唯一的附加状态：实心星标右上角空心圆点角标 + 提示与读屏标签「仅本机收藏，不会同步到其他设备」，列表排版不变。收藏空状态「还没有收藏内容」，副文案同时提到右键与长按。离线、未配对、仅本机收藏都不禁用收藏动作。手机聊天页筛选菜单加「收藏」（维持现状，只改名）。桌面 / 平板导航栏顶层为 聊天 / 文件 / 已收藏 / … / 设置，「已收藏」不带计数，点开是收藏页（复用文件页的表格 / 网格、排序、搜索、预览窗与右键菜单）。删除的界面不变：聊天页 3 秒撤销窗口、文件页与 ⌘K 立即删除；他机的删除到达时条目直接消失，不做位移动画。响应式断点不变。",
+    "api": {
+      "transport": "现网为 LAN TCP 网关（默认 9443）；AUTH → AUTH_CHALLENGE → AUTH_PROOF → AUTH_OK 之后所有帧用会话密钥封存。JSON 文本帧。本增补只定义 envelope 里的业务消息，不绑定具体传输层",
+      "protocol_path": "docs/design/protocol-favorites-2026-12.md",
+      "envelope": {
+        "proto": "string，固定 \"v1\"（本次全是增量变化，不升版本）",
+        "type": "string，帧类型",
+        "msg_id": "string hex，中枢不回显",
+        "ts": "int unix_ms，中枢回显请求的 ts",
+        "payload": "object"
+      },
+      "correlation": "应答按「应答 ts == 请求 ts」认领；同一连接上同一时刻只允许一条在途控制请求（PIN / DELETE / FAVORITES_QUERY）。ACK 带回显 record_id 时还须与请求的键相等，否则丢弃该应答继续等",
+      "endpoints": [
+        {
+          "method": "PUSH_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "推送一条内容。payload 新增可选 dedup_hash（内容键）；处理顺序不变，只多了「校验并保存内容键」",
+          "request": {
+            "type": "string ● — text / web_url / image / file_small / file_large",
+            "payload": "string ○ — 内联文本 / URL",
+            "data_b64": "string ○ — 内联 blob（图片缩略图、小文件）",
+            "client_ts": "int ● — 来源设备本地时间；幂等探测键的一半",
+            "mime": "string ○",
+            "filename": "string ○",
+            "size": "int ○",
+            "storage_key": "string ○ — 大文件的 blob 键",
+            "dedup_hash": "string ○ — 内容键，^[0-9a-f]{64}$。新客户端必带；不带则中枢自算旧键；格式非法 → ERROR SCHEMA_INVALID，不落库不广播"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "server_ts": "int ● — 仅推送应答是时钟权威",
+            "record_id": "string ● — 中枢记录 UUID——客户端事先无从得知，所以推送按回显的 ts 关联",
+            "code": "string ○ — QUOTA_EXCEEDED",
+            "storage_key": "string ○"
+          }
+        },
+        {
+          "method": "PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "收藏 / 取消收藏。作用于所有 dedup_hash 相同的在世记录；幂等；后到达中枢者胜；server_ts 与 expires_at 不变",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ●"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          },
+          "errors": "ERROR{code: SCHEMA_INVALID, fatal: false}：record_id 不是合法内容键",
+          "side_effect": "影响行数 > 0 时向除发起设备外的所有在线设备发 BROADCAST_PIN"
+        },
+        {
+          "method": "DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "软删除所有 dedup_hash 相同的在世记录（写 deleted_at、pinned = 0、user_deleted = 1），逐条释放 blob 引用计数，然后广播。离线时的删除由客户端进待发队列、联网后补发",
+          "request": {
+            "record_id": "string ● — 内容键"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          },
+          "errors": "ERROR{code: SCHEMA_INVALID, fatal: false}：record_id 不是合法内容键。重复发送同一删除得到 NOT_FOUND，客户端视为已成立",
+          "side_effect": "有在世记录时向除发起设备外的所有在线设备发 BROADCAST_DELETE"
+        },
+        {
+          "method": "FAVORITES_QUERY",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "新增。重连对账：上报本机已收藏的键与删除游标，取回中枢的收藏全集、「中枢已无记录」的子集与上次对账以来的用户删除",
+          "request": {
+            "keys": "array<string> ● — 本机已收藏的内容键，可为空数组；逐项只校验类型",
+            "deleted_since": "int ○ — 删除游标：上次快照给的 deleted_cursor；首次为 0，缺省按 0"
+          },
+          "response": {
+            "kind": "FAVORITES_SNAPSHOT",
+            "pinned": "array<string> ● — 中枢上全部在世且 pinned = 1 的记录的内容键，去重",
+            "missing": "array<string> ● — 请求 keys 中在中枢没有任何在世记录的那些",
+            "deleted": "array<object> ● — user_deleted = 1 且 deleted_at >= deleted_since 的记录，每项 {record_id, deleted_at}，按键去重；过期清理与仪表板删除不在其中",
+            "deleted_cursor": "int ● — 本快照覆盖到的最大 deleted_at；deleted 为空时等于请求里的 deleted_since"
+          },
+          "errors": "ERROR{code: SCHEMA_INVALID, fatal: false}：keys 不是字符串数组。旧中枢对未知帧类型回的也是这个 code"
+        },
+        {
+          "method": "BROADCAST_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "S → C",
+          "summary": "新记录与回放。形状不变；dedup_hash 变为内容键，pinned 开始有意义",
+          "request": {
+            "id": "string",
+            "server_ts": "int",
+            "source_device": "string",
+            "client_ts": "int",
+            "type": "string",
+            "payload": "string?",
+            "blob_storage_key": "string?",
+            "filename": "string?",
+            "mime": "string?",
+            "size": "int?",
+            "dedup_hash": "string — 推送带了内容键即内容键，否则是中枢自算的旧键",
+            "pinned": "bool — true = 中枢已收藏；落地时必须保留",
+            "expires_at": "int?"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "S → C",
+          "summary": "中枢开始发射。收藏变更实时广播；不持久化、不回放、不推进任何游标",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ● — 新增字段",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起收藏变更的设备 id"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "S → C",
+          "summary": "中枢开始发射（2026-12-04 用户决定删除与收藏对称）。形状沿用基础契约 §2.3，客户端内核早已能解析；不回放、不推进游标，离线设备靠 FAVORITES_SNAPSHOT 的 deleted 补齐",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起删除的设备 id"
+          },
+          "response": null
+        }
+      ],
+      "errors": {
+        "SCHEMA_INVALID": "fatal: false。PUSH_CLIP.dedup_hash 或 PIN / DELETE.record_id 格式非法；FAVORITES_QUERY.keys 不是字符串数组；未知帧类型（现状）",
+        "NOT_FOUND": "以 ACK{accepted: false, code: NOT_FOUND, record_id} 表达：PIN / DELETE 没有匹配任何在世记录。收藏 → 客户端标 localOnly；删除 → 移出待发队列",
+        "INTERNAL": "fatal: false，存储失败",
+        "QUOTA_EXCEEDED": "ACK{accepted: false}，推送超配额（现状）"
+      },
+      "version_policy": "proto 仍为 v1。中枢不得主动推送旧客户端不认识的帧类型（客户端把未知帧类型当作连接级错误），所以新增帧只能是「客户端请求 → 中枢应答」；BROADCAST_PIN / BROADCAST_DELETE 都是既有帧类型与形状；新增字段一律可选；语义变更不做兼容（record_id 从此是内容键）",
+      "hub_schema": {
+        "migrations/0011_clipboard_content_key_index.sql": "部分索引 idx_clipboard_dedup_hash ON clipboard_records(dedup_hash) WHERE deleted_at IS NULL",
+        "migrations/0012_clipboard_user_deleted.sql": "ALTER TABLE clipboard_records ADD COLUMN user_deleted INTEGER NOT NULL DEFAULT 0；部分索引 idx_clipboard_user_deleted ON clipboard_records(deleted_at) WHERE user_deleted = 1"
+      },
+      "client_rules_ref": "客户端规则见协议契约 §5（第 1 至 14 条）：重连顺序 = 先补传离线内容 → 再补发删除与收藏 → 最后对账"
+    },
+    "arch": {
+      "domain": "应用 domain/usecases：ToggleFavorite（取代 PinItem 的「先发中枢」：一次单行 upsert 同时落下期望状态与 pending，再通知账本）、RemoveItem（本地优先的删除：deleteLocally / undo / applyRemote，同一事务改行与待发删除；取代三个 notifier 各自的「硬删 + 只发一次」）、DeleteItem（只负责发 DELETE 帧，保留给补发调用）。内核实体与持久化抽象：RecentItem{pinned, pinSync}、PinSync{none, pending, synced, localOnly}、FavoriteStore 与 DeleteOutboxStore（LocalStore 的可选能力接口，调用方以 store is … 做能力探测）。应用 services/clip_ledger.dart 仍是「这台设备上发生了什么」的唯一漏斗，新增 favorites / removals 两条变更流。依赖方向：presentation → domain ← data。",
+      "data": "内核 packages/qcopy_sync：data/transport/lan_wire_codec.dart（出站 PUSH_CLIP 保留 dedup_hash，入站 BROADCAST_CLIP 透传 pinned）；data/models/messages（AckPayload.recordId / reason、BroadcastChangePayload.pinned、FavoritesQueryPayload{keys, deletedSince}、FavoritesSnapshotPayload{pinned, missing, deleted, deletedCursor}、MessageType 增两值）；data/codec/json_message_codec.dart 类型分发表加两行；domain/usecases/push_clip.dart 只认领 ts 等于本次请求的应答；data/datasources/local_store.dart schema v2 → v3（pin_sync 列 + idx_recent_pinned、pending_deletes 表、cursor.deleted_cursor 列）并实现 FavoriteStore 与 DeleteOutboxStore。应用 services：MobileSyncSession.requestControl / onBacklogDrained、OutboxSync（flush 先删除后收藏 / reconcile，经 ControlTransport 缝依赖会话）、RemoteChangeHandler（处理 BROADCAST_PIN 与 BROADCAST_DELETE）、两个落地管线（broadcast_handler.dart、mobile_broadcast_service.dart）落地时带上 payload.pinned 并撤回同键的待发删除。",
+      "presentation": "三个 notifier（AssistantNotifier / FileListNotifier / HistoryPopupNotifier）的 build() 改用 getRecentWithFavorites 并订阅账本的 favorites / removals；togglePin(RecentItem) 签名不变，页面调用点不动；删除路径统一改为 RemoveItem.deleteLocally，聊天页的撤销窗口结束时触发 OutboxSync.flush（deleteItem / undoDelete 方法名不变）。QCopyFavoriteMark 组件收敛星标、角标与 Tooltip（替换 8 处调用点）。AssistantFilter.favorite 筛选。壳层「已收藏」顶层项与收藏页（已在工作区实现、未提交，登记为 T-17）。"
+    },
+    "err": "收藏与删除的链路上没有面向用户的错误：所有失败都表现为「本地状态照常、留待下次重连」并写一行 fav.* 日志（不出现内容正文）。离线 / 未配对点收藏或删除 → 本地立即生效并进待发（收藏 pin_sync = pending；删除进 pending_deletes）；补发超时、连接中断、设备被吊销 → 保持待发，重新配对后继续补发；中枢 NOT_FOUND → 收藏标 localOnly（未收藏行回 none），删除移出待发队列；收藏收到其他 ERROR → localOnly，删除收到其他 ERROR → 保留待发并记日志；对账收到 ERROR（含旧中枢的 unknown type）或超时 → 跳过本次对账并记日志，本地状态不变；应答回显的 record_id 与当前键不符 → 丢弃该应答继续等；他机删除了本机正待发收藏的内容 → 本地行删除，待发收藏随行消失；本地库不具备 FavoriteStore / DeleteOutboxStore 能力 → 界面退回原加载规则（仅测试替身会出现）。",
+    "diagrams": "@startuml\ntitle 收藏 · 客户端组件（Presentation → Domain ← Data）\nskinparam packageStyle rectangle\npackage \"presentation (apps/qcopy_app)\" {\n  [AssistantNotifier / FileListNotifier\\nHistoryPopupNotifier] as VM\n  [QCopyFavoriteMark] as Mark\n  [AssistantPage / FileListPage / SummaryPanel] as Pages\n}\npackage \"domain\" {\n  [ToggleFavorite\\n( apps/lib/domain/usecases )] as UseCase\n  [RemoveItem\\n( apps/lib/domain/usecases )] as Remove\n  [RecentItem / PinSync\\n( kernel/data/datasources )] as Model\n  [LocalStore + FavoriteStore + DeleteOutboxStore\\n( trait )] as Store\n  [ClipLedger\\n( apps/lib/services )] as Ledger\n}\npackage \"data (packages/qcopy_sync)\" {\n  [SqfliteLocalStore\\nschema v3] as Sqflite\n  [LanWireCodec + 消息模型] as Codec\n  [PushClipUseCase] as Push\n  [MobileSyncSession\\nrequestControl / onBacklogDrained] as Session\n  [OutboxSync\\nflush / reconcile] as Sync\n  [RemoteChangeHandler] as Bcast\n}\nPages --> VM\nPages --> Mark\nVM --> UseCase\nVM --> Remove\nVM --> Ledger\nVM --> Store\nUseCase --> Store\nUseCase --> Ledger\nRemove --> Store\nRemove --> Ledger\nSync --> Store\nSync --> Ledger\nSync --> Remove\nBcast --> Store\nBcast --> Ledger\nBcast --> Remove\nSync --> Session\nBcast --> Session\nPush --> Codec\nSession --> Codec\nStore <|.. Sqflite\nModel <.. Sqflite\n@enduml\n\n@startuml\ntitle 收藏 · 客户端时序（收藏与删除对称）\nparticipant \"用户\" as U\nparticipant \"Notifier（任一界面）\" as N\nparticipant \"ToggleFavorite / RemoveItem\" as T\nparticipant \"LocalStore\\n(pin_sync / pending_deletes)\" as S\nparticipant \"ClipLedger\" as L\nparticipant \"OutboxSync\" as F\nparticipant \"MobileSyncSession\" as M\nparticipant \"中枢\" as H\nparticipant \"其他界面\" as O\n\n== 离线点收藏 ==\nU -> N : 点星标\nN -> T : toggle(item)\nT -> S : upsert(pinned: true, pinSync: pending)   // 一次单行写入\nS --> T : updated\nT -> L : favoriteChanged(updated)\nL -->> N : favorites\nL -->> O : favorites                            // 下一帧一致\nN -> F : flush()  (unawaited)\nF -> F : 离线，无事可做，保持 pending\n\n== 离线删除（撤销窗口结束）==\nU -> N : 删除\nN -> T : deleteLocally(item)\nT -> S : 同一事务：硬删该行 + 记入待发删除\nT -> L : removed(key)\nL -->> N : removals\nL -->> O : removals\n… 3 秒撤销窗口结束，没有被撤销 …\nN -> F : flush()  (unawaited)\nF -> F : 离线，删除留在待发队列\n\n== 重连：先补传内容、再补发删除与收藏、最后对账 ==\nM -> M : AUTH 成功\nM -> M : 排空离线内容队列\nM -> F : onBacklogDrained → onOnline()\nF -> S : getPendingDeletes()\nF -> M : requestControl(DELETE{record_id: K})\nM -> H : DELETE\nH --> M : ACK{accepted: true, record_id: K}  (ts 回显)\nM --> F : 应答\nF -> S : 移出待发删除\nF -> S : getPendingFavorites()\nF -> M : requestControl(PIN{record_id: K2, pinned: true})\nM -> H : PIN\nH --> M : ACK{accepted: true, record_id: K2}  (ts 回显)\nM --> F : 应答\nF -> S : setPinSync(K2, synced)\nF -> L : favoriteChanged\nF -> M : requestControl(FAVORITES_QUERY{keys, deleted_since})\nM -> H : FAVORITES_QUERY\nH --> M : FAVORITES_SNAPSHOT{pinned, missing, deleted, deleted_cursor}\nM --> F : 快照\nF -> S : 按契约 §5.8 逐行应用收藏（pending 行不动）\nF -> T : applyRemote(deleted 里的每个键)\nF -> S : setDeletedCursor(deleted_cursor)\nF -> L : favoriteChanged × n / removed × m\n\n== 在线：他机收藏或删除了我也持有的内容 ==\nH -> M : BROADCAST_PIN{record_id: K, pinned: true, by_device: B}\nM -> F : incoming\nF -> S : getRecent(K) → 非 pending\nF -> S : upsert(pinned: true, pinSync: synced)\nF -> L : favoriteChanged\nL -->> N : favorites\nL -->> O : favorites\nH -> M : BROADCAST_DELETE{record_id: K, by_device: B}\nM -> F : incoming\nF -> T : applyRemote(K)\nT -> S : 本地有这一行 → 硬删；待发删除里有的话一并移出\nT -> L : removed(K)\nL -->> N : removals\nL -->> O : removals\n@enduml\n\n@startuml\ntitle 收藏 · 部署\nnode \"设备 A（桌面）\" as A {\n  component \"QCopy 客户端\" as A1\n  database \"qcopy_sync.db\\nschema v3\" as A2\n}\nnode \"设备 B（手机）\" as B {\n  component \"QCopy 客户端\" as B1\n  database \"qcopy_sync.db\\nschema v3\" as B2\n}\nnode \"中枢（fnOS / NAS）\" as H {\n  component \"LAN 网关 :9443\" as G\n  database \"clipboard_records\" as DB\n}\nA1 --> A2\nB1 --> B2\nA1 --> G : PUSH_CLIP / PIN / DELETE / FAVORITES_QUERY\\nACK / BROADCAST_CLIP / BROADCAST_PIN / FAVORITES_SNAPSHOT\nB1 --> G : 同上\nG --> DB\n@enduml",
+    "docs": {
+      "tech": "docs/design/arch-client-favorites-2026-12.md",
+      "prd": "docs/design/prd-favorites-2026-12.md",
+      "ui": "docs/design/ui-favorites-2026-12.md",
+      "protocol": "docs/design/protocol-favorites-2026-12.md"
+    }
+  },
+  "scope": {
+    "platform": "flutter",
+    "features": [
+      "离线 / 未配对可收藏：本地优先，待发队列由 pin_sync 列派生",
+      "离线删除进持久化的待发队列（pending_deletes），撤销窗口内撤销则一并撤回",
+      "联网后补发待发的删除与收藏（按内容键；应答按 ts + record_id 认领）",
+      "实时变更广播处理：BROADCAST_PIN 与 BROADCAST_DELETE（他机的删除实时移除）",
+      "重连后对账（FAVORITES_QUERY，带删除游标）：先补传离线内容 → 再补发删除与收藏 → 最后对账；不做定时轮询",
+      "多界面状态一致（账本变更流；聊天页、文件页、收藏页、⌘K 面板）",
+      "加载规则「全部收藏 + 最近未收藏」（收藏上限 1000）",
+      "线上编解码：出站保留 dedup_hash，入站保留 pinned；推送用例按 ts 认领应答",
+      "文案与图标统一为「收藏」+「仅本机收藏」角标 + 收藏空状态",
+      "手机端聊天页收藏筛选",
+      "导航栏顶层「已收藏」与收藏页（已在工作区实现、未提交）",
+      "收藏上限提示（P2，可在拆 issue 时裁掉）"
+    ],
+    "non_goals": [
+      "旧客户端 / 旧中枢 / 存量数据的兼容与回填",
+      "按收藏时间排序",
+      "收藏分组 / 标签 / 备注 / 批量收藏",
+      "⌘K「新建片段」tab",
+      "位移动画",
+      "定时轮询对账",
+      "仪表板删除传播到设备"
+    ]
+  },
+  "constraints": [
+    "TDD：先写门控测试再实现（内核 dart test，应用 flutter test；RED → GREEN 留证）",
+    "Clean Architecture + Riverpod：presentation → domain ← data；内核零宿主依赖",
+    "界面调用点 togglePin(RecentItem) / deleteItem(RecentItem) / undoDelete() 签名不变，页面不改",
+    "LocalStore 的可选能力沿用「独立接口 + 能力探测」，既有测试替身不需改动",
+    "本地库 schema v2 → v3 只加列、索引与一张表，不回填",
+    "删除：本地行与待发删除必须在同一事务里写入（E10 的顺序原则对删除同样成立）",
+    "pipeline 日志只记键与状态，不出现内容正文",
+    "文案：中文 收藏 / 取消收藏 / 已收藏，英文 Favorite / Unfavorite / Favorites；星标颜色亮 #EA580C / 暗 #FB923C",
+    "依赖拉取走 flutter-io.cn 镜像",
+    "Windows runner 的 C++ 必须纯 ASCII（本迭代预计不涉及 runner）"
+  ],
+  "tests": {
+    "accept": [
+      "AC-1 本机内容收藏落库（验证端 hub + app） ← T-10",
+      "AC-2 收到的内容收藏落库（验证端 hub + app） ← T-5",
+      "AC-3 删除到达中枢（验证端 hub + app） ← T-13",
+      "AC-4 中枢没有该记录（验证端 hub + app） ← T-10",
+      "AC-5 离线时收藏（验证端 app） ← T-9, T-14",
+      "AC-6 联网后补发（验证端 hub + app） ← T-10",
+      "AC-7 在线设备实时同步（验证端 app + hub） ← T-12",
+      "AC-8 离线设备补齐变更（验证端 app + hub） ← T-11",
+      "AC-9 补齐从未见过的收藏（验证端 app + hub） ← T-11",
+      "AC-10 对账不覆盖待补发（验证端 app + hub） ← T-11",
+      "AC-11 冲突规则（验证端 hub） ← T-12",
+      "AC-12 多界面一致（验证端 app） ← T-14",
+      "AC-13 不被挤出（验证端 kernel + app） ← T-8, T-14",
+      "AC-14 中文文案（验证端 app） ← T-15",
+      "AC-15 英文文案（验证端 app） ← T-15",
+      "AC-16 手机端筛选（验证端 app） ← T-16",
+      "AC-17 新设备恢复（验证端 app + hub） ← T-12",
+      "AC-18 中枢不认识新请求（验证端 app） ← T-11",
+      "AC-20 导航栏结构（验证端 app） ← T-17",
+      "AC-21 收藏页（验证端 app） ← T-17",
+      "AC-22 图标栏收窄（验证端 app） ← T-17",
+      "AC-23 在线设备实时移除（验证端 app + hub） ← T-5, T-12",
+      "AC-24 离线删除补发（验证端 hub + app） ← T-10",
+      "AC-25 离线设备补齐删除（验证端 app + hub） ← T-11",
+      "E1 没有任何收藏 ← T-14",
+      "E2 发送中途断开 ← T-10",
+      "E3 ACK 丢失或乱序 ← T-5, T-6, T-10",
+      "E4 两设备相反操作 ← T-12",
+      "E5 同一条目快速连点两次 ← T-9",
+      "E6 设备被吊销 ← T-10",
+      "E7 中枢没有该记录 ← T-11, T-13",
+      "E8 回放覆盖本地收藏 ← T-11, T-12",
+      "E9 未配对期间收藏了尚未上传的内容 ← T-10",
+      "E10 收藏过程中应用被杀 ← T-8",
+      "E11 删除一条已收藏的内容 ← T-9, T-13",
+      "E14 收藏数量超过加载上限 ← T-8, T-14",
+      "E15 收藏清单查询失败 ← T-11",
+      "E16 新内容落地时中枢标记为已收藏 ← T-5, T-12",
+      "E17 删除的内容在其他设备上 ← T-11",
+      "E19 在收藏页取消最后一条收藏 ← T-15",
+      "E20 同一文件在文件页与收藏页之间切换 ← T-17",
+      "E21 在收藏页搜索后再切到「文件」 ← T-17",
+      "E22 离线删除后又重新复制同一内容 ← T-12",
+      "E23 撤销窗口内撤销删除 ← T-13",
+      "E24 删除过程中应用被杀 ← T-8, T-13"
+    ],
+    "scenarios": [
+      "内核单元（dart test）：线上编解码往返——PUSH_CLIP 带 dedup_hash、BROADCAST_CLIP 保留 dedup_hash 与 pinned、ACK 解析 record_id、BROADCAST_DELETE 往返（T-5）",
+      "内核单元：FAVORITES_QUERY / FAVORITES_SNAPSHOT 往返与类型分发（T-7）",
+      "内核单元：PushClipUseCase 忽略别的请求的 ACK（T-6）",
+      "内核单元（sqflite）：schema v3 升级、收藏不被挤出、上限、重开持久化、待发删除与撤销的事务性（T-8）",
+      "应用单元：ToggleFavorite 离线生效、连点、删除待发行、日志（T-9）；RemoveItem 的删除 / 撤销（T-13）",
+      "应用单元：OutboxSync.flush / reconcile 对着录制替身 ControlTransport（T-10、T-11）",
+      "应用单元：MobileSyncSession 的 onBacklogDrained 顺序与对账触发次数（T-10、T-11）",
+      "应用单元：RemoteChangeHandler 处理 BROADCAST_PIN / BROADCAST_DELETE（T-12）；两个落地管线保留 pinned 并撤回同键的待发删除（T-12）",
+      "应用单元：三个 notifier 的加载规则、账本订阅与删除路径（T-13、T-14）",
+      "组件测试：QCopyFavoriteMark 三种状态（T-15）；收藏页、文件页、导航栏（T-16、T-17）",
+      "静态：两个 arb 的文案断言（T-15）",
+      "真机：跨设备验收（AC-7 至 AC-11、AC-17、AC-23 至 AC-25）要等用户发版之后（PRD §9）"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "T-5",
+      "task_name": "收藏",
+      "title": "线上编解码",
+      "module": "`packages/qcopy_sync/lib/data/transport/lan_wire_codec.dart + packages/qcopy_sync/lib/data/models/messages/{broadcast_clip_payload,control_payloads,ack_payload}.dart`",
+      "stack": "flutter",
+      "package": "packages/qcopy_sync",
+      "test_cmd": "dart test",
+      "responsibility": "线上帧带上内容键、保留收藏状态、解析应答标识",
+      "interfaces": [
+        {
+          "name": "BroadcastClipPayload.pinned",
+          "methods": [
+            "bool，默认 false"
+          ]
+        },
+        {
+          "name": "BroadcastChangePayload.pinned",
+          "methods": [
+            "bool?"
+          ]
+        },
+        {
+          "name": "AckPayload.recordId",
+          "methods": [
+            "String?"
+          ]
+        },
+        {
+          "name": "AckPayload.reason",
+          "methods": [
+            "String?"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§4.1、§4.4 至 §4.6",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "推送帧出站保留 `dedup_hash`（AC-1、AC-2 的客户端前提：中枢按它解析收藏）",
+        "**Given** 设备 A 收到过设备 B 推送的一条文件；**When** A 对该条目点「收藏」；**Then** 中枢对应记录为已收藏（**客户端前提**：入站帧的 `dedup_hash` 原样透传，接收方与来源方键相同）",
+        "新内容落地时中枢标记为已收藏：该条目在本设备首次落地即显示为已收藏，并进入「已收藏」分组（**内核部分**：入站帧保留 `pinned`）",
+        "ACK 丢失或乱序：客户端按 ACK 里回显的 `record_id` 关联结果，不依赖到达顺序；没等到 ACK 的条目留在队列，下次重发（**内核部分**：`AckPayload` 能解析回显的 `record_id` 与 `reason`，见 PRD AS-10；应答的认领在 AC-T10-8）",
+        "**Given** A、B 都在线且都持有同一条内容，B 上已收藏；**When** A 删除它且撤销窗口结束；**Then** B 不做任何操作即不再显示该内容，收藏也随之消失（**内核前提**：`BROADCAST_DELETE` 的 `{record_id, server_ts, by_device}` 可解析——模型早已具备，只补测试）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T5-1",
+          "criterion": "推送帧出站保留 `dedup_hash`（AC-1、AC-2 的客户端前提：中枢按它解析收藏）",
+          "source": "PRD §3 P0-1；§6 范围「推送帧转发自己的内容键」",
+          "verification": "`dart test test/data/transport/lan_wire_codec_test.dart`（新增 `push_clip_forwards_dedup_hash`、`push_clip_without_dedup_hash_still_encodes`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T5-2",
+          "criterion": "**Given** 设备 A 收到过设备 B 推送的一条文件；**When** A 对该条目点「收藏」；**Then** 中枢对应记录为已收藏（**客户端前提**：入站帧的 `dedup_hash` 原样透传，接收方与来源方键相同）",
+          "source": "PRD §5 AC-2",
+          "verification": "`dart test test/data/transport/lan_wire_codec_test.dart`（新增 `broadcast_clip_keeps_dedup_hash`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T5-3",
+          "criterion": "新内容落地时中枢标记为已收藏：该条目在本设备首次落地即显示为已收藏，并进入「已收藏」分组（**内核部分**：入站帧保留 `pinned`）",
+          "source": "PRD §8 E16",
+          "verification": "`dart test test/data/transport/lan_wire_codec_test.dart`（新增 `broadcast_clip_keeps_pinned`）；`dart test test/contract/codec_roundtrip_test.dart`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T5-4",
+          "criterion": "ACK 丢失或乱序：客户端按 ACK 里回显的 `record_id` 关联结果，不依赖到达顺序；没等到 ACK 的条目留在队列，下次重发（**内核部分**：`AckPayload` 能解析回显的 `record_id` 与 `reason`，见 PRD AS-10；应答的认领在 AC-T10-8）",
+          "source": "PRD §9 AS-10；§8 E3",
+          "verification": "`dart test test/contract/codec_roundtrip_test.dart`（新增 `ack_payload_parses_record_id_and_reason`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T5-5",
+          "criterion": "**Given** A、B 都在线且都持有同一条内容，B 上已收藏；**When** A 删除它且撤销窗口结束；**Then** B 不做任何操作即不再显示该内容，收藏也随之消失（**内核前提**：`BROADCAST_DELETE` 的 `{record_id, server_ts, by_device}` 可解析——模型早已具备，只补测试）",
+          "source": "PRD §5 AC-23",
+          "verification": "`dart test test/contract/codec_roundtrip_test.dart`（新增 `broadcast_delete_roundtrip`）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "PUSH_CLIP",
+        "BROADCAST_CLIP",
+        "BROADCAST_PIN",
+        "BROADCAST_DELETE",
+        "ACK"
+      ],
+      "api_endpoints": [
+        {
+          "method": "PUSH_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "type": "string ● — text / web_url / image / file_small / file_large",
+            "payload": "string ○ — 内联文本 / URL",
+            "data_b64": "string ○ — 内联 blob（图片缩略图、小文件）",
+            "client_ts": "int ● — 来源设备本地时间；幂等探测键的一半",
+            "mime": "string ○",
+            "filename": "string ○",
+            "size": "int ○",
+            "storage_key": "string ○ — 大文件的 blob 键",
+            "dedup_hash": "string ○ — 内容键，^[0-9a-f]{64}$。新客户端必带；不带则中枢自算旧键；格式非法 → ERROR SCHEMA_INVALID，不落库不广播"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "server_ts": "int ● — 仅推送应答是时钟权威",
+            "record_id": "string ● — 中枢记录 UUID——客户端事先无从得知，所以推送按回显的 ts 关联",
+            "code": "string ○ — QUOTA_EXCEEDED",
+            "storage_key": "string ○"
+          }
+        },
+        {
+          "method": "BROADCAST_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "id": "string",
+            "server_ts": "int",
+            "source_device": "string",
+            "client_ts": "int",
+            "type": "string",
+            "payload": "string?",
+            "blob_storage_key": "string?",
+            "filename": "string?",
+            "mime": "string?",
+            "size": "int?",
+            "dedup_hash": "string — 推送带了内容键即内容键，否则是中枢自算的旧键",
+            "pinned": "bool — true = 中枢已收藏；落地时必须保留",
+            "expires_at": "int?"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ● — 新增字段",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起收藏变更的设备 id"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起删除的设备 id"
+          },
+          "response": null
+        }
+      ],
+      "data_models": [
+        {
+          "name": "AckPayload",
+          "fields": [
+            "recordId?",
+            "reason?"
+          ]
+        },
+        {
+          "name": "BroadcastClipPayload",
+          "fields": [
+            "pinned"
+          ]
+        },
+        {
+          "name": "BroadcastChangePayload",
+          "fields": [
+            "pinned?"
+          ]
+        }
+      ],
+      "principle_check": "SRP：只做形状转换｜OCP：新增可选字段，既有调用方不改｜精准修改：四个文件"
+    },
+    {
+      "task_id": "T-6",
+      "task_name": "收藏",
+      "title": "推送用例的应答归属",
+      "module": "`packages/qcopy_sync/lib/domain/usecases/push_clip.dart`",
+      "stack": "flutter",
+      "package": "packages/qcopy_sync",
+      "test_cmd": "dart test",
+      "responsibility": "推送只认领与自己请求 `ts` 相同的应答",
+      "interfaces": [],
+      "interfaces_note": "（无新增；改的是 `PushClipUseCase` 内部的应答认领）",
+      "dependencies": [],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§1 应答关联",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "ACK 丢失或乱序：客户端按 ACK 里回显的 `record_id` 关联结果，不依赖到达顺序；没等到 ACK 的条目留在队列，下次重发（**推送用例部分**：`PUSH_CLIP` 的 ACK 里 `record_id` 是中枢新建的 UUID，客户端事先无从得知，所以推送按回显的请求 `ts` 关联；按 `record_id` 关联的是收藏 / 删除的应答，见 AC-T10-8）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T6-1",
+          "criterion": "ACK 丢失或乱序：客户端按 ACK 里回显的 `record_id` 关联结果，不依赖到达顺序；没等到 ACK 的条目留在队列，下次重发（**推送用例部分**：`PUSH_CLIP` 的 ACK 里 `record_id` 是中枢新建的 UUID，客户端事先无从得知，所以推送按回显的请求 `ts` 关联；按 `record_id` 关联的是收藏 / 删除的应答，见 AC-T10-8）",
+          "source": "PRD §8 E3；契约 §1",
+          "verification": "`dart test test/domain/usecases/push_clip_test.dart`（新增 `push_ignores_an_ack_that_answers_another_request`：先到达一条 `ts` 不同的 ACK，断言既不被当作成功、也不调用 `advanceCursor`；随后的正确应答才被认领）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：只改应答认领｜LSP：替身传输不变｜简洁优先：一个判定条件"
+    },
+    {
+      "task_id": "T-7",
+      "task_name": "收藏",
+      "title": "对账帧模型",
+      "module": "`packages/qcopy_sync/lib/data/models/messages/favorites_payloads.dart + packages/qcopy_sync/lib/data/models/messages/favorites_payloads.g.dart + packages/qcopy_sync/lib/data/models/messages/message_type.dart + packages/qcopy_sync/lib/data/models/messages/message_envelope.dart`",
+      "stack": "flutter",
+      "package": "packages/qcopy_sync",
+      "test_cmd": "dart test",
+      "responsibility": "`FAVORITES_QUERY` 与 `FAVORITES_SNAPSHOT` 的模型与编解码",
+      "interfaces": [
+        {
+          "name": "FavoritesQueryPayload",
+          "methods": [
+            "List<String> keys、int? deletedSince"
+          ]
+        },
+        {
+          "name": "FavoritesSnapshotPayload",
+          "methods": [
+            "List<String> pinned、List<String> missing、List<DeletedKeyPayload> deleted、int deletedCursor"
+          ]
+        },
+        {
+          "name": "DeletedKeyPayload",
+          "methods": [
+            "String recordId、int deletedAt"
+          ]
+        },
+        {
+          "name": "MessageType.favoritesQuery",
+          "methods": []
+        },
+        {
+          "name": "MessageType.favoritesSnapshot",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-5",
+          "interface": "同为 codec_roundtrip_test.dart 追加用例（同文件，串行）"
+        }
+      ],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§4.7、§4.8",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "对账帧可编解码往返（AC-8、AC-9、AC-25 的模型前提）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T7-1",
+          "criterion": "对账帧可编解码往返（AC-8、AC-9、AC-25 的模型前提）",
+          "source": "PRD §3 P0-3；契约 §4.7、§4.8",
+          "verification": "`dart test test/contract/codec_roundtrip_test.dart`（新增两帧的往返，快照含 `deleted` 与 `deleted_cursor`）；`dart test test/codec/message_type_test.dart`（类型数 20 → 22）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [
+        {
+          "name": "FavoritesQueryPayload",
+          "fields": [
+            "keys",
+            "deletedSince?"
+          ]
+        },
+        {
+          "name": "FavoritesSnapshotPayload",
+          "fields": [
+            "pinned",
+            "missing",
+            "deleted",
+            "deletedCursor"
+          ]
+        },
+        {
+          "name": "DeletedKeyPayload",
+          "fields": [
+            "recordId",
+            "deletedAt"
+          ]
+        }
+      ],
+      "principle_check": "SRP：只加模型｜OCP：分发增加两个分支，不改既有｜DIP：纯 Dart，零宿主依赖"
+    },
+    {
+      "task_id": "T-8",
+      "task_name": "收藏",
+      "title": "本地库 v3",
+      "module": "`packages/qcopy_sync/lib/data/datasources/local_store.dart`",
+      "stack": "flutter",
+      "package": "packages/qcopy_sync",
+      "test_cmd": "dart test",
+      "responsibility": "持久化收藏同步状态与待发删除，并提供「全部收藏 + 最近未收藏」与按键查询",
+      "interfaces": [
+        {
+          "name": "PinSync",
+          "methods": [
+            "none / pending / synced / localOnly"
+          ]
+        },
+        {
+          "name": "RecentItem.pinSync",
+          "methods": [
+            "PinSync，默认 none"
+          ]
+        },
+        {
+          "name": "FavoriteStore",
+          "methods": [
+            "getPendingFavorites()、getPinnedKeys()、getRecent(key)、getRecentByKeys(keys)、setPinSync(key, state)、getRecentWithFavorites({unpinnedLimit, favoriteLimit})"
+          ]
+        },
+        {
+          "name": "kFavoriteLoadLimit",
+          "methods": [
+            "1000"
+          ]
+        },
+        {
+          "name": "DeleteOutboxStore.deleteAndEnqueue",
+          "methods": [
+            "Future<void> Function(String dedupHash)（同一事务：硬删该行并记入待发删除）"
+          ]
+        },
+        {
+          "name": "DeleteOutboxStore.restoreAndDequeue",
+          "methods": [
+            "Future<void> Function(RecentItem item)（同一事务：还原该行并移出待发删除）"
+          ]
+        },
+        {
+          "name": "DeleteOutboxStore.removeRemote",
+          "methods": [
+            "Future<bool> Function(String dedupHash)"
+          ]
+        },
+        {
+          "name": "DeleteOutboxStore.getPendingDeletes",
+          "methods": [
+            "Future<List<String>> Function()"
+          ]
+        },
+        {
+          "name": "DeleteOutboxStore.getDeletedCursor",
+          "methods": [
+            "Future<int> Function() / Future<void> Function(int)"
+          ]
+        },
+        {
+          "name": "DeleteOutboxStore.setDeletedCursor",
+          "methods": [
+            "Future<int> Function() / Future<void> Function(int)"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "acceptance_criteria": [
+        "**Given** 一条收藏之后又落地了 300 条新内容；**When** 打开任意界面；**Then** 该收藏仍然可见，且位于「已收藏」分组（**内核部分**）",
+        "收藏数量超过加载上限：界面只加载最近的 1000 条收藏，其余保留在本地库；中枢状态不受影响",
+        "各界面的加载规则改为「全部收藏 + 最近未收藏内容」（存储层提供该查询）",
+        "收藏过程中应用被杀：先持久化待发变更、再改本地标志。重启并联网后，最终状态等于用户最后一次操作（**存储层**：`pinned` 与 `pin_sync` 同一行写入，重开数据库后仍在）",
+        "v1 / v2 数据库升级到 v3：`pin_sync` 默认 `none`，既有行与游标不变",
+        "删除过程中应用被杀：撤销窗口内被杀：重启并联网后删除照常到达中枢，没有撤销就是删；最终状态等于用户最后一次操作（**存储层**：行删除与待发删除在同一事务写入，重开数据库后待发删除仍在；撤销把两者一起还原）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T8-1",
+          "criterion": "**Given** 一条收藏之后又落地了 300 条新内容；**When** 打开任意界面；**Then** 该收藏仍然可见，且位于「已收藏」分组（**内核部分**）",
+          "source": "PRD §5 AC-13",
+          "verification": "`dart test test/data/datasources/local_store_test.dart`（新增 `getRecentWithFavorites_keeps_favorites_beyond_the_unpinned_window`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T8-2",
+          "criterion": "收藏数量超过加载上限：界面只加载最近的 1000 条收藏，其余保留在本地库；中枢状态不受影响",
+          "source": "PRD §8 E14；§4 性能",
+          "verification": "`dart test test/data/datasources/local_store_test.dart`（新增 `getRecentWithFavorites_caps_favorites_and_keeps_the_rest_stored`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T8-3",
+          "criterion": "各界面的加载规则改为「全部收藏 + 最近未收藏内容」（存储层提供该查询）",
+          "source": "PRD §3 P0-5",
+          "verification": "同上两个用例 + `getRecentWithFavorites_returns_unpinned_newest_first`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T8-4",
+          "criterion": "收藏过程中应用被杀：先持久化待发变更、再改本地标志。重启并联网后，最终状态等于用户最后一次操作（**存储层**：`pinned` 与 `pin_sync` 同一行写入，重开数据库后仍在）",
+          "source": "PRD §8 E10",
+          "verification": "`dart test test/data/datasources/local_store_test.dart`（新增 `pinned_and_pending_survive_reopen`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T8-5",
+          "criterion": "v1 / v2 数据库升级到 v3：`pin_sync` 默认 `none`，既有行与游标不变",
+          "source": "PRD §4 数据迁移（不回填）",
+          "verification": "`dart test test/data/datasources/local_store_test.dart`（新增 `upgrade_from_v2_adds_pin_sync_defaulting_to_none`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T8-6",
+          "criterion": "删除过程中应用被杀：撤销窗口内被杀：重启并联网后删除照常到达中枢，没有撤销就是删；最终状态等于用户最后一次操作（**存储层**：行删除与待发删除在同一事务写入，重开数据库后待发删除仍在；撤销把两者一起还原）",
+          "source": "PRD §8 E24",
+          "verification": "`dart test test/data/datasources/local_store_test.dart`（新增 `delete_and_enqueue_survive_reopen`、`restore_and_dequeue_reverts_both`）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [
+        {
+          "name": "PinSync",
+          "fields": [
+            "none",
+            "pending",
+            "synced",
+            "localOnly"
+          ]
+        },
+        {
+          "name": "RecentItem",
+          "fields": [
+            "pinSync"
+          ]
+        },
+        {
+          "name": "recent_items",
+          "fields": [],
+          "note": "新列 `pin_sync TEXT NOT NULL DEFAULT 'none'` 与索引 `idx_recent_pinned`"
+        },
+        {
+          "name": "新表 `pending_deletes{dedup_hash, queued_at}`",
+          "fields": []
+        },
+        {
+          "name": "cursor",
+          "fields": [],
+          "note": "新列 `deleted_cursor INTEGER NOT NULL DEFAULT 0`"
+        }
+      ],
+      "principle_check": "SRP：只管持久化｜ISP：能力接口只含收藏相关查询｜LSP：`FavoriteStore` 可被替身实现｜OCP：新接口不改 `LocalStore`"
+    },
+    {
+      "task_id": "T-9",
+      "task_name": "收藏",
+      "title": "本地优先的收藏用例与账本变更流",
+      "module": "`apps/qcopy_app/lib/domain/usecases/toggle_favorite.dart + apps/qcopy_app/lib/services/clip_ledger.dart`（删除 `domain/usecases/pin_item.dart` 中的 `PinItem`）",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "点击即本地生效并标记待发，再通知各界面",
+      "interfaces": [
+        {
+          "name": "ToggleFavorite.toggle(RecentItem) → Future<RecentItem?>",
+          "methods": []
+        },
+        {
+          "name": "ClipLedger.favorites",
+          "methods": [
+            "Stream<RecentItem>；ClipLedger.removals — Stream<String>"
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-8",
+          "interface": "FavoriteStore.setPinSync / RecentItem.pinSync"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** 设备离线或未配对；**When** 用户点「收藏」；**Then** 界面立即显示已收藏（星标、分组、侧栏计数同步变化），没有错误提示；杀掉应用重开后仍是已收藏（**用例层**：本地立即写入 `pinned + pending`，全程不碰网络；「重开仍在」的持久化见 AC-T8-4；界面上的星标、分组与计数见 AC-T14-5）",
+        "同一条目快速连点两次：以最后一次为准；待发队列按记录合并，只保留最新状态",
+        "删除一条已收藏的内容：本地删除后收藏随之消失，侧栏计数减 1，不留下孤立的待发收藏（**用例与账本部分**：硬删该行，`pin_sync = pending` 随行消失；界面上的计数见 AC-T13-3）",
+        "每条收藏的本地生效写一行 pipeline 日志，日志里不出现内容正文"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T9-1",
+          "criterion": "**Given** 设备离线或未配对；**When** 用户点「收藏」；**Then** 界面立即显示已收藏（星标、分组、侧栏计数同步变化），没有错误提示；杀掉应用重开后仍是已收藏（**用例层**：本地立即写入 `pinned + pending`，全程不碰网络；「重开仍在」的持久化见 AC-T8-4；界面上的星标、分组与计数见 AC-T14-5）",
+          "source": "PRD §5 AC-5",
+          "verification": "`flutter test test/domain/usecases/toggle_favorite_test.dart`（新增 `toggle_offline_applies_locally_and_marks_pending`，断言写入期间没有任何网络调用）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T9-2",
+          "criterion": "同一条目快速连点两次：以最后一次为准；待发队列按记录合并，只保留最新状态",
+          "source": "PRD §8 E5",
+          "verification": "同上文件（新增 `double_toggle_keeps_only_the_latest_state`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T9-3",
+          "criterion": "删除一条已收藏的内容：本地删除后收藏随之消失，侧栏计数减 1，不留下孤立的待发收藏（**用例与账本部分**：硬删该行，`pin_sync = pending` 随行消失；界面上的计数见 AC-T13-3）",
+          "source": "PRD §8 E11",
+          "verification": "同上文件（新增 `deleting_a_pending_favorite_leaves_nothing_to_send`，与 T-13 共用）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T9-4",
+          "criterion": "每条收藏的本地生效写一行 pipeline 日志，日志里不出现内容正文",
+          "source": "PRD §3 P1-3；§4 可观测性",
+          "verification": "同上文件（新增 `logs_local_apply_without_content`）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：只负责状态迁移｜DIP：依赖 `LocalStore` 与账本抽象｜简洁优先：删掉「先发中枢」的旧用例"
+    },
+    {
+      "task_id": "T-10",
+      "task_name": "收藏",
+      "title": "补发（删除与收藏）与应答关联",
+      "module": "`apps/qcopy_app/lib/services/outbox_sync.dart（flush）+ apps/qcopy_app/lib/services/sync_session.dart + apps/qcopy_app/lib/core/di/sync_providers.dart`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "联网后把待发的删除与收藏按序补发到中枢，并按回显的键记录结果",
+      "interfaces": [
+        {
+          "name": "OutboxSync.flush() → Future<OutboxFlushReport>",
+          "methods": []
+        },
+        {
+          "name": "OutboxSync.onOnline()",
+          "methods": []
+        },
+        {
+          "name": "ControlTransport.isOnline",
+          "methods": []
+        },
+        {
+          "name": "ControlTransport.request(envelope, timeout) → Future<MessageEnvelope?>",
+          "methods": []
+        },
+        {
+          "name": "MobileSyncSession.requestControl(envelope, timeout) → Future<MessageEnvelope?>",
+          "methods": []
+        },
+        {
+          "name": "MobileSyncSession.onBacklogDrained",
+          "methods": [
+            "Future<void> Function()?"
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-9",
+          "interface": "ToggleFavorite / ClipLedger（待发行由 getPendingFavorites 派生）"
+        },
+        {
+          "task_id": "T-5",
+          "interface": "AckPayload.recordId / AckPayload.reason"
+        },
+        {
+          "task_id": "T-6",
+          "interface": "应答认领约定：推送用例与 requestControl 读同一条入站流，都只认 ts 等于自己请求的应答，否则会互相抢 ACK"
+        }
+      ],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§4.2、§4.3、§4.4、§5",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "**Given** 设备离线期间收藏了 2 条、取消了 1 条；**When** 设备重连；**Then** 中枢上这 3 条记录的状态与本地一致；随后的对账不改变本地状态",
+        "**Given** 设备 A 已配对在线，历史里有它自己复制的一条文本；**When** 用户在聊天页对该条目点「收藏」；**Then** 中枢对应记录为已收藏，ACK 为 `accepted: true`（**客户端侧**：帧里的 `record_id` 就是该条目的本地键）",
+        "**Given** 中枢上已没有该记录（已过期、已删除，或属于修复前的存量数据）；**When** 用户收藏它；**Then** 中枢回 `NOT_FOUND`；本地显示为已收藏并带「仅本机收藏」提示；重启应用后仍是已收藏（**客户端侧**：补发收到 `NOT_FOUND` 后标 `localOnly`，重开数据库后仍是已收藏；角标本身见 AC-T15-3）",
+        "发送中途断开：变更已在本地生效并留在待发队列；下次重连重发。重复发送同一状态对中枢无副作用",
+        "设备被吊销：无法补发；本地收藏与待发队列都保留，重新配对后继续补发",
+        "未配对期间收藏了尚未上传的内容：配对后先补传内容、再补发收藏；中枢记录为已收藏；本地键保持不变（**客户端侧**：内容队列先排空、收藏后补发，本地键全程不改；「中枢记录为已收藏」是 AC-T2-1 那条路径在中枢侧验证）",
+        "每条收藏的入队、补发结果写一行 pipeline 日志",
+        "ACK 丢失或乱序：客户端按 ACK 里回显的 `record_id` 关联结果，不依赖到达顺序；没等到 ACK 的条目留在队列，下次重发",
+        "**Given** 设备离线期间删除了 2 条内容；**When** 设备重连；**Then** 中枢上这 2 条记录均为软删除，其他在线设备随之移除（**客户端侧**：离线期间的删除留在待发队列，重连后逐条补发；「其他在线设备随之移除」在 AC-T12-7 由接收方验证）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T10-1",
+          "criterion": "**Given** 设备离线期间收藏了 2 条、取消了 1 条；**When** 设备重连；**Then** 中枢上这 3 条记录的状态与本地一致；随后的对账不改变本地状态",
+          "source": "PRD §5 AC-6",
+          "verification": "`flutter test test/services/outbox_sync_test.dart`（新增 `flush_delivers_every_pending_change_and_marks_synced`，中枢替身记录收到的 PIN）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-2",
+          "criterion": "**Given** 设备 A 已配对在线，历史里有它自己复制的一条文本；**When** 用户在聊天页对该条目点「收藏」；**Then** 中枢对应记录为已收藏，ACK 为 `accepted: true`（**客户端侧**：帧里的 `record_id` 就是该条目的本地键）",
+          "source": "PRD §5 AC-1",
+          "verification": "同上文件（新增 `flush_sends_pin_with_the_item_key`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-3",
+          "criterion": "**Given** 中枢上已没有该记录（已过期、已删除，或属于修复前的存量数据）；**When** 用户收藏它；**Then** 中枢回 `NOT_FOUND`；本地显示为已收藏并带「仅本机收藏」提示；重启应用后仍是已收藏（**客户端侧**：补发收到 `NOT_FOUND` 后标 `localOnly`，重开数据库后仍是已收藏；角标本身见 AC-T15-3）",
+          "source": "PRD §5 AC-4",
+          "verification": "同上文件（新增 `not_found_keeps_the_favorite_as_local_only`，含重开数据库后的断言）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-4",
+          "criterion": "发送中途断开：变更已在本地生效并留在待发队列；下次重连重发。重复发送同一状态对中枢无副作用",
+          "source": "PRD §8 E2",
+          "verification": "同上文件（新增 `flush_stops_on_timeout_and_leaves_the_rest_pending`、`flush_is_idempotent`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-5",
+          "criterion": "设备被吊销：无法补发；本地收藏与待发队列都保留，重新配对后继续补发",
+          "source": "PRD §8 E6",
+          "verification": "同上文件（新增 `revoked_device_keeps_pending_until_repaired`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-6",
+          "criterion": "未配对期间收藏了尚未上传的内容：配对后先补传内容、再补发收藏；中枢记录为已收藏；本地键保持不变（**客户端侧**：内容队列先排空、收藏后补发，本地键全程不改；「中枢记录为已收藏」是 AC-T2-1 那条路径在中枢侧验证）",
+          "source": "PRD §8 E9",
+          "verification": "`flutter test test/services/sync_session_test.dart`（新增 `on_authenticated_drains_clips_before_favorites`：记录「内容队列排空」与「收藏同步开始」的先后）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-7",
+          "criterion": "每条收藏的入队、补发结果写一行 pipeline 日志",
+          "source": "PRD §3 P1-3",
+          "verification": "`flutter test test/services/outbox_sync_test.dart`（新增 `logs_each_flush_result_without_content`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-8",
+          "criterion": "ACK 丢失或乱序：客户端按 ACK 里回显的 `record_id` 关联结果，不依赖到达顺序；没等到 ACK 的条目留在队列，下次重发",
+          "source": "PRD §8 E3；§9 AS-10",
+          "verification": "`flutter test test/services/outbox_sync_test.dart`（新增 `flush_ignores_an_ack_that_echoes_another_key`：先到达一条 `record_id` 不是当前键的 ACK，断言当前条目的状态不变、也不记为成功；随后的正确应答才被认领）；「没等到 ACK」的部分与 AC-T10-4 共用 `flush_stops_on_timeout_and_leaves_the_rest_pending`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T10-9",
+          "criterion": "**Given** 设备离线期间删除了 2 条内容；**When** 设备重连；**Then** 中枢上这 2 条记录均为软删除，其他在线设备随之移除（**客户端侧**：离线期间的删除留在待发队列，重连后逐条补发；「其他在线设备随之移除」在 AC-T12-7 由接收方验证）",
+          "source": "PRD §5 AC-24",
+          "verification": "同上文件（新增 `flush_delivers_pending_deletes_before_favorites`，中枢替身记录收到的 DELETE；`not_found_drops_the_pending_delete`）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "PIN",
+        "DELETE",
+        "ACK",
+        "ERROR"
+      ],
+      "api_endpoints": [
+        {
+          "method": "PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ●"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          }
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：补发只做一件事，对账另起｜DIP：经 `ControlTransport` 缝依赖会话｜ISP：会话只暴露一个请求方法｜LoD：用例不碰传输"
+    },
+    {
+      "task_id": "T-11",
+      "task_name": "收藏",
+      "title": "重连对账",
+      "module": "`apps/qcopy_app/lib/services/outbox_sync.dart（reconcile）`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "每次重连后与中枢对账，补齐离线期间的收藏变更与删除",
+      "interfaces": [
+        {
+          "name": "OutboxSync.reconcile() → Future<OutboxReconcileReport>",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-10",
+          "interface": "OutboxSync.flush / ControlTransport.request"
+        },
+        {
+          "task_id": "T-7",
+          "interface": "FavoritesQueryPayload / FavoritesSnapshotPayload"
+        },
+        {
+          "task_id": "T-13",
+          "interface": "RemoveItem.applyRemote（快照 deleted 里的键经它落到本地）"
+        }
+      ],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§4.7、§4.8、§5 第 6、8、14 条",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "**Given** B 离线期间 A 收藏了 3 条、取消了 1 条（B 本地都持有这 4 条）；**When** B 重连；**Then** B 本地这 4 条的状态与中枢一致",
+        "**Given** B 本地持有一条未收藏内容，A 收藏了它而 B 当时离线；**When** B 重连；**Then** B 显示为已收藏",
+        "**Given** A 离线期间收藏了 X（待补发），期间 B 取消了 X；**When** A 重连；**Then** A 先补发、后对账，最终 X 在中枢、A、B 上都是已收藏",
+        "**Given** 客户端连接的中枢对收藏清单查询回未知类型错误；**When** 客户端触发对账；**Then** 跳过本次对账并记日志，本地收藏照常可用，不报错不崩溃",
+        "中枢没有该记录：收藏回 `NOT_FOUND`，保留为「仅本机收藏」，对账时不清除；删除回 `NOT_FOUND`，本地删除照常成立（见 AC-4）（**对账部分**：`localOnly` 的行在对账时保持不动）",
+        "回放覆盖本地收藏：重连后中枢补推或回放一条本地已收藏、且线上为未收藏的记录时，不得把本地收藏改回未收藏（**对账部分**：待补发的行不被对账覆盖）",
+        "收藏清单查询失败：中枢回未知类型错误，或网络失败：跳过本次对账并记日志；本地状态不变；下次重连再试",
+        "删除的内容在其他设备上：本机删除并软删除成功后，在线的其他设备自动移除该内容，收藏随之消失；离线的设备在下次对账时移除（**对账部分**：快照 `deleted` 里的键在本机被删除，游标前移）",
+        "对账只在「重连成功后」与「启动时已在线」触发，不做定时轮询",
+        "对账结果写一行 pipeline 日志",
+        "**Given** B 离线期间 A 删除了 X，B 本地持有 X；**When** B 重连；**Then** B 本地不再显示 X"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T11-1",
+          "criterion": "**Given** B 离线期间 A 收藏了 3 条、取消了 1 条（B 本地都持有这 4 条）；**When** B 重连；**Then** B 本地这 4 条的状态与中枢一致",
+          "source": "PRD §5 AC-8",
+          "verification": "`flutter test test/services/outbox_sync_test.dart`（新增 `reconcile_applies_pinned_and_unpinned_from_the_snapshot`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-2",
+          "criterion": "**Given** B 本地持有一条未收藏内容，A 收藏了它而 B 当时离线；**When** B 重连；**Then** B 显示为已收藏",
+          "source": "PRD §5 AC-9",
+          "verification": "同上文件（新增 `reconcile_favorites_an_item_another_device_favorited`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-3",
+          "criterion": "**Given** A 离线期间收藏了 X（待补发），期间 B 取消了 X；**When** A 重连；**Then** A 先补发、后对账，最终 X 在中枢、A、B 上都是已收藏",
+          "source": "PRD §5 AC-10",
+          "verification": "同上文件（新增 `onOnline_flushes_before_reconcile_and_leaves_pending_untouched`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-4",
+          "criterion": "**Given** 客户端连接的中枢对收藏清单查询回未知类型错误；**When** 客户端触发对账；**Then** 跳过本次对账并记日志，本地收藏照常可用，不报错不崩溃",
+          "source": "PRD §5 AC-18",
+          "verification": "同上文件（新增 `reconcile_skips_on_schema_invalid_and_keeps_local_state`、`reconcile_skips_on_timeout`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-5",
+          "criterion": "中枢没有该记录：收藏回 `NOT_FOUND`，保留为「仅本机收藏」，对账时不清除；删除回 `NOT_FOUND`，本地删除照常成立（见 AC-4）（**对账部分**：`localOnly` 的行在对账时保持不动）",
+          "source": "PRD §8 E7",
+          "verification": "同上文件（新增 `reconcile_keeps_local_only_favorites`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-6",
+          "criterion": "回放覆盖本地收藏：重连后中枢补推或回放一条本地已收藏、且线上为未收藏的记录时，不得把本地收藏改回未收藏（**对账部分**：待补发的行不被对账覆盖）",
+          "source": "PRD §8 E8",
+          "verification": "同上文件（新增 `reconcile_never_touches_pending_rows`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-7",
+          "criterion": "收藏清单查询失败：中枢回未知类型错误，或网络失败：跳过本次对账并记日志；本地状态不变；下次重连再试",
+          "source": "PRD §8 E15",
+          "verification": "同上文件（新增 `reconcile_failure_leaves_local_state_untouched`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-8",
+          "criterion": "删除的内容在其他设备上：本机删除并软删除成功后，在线的其他设备自动移除该内容，收藏随之消失；离线的设备在下次对账时移除（**对账部分**：快照 `deleted` 里的键在本机被删除，游标前移）",
+          "source": "PRD §8 E17",
+          "verification": "同上文件（新增 `reconcile_removes_keys_from_the_deleted_feed`、`reconcile_advances_the_deleted_cursor`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-9",
+          "criterion": "对账只在「重连成功后」与「启动时已在线」触发，不做定时轮询",
+          "source": "PRD §9 AS-11；§3 P0-3",
+          "verification": "`flutter test test/services/sync_session_test.dart`（新增 `reconcile_runs_once_per_successful_auth`：三次断线重连对应三次 `FAVORITES_QUERY`，在线期间零次）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-10",
+          "criterion": "对账结果写一行 pipeline 日志",
+          "source": "PRD §3 P1-3",
+          "verification": "`flutter test test/services/outbox_sync_test.dart`（新增 `logs_reconcile_summary_without_content`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T11-11",
+          "criterion": "**Given** B 离线期间 A 删除了 X，B 本地持有 X；**When** B 重连；**Then** B 本地不再显示 X",
+          "source": "PRD §5 AC-25",
+          "verification": "同上文件（新增 `reconcile_removes_an_item_another_device_deleted`；界面上的计数变化在 AC-T13-3 验证）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "FAVORITES_QUERY",
+        "FAVORITES_SNAPSHOT",
+        "ERROR"
+      ],
+      "api_endpoints": [
+        {
+          "method": "FAVORITES_QUERY",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "keys": "array<string> ● — 本机已收藏的内容键，可为空数组；逐项只校验类型",
+            "deleted_since": "int ○ — 删除游标：上次快照给的 deleted_cursor；首次为 0，缺省按 0"
+          },
+          "response": {
+            "kind": "FAVORITES_SNAPSHOT",
+            "pinned": "array<string> ● — 中枢上全部在世且 pinned = 1 的记录的内容键，去重",
+            "missing": "array<string> ● — 请求 keys 中在中枢没有任何在世记录的那些",
+            "deleted": "array<object> ● — user_deleted = 1 且 deleted_at >= deleted_since 的记录，每项 {record_id, deleted_at}，按键去重；过期清理与仪表板删除不在其中",
+            "deleted_cursor": "int ● — 本快照覆盖到的最大 deleted_at；deleted 为空时等于请求里的 deleted_since"
+          }
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：只读快照并应用｜DIP：经 `ControlTransport`｜简洁优先：一个方法 + 一张规则表｜精准修改：不改会话的既有收发"
+    },
+    {
+      "task_id": "T-12",
+      "task_name": "收藏",
+      "title": "实时变更广播处理与落地状态",
+      "module": "`apps/qcopy_app/lib/services/remote_change_handler.dart + apps/qcopy_app/lib/services/broadcast_handler.dart + apps/qcopy_app/lib/services/mobile_broadcast_service.dart + apps/qcopy_app/lib/core/di/broadcast_providers.dart`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "把他机的收藏变更与删除、以及本机新落地内容的收藏状态写进本地",
+      "interfaces": [
+        {
+          "name": "RemoteChangeHandler.start(Stream<MessageEnvelope>)",
+          "methods": []
+        },
+        {
+          "name": "RemoteChangeHandler.stop()",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-9",
+          "interface": "ClipLedger.favoriteChanged"
+        },
+        {
+          "task_id": "T-5",
+          "interface": "BroadcastClipPayload.pinned / BroadcastChangePayload.pinned"
+        },
+        {
+          "task_id": "T-13",
+          "interface": "RemoveItem.applyRemote（BROADCAST_DELETE 的键经它落到本地）"
+        }
+      ],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§4.5、§4.6、§4.6b、§5 第 2、9、12、13 条",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "**Given** A、B 都在线且都持有同一条内容；**When** A 收藏它；**Then** B 不做任何操作即显示为已收藏（**客户端侧**）",
+        "新内容落地时中枢标记为已收藏：该条目在本设备首次落地即显示为已收藏，并进入「已收藏」分组（**应用部分**）",
+        "回放覆盖本地收藏：重连后中枢补推或回放一条本地已收藏、且线上为未收藏的记录时，不得把本地收藏改回未收藏（**落地路径**：已落地的行不重复落地）",
+        "**Given** 用户在中枢上有 5 条收藏、并删除过 2 条内容；**When** 一台新设备完成配对并全量同步；**Then** 这 5 条内容在该设备上都显示为已收藏，删除过的 2 条不出现（**应用部分**：落地时保留 `pinned`）",
+        "两设备相反操作：中枢按到达顺序后写胜；待补发的本地变更在补发前不被中枢推送覆盖（见 AC-10、AC-11）（**广播处理部分**：`pin_sync = pending` 的行不应用 `BROADCAST_PIN`，留给补发）",
+        "**Given** A、B 对同一条内容先后做了相反操作；**When** 两者都在线且对账完成；**Then** 中枢、A、B 三处状态一致，且等于最后到达中枢的那个状态（**客户端侧**：在线期间他机的 `BROADCAST_PIN` 覆盖本地状态并标 `synced`。PRD 把这一条的验证端记为 hub，本条是应用侧的补充验证）",
+        "**Given** A、B 都在线且都持有同一条内容，B 上已收藏；**When** A 删除它且撤销窗口结束；**Then** B 不做任何操作即不再显示该内容，收藏也随之消失（**客户端侧**：收到 `BROADCAST_DELETE` 后本地行删除并发 `ledger.removed`，不提供撤销）",
+        "离线删除后又重新复制同一内容：待发队列里那条删除被撤回；联网后新复制的那条不被误删（**落地管线**：同键内容落地时移出待发删除）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T12-1",
+          "criterion": "**Given** A、B 都在线且都持有同一条内容；**When** A 收藏它；**Then** B 不做任何操作即显示为已收藏（**客户端侧**）",
+          "source": "PRD §5 AC-7",
+          "verification": "`flutter test test/services/remote_change_handler_test.dart`（新增 `broadcast_pin_from_another_device_favorites_the_local_row`、`own_broadcast_pin_is_ignored`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-2",
+          "criterion": "新内容落地时中枢标记为已收藏：该条目在本设备首次落地即显示为已收藏，并进入「已收藏」分组（**应用部分**）",
+          "source": "PRD §8 E16",
+          "verification": "`flutter test test/services/desktop/broadcast_handler_test.dart`（新增 `lands_with_pinned_true_as_synced_favorite`；移动端管线在 `test/services/mobile_broadcast_service_test.dart` 同步补一例）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-3",
+          "criterion": "回放覆盖本地收藏：重连后中枢补推或回放一条本地已收藏、且线上为未收藏的记录时，不得把本地收藏改回未收藏（**落地路径**：已落地的行不重复落地）",
+          "source": "PRD §8 E8",
+          "verification": "`flutter test test/services/desktop/broadcast_handler_test.dart`（新增 `replayed_clip_does_not_clobber_a_local_favorite`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-4",
+          "criterion": "**Given** 用户在中枢上有 5 条收藏、并删除过 2 条内容；**When** 一台新设备完成配对并全量同步；**Then** 这 5 条内容在该设备上都显示为已收藏，删除过的 2 条不出现（**应用部分**：落地时保留 `pinned`）",
+          "source": "PRD §5 AC-17",
+          "verification": "同上文件（新增 `full_sync_lands_favorites_and_skips_deleted`，与中枢 T-1 的回放测试对照）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-5",
+          "criterion": "两设备相反操作：中枢按到达顺序后写胜；待补发的本地变更在补发前不被中枢推送覆盖（见 AC-10、AC-11）（**广播处理部分**：`pin_sync = pending` 的行不应用 `BROADCAST_PIN`，留给补发）",
+          "source": "PRD §8 E4",
+          "verification": "`flutter test test/services/remote_change_handler_test.dart`（新增 `broadcast_pin_leaves_a_pending_row_untouched`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-6",
+          "criterion": "**Given** A、B 对同一条内容先后做了相反操作；**When** 两者都在线且对账完成；**Then** 中枢、A、B 三处状态一致，且等于最后到达中枢的那个状态（**客户端侧**：在线期间他机的 `BROADCAST_PIN` 覆盖本地状态并标 `synced`。PRD 把这一条的验证端记为 hub，本条是应用侧的补充验证）",
+          "source": "PRD §5 AC-11",
+          "verification": "同上文件（新增 `opposite_changes_converge_to_the_last_broadcast`：本地已收藏 → 收到他机的取消 → 未收藏；反序亦然）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-7",
+          "criterion": "**Given** A、B 都在线且都持有同一条内容，B 上已收藏；**When** A 删除它且撤销窗口结束；**Then** B 不做任何操作即不再显示该内容，收藏也随之消失（**客户端侧**：收到 `BROADCAST_DELETE` 后本地行删除并发 `ledger.removed`，不提供撤销）",
+          "source": "PRD §5 AC-23",
+          "verification": "同上文件（新增 `broadcast_delete_from_another_device_removes_the_local_row`、`own_broadcast_delete_is_ignored`、`broadcast_delete_for_an_unknown_key_is_ignored`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T12-8",
+          "criterion": "离线删除后又重新复制同一内容：待发队列里那条删除被撤回；联网后新复制的那条不被误删（**落地管线**：同键内容落地时移出待发删除）",
+          "source": "PRD §8 E22",
+          "verification": "`flutter test test/services/desktop/broadcast_handler_test.dart`（新增 `landing_a_key_with_a_pending_delete_withdraws_it`）；`test/services/mobile_broadcast_service_test.dart`（同一例）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "BROADCAST_PIN",
+        "BROADCAST_DELETE",
+        "BROADCAST_CLIP"
+      ],
+      "api_endpoints": [
+        {
+          "method": "BROADCAST_PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ● — 新增字段",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起收藏变更的设备 id"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起删除的设备 id"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "id": "string",
+            "server_ts": "int",
+            "source_device": "string",
+            "client_ts": "int",
+            "type": "string",
+            "payload": "string?",
+            "blob_storage_key": "string?",
+            "filename": "string?",
+            "mime": "string?",
+            "size": "int?",
+            "dedup_hash": "string — 推送带了内容键即内容键，否则是中枢自算的旧键",
+            "pinned": "bool — true = 中枢已收藏；落地时必须保留",
+            "expires_at": "int?"
+          },
+          "response": null
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：一个处理器只管「他机变了什么」，落地管线只管「新内容落地」｜OCP：新文件，不改既有管线的主流程｜DIP：订阅流，不依赖具体会话"
+    },
+    {
+      "task_id": "T-13",
+      "task_name": "收藏",
+      "title": "本地优先的删除",
+      "module": "`apps/qcopy_app/lib/domain/usecases/remove_item.dart + apps/qcopy_app/lib/features/assistant/assistant_providers.dart + apps/qcopy_app/lib/features/files/file_list_providers.dart + apps/qcopy_app/lib/features/history/popup/history_popup_providers.dart`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "三个界面的删除统一走「本地删除与待发删除同事务落库」，撤销窗口与补发触发不变样",
+      "interfaces": [
+        {
+          "name": "RemoveItem.deleteLocally(RecentItem) → Future<void>",
+          "methods": []
+        },
+        {
+          "name": "RemoveItem.undo(RecentItem) → Future<void>",
+          "methods": []
+        },
+        {
+          "name": "RemoveItem.applyRemote(String dedupHash) → Future<bool>",
+          "methods": []
+        },
+        {
+          "name": "deleteItem(RecentItem)",
+          "methods": []
+        },
+        {
+          "name": "undoDelete()",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-10",
+          "interface": "OutboxSync.flush（撤销窗口结束后触发）"
+        },
+        {
+          "task_id": "T-14",
+          "interface": "notifier 的删除路径（账本接线之后才改为 RemoveItem）"
+        }
+      ],
+      "cross_stack": true,
+      "cross_stack_depends_on": {
+        "what": "协议契约（文档，不依赖中枢任务先合并）",
+        "path": "docs/design/protocol-favorites-2026-12.md",
+        "sections": "§4.3、§5 第 10、11 条",
+        "published": true
+      },
+      "acceptance_criteria": [
+        "**Given** 设备 A 已配对在线，本地持有一条内容；**When** A 删除它且撤销窗口结束；**Then** 中枢上所有内容键与之相同的记录均为软删除，ACK 为 `accepted: true`（**客户端侧**：撤销窗口结束后触发补发，发出的 `DELETE` 帧里 `record_id` 是该条目的本地键）",
+        "中枢没有该记录：收藏回 `NOT_FOUND`，保留为「仅本机收藏」，对账时不清除；删除回 `NOT_FOUND`，本地删除照常成立（见 AC-4）（**删除部分**：`NOT_FOUND` 移出待发队列，不影响本地删除的成立）",
+        "删除一条已收藏的内容：本地删除后收藏随之消失，侧栏计数减 1，不留下孤立的待发收藏",
+        "撤销窗口内撤销删除：本地行还原，待发删除一并撤销，不会到达中枢",
+        "删除过程中应用被杀：撤销窗口内被杀：重启并联网后删除照常到达中枢，没有撤销就是删；最终状态等于用户最后一次操作（**用例层**：窗口结束时触发一次补发；窗口内被杀则下次上线由 `onOnline` 补发）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T13-1",
+          "criterion": "**Given** 设备 A 已配对在线，本地持有一条内容；**When** A 删除它且撤销窗口结束；**Then** 中枢上所有内容键与之相同的记录均为软删除，ACK 为 `accepted: true`（**客户端侧**：撤销窗口结束后触发补发，发出的 `DELETE` 帧里 `record_id` 是该条目的本地键）",
+          "source": "PRD §5 AC-3",
+          "verification": "`flutter test test/domain/usecases/remove_item_test.dart`（新增 `delete_locally_queues_the_item_key`）；`test/features/assistant/assistant_notifier_test.dart`（既有「撤销窗口结束后才发 DELETE」用例改写为「窗口结束后触发补发」，保持通过）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T13-2",
+          "criterion": "中枢没有该记录：收藏回 `NOT_FOUND`，保留为「仅本机收藏」，对账时不清除；删除回 `NOT_FOUND`，本地删除照常成立（见 AC-4）（**删除部分**：`NOT_FOUND` 移出待发队列，不影响本地删除的成立）",
+          "source": "PRD §8 E7",
+          "verification": "`flutter test test/services/outbox_sync_test.dart`（`not_found_drops_the_pending_delete`，与 AC-T10-9 共用）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T13-3",
+          "criterion": "删除一条已收藏的内容：本地删除后收藏随之消失，侧栏计数减 1，不留下孤立的待发收藏",
+          "source": "PRD §8 E11",
+          "verification": "`flutter test test/features/files/file_list_providers_test.dart`（新增 `deleting_a_favorite_lowers_the_count_and_pending_queue`；计数指「已收藏 (N)」分组头与收藏页的「N 项」，见 ARCH-AS-12）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T13-4",
+          "criterion": "撤销窗口内撤销删除：本地行还原，待发删除一并撤销，不会到达中枢",
+          "source": "PRD §8 E23",
+          "verification": "`flutter test test/domain/usecases/remove_item_test.dart`（新增 `undo_restores_the_row_and_withdraws_the_pending_delete`）；`test/features/assistant/assistant_notifier_test.dart`（新增 `undo_within_the_window_leaves_the_outbox_empty`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T13-5",
+          "criterion": "删除过程中应用被杀：撤销窗口内被杀：重启并联网后删除照常到达中枢，没有撤销就是删；最终状态等于用户最后一次操作（**用例层**：窗口结束时触发一次补发；窗口内被杀则下次上线由 `onOnline` 补发）",
+          "source": "PRD §8 E24",
+          "verification": "`flutter test test/features/assistant/assistant_notifier_test.dart`（新增 `window_expiry_triggers_flush_once`；连续删除两条时前一条只触发一次）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "DELETE"
+      ],
+      "api_endpoints": [
+        {
+          "method": "DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          }
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：一个用例负责本机的删除与撤销｜DIP：依赖 `LocalStore` 与账本抽象｜OCP：notifier 的方法名与页面调用点不变｜精准修改：收敛三份重复的删除路径",
+      "note": "`DeleteItem`（只负责发 `DELETE` 帧）保留，由补发调用；三个 notifier 里各自的 `_sendRemoteDelete` 删除。本任务的 `applyRemote` 被 T-11（对账）与 T-12（实时广播）调用"
+    },
+    {
+      "task_id": "T-14",
+      "task_name": "收藏",
+      "title": "多界面状态一致与加载规则接入",
+      "module": "`apps/qcopy_app/lib/features/assistant/assistant_providers.dart + apps/qcopy_app/lib/features/files/file_list_providers.dart + apps/qcopy_app/lib/features/history/popup/history_popup_providers.dart + apps/qcopy_app/lib/core/di/sync_providers.dart`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "让三个界面读到同一份收藏状态，并按新规则加载",
+      "interfaces": [
+        {
+          "name": "togglePin(RecentItem)",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-9",
+          "interface": "ToggleFavorite / ClipLedger.favorites / ClipLedger.removals"
+        },
+        {
+          "task_id": "T-8",
+          "interface": "FavoriteStore.getRecentWithFavorites"
+        },
+        {
+          "task_id": "T-10",
+          "interface": "OutboxSync.flush（togglePin 之后 unawaited 触发）"
+        },
+        {
+          "task_id": "T-15",
+          "interface": "同为 file_list_page_shell_test.dart 追加用例（同文件，串行）"
+        },
+        {
+          "task_id": "T-17",
+          "interface": "「已收藏」顶层项与收藏页（它的改动先进迭代分支）"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** 聊天页、文件页、收藏页、⌘K 面板都已打开；**When** 在文件页收藏一条文本；**Then** 聊天页、收藏页与 ⌘K 面板的「收藏」tab 不经刷新即出现该条目",
+        "**Given** 一条收藏之后又落地了 300 条新内容；**When** 打开任意界面；**Then** 该收藏仍然可见，且位于「已收藏」分组（**应用部分**）",
+        "没有任何收藏：收藏页、⌘K「收藏」tab 与手机「收藏」筛选显示收藏空状态；导航栏「已收藏」照常可进入（顶层项一律不带计数）；不出现空的「已收藏」分组头",
+        "收藏数量超过加载上限：界面只加载最近的 1000 条收藏，其余保留在本地库；中枢状态不受影响（**应用部分**：notifier 只取前 1000 条收藏）",
+        "**Given** 设备离线或未配对；**When** 用户点「收藏」；**Then** 界面立即显示已收藏（星标、分组、侧栏计数同步变化），没有错误提示；杀掉应用重开后仍是已收藏（**界面部分**：星标、分组与计数随账本的变更流自行更新，页面不需要重建设备树；「侧栏计数」如今指什么见 ARCH-AS-12）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T14-1",
+          "criterion": "**Given** 聊天页、文件页、收藏页、⌘K 面板都已打开；**When** 在文件页收藏一条文本；**Then** 聊天页、收藏页与 ⌘K 面板的「收藏」tab 不经刷新即出现该条目",
+          "source": "PRD §5 AC-12",
+          "verification": "`flutter test test/features/files/file_list_providers_test.dart`、`test/features/assistant/assistant_notifier_test.dart`、`test/features/history/popup/history_popup_providers_test.dart`（各新增一例：向账本的 `favorites` 流注入一条变更，断言自己的 items 已更新；三例共用同一个 `RecentItem`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T14-2",
+          "criterion": "**Given** 一条收藏之后又落地了 300 条新内容；**When** 打开任意界面；**Then** 该收藏仍然可见，且位于「已收藏」分组（**应用部分**）",
+          "source": "PRD §5 AC-13",
+          "verification": "`flutter test test/features/assistant/assistant_notifier_test.dart`（新增 `loads_all_favorites_plus_recent_unpinned`，用具备 `FavoriteStore` 能力的内存替身）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T14-3",
+          "criterion": "没有任何收藏：收藏页、⌘K「收藏」tab 与手机「收藏」筛选显示收藏空状态；导航栏「已收藏」照常可进入（顶层项一律不带计数）；不出现空的「已收藏」分组头",
+          "source": "PRD §8 E1",
+          "verification": "同上三个测试文件（各新增 `no_empty_favorites_header`）；`test/core/shell/shell_nav_rail_test.dart`（既有「顶层项不带计数」一组保持通过）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T14-4",
+          "criterion": "收藏数量超过加载上限：界面只加载最近的 1000 条收藏，其余保留在本地库；中枢状态不受影响（**应用部分**：notifier 只取前 1000 条收藏）",
+          "source": "PRD §8 E14",
+          "verification": "`flutter test test/features/files/file_list_providers_test.dart`（新增 `loads_at_most_the_favorite_cap`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T14-5",
+          "criterion": "**Given** 设备离线或未配对；**When** 用户点「收藏」；**Then** 界面立即显示已收藏（星标、分组、侧栏计数同步变化），没有错误提示；杀掉应用重开后仍是已收藏（**界面部分**：星标、分组与计数随账本的变更流自行更新，页面不需要重建设备树；「侧栏计数」如今指什么见 ARCH-AS-12）",
+          "source": "PRD §5 AC-5",
+          "verification": "`flutter test test/features/files/file_list_page_shell_test.dart`（新增 `favoriting_updates_the_star_group_and_count_in_one_frame`：对一条内容点收藏后只 `pump` 一次，星标与「已收藏」分组里的该条目即出现，分组头计数加 1）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：notifier 只做「读 + 订阅 + 就地更新」｜DIP：依赖账本与 store 抽象｜LSP：不具备新能力的替身退回旧规则｜OCP：不改页面"
+    },
+    {
+      "task_id": "T-15",
+      "task_name": "收藏",
+      "title": "文案与图标统一",
+      "module": "`apps/qcopy_app/lib/presentation/shared/widgets/qcopy_favorite_mark.dart + apps/qcopy_app/lib/presentation/shared/widgets/qcopy_context_menu.dart + apps/qcopy_app/lib/presentation/shared/widgets/qcopy_item_row.dart + apps/qcopy_app/lib/features/files/widgets/file_preview_pane.dart + apps/qcopy_app/lib/features/history/summary/summary_card.dart + apps/qcopy_app/lib/l10n/app_zh.arb + apps/qcopy_app/lib/l10n/app_en.arb`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "一个词、一个图标、一种颜色，外加「仅本机收藏」角标与收藏空状态",
+      "interfaces": [
+        {
+          "name": "QCopyFavoriteMark({required pinned, required localOnly, required size, onToggle})",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-8",
+          "interface": "RecentItem.pinSync"
+        },
+        {
+          "task_id": "T-17",
+          "interface": "shellTabFavorites 等既有文案键与收藏页（同改两个 arb 与 file_list_page_shell_test.dart）"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** 界面语言为中文；**When** 打开任一含收藏入口的界面并展开菜单；**Then** 所有可见文字均为「收藏 / 取消收藏 / 已收藏」，不出现「置顶」；所有收藏图标均为星标",
+        "**Given** 界面语言为英文；**When** 同 AC-14；**Then** 文字均为 Favorite / Unfavorite / Favorites，不出现 Pin / Pinned",
+        "「仅本机收藏」标识：中枢已没有该记录时，星标右上角加一个空心圆点角标；提示文字与读屏标签注明「仅本机收藏，不会同步到其他设备」；列表排版不变",
+        "收藏空状态：各入口在无收藏时显示「还没有收藏内容」，副文案同时提到右键与长按",
+        "在收藏页取消最后一条收藏：页面显示收藏空态；页面不跳转、不报错",
+        "快捷键 Ctrl+P 不变，只改显示文字；改名后的文案同步到读屏标签"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T15-1",
+          "criterion": "**Given** 界面语言为中文；**When** 打开任一含收藏入口的界面并展开菜单；**Then** 所有可见文字均为「收藏 / 取消收藏 / 已收藏」，不出现「置顶」；所有收藏图标均为星标",
+          "source": "PRD §5 AC-14",
+          "verification": "`flutter test`（新增 `test/l10n/favorites_wording_test.dart`：遍历两个 arb，断言这 11 个键的新值，且任一中文值都不含「置顶」）；`test/presentation/shared/widgets/qcopy_item_row_context_menu_test.dart`（星标断言）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T15-2",
+          "criterion": "**Given** 界面语言为英文；**When** 同 AC-14；**Then** 文字均为 Favorite / Unfavorite / Favorites，不出现 Pin / Pinned",
+          "source": "PRD §5 AC-15",
+          "verification": "同上 `favorites_wording_test.dart`（英文断言）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T15-3",
+          "criterion": "「仅本机收藏」标识：中枢已没有该记录时，星标右上角加一个空心圆点角标；提示文字与读屏标签注明「仅本机收藏，不会同步到其他设备」；列表排版不变",
+          "source": "PRD §3 P1-1；UI 设计 §6",
+          "verification": "`flutter test`（新增 `test/presentation/widgets/qcopy_favorite_mark_test.dart`：三种状态的图标、角标、Tooltip 与语义标签）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T15-4",
+          "criterion": "收藏空状态：各入口在无收藏时显示「还没有收藏内容」，副文案同时提到右键与长按",
+          "source": "PRD §3 P1-2；UI 设计 §7",
+          "verification": "`favorites_wording_test.dart`（`emptyPinnedTitle` / `emptyPinnedBody` 断言）；`test/features/files/file_list_page_shell_test.dart`（既有收藏空态用例保持通过）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T15-5",
+          "criterion": "在收藏页取消最后一条收藏：页面显示收藏空态；页面不跳转、不报错",
+          "source": "PRD §8 E19",
+          "verification": "`flutter test test/features/files/file_list_page_shell_test.dart`（新增 `unfavoriting_the_last_item_shows_the_empty_state`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T15-6",
+          "criterion": "快捷键 Ctrl+P 不变，只改显示文字；改名后的文案同步到读屏标签",
+          "source": "PRD §3 P0-6；§4 可访问性；§9 AS-8",
+          "verification": "`flutter test test/presentation/widgets/qcopy_key_hint_test.dart`（既有快捷键列用例保持通过）；`qcopy_favorite_mark_test.dart`（语义标签）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：标记只有一处实现｜OCP：新组件替换调用点｜DIP：组件只依赖入参｜简洁优先：一个组件收敛 8 处"
+    },
+    {
+      "task_id": "T-16",
+      "task_name": "收藏",
+      "title": "手机端收藏筛选",
+      "module": "`apps/qcopy_app/lib/features/assistant/assistant_state.dart + apps/qcopy_app/lib/features/assistant/assistant_providers.dart + apps/qcopy_app/lib/features/assistant/assistant_page.dart`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "手机聊天页能只看已收藏内容",
+      "interfaces": [
+        {
+          "name": "AssistantFilter.favorite",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-14",
+          "interface": "AssistantNotifier 的 items（已含收藏状态）"
+        },
+        {
+          "task_id": "T-15",
+          "interface": "文案键 filterFavorite"
+        },
+        {
+          "task_id": "T-13",
+          "interface": "同改 assistant_providers.dart 与 assistant_notifier_test.dart（同文件，串行）"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** 手机端聊天页；**When** 在筛选菜单选「收藏」；**Then** 列表只显示已收藏内容，不再出现「最近」分组头；没有收藏时显示收藏空状态；再次选「收藏」回到「全部」",
+        "筛选与搜索词是「且」的关系"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T16-1",
+          "criterion": "**Given** 手机端聊天页；**When** 在筛选菜单选「收藏」；**Then** 列表只显示已收藏内容，不再出现「最近」分组头；没有收藏时显示收藏空状态；再次选「收藏」回到「全部」",
+          "source": "PRD §5 AC-16",
+          "verification": "`flutter test test/features/assistant/assistant_notifier_test.dart`（新增 `favorite_filter_shows_only_favorites_and_intersects_with_query`、`favorite_filter_toggles_back_to_all`）；`test/features/assistant/assistant_page_test.dart`（新增 `favorite_filter_hides_the_recent_header`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T16-2",
+          "criterion": "筛选与搜索词是「且」的关系",
+          "source": "PRD §3 P0-7",
+          "verification": "同上 `favorite_filter_shows_only_favorites_and_intersects_with_query`",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：筛选逻辑留在 notifier｜OCP：枚举加一值，过滤是纯函数｜精准修改：三个文件"
+    },
+    {
+      "task_id": "T-17",
+      "task_name": "收藏",
+      "title": "导航栏顶层「已收藏」与收藏页",
+      "module": "`apps/qcopy_app/lib/core/router/{routes,app}.dart + apps/qcopy_app/lib/core/shell/{shell_mode,shell_nav_rail,shell_file_categories}.dart + apps/qcopy_app/lib/features/files/{file_list_page,file_view_options}.dart + apps/qcopy_app/lib/l10n/{app_zh,app_en}.arb`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "「已收藏」成为与「文件」平级的导航栏顶层项，点开是收藏页",
+      "interfaces": [],
+      "dependencies": [],
+      "acceptance_criteria": [
+        "**Given** 桌面或平板宽度的导航栏处于展开态；**When** 查看导航栏；**Then** 顶层依次为 聊天 / 文件 / 已收藏，设置在底部；选中「文件」时子项只有 全部内容 / 图片 / 文本 / 文件",
+        "**Given** 导航栏有 3 条已收藏内容（1 条文本、1 张图片、1 个文件）；**When** 点击「已收藏」；**Then** 页面列出这 3 条；在页面里取消收藏其中一条后，该条立即离开页面，计数变为 2；全部取消后显示收藏空态",
+        "**Given** 窗口宽度在 480–640 之间（72px 图标栏）；**When** 查看导航栏；**Then** 仍能看到「已收藏」图标项，点击可进入收藏页",
+        "同一文件在文件页与收藏页之间切换：两页显示一致的下载状态与进度；在一页开始下载，另一页立即可见（两页共用同一份列表状态）",
+        "在收藏页搜索后再切到「文件」：搜索词随列表状态保留，文件页的搜索框回填该词，不出现「列表被看不见的词过滤」"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T17-1",
+          "criterion": "**Given** 桌面或平板宽度的导航栏处于展开态；**When** 查看导航栏；**Then** 顶层依次为 聊天 / 文件 / 已收藏，设置在底部；选中「文件」时子项只有 全部内容 / 图片 / 文本 / 文件",
+          "source": "PRD §5 AC-20",
+          "verification": "`flutter test test/core/shell/shell_nav_rail_test.dart`（既有组 `已收藏 is a top-level tab, a peer of 文件`、`the rail 文件 tab lists the four categories with their counts`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T17-2",
+          "criterion": "**Given** 导航栏有 3 条已收藏内容（1 条文本、1 张图片、1 个文件）；**When** 点击「已收藏」；**Then** 页面列出这 3 条；在页面里取消收藏其中一条后，该条立即离开页面，计数变为 2；全部取消后显示收藏空态",
+          "source": "PRD §5 AC-21",
+          "verification": "`flutter test test/features/files/file_list_page_shell_test.dart`（既有 `the favorites route shows only the favorited clips`、`the favorites route with nothing favorited shows the favorites empty state`）；`test/presentation/routes_smoke_test.dart`（既有「点「已收藏」进入收藏页」）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T17-3",
+          "criterion": "**Given** 窗口宽度在 480–640 之间（72px 图标栏）；**When** 查看导航栏；**Then** 仍能看到「已收藏」图标项，点击可进入收藏页",
+          "source": "PRD §5 AC-22",
+          "verification": "`flutter test test/core/shell/shell_nav_rail_test.dart`（既有 `the rail renders no count badge on any band` 组内的 `shell_nav_favorites` 断言）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T17-4",
+          "criterion": "同一文件在文件页与收藏页之间切换：两页显示一致的下载状态与进度；在一页开始下载，另一页立即可见（两页共用同一份列表状态）",
+          "source": "PRD §8 E20；§9 AS-16",
+          "verification": "`flutter test test/features/files/file_list_page_shell_test.dart`（新增 `download_progress_is_shared_between_files_and_favorites_pages`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T17-5",
+          "criterion": "在收藏页搜索后再切到「文件」：搜索词随列表状态保留，文件页的搜索框回填该词，不出现「列表被看不见的词过滤」",
+          "source": "PRD §8 E21；§9 AS-16",
+          "verification": "`flutter test test/features/files/file_list_page_shell_test.dart`（新增 `favorites_page_shares_search_with_the_files_page`）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：可见范围是路由的属性｜OCP：复用 `FileListPage`，新页面只是多一个参数｜LSP：路由 → 标签页映射是纯函数",
+      "note": "2026-12-03 至 12-04 已在工作区实现并通过测试，**尚未提交**。本任务不写新功能，只负责把这部分改动带入迭代分支，并把验收证据登记到清单。它是第 0 批——必须在任何 worktree 开出来之前落到迭代分支"
+    },
+    {
+      "task_id": "T-18",
+      "task_name": "收藏",
+      "title": "收藏上限提示（P2，可在拆 issue 时裁掉）",
+      "module": "`apps/qcopy_app/lib/features/files/file_list_page.dart（「已收藏 (N)」分组头）+ apps/qcopy_app/lib/l10n/{app_zh,app_en}.arb`",
+      "stack": "flutter",
+      "package": "apps/qcopy_app",
+      "test_cmd": "flutter test",
+      "responsibility": "收藏达到安全上限时给出提示",
+      "interfaces": [],
+      "dependencies": [
+        {
+          "task_id": "T-14",
+          "interface": "notifier 的收藏计数"
+        },
+        {
+          "task_id": "T-15",
+          "interface": "两个 arb（同文件，串行）"
+        },
+        {
+          "task_id": "T-17",
+          "interface": "file_list_page.dart 的分组头（同文件，串行）"
+        }
+      ],
+      "acceptance_criteria": [
+        "收藏数量提示：收藏达到安全上限时在侧栏计数旁给出提示。本次不做批量整理功能"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T18-1",
+          "criterion": "收藏数量提示：收藏达到安全上限时在侧栏计数旁给出提示。本次不做批量整理功能",
+          "source": "PRD §3 P2-1",
+          "verification": "`flutter test`（新增 `test/features/files/file_list_page_shell_test.dart::favorite_cap_hint_shows_at_the_limit`）",
+          "status": "pending"
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：一个提示｜YAGNI：P2，可裁"
+    }
+  ],
+  "task_dag": {
+    "T-5": [],
+    "T-6": [],
+    "T-7": [
+      "T-5"
+    ],
+    "T-8": [],
+    "T-9": [
+      "T-8"
+    ],
+    "T-10": [
+      "T-9",
+      "T-5",
+      "T-6"
+    ],
+    "T-11": [
+      "T-10",
+      "T-7",
+      "T-13"
+    ],
+    "T-12": [
+      "T-9",
+      "T-5",
+      "T-13"
+    ],
+    "T-13": [
+      "T-10",
+      "T-14"
+    ],
+    "T-14": [
+      "T-9",
+      "T-8",
+      "T-10",
+      "T-15",
+      "T-17"
+    ],
+    "T-15": [
+      "T-8",
+      "T-17"
+    ],
+    "T-16": [
+      "T-14",
+      "T-15",
+      "T-13"
+    ],
+    "T-17": [],
+    "T-18": [
+      "T-14",
+      "T-15",
+      "T-17"
+    ]
+  },
+  "decided": [
+    "AS-1：记录标识在中枢侧修复——客户端转发自己的内容键，中枢存进现有的 dedup_hash 列并按它解析（用户确认，2026-12-04）",
+    "AS-3：冲突规则为「最后到达中枢者胜」；AS-4：中枢没有的记录保留为「仅本机收藏」；AS-10：应答回显 record_id（用户确认，2026-12-04）",
+    "AS-14：删除与收藏完全对称——离线删除进待发队列、联网补发，删除广播到其他设备（用户确认，2026-12-04，取代原「删除只保证到达中枢」）",
+    "ARCH-AS-1 复用 dedup_hash 列；ARCH-AS-2 对账快照分 pinned 与 missing；ARCH-AS-3 应答按请求 ts 关联；ARCH-AS-4 不做能力协商；ARCH-AS-5 发射 BROADCAST_DELETE；ARCH-AS-6 键格式校验的范围；ARCH-AS-7 契约只落客户端仓库（用户确认，2026-12-04）"
+  ],
+  "open": [
+    "AS-9：收藏加载上限 1000 条（kFavoriteLoadLimit）。替代：调整上限数值，或不设上限",
+    "ARCH-AS-14：离线设备重连后补齐删除——对账快照带删除流，客户端保存删除游标。替代：不补齐（离线设备保留已被他机删除的内容）",
+    "ARCH-AS-15：仪表板 REST 删除不传播到设备（现状不变）。替代：REST 删除也传播",
+    "ARCH-AS-16：冲突规则对删除同样适用——A 离线删除了 X（待发）期间 B 复制了同一内容，A 重连后 X 在中枢、A、B 三处都被删除。替代：保护更新的副本（与 AS-3 相悖）"
+  ],
+  "del": {
+    "paths": [
+      "packages/qcopy_sync/lib/data/transport/lan_wire_codec.dart",
+      "packages/qcopy_sync/lib/data/models/messages/{broadcast_clip_payload,control_payloads,ack_payload}.dart",
+      "packages/qcopy_sync/lib/domain/usecases/push_clip.dart",
+      "packages/qcopy_sync/lib/data/models/messages/favorites_payloads.dart",
+      "packages/qcopy_sync/lib/data/models/messages/favorites_payloads.g.dart",
+      "packages/qcopy_sync/lib/data/models/messages/message_type.dart",
+      "packages/qcopy_sync/lib/data/models/messages/message_envelope.dart",
+      "packages/qcopy_sync/lib/data/datasources/local_store.dart",
+      "apps/qcopy_app/lib/domain/usecases/toggle_favorite.dart",
+      "apps/qcopy_app/lib/services/clip_ledger.dart（删除 domain/usecases/pin_item.dart 中的 PinItem）",
+      "apps/qcopy_app/lib/services/outbox_sync.dart（flush）",
+      "apps/qcopy_app/lib/services/sync_session.dart",
+      "apps/qcopy_app/lib/core/di/sync_providers.dart",
+      "apps/qcopy_app/lib/services/outbox_sync.dart（reconcile）",
+      "apps/qcopy_app/lib/services/remote_change_handler.dart",
+      "apps/qcopy_app/lib/services/broadcast_handler.dart",
+      "apps/qcopy_app/lib/services/mobile_broadcast_service.dart",
+      "apps/qcopy_app/lib/core/di/broadcast_providers.dart",
+      "apps/qcopy_app/lib/domain/usecases/remove_item.dart",
+      "apps/qcopy_app/lib/features/assistant/assistant_providers.dart",
+      "apps/qcopy_app/lib/features/files/file_list_providers.dart",
+      "apps/qcopy_app/lib/features/history/popup/history_popup_providers.dart",
+      "apps/qcopy_app/lib/presentation/shared/widgets/qcopy_favorite_mark.dart",
+      "apps/qcopy_app/lib/presentation/shared/widgets/qcopy_context_menu.dart",
+      "apps/qcopy_app/lib/presentation/shared/widgets/qcopy_item_row.dart",
+      "apps/qcopy_app/lib/features/files/widgets/file_preview_pane.dart",
+      "apps/qcopy_app/lib/features/history/summary/summary_card.dart",
+      "apps/qcopy_app/lib/l10n/app_zh.arb",
+      "apps/qcopy_app/lib/l10n/app_en.arb",
+      "apps/qcopy_app/lib/features/assistant/assistant_state.dart",
+      "apps/qcopy_app/lib/features/assistant/assistant_page.dart",
+      "apps/qcopy_app/lib/core/router/{routes,app}.dart",
+      "apps/qcopy_app/lib/core/shell/{shell_mode,shell_nav_rail,shell_file_categories}.dart",
+      "apps/qcopy_app/lib/features/files/{file_list_page,file_view_options}.dart",
+      "apps/qcopy_app/lib/l10n/{app_zh,app_en}.arb",
+      "apps/qcopy_app/lib/features/files/file_list_page.dart（「已收藏 (N)」分组头）"
+    ],
+    "tests": [
+      "test/data/transport/lan_wire_codec_test.dart",
+      "test/contract/codec_roundtrip_test.dart",
+      "test/domain/usecases/push_clip_test.dart",
+      "test/codec/message_type_test.dart",
+      "test/data/datasources/local_store_test.dart",
+      "test/domain/usecases/toggle_favorite_test.dart",
+      "test/services/outbox_sync_test.dart",
+      "test/services/sync_session_test.dart",
+      "test/services/remote_change_handler_test.dart",
+      "test/services/desktop/broadcast_handler_test.dart",
+      "test/services/mobile_broadcast_service_test.dart",
+      "test/domain/usecases/remove_item_test.dart",
+      "test/features/assistant/assistant_notifier_test.dart",
+      "test/features/files/file_list_providers_test.dart",
+      "test/features/history/popup/history_popup_providers_test.dart",
+      "test/core/shell/shell_nav_rail_test.dart",
+      "test/features/files/file_list_page_shell_test.dart",
+      "test/l10n/favorites_wording_test.dart",
+      "test/presentation/shared/widgets/qcopy_item_row_context_menu_test.dart",
+      "favorites_wording_test.dart",
+      "test/presentation/widgets/qcopy_favorite_mark_test.dart",
+      "test/presentation/widgets/qcopy_key_hint_test.dart",
+      "qcopy_favorite_mark_test.dart",
+      "test/features/assistant/assistant_page_test.dart",
+      "test/presentation/routes_smoke_test.dart"
+    ]
+  }
+}

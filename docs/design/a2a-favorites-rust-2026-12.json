@@ -1,0 +1,798 @@
+{
+  "proto": "qcopy_a2a/v1",
+  "from": "arch",
+  "to": "eng",
+  "stack": "rust",
+  "hid": "cdb729f0-e793-4171-a8d6-f858bd5f05cf",
+  "ts": "2026-12-05T00:40:37.315Z",
+  "tech": {
+    "title": "收藏 · 中枢技术方案（2026-12）",
+    "prd_sum": "让收藏与删除真正在中枢生效，并同步到其他设备（PRD P0-1、P0-3、P0-8 的中枢部分）。现状：客户端按本地键 sha256(内容) 发 PIN / DELETE，中枢按自己的 UUID 查找，永远匹配不到却回 accepted: true；PIN / DELETE 之后没有任何广播。本次：保存客户端上报的内容键；PIN / DELETE 按内容键解析所有在世记录，找不到回 NOT_FOUND，不再假装成功；收藏与删除的变更实时广播（BROADCAST_PIN / BROADCAST_DELETE）；新增 FAVORITES_QUERY → FAVORITES_SNAPSHOT，供客户端重连后补齐离线期间的收藏变更与用户删除（2026-12-04 用户决定删除与收藏对称）。不做：发版 / 打 tag / NAS 装机、仪表板新接口与仪表板删除的传播、存量数据回填。",
+    "protocol_path": "docs/design/protocol-favorites-2026-12.md",
+    "api": {
+      "transport": "现网为 LAN TCP 网关（默认 9443）；AUTH → AUTH_CHALLENGE → AUTH_PROOF → AUTH_OK 之后所有帧用会话密钥封存。JSON 文本帧。本增补只定义 envelope 里的业务消息，不绑定具体传输层",
+      "protocol_path": "docs/design/protocol-favorites-2026-12.md",
+      "envelope": {
+        "proto": "string，固定 \"v1\"（本次全是增量变化，不升版本）",
+        "type": "string，帧类型",
+        "msg_id": "string hex，中枢不回显",
+        "ts": "int unix_ms，中枢回显请求的 ts",
+        "payload": "object"
+      },
+      "correlation": "应答按「应答 ts == 请求 ts」认领；同一连接上同一时刻只允许一条在途控制请求（PIN / DELETE / FAVORITES_QUERY）。ACK 带回显 record_id 时还须与请求的键相等，否则丢弃该应答继续等",
+      "endpoints": [
+        {
+          "method": "PUSH_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "推送一条内容。payload 新增可选 dedup_hash（内容键）；处理顺序不变，只多了「校验并保存内容键」",
+          "request": {
+            "type": "string ● — text / web_url / image / file_small / file_large",
+            "payload": "string ○ — 内联文本 / URL",
+            "data_b64": "string ○ — 内联 blob（图片缩略图、小文件）",
+            "client_ts": "int ● — 来源设备本地时间；幂等探测键的一半",
+            "mime": "string ○",
+            "filename": "string ○",
+            "size": "int ○",
+            "storage_key": "string ○ — 大文件的 blob 键",
+            "dedup_hash": "string ○ — 内容键，^[0-9a-f]{64}$。新客户端必带；不带则中枢自算旧键；格式非法 → ERROR SCHEMA_INVALID，不落库不广播"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "server_ts": "int ● — 仅推送应答是时钟权威",
+            "record_id": "string ● — 中枢记录 UUID——客户端事先无从得知，所以推送按回显的 ts 关联",
+            "code": "string ○ — QUOTA_EXCEEDED",
+            "storage_key": "string ○"
+          }
+        },
+        {
+          "method": "PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "收藏 / 取消收藏。作用于所有 dedup_hash 相同的在世记录；幂等；后到达中枢者胜；server_ts 与 expires_at 不变",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ●"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          },
+          "errors": "ERROR{code: SCHEMA_INVALID, fatal: false}：record_id 不是合法内容键",
+          "side_effect": "影响行数 > 0 时向除发起设备外的所有在线设备发 BROADCAST_PIN"
+        },
+        {
+          "method": "DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "软删除所有 dedup_hash 相同的在世记录（写 deleted_at、pinned = 0、user_deleted = 1），逐条释放 blob 引用计数，然后广播。离线时的删除由客户端进待发队列、联网后补发",
+          "request": {
+            "record_id": "string ● — 内容键"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          },
+          "errors": "ERROR{code: SCHEMA_INVALID, fatal: false}：record_id 不是合法内容键。重复发送同一删除得到 NOT_FOUND，客户端视为已成立",
+          "side_effect": "有在世记录时向除发起设备外的所有在线设备发 BROADCAST_DELETE"
+        },
+        {
+          "method": "FAVORITES_QUERY",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "C → S",
+          "summary": "新增。重连对账：上报本机已收藏的键与删除游标，取回中枢的收藏全集、「中枢已无记录」的子集与上次对账以来的用户删除",
+          "request": {
+            "keys": "array<string> ● — 本机已收藏的内容键，可为空数组；逐项只校验类型",
+            "deleted_since": "int ○ — 删除游标：上次快照给的 deleted_cursor；首次为 0，缺省按 0"
+          },
+          "response": {
+            "kind": "FAVORITES_SNAPSHOT",
+            "pinned": "array<string> ● — 中枢上全部在世且 pinned = 1 的记录的内容键，去重",
+            "missing": "array<string> ● — 请求 keys 中在中枢没有任何在世记录的那些",
+            "deleted": "array<object> ● — user_deleted = 1 且 deleted_at >= deleted_since 的记录，每项 {record_id, deleted_at}，按键去重；过期清理与仪表板删除不在其中",
+            "deleted_cursor": "int ● — 本快照覆盖到的最大 deleted_at；deleted 为空时等于请求里的 deleted_since"
+          },
+          "errors": "ERROR{code: SCHEMA_INVALID, fatal: false}：keys 不是字符串数组。旧中枢对未知帧类型回的也是这个 code"
+        },
+        {
+          "method": "BROADCAST_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "S → C",
+          "summary": "新记录与回放。形状不变；dedup_hash 变为内容键，pinned 开始有意义",
+          "request": {
+            "id": "string",
+            "server_ts": "int",
+            "source_device": "string",
+            "client_ts": "int",
+            "type": "string",
+            "payload": "string?",
+            "blob_storage_key": "string?",
+            "filename": "string?",
+            "mime": "string?",
+            "size": "int?",
+            "dedup_hash": "string — 推送带了内容键即内容键，否则是中枢自算的旧键",
+            "pinned": "bool — true = 中枢已收藏；落地时必须保留",
+            "expires_at": "int?"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "S → C",
+          "summary": "中枢开始发射。收藏变更实时广播；不持久化、不回放、不推进任何游标",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ● — 新增字段",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起收藏变更的设备 id"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "direction": "S → C",
+          "summary": "中枢开始发射（2026-12-04 用户决定删除与收藏对称）。形状沿用基础契约 §2.3，客户端内核早已能解析；不回放、不推进游标，离线设备靠 FAVORITES_SNAPSHOT 的 deleted 补齐",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起删除的设备 id"
+          },
+          "response": null
+        }
+      ],
+      "errors": {
+        "SCHEMA_INVALID": "fatal: false。PUSH_CLIP.dedup_hash 或 PIN / DELETE.record_id 格式非法；FAVORITES_QUERY.keys 不是字符串数组；未知帧类型（现状）",
+        "NOT_FOUND": "以 ACK{accepted: false, code: NOT_FOUND, record_id} 表达：PIN / DELETE 没有匹配任何在世记录。收藏 → 客户端标 localOnly；删除 → 移出待发队列",
+        "INTERNAL": "fatal: false，存储失败",
+        "QUOTA_EXCEEDED": "ACK{accepted: false}，推送超配额（现状）"
+      },
+      "version_policy": "proto 仍为 v1。中枢不得主动推送旧客户端不认识的帧类型（客户端把未知帧类型当作连接级错误），所以新增帧只能是「客户端请求 → 中枢应答」；BROADCAST_PIN / BROADCAST_DELETE 都是既有帧类型与形状；新增字段一律可选；语义变更不做兼容（record_id 从此是内容键）",
+      "hub_schema": {
+        "migrations/0011_clipboard_content_key_index.sql": "部分索引 idx_clipboard_dedup_hash ON clipboard_records(dedup_hash) WHERE deleted_at IS NULL",
+        "migrations/0012_clipboard_user_deleted.sql": "ALTER TABLE clipboard_records ADD COLUMN user_deleted INTEGER NOT NULL DEFAULT 0；部分索引 idx_clipboard_user_deleted ON clipboard_records(deleted_at) WHERE user_deleted = 1"
+      },
+      "client_rules_ref": "客户端规则见协议契约 §5（第 1 至 14 条）：重连顺序 = 先补传离线内容 → 再补发删除与收藏 → 最后对账"
+    },
+    "arch": {
+      "domain": "crates/domain：clipboard.rs 新增纯函数 is_valid_content_key（^[0-9a-f]{64}$）与 DeletedKey{record_id, deleted_at}；traits.rs 的 ClipboardRepo 新增 5 个带默认实现的方法 pin_by_content_key / soft_delete_by_content_key / pinned_content_keys / live_content_keys / user_deleted_since（默认实现 = 没有匹配，13 处既有实现原样编译）。零 sqlx / tokio 依赖。",
+      "infra": "crates/infra：SqliteClipboardRepo 实现 5 个方法（内容键查找走迁移 0011 的部分索引 idx_clipboard_dedup_hash，WHERE deleted_at IS NULL）；migrations/0011_clipboard_content_key_index.sql 与 0012_clipboard_user_deleted.sql（列 user_deleted + 部分索引；必须 LF）。",
+      "service": "crates/service/src/sync.rs：PushClipReq.content_key；SyncError 增 ContentKeyInvalid / NotFound；handle_push 校验并保存内容键；handle_pin_by_key / handle_delete_by_key 取代按 UUID 的 handle_pin / handle_delete（旧方法随即删除），删除写 deleted_at、pinned = 0、user_deleted = 1 并逐条 decr_ref；favorites_snapshot(requested, deleted_since) 返回 pinned / missing / deleted / deleted_cursor。不新建 service。TtlService 不变：继续调 soft_delete(id)，不置 user_deleted。",
+      "gateway": "crates/gateway/src/bridge.rs：handle_push 读 dedup_hash；PIN / DELETE 应答回显 record_id、区分 NOT_FOUND 与 INTERNAL，成功后调 broadcast_pin / broadcast_delete；GatewayBus::handle 增一个 FAVORITES_QUERY 分支；LanBroadcaster 实现 broadcast_pin 与 broadcast_delete（复用 BroadcastJob::Notice，不推进水位）。bridge 只调 SyncService，不碰 sqlx。",
+      "api": "crates/api：仪表板 REST 不变（删除仍按 UUID 直接调仓储，不置 user_deleted、不广播）。"
+    },
+    "err": "存储失败回 ACK{accepted:false, code:INTERNAL} 或 ERROR INTERNAL，不断连；键格式非法回 ERROR{code: SCHEMA_INVALID, fatal: false}；PIN / DELETE 没有匹配回 ACK{accepted:false, code:NOT_FOUND, record_id}（重复的 DELETE 因此得到 NOT_FOUND，客户端视为已成立）；每条连接的业务帧由读任务顺序处理，不同设备并发操作由 SQLite 写锁串行化（后写者胜，对删除同样适用）；FAVORITES_QUERY 的 keys 不是字符串数组回 SCHEMA_INVALID；快照的三个查询不在同一事务内，允许瞬时不一致，删除流边界用 >=，客户端下次重连再对账。",
+    "diagrams": "@startuml\ntitle 收藏 · 中枢组件（依赖方向：外层 → 内层）\nskinparam packageStyle rectangle\npackage \"crates/gateway\" {\n  [bridge.rs\\nGatewayBus::handle\\nPUSH_CLIP / PIN / DELETE / FAVORITES_QUERY] as Bus\n  [bridge.rs\\nLanBroadcaster\\nbroadcast_clip / broadcast_pin / broadcast_delete] as Lan\n  [connection.rs\\nBROADCAST_CLIP 封存 / Notice 封存] as Conn\n}\npackage \"crates/service\" {\n  [SyncService\\nhandle_push\\nhandle_pin_by_key\\nhandle_delete_by_key\\nfavorites_snapshot] as Sync\n  [StorageService\\ndecr_ref] as Storage\n  [TtlService\\nsoft_delete(id)，不置 user_deleted] as Ttl\n}\npackage \"crates/domain\" {\n  [ClipboardRepo (trait)\\npin_by_content_key\\nsoft_delete_by_content_key\\npinned_content_keys\\nlive_content_keys\\nuser_deleted_since] as Repo\n  [Broadcaster (trait)\\nbroadcast_clip / broadcast_pin / broadcast_delete] as BC\n  [clipboard.rs\\nis_valid_content_key / DeletedKey] as Dom\n}\npackage \"crates/infra\" {\n  [SqliteClipboardRepo] as Sqlite\n  [migrations/0011\\nidx_clipboard_dedup_hash] as Mig1\n  [migrations/0012\\nuser_deleted / idx_clipboard_user_deleted] as Mig2\n}\nBus --> Sync\nBus --> Dom\nSync --> Repo\nSync --> Storage\nSync --> BC\nTtl --> Repo\nBC <|.. Lan\nConn <.. Lan\nRepo <|.. Sqlite\nSqlite --> Mig1\nSqlite --> Mig2\n@enduml\n\n@startuml\ntitle 收藏 · 中枢时序（按内容键，收藏与删除对称）\nparticipant \"设备 A\" as A\nparticipant \"gateway::bridge\" as G\nparticipant \"SyncService\" as S\nparticipant \"ClipboardRepo\" as R\nparticipant \"LanBroadcaster\" as B\nparticipant \"设备 B（在线）\" as Bdev\n\n== PUSH_CLIP 带内容键 ==\nA -> G : PUSH_CLIP{type, payload, client_ts, dedup_hash=K}\nG -> S : handle_push(content_key=Some(K))\nS -> S : is_valid_content_key(K)\nalt 合法\n  S -> R : append(record{dedup_hash: K})\n  S -> B : broadcast_clip(record, exclude=A)\n  B -->> Bdev : BROADCAST_CLIP{dedup_hash: K, pinned: false}\n  S --> G : AckPayload{accepted, server_ts, record_id(uuid)}\n  G --> A : ACK{server_ts, record_id, accepted}  (ts 回显)\nelse 非法\n  S --> G : Err(ContentKeyInvalid)\n  G --> A : ERROR{code: SCHEMA_INVALID, fatal: false}\nend\n\n== PIN 按内容键 + 广播 ==\nA -> G : PIN{record_id: K, pinned: true}\nG -> S : handle_pin_by_key(K, true, A)\nS -> R : pin_by_content_key(K, true)\nalt 影响行数 > 0\n  S -> B : broadcast_pin(K, true, exclude=A)\n  B -->> Bdev : BROADCAST_PIN{record_id: K, pinned: true, server_ts, by_device: A}\n  S --> G : Ok(())\n  G --> A : ACK{accepted: true, record_id: K}\nelse 影响行数 = 0\n  S --> G : Err(NotFound(K))\n  G --> A : ACK{accepted: false, code: NOT_FOUND, record_id: K}\nend\n\n== DELETE 按内容键 + 广播 ==\nA -> G : DELETE{record_id: K}\nG -> S : handle_delete_by_key(K, A)\nS -> R : soft_delete_by_content_key(K)\nS -> S : 逐条 decr_ref(blob_storage_key)\nalt 有在世记录\n  S -> B : broadcast_delete(K, exclude=A)\n  B -->> Bdev : BROADCAST_DELETE{record_id: K, server_ts, by_device: A}\n  S --> G : Ok(())\n  G --> A : ACK{accepted: true, record_id: K}\nelse 没有\n  S --> G : Err(NotFound(K))\n  G --> A : ACK{accepted: false, code: NOT_FOUND, record_id: K}\nend\n\n== 重连对账（设备 B 离线期间错过了上面的 PIN 与 DELETE）==\nBdev -> G : FAVORITES_QUERY{keys: [K, …], deleted_since: 游标}\nG -> S : favorites_snapshot(keys, deleted_since)\nS -> R : pinned_content_keys() / live_content_keys(keys)\\nuser_deleted_since(deleted_since)\nS --> G : FavoritesSnapshot{pinned, missing, deleted, deleted_cursor}\nG --> Bdev : FAVORITES_SNAPSHOT{pinned, missing, deleted, deleted_cursor}  (ts 回显)\n@enduml\n\n@startuml\ntitle 收藏 · 中枢部署（fnOS / NAS）\nnode \" fnOS / NAS \" {\n  node \"qcopy-hub 容器\" {\n    component \"LAN 网关 :9443\\nAUTH 后会话密钥封存\\n（无 TLS，加密在会话层）\" as LAN\n    component \"REST :19444\\n仪表板 / 文件传输\" as REST\n    component \"SyncService / ReplayService / TtlService\" as SVC\n  }\n  database \"SQLite\\nclipboard_records\\n(idx_clipboard_dedup_hash, user_deleted)\" as DB\n  folder \"blob 目录\\n(内容寻址)\" as BLOB\n}\ncloud \"设备 A / B / …\" as Dev\ncloud \"仪表板 (Vue)\" as Dash\nDev --> LAN : PUSH_CLIP / PIN / DELETE / FAVORITES_QUERY\\nBROADCAST_CLIP / BROADCAST_PIN / BROADCAST_DELETE\\nFAVORITES_SNAPSHOT\nDash --> REST\nLAN --> SVC\nREST --> SVC\nSVC --> DB\nSVC --> BLOB\n@enduml",
+    "docs": {
+      "tech": "docs/design/arch-hub-favorites-2026-12.md",
+      "prd": "docs/design/prd-favorites-2026-12.md",
+      "protocol": "docs/design/protocol-favorites-2026-12.md"
+    }
+  },
+  "scope": {
+    "platform": "rust",
+    "features": [
+      "保存并校验客户端上报的内容键（PUSH_CLIP.dedup_hash），建部分索引",
+      "PIN / DELETE 按内容键解析所有在世记录，找不到回 NOT_FOUND",
+      "DELETE 按内容键软删除（标记 user_deleted）并逐条释放 blob 引用计数",
+      "收藏与删除的变更实时广播 BROADCAST_PIN / BROADCAST_DELETE（除发起设备外的在线设备）",
+      "对账快照 FAVORITES_QUERY → FAVORITES_SNAPSHOT：收藏清单与上次对账以来的用户删除"
+    ],
+    "non_goals": [
+      "发版 / 打 tag / NAS 装机",
+      "仪表板新接口，以及仪表板删除传播到设备",
+      "存量数据回填与旧版本兼容",
+      "把 TTL 过期清理放进删除流（过期内容不会借此在各设备上消失）",
+      "按设备水位主动补推删除（改由客户端在对账时拉取）",
+      "能力协商（AUTH_OK.features）与 msg_id 回显"
+    ]
+  },
+  "constraints": [
+    "TDD：先写失败测试（cargo test 红）再实现（绿），RED → GREEN 留证",
+    "Clean Architecture：gateway → service → domain trait ← infra；bridge 不碰 sqlx",
+    "迁移文件必须 LF（migration_lf_test 编译期门禁）",
+    "ClipboardRepo 新增方法带默认实现，既有测试替身不因新方法而改动；只有验证新行为的测试才扩展替身",
+    "不新增 crate / service；不发射旧客户端不认识的帧类型",
+    "不改 REST 仪表板接口；不改 TTL 清理的语义；不回填、不迁移存量数据",
+    "改动范围限于 D:/WeokSpace/QCopy/hub（独立 git 仓库），不打 tag、不装机"
+  ],
+  "tests": {
+    "accept": [
+      "AC-1 本机内容收藏落库（验证端 hub + app） ← T-2",
+      "AC-2 收到的内容收藏落库（验证端 hub + app） ← T-2",
+      "AC-3 删除到达中枢（验证端 hub + app） ← T-2",
+      "AC-4 中枢没有该记录（验证端 hub + app） ← T-2",
+      "AC-6 联网后补发（验证端 hub + app） ← T-2",
+      "AC-7 在线设备实时同步（验证端 app + hub） ← T-3",
+      "AC-8 离线设备补齐变更（验证端 app + hub） ← T-4",
+      "AC-9 补齐从未见过的收藏（验证端 app + hub） ← T-4",
+      "AC-10 对账不覆盖待补发（验证端 app + hub） ← T-2",
+      "AC-11 冲突规则（验证端 hub） ← T-2",
+      "AC-17 新设备恢复（验证端 app + hub） ← T-1",
+      "AC-19 非法标识被拒（验证端 hub） ← T-1",
+      "AC-23 在线设备实时移除（验证端 app + hub） ← T-3",
+      "AC-24 离线删除补发（验证端 hub + app） ← T-2",
+      "AC-25 离线设备补齐删除（验证端 app + hub） ← T-4",
+      "E12 收藏一条文件而中枢上的文件已被清理 ← T-2",
+      "E13 修复前由本机复制的存量内容 ← T-2",
+      "E17 删除的内容在其他设备上 ← T-4",
+      "E18 两台设备复制过同一内容后删除 ← T-2"
+    ],
+    "scenarios": [
+      "gateway 集成（crates/gateway/tests/bridge_test.rs）：真实 SyncService + 内存 ClipboardRepo / BlobRepo，envelope(kind, payload) 构造请求，bus.handle 取应答，connect(&registry, \"d2\") 拿对端邮箱验广播（PIN 与 DELETE 各一条）",
+      "service 单元（crates/service/tests/sync_test.rs、replay_test.rs）：按内容键的 PIN / DELETE、后到达者胜、快照的收藏集合与删除流、回放带内容键与 pinned",
+      "infra（crates/infra/tests/sqlite_repos_test.rs、migration_lf_test.rs）：按键更新 / 软删 / 去重的收藏键查询 / 删除流查询；迁移文件 LF",
+      "真机：跨设备验收（AC-7 至 AC-11、AC-17、AC-23 至 AC-25）要等用户发版之后（PRD §9）"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "T-1",
+      "task_name": "收藏",
+      "title": "内容键入库与校验",
+      "module": "`crates/domain/src/clipboard.rs + crates/service/src/sync.rs + crates/gateway/src/bridge.rs + migrations/0011_clipboard_content_key_index.sql`",
+      "stack": "rust",
+      "package": "crates/*",
+      "test_cmd": "cargo test",
+      "responsibility": "推送携带的内容键经格式校验后原样入库，并建索引供按键查找",
+      "interfaces": [
+        {
+          "name": "qcopy_domain::clipboard::is_valid_content_key",
+          "methods": [
+            "fn(&str) -> bool"
+          ]
+        },
+        {
+          "name": "PushClipReq.content_key",
+          "methods": [
+            "Option<String>"
+          ]
+        },
+        {
+          "name": "SyncError::ContentKeyInvalid",
+          "methods": [
+            "String"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "acceptance_criteria": [
+        "**Given** 中枢收到 `dedup_hash` 不是 64 位小写十六进制的推送帧；**When** 中枢处理它；**Then** 回 `SCHEMA_INVALID`，不落库",
+        "**Given** 用户在中枢上有 5 条收藏、并删除过 2 条内容；**When** 一台新设备完成配对并全量同步；**Then** 这 5 条内容在该设备上都显示为已收藏，删除过的 2 条不出现（**中枢侧**：回放帧携带内容键与 `pinned`，且不含已软删记录）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T1-1",
+          "criterion": "**Given** 中枢收到 `dedup_hash` 不是 64 位小写十六进制的推送帧；**When** 中枢处理它；**Then** 回 `SCHEMA_INVALID`，不落库",
+          "source": "PRD §5 AC-19",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test push_with_invalid_content_key_answers_schema_invalid_and_persists_nothing`（断言应答为 `ERROR SCHEMA_INVALID fatal:false`、仓库记录数为 0、对端邮箱无广播）；`cargo test -p qcopy-service --test sync_test handle_push_rejects_malformed_content_key`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T1-2",
+          "criterion": "**Given** 用户在中枢上有 5 条收藏、并删除过 2 条内容；**When** 一台新设备完成配对并全量同步；**Then** 这 5 条内容在该设备上都显示为已收藏，删除过的 2 条不出现（**中枢侧**：回放帧携带内容键与 `pinned`，且不含已软删记录）",
+          "source": "PRD §5 AC-17",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test push_with_content_key_broadcasts_that_key`；`cargo test -p qcopy-service --test replay_test replay_carries_content_key_and_pinned_and_skips_soft_deleted`",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "PUSH_CLIP",
+        "BROADCAST_CLIP",
+        "ERROR"
+      ],
+      "api_endpoints": [
+        {
+          "method": "PUSH_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "type": "string ● — text / web_url / image / file_small / file_large",
+            "payload": "string ○ — 内联文本 / URL",
+            "data_b64": "string ○ — 内联 blob（图片缩略图、小文件）",
+            "client_ts": "int ● — 来源设备本地时间；幂等探测键的一半",
+            "mime": "string ○",
+            "filename": "string ○",
+            "size": "int ○",
+            "storage_key": "string ○ — 大文件的 blob 键",
+            "dedup_hash": "string ○ — 内容键，^[0-9a-f]{64}$。新客户端必带；不带则中枢自算旧键；格式非法 → ERROR SCHEMA_INVALID，不落库不广播"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "server_ts": "int ● — 仅推送应答是时钟权威",
+            "record_id": "string ● — 中枢记录 UUID——客户端事先无从得知，所以推送按回显的 ts 关联",
+            "code": "string ○ — QUOTA_EXCEEDED",
+            "storage_key": "string ○"
+          }
+        },
+        {
+          "method": "BROADCAST_CLIP",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "id": "string",
+            "server_ts": "int",
+            "source_device": "string",
+            "client_ts": "int",
+            "type": "string",
+            "payload": "string?",
+            "blob_storage_key": "string?",
+            "filename": "string?",
+            "mime": "string?",
+            "size": "int?",
+            "dedup_hash": "string — 推送带了内容键即内容键，否则是中枢自算的旧键",
+            "pinned": "bool — true = 中枢已收藏；落地时必须保留",
+            "expires_at": "int?"
+          },
+          "response": null
+        }
+      ],
+      "data_models": [
+        {
+          "name": "ClipboardRecord.dedup_hash",
+          "fields": [],
+          "note": "— 语义变为内容键"
+        }
+      ],
+      "principle_check": "SRP：只负责「键的校验与保存」｜DIP：校验是纯函数，落库经 trait｜OCP：不改既有分发分支，只在 `handle_push` 内多一步｜精准修改：四个文件"
+    },
+    {
+      "task_id": "T-2",
+      "task_name": "收藏",
+      "title": "PIN / DELETE 按内容键解析",
+      "module": "`crates/domain/src/traits.rs + crates/infra/src/sqlite_repos.rs + crates/service/src/sync.rs + crates/gateway/src/bridge.rs + migrations/0012_clipboard_user_deleted.sql`",
+      "stack": "rust",
+      "package": "crates/*",
+      "test_cmd": "cargo test",
+      "responsibility": "PIN 与 DELETE 以内容键解析所有在世记录并如实应答，删除留下「用户删除」标记",
+      "interfaces": [
+        {
+          "name": "ClipboardRepo::pin_by_content_key",
+          "methods": [
+            "async fn(&self, &str, bool) -> DomainResult<usize>"
+          ]
+        },
+        {
+          "name": "ClipboardRepo::soft_delete_by_content_key",
+          "methods": [
+            "async fn(&self, &str) -> DomainResult<Vec<ClipboardRecord>>"
+          ]
+        },
+        {
+          "name": "SyncService::handle_pin_by_key",
+          "methods": [
+            "async fn(&self, &str, bool, &str) -> Result<(), SyncError>"
+          ]
+        },
+        {
+          "name": "SyncService::handle_delete_by_key",
+          "methods": [
+            "async fn(&self, &str, &str) -> Result<(), SyncError>"
+          ]
+        },
+        {
+          "name": "SyncError::NotFound",
+          "methods": [
+            "String"
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-1",
+          "interface": "PushClipReq.content_key 与 clipboard_records.dedup_hash（内容键）、索引 idx_clipboard_dedup_hash"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** 设备 A 已配对在线，历史里有它自己复制的一条文本；**When** 用户在聊天页对该条目点「收藏」；**Then** 中枢对应记录为已收藏，ACK 为 `accepted: true`（**中枢侧**：按内容键命中并置位）",
+        "**Given** 设备 A 收到过设备 B 推送的一条文件；**When** A 对该条目点「收藏」；**Then** 中枢对应记录为已收藏（**中枢侧**：对其他设备推送的记录同样按键命中）",
+        "**Given** 设备 A 已配对在线，本地持有一条内容；**When** A 删除它且撤销窗口结束；**Then** 中枢上所有内容键与之相同的记录均为软删除，ACK 为 `accepted: true`",
+        "**Given** 中枢上已没有该记录（已过期、已删除，或属于修复前的存量数据）；**When** 用户收藏它；**Then** 中枢回 `NOT_FOUND`；本地显示为已收藏并带「仅本机收藏」提示；重启应用后仍是已收藏（**中枢侧**：对没有在世记录的键回 `ACK{accepted: false, code: NOT_FOUND}` 并回显该键）",
+        "**Given** A、B 对同一条内容先后做了相反操作；**When** 两者都在线且对账完成；**Then** 中枢、A、B 三处状态一致，且等于最后到达中枢的那个状态（**中枢侧**：按到达顺序后写者胜）",
+        "**Given** 设备离线期间收藏了 2 条、取消了 1 条；**When** 设备重连；**Then** 中枢上这 3 条记录的状态与本地一致；随后的对账不改变本地状态（**中枢侧**：`pinned: false` 的 PIN 同样按内容键生效）",
+        "**Given** A 离线期间收藏了 X（待补发），期间 B 取消了 X；**When** A 重连；**Then** A 先补发、后对账，最终 X 在中枢、A、B 上都是已收藏（**中枢侧**：迟到的收藏照常生效，随后的快照里有 X）",
+        "两台设备复制过同一内容后删除：一台设备删除该内容，中枢上两条记录都软删除；各自引用的文件存储引用计数按记录逐条释放",
+        "收藏一条文件而中枢上的文件已被清理：收藏照常成立（收藏的是记录，不是文件本体）；下载失败的提示维持现状",
+        "修复前由本机复制的存量内容：中枢上仍按旧算法存键，收藏时回 `NOT_FOUND`，按「仅本机收藏」处理。不做兼容，不回填",
+        "**Given** 设备离线期间删除了 2 条内容；**When** 设备重连；**Then** 中枢上这 2 条记录均为软删除，其他在线设备随之移除（**中枢侧**：补发到达的 DELETE 照常按键生效并标记为用户删除；广播在 AC-T3-2 验证）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T2-1",
+          "criterion": "**Given** 设备 A 已配对在线，历史里有它自己复制的一条文本；**When** 用户在聊天页对该条目点「收藏」；**Then** 中枢对应记录为已收藏，ACK 为 `accepted: true`（**中枢侧**：按内容键命中并置位）",
+          "source": "PRD §5 AC-1",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test pin_by_content_key_marks_matching_records_and_echoes_the_key`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-2",
+          "criterion": "**Given** 设备 A 收到过设备 B 推送的一条文件；**When** A 对该条目点「收藏」；**Then** 中枢对应记录为已收藏（**中枢侧**：对其他设备推送的记录同样按键命中）",
+          "source": "PRD §5 AC-2",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test pin_by_content_key_hits_a_record_pushed_by_another_device`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-3",
+          "criterion": "**Given** 设备 A 已配对在线，本地持有一条内容；**When** A 删除它且撤销窗口结束；**Then** 中枢上所有内容键与之相同的记录均为软删除，ACK 为 `accepted: true`",
+          "source": "PRD §5 AC-3",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test delete_by_content_key_soft_deletes_matching_records_and_acks_true`（匹配的记录都带上 `deleted_at`、`pinned = 0` 与 `user_deleted = 1`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-4",
+          "criterion": "**Given** 中枢上已没有该记录（已过期、已删除，或属于修复前的存量数据）；**When** 用户收藏它；**Then** 中枢回 `NOT_FOUND`；本地显示为已收藏并带「仅本机收藏」提示；重启应用后仍是已收藏（**中枢侧**：对没有在世记录的键回 `ACK{accepted: false, code: NOT_FOUND}` 并回显该键）",
+          "source": "PRD §5 AC-4",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test pin_or_delete_with_unknown_content_key_acks_not_found_with_the_key`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-5",
+          "criterion": "**Given** A、B 对同一条内容先后做了相反操作；**When** 两者都在线且对账完成；**Then** 中枢、A、B 三处状态一致，且等于最后到达中枢的那个状态（**中枢侧**：按到达顺序后写者胜）",
+          "source": "PRD §5 AC-11",
+          "verification": "`cargo test -p qcopy-service --test sync_test last_pin_arrival_wins`（两种次序各验一次）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-6",
+          "criterion": "**Given** 设备离线期间收藏了 2 条、取消了 1 条；**When** 设备重连；**Then** 中枢上这 3 条记录的状态与本地一致；随后的对账不改变本地状态（**中枢侧**：`pinned: false` 的 PIN 同样按内容键生效）",
+          "source": "PRD §5 AC-6",
+          "verification": "`cargo test -p qcopy-service --test sync_test pin_by_content_key_applies_unpin_as_well`（同一键先收藏后取消，记录最终未收藏；随后的收藏快照里没有它）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-7",
+          "criterion": "**Given** A 离线期间收藏了 X（待补发），期间 B 取消了 X；**When** A 重连；**Then** A 先补发、后对账，最终 X 在中枢、A、B 上都是已收藏（**中枢侧**：迟到的收藏照常生效，随后的快照里有 X）",
+          "source": "PRD §5 AC-10",
+          "verification": "与 `AC-T2-5` 共用 `last_pin_arrival_wins`（「先取消、后收藏」的次序即本条）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-8",
+          "criterion": "两台设备复制过同一内容后删除：一台设备删除该内容，中枢上两条记录都软删除；各自引用的文件存储引用计数按记录逐条释放",
+          "source": "PRD §8 E18",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test delete_by_content_key_soft_deletes_every_match_and_releases_each_blob_ref`（两条同键记录都带 `deleted_at`；替身 `BlobRepo` 记到两次 `decr_ref`）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-9",
+          "criterion": "收藏一条文件而中枢上的文件已被清理：收藏照常成立（收藏的是记录，不是文件本体）；下载失败的提示维持现状",
+          "source": "PRD §8 E12",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test pin_still_applies_when_the_blob_is_gone`（记录的 `blob_storage_key` 指向不存在的对象，PIN 仍回 `accepted: true` 且记录 `pinned = 1`）；「下载失败的提示」是客户端现状，本迭代不改",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-10",
+          "criterion": "修复前由本机复制的存量内容：中枢上仍按旧算法存键，收藏时回 `NOT_FOUND`，按「仅本机收藏」处理。不做兼容，不回填",
+          "source": "PRD §8 E13；§4 数据迁移",
+          "verification": "与 `AC-T2-4` 共用 `pin_or_delete_with_unknown_content_key_acks_not_found_with_the_key`；迁移 `0011`、`0012` 不含任何 `UPDATE`（`cargo test -p qcopy-infra --test migration_lf_test` 保持通过）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T2-11",
+          "criterion": "**Given** 设备离线期间删除了 2 条内容；**When** 设备重连；**Then** 中枢上这 2 条记录均为软删除，其他在线设备随之移除（**中枢侧**：补发到达的 DELETE 照常按键生效并标记为用户删除；广播在 AC-T3-2 验证）",
+          "source": "PRD §5 AC-24",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test resent_delete_soft_deletes_and_marks_user_deleted`（两条记录都带 `deleted_at` 与 `user_deleted = 1`，ACK 均为 `accepted: true`；迁移后的库才有这一列）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "PIN",
+        "DELETE",
+        "ACK",
+        "ERROR"
+      ],
+      "api_endpoints": [
+        {
+          "method": "PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ●"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键"
+          },
+          "response": {
+            "kind": "ACK",
+            "accepted": "bool ●",
+            "record_id": "string ● — 回显请求里的内容键",
+            "code": "string ○ — NOT_FOUND：没有任何在世记录匹配该键",
+            "reason": "string ○ — 人类可读说明，仅用于日志"
+          }
+        }
+      ],
+      "data_models": [
+        {
+          "name": "SyncError",
+          "fields": [
+            "NotFound(String)"
+          ]
+        },
+        {
+          "name": "ACK",
+          "fields": [
+            "accepted",
+            "code",
+            "record_id",
+            "reason"
+          ]
+        },
+        {
+          "name": "clipboard_records.user_deleted",
+          "fields": [],
+          "note": "— 0 = 过期清理或仪表板删除，1 = 用户删除"
+        }
+      ],
+      "principle_check": "SRP：解析与落库在 service，SQL 在 infra，应答形状在 gateway｜LSP：`SqliteClipboardRepo` 与内存替身可互换｜ISP：5 个窄方法，不造万能接口｜简洁优先：删除无调用方的按 UUID 旧路径",
+      "note": "H5a 列出的四个既有测试断言的是按 UUID 的旧路径，随旧路径一并改写为按内容键（「删除释放引用计数」的断言搬到 `handle_delete_by_key` 上）。广播本身在 T-3 验证"
+    },
+    {
+      "task_id": "T-3",
+      "task_name": "收藏",
+      "title": "收藏与删除变更广播",
+      "module": "`crates/gateway/src/bridge.rs`",
+      "stack": "rust",
+      "package": "crates/*",
+      "test_cmd": "cargo test",
+      "responsibility": "收藏与删除的变更实时推送给除发起设备之外的在线设备",
+      "interfaces": [
+        {
+          "name": "Broadcaster::broadcast_pin",
+          "methods": [
+            "async fn(&self, id: &str, pinned: bool, exclude_device: &str)（签名不变，id 为内容键）"
+          ]
+        },
+        {
+          "name": "Broadcaster::broadcast_delete",
+          "methods": [
+            "async fn(&self, id: &str, exclude_device: &str)（签名不变，id 为内容键）"
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-2",
+          "interface": "SyncService::handle_pin_by_key / handle_delete_by_key"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** A、B 都在线且都持有同一条内容；**When** A 收藏它；**Then** B 不做任何操作即显示为已收藏（**中枢侧**：B 收到 `BROADCAST_PIN{record_id, pinned, server_ts, by_device}`，A 自己收不到）",
+        "**Given** A、B 都在线且都持有同一条内容，B 上已收藏；**When** A 删除它且撤销窗口结束；**Then** B 不做任何操作即不再显示该内容，收藏也随之消失（**中枢侧**：向除 A 外的在线设备发 `BROADCAST_DELETE{record_id, server_ts, by_device}`，A 自己收不到）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T3-1",
+          "criterion": "**Given** A、B 都在线且都持有同一条内容；**When** A 收藏它；**Then** B 不做任何操作即显示为已收藏（**中枢侧**：B 收到 `BROADCAST_PIN{record_id, pinned, server_ts, by_device}`，A 自己收不到）",
+          "source": "PRD §5 AC-7",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test pin_fans_out_broadcast_pin_to_other_devices_only`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T3-2",
+          "criterion": "**Given** A、B 都在线且都持有同一条内容，B 上已收藏；**When** A 删除它且撤销窗口结束；**Then** B 不做任何操作即不再显示该内容，收藏也随之消失（**中枢侧**：向除 A 外的在线设备发 `BROADCAST_DELETE{record_id, server_ts, by_device}`，A 自己收不到）",
+          "source": "PRD §5 AC-23",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test delete_fans_out_broadcast_delete_to_other_devices_only`（B 的邮箱收到一条 `BROADCAST_DELETE`，`record_id` 为内容键、`by_device` 为 A；A 的邮箱没有）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "BROADCAST_PIN",
+        "BROADCAST_DELETE"
+      ],
+      "api_endpoints": [
+        {
+          "method": "BROADCAST_PIN",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "pinned": "bool ● — 新增字段",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起收藏变更的设备 id"
+          },
+          "response": null
+        },
+        {
+          "method": "BROADCAST_DELETE",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "record_id": "string ● — 内容键",
+            "server_ts": "int ● — 中枢发出时间，仅作信息",
+            "by_device": "string ● — 发起删除的设备 id"
+          },
+          "response": null
+        }
+      ],
+      "data_models": [],
+      "principle_check": "SRP：只实现两个 trait 方法｜OCP：复用既有 `BroadcastJob::Notice`，不新增 job 类型｜LSP：`LanBroadcaster` 可被测试替身替换"
+    },
+    {
+      "task_id": "T-4",
+      "task_name": "收藏",
+      "title": "对账快照",
+      "module": "`crates/domain/src/traits.rs + crates/infra/src/sqlite_repos.rs + crates/service/src/sync.rs + crates/gateway/src/bridge.rs`",
+      "stack": "rust",
+      "package": "crates/*",
+      "test_cmd": "cargo test",
+      "responsibility": "应答对账快照——`pinned` 全集、`missing` 子集与上次对账以来的用户删除",
+      "interfaces": [
+        {
+          "name": "ClipboardRepo::pinned_content_keys",
+          "methods": [
+            "async fn(&self) -> DomainResult<Vec<String>>"
+          ]
+        },
+        {
+          "name": "ClipboardRepo::live_content_keys",
+          "methods": [
+            "async fn(&self, &[String]) -> DomainResult<Vec<String>>"
+          ]
+        },
+        {
+          "name": "ClipboardRepo::user_deleted_since",
+          "methods": [
+            "async fn(&self, i64) -> DomainResult<Vec<DeletedKey>>"
+          ]
+        },
+        {
+          "name": "DeletedKey { record_id: String, deleted_at: i64 }",
+          "methods": []
+        },
+        {
+          "name": "SyncService::favorites_snapshot",
+          "methods": [
+            "async fn(&self, &[String], i64) -> Result<FavoritesSnapshot, SyncError>"
+          ]
+        },
+        {
+          "name": "FavoritesSnapshot { pinned: Vec<String>, missing: Vec<String>, deleted: Vec<DeletedKey>, deleted_cursor: i64 }",
+          "methods": []
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "T-3",
+          "interface": "bridge.rs 的既有接线（同改 bridge.rs 并在 bridge_test.rs 追加用例——同文件，串行）"
+        }
+      ],
+      "acceptance_criteria": [
+        "**Given** B 离线期间 A 收藏了 3 条、取消了 1 条（B 本地都持有这 4 条）；**When** B 重连；**Then** B 本地这 4 条的状态与中枢一致（**中枢侧**：快照如实反映当前收藏集合）",
+        "**Given** B 本地持有一条未收藏内容，A 收藏了它而 B 当时离线；**When** B 重连；**Then** B 显示为已收藏（**中枢侧**：该键出现在 `pinned` 中）",
+        "快照规模与「中枢收藏数 + 请求键数 + 上次对账以来的用户删除数」成正比，与历史总量无关；已软删记录的键不出现在 `pinned` 里",
+        "**Given** B 离线期间 A 删除了 X，B 本地持有 X；**When** B 重连；**Then** B 本地不再显示 X（**中枢侧**：快照的 `deleted` 里有 X 的键，并给出新的 `deleted_cursor`）",
+        "删除的内容在其他设备上：本机删除并软删除成功后，在线的其他设备自动移除该内容，收藏随之消失；离线的设备在下次对账时移除（**中枢侧**：用户删除进快照的 `deleted`，过期清理的不进）"
+      ],
+      "acceptance_checklist": [
+        {
+          "id": "AC-T4-1",
+          "criterion": "**Given** B 离线期间 A 收藏了 3 条、取消了 1 条（B 本地都持有这 4 条）；**When** B 重连；**Then** B 本地这 4 条的状态与中枢一致（**中枢侧**：快照如实反映当前收藏集合）",
+          "source": "PRD §5 AC-8",
+          "verification": "`cargo test -p qcopy-gateway --test bridge_test favorites_query_returns_current_pinned_set`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T4-2",
+          "criterion": "**Given** B 本地持有一条未收藏内容，A 收藏了它而 B 当时离线；**When** B 重连；**Then** B 显示为已收藏（**中枢侧**：该键出现在 `pinned` 中）",
+          "source": "PRD §5 AC-9",
+          "verification": "`cargo test -p qcopy-service --test sync_test favorites_snapshot_lists_keys_pinned_meanwhile`",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T4-3",
+          "criterion": "快照规模与「中枢收藏数 + 请求键数 + 上次对账以来的用户删除数」成正比，与历史总量无关；已软删记录的键不出现在 `pinned` 里",
+          "source": "PRD §4 性能",
+          "verification": "`cargo test -p qcopy-infra --test sqlite_repos_test pinned_content_keys_excludes_soft_deleted_and_is_distinct`（先写入 1000 条未收藏记录与若干软删记录，断言查询只返回去重后的收藏键）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T4-4",
+          "criterion": "**Given** B 离线期间 A 删除了 X，B 本地持有 X；**When** B 重连；**Then** B 本地不再显示 X（**中枢侧**：快照的 `deleted` 里有 X 的键，并给出新的 `deleted_cursor`）",
+          "source": "PRD §5 AC-25",
+          "verification": "`cargo test -p qcopy-service --test sync_test favorites_snapshot_lists_user_deletes_since_cursor`（先删除一条、再以它的 `deleted_at` 作游标，断言只返回游标及之后的删除，`deleted_cursor` 取最大值）",
+          "status": "pending"
+        },
+        {
+          "id": "AC-T4-5",
+          "criterion": "删除的内容在其他设备上：本机删除并软删除成功后，在线的其他设备自动移除该内容，收藏随之消失；离线的设备在下次对账时移除（**中枢侧**：用户删除进快照的 `deleted`，过期清理的不进）",
+          "source": "PRD §8 E17",
+          "verification": "`cargo test -p qcopy-infra --test sqlite_repos_test user_deleted_since_excludes_ttl_sweeps`（一条经 `soft_delete_by_content_key` 删除、一条经 `soft_delete(id)` 清掉，只有前者被返回）",
+          "status": "pending"
+        }
+      ],
+      "protocol_affected": [
+        "FAVORITES_QUERY",
+        "FAVORITES_SNAPSHOT",
+        "ERROR"
+      ],
+      "api_endpoints": [
+        {
+          "method": "FAVORITES_QUERY",
+          "path": "lan://<hub>:9443（已认证会话）",
+          "request": {
+            "keys": "array<string> ● — 本机已收藏的内容键，可为空数组；逐项只校验类型",
+            "deleted_since": "int ○ — 删除游标：上次快照给的 deleted_cursor；首次为 0，缺省按 0"
+          },
+          "response": {
+            "kind": "FAVORITES_SNAPSHOT",
+            "pinned": "array<string> ● — 中枢上全部在世且 pinned = 1 的记录的内容键，去重",
+            "missing": "array<string> ● — 请求 keys 中在中枢没有任何在世记录的那些",
+            "deleted": "array<object> ● — user_deleted = 1 且 deleted_at >= deleted_since 的记录，每项 {record_id, deleted_at}，按键去重；过期清理与仪表板删除不在其中",
+            "deleted_cursor": "int ● — 本快照覆盖到的最大 deleted_at；deleted 为空时等于请求里的 deleted_since"
+          }
+        }
+      ],
+      "data_models": [
+        {
+          "name": "DeletedKey",
+          "fields": [
+            "record_id",
+            "deleted_at"
+          ]
+        },
+        {
+          "name": "FavoritesSnapshot",
+          "fields": [
+            "pinned",
+            "missing",
+            "deleted",
+            "deleted_cursor"
+          ]
+        }
+      ],
+      "principle_check": "SRP：只读查询｜DIP：经 trait｜ISP：三个窄查询方法｜简洁优先：放进 `SyncService`，不新增服务与装配"
+    }
+  ],
+  "task_dag": {
+    "T-1": [],
+    "T-2": [
+      "T-1"
+    ],
+    "T-3": [
+      "T-2"
+    ],
+    "T-4": [
+      "T-3"
+    ]
+  },
+  "decided": [
+    "AS-1：记录标识在中枢侧修复——客户端转发自己的内容键，中枢存进现有的 dedup_hash 列并按它解析（用户确认，2026-12-04）",
+    "AS-3：冲突规则为「最后到达中枢者胜」；AS-4：中枢没有的记录保留为「仅本机收藏」；AS-10：应答回显 record_id（用户确认，2026-12-04）",
+    "AS-14：删除与收藏完全对称——离线删除进待发队列、联网补发，删除广播到其他设备（用户确认，2026-12-04，取代原「删除只保证到达中枢」）",
+    "ARCH-AS-1 复用 dedup_hash 列；ARCH-AS-2 对账快照分 pinned 与 missing；ARCH-AS-3 应答按请求 ts 关联；ARCH-AS-4 不做能力协商；ARCH-AS-5 发射 BROADCAST_DELETE；ARCH-AS-6 键格式校验的范围；ARCH-AS-7 契约只落客户端仓库（用户确认，2026-12-04）"
+  ],
+  "open": [
+    "AS-12：中枢仓库走与客户端相同的 release 分支 + worktree + PR 流程，不打 tag、不装机。替代：迭代结束时由用户打 tag 发版",
+    "ARCH-AS-14：离线设备重连后补齐删除——对账快照带「上次对账以来用户删除的键」，中枢用新列 user_deleted 区分用户删除与过期清理。替代：不补齐；或由中枢按设备水位主动补推删除；或过期清理也进删除流",
+    "ARCH-AS-15：仪表板 REST 删除不置 user_deleted、不广播（现状：仪表板删除从不传播到设备）。替代：REST 删除也传播",
+    "ARCH-AS-16：冲突规则对删除同样适用——A 离线删除了 X（待发）期间 B 复制了同一内容，A 重连后 X 在中枢、A、B 三处都被删除。替代：保护更新的副本（与 AS-3 相悖）"
+  ],
+  "del": {
+    "paths": [
+      "crates/domain/src/clipboard.rs",
+      "crates/service/src/sync.rs",
+      "crates/gateway/src/bridge.rs",
+      "migrations/0011_clipboard_content_key_index.sql",
+      "crates/domain/src/traits.rs",
+      "crates/infra/src/sqlite_repos.rs",
+      "migrations/0012_clipboard_user_deleted.sql"
+    ],
+    "tests": []
+  }
+}
