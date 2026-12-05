@@ -480,5 +480,21 @@ void main() {
       expect(row!.serverTs, 2000);
       expect(row.pinSync, PinSync.none);
     });
+
+    test('dequeue_drops_only_the_queue_entry_and_never_touches_rows', () async {
+      // T-10: a row that re-landed (E5) survives the flush confirmation of
+      // its old delete.
+      await store.upsert(item('gone', serverTs: 3));
+      await store.deleteAndEnqueue('gone');
+      await store.dequeue('gone');
+      expect(await store.getPendingDeletes(), isEmpty);
+
+      await store.deleteAndEnqueue('fresh');
+      // …the user re-copies the content and it lands again (E5):
+      await store.upsert(item('fresh', serverTs: 4));
+      await store.dequeue('fresh');
+      expect(await store.getRecentByKey('fresh'), isNotNull,
+          reason: 'dequeue never touches rows');
+    });
   });
 }
