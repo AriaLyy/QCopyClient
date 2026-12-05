@@ -30,7 +30,9 @@ import 'package:qcopy_app/platform/shared/open_filex_opener.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/services/app_startup.dart' show restEndpointFor;
 import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/services/image_preview_store.dart';
+import 'package:qcopy_app/services/outbox_sync.dart';
 import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -329,6 +331,45 @@ final syncSessionProvider = Provider<MobileSyncSession>((ref) {
     port: config.port,
   );
 });
+
+/// T-10: control-frame transport over the live session (PIN / DELETE /
+/// FAVORITES_QUERY go out through requestControl and wait for their
+/// ts-claimed reply).
+class SessionControlTransport implements ControlTransport {
+  /// Creates the adapter.
+  SessionControlTransport(this._session);
+
+  final MobileSyncSession _session;
+
+  @override
+  bool get isOnline => _session.isOnline;
+
+  @override
+  Future<MessageEnvelope?> request(
+    MessageEnvelope envelope, {
+    required Duration timeout,
+  }) => _session.requestControl(envelope, timeout: timeout);
+}
+
+/// T-10: the pending deletes/favorites flusher over the app store.
+final outboxSyncProvider = Provider<OutboxSync>((ref) => OutboxSync(
+      localStore: ref.watch(syncLocalStoreProvider),
+      ledger: ref.watch(clipLedgerProvider),
+      transport: ref.watch(controlTransportProvider),
+    ));
+
+/// T-9: local-first favorite toggling over the app store.
+final toggleFavoriteProvider = Provider<ToggleFavorite>(
+  (ref) => ToggleFavorite(
+    localStore: ref.watch(syncLocalStoreProvider),
+    ledger: ref.watch(clipLedgerProvider),
+  ),
+);
+
+/// T-10: control transport seam provider.
+final controlTransportProvider = Provider<ControlTransport>(
+  (ref) => SessionControlTransport(ref.watch(syncSessionProvider)),
+);
 
 /// UI-facing stream of session events (revoked → /revoked navigation,
 /// fingerprint mismatch → re-pair prompt). T-32/T-30 consume this.

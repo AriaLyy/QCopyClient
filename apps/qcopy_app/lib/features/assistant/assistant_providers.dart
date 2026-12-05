@@ -58,15 +58,9 @@ class SessionPinChannel implements PinChannel {
   }
 }
 
-/// PIN/UNPIN use case (M-F09).
-final pinItemProvider = Provider<PinItem>((ref) => PinItem(
-      channel: ref.watch(pinChannelProvider),
-      localStore: ref.watch(syncLocalStoreProvider),
-    ));
-
-/// Hub DELETE use case (#8): sends `DELETE{record_id}` through the same
-/// seam [pinItemProvider] uses, so an offline send fails fast (never
-/// queued, never silently retried) exactly like a PIN.
+/// Hub DELETE use case (#8): sends `DELETE{record_id}` through the session
+/// seam, so an offline send fails fast (never queued, never silently
+/// retried) exactly like the pre-T-14 PIN did.
 final deleteItemProvider = Provider<DeleteItem>(
     (ref) => DeleteItem(channel: ref.watch(pinChannelProvider)));
 
@@ -364,15 +358,29 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     // Live updates: clips that land on this device while the page is open
     // (accepted watcher sends, received broadcasts) merge in place — the
     // ledger has already persisted them, so no resync is needed.
-    final ledgerSub =
-        ref.watch(clipLedgerProvider).stream.listen(_onLedgerClip);
-    ref.onDispose(() => unawaited(ledgerSub.cancel()));
+    final ledger = ref.watch(clipLedgerProvider);
+    final ledgerSub = ledger.stream.listen(_onLedgerClip);
+    final favSub = ledger.favorites.listen(_onFavoriteChanged);
+    final rmSub = ledger.removals.listen(_onFavoriteRemoved);
+    ref.onDispose(() {
+      unawaited(ledgerSub.cancel());
+      unawaited(favSub.cancel());
+      unawaited(rmSub.cancel());
+    });
     try {
       // B1 root fix (assistant arm): AWAIT the store (watch, not read) so a
       // bootstrap in flight keeps the page in AsyncLoading instead of
       // pinning the fixed 「本地数据读取失败」 copy on a first-read race.
       final store = await ref.watch(assistantStoreReadyProvider.future);
-      final items = await store.getRecent(kLoadLimit);
+      // T-14 / P0-5: 全部收藏 + 最近未收藏 —— 收藏不再被挤出窗口。Stores
+      // without the capability keep the old window (test fakes).
+      final List<RecentItem> items;
+      if (store is FavoriteStore) {
+        items = await (store as FavoriteStore)
+            .getRecentWithFavorites(unpinnedLimit: kLoadLimit);
+      } else {
+        items = await store.getRecent(kLoadLimit);
+      }
       return AssistantState(items: _sorted(items));
     } on Object catch (e, st) {
       // The UI only ever shows the fixed error copy; without this line the
@@ -380,6 +388,28 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
       logPipelineError('assistant.load', e, st);
       rethrow;
     }
+  }
+
+  /// T-14: a favorite changed anywhere (local toggle, hub answer, remote
+  /// change) — replace or insert the row in place.
+  void _onFavoriteChanged(RecentItem updated) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(items: _upsertIn(current.items, updated)),
+    );
+  }
+
+  /// T-14: the row disappeared (local delete, remote delete, reconcile).
+  void _onFavoriteRemoved(String dedupHash) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        items:
+            current.items.where((i) => i.dedupHash != dedupHash).toList(),
+      ),
+    );
   }
 
   // -- Query / filter (US-T05 AC1) -------------------------------------------
@@ -408,23 +438,29 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     state = AsyncData(current.copyWith(filter: next));
   }
 
-  // -- Pin (M-F09) ------------------------------------------------------------
+  // -- Favorite (T-14) ---------------------------------------------------------
 
-  /// Toggles the item's pin through the hub PIN message + local mirror.
+  /// T-14: favorites are local-first — ToggleFavorite persists
+  /// pinned + pending in one row write (offline-safe), every surface follows
+  /// through the ledger stream, and the outbox flush carries the frame when
+  /// a session is up (E9: content backlog drains first).
   Future<void> togglePin(RecentItem item) async {
     final current = state.valueOrNull;
     if (current == null) return;
-    RecentItem? updated;
-    try {
-      final result = await ref.read(pinItemProvider).toggle(item);
-      if (result.outcome != PinOutcome.applied) return;
-      updated = result.item;
-    } on Object {
-      // Seam not wired yet / channel construction failure — state unchanged.
-      return;
-    }
-    updated ??= item.copyWith(pinned: !item.pinned);
+    final updated = await ref.read(toggleFavoriteProvider).toggle(item);
+    if (updated == null) return;
     state = AsyncData(current.copyWith(items: _upsertIn(current.items, updated)));
+    unawaited(_flushOutbox());
+  }
+
+  /// Fire-and-forget flush; a graph without the outbox (bare tests,
+  /// unpaired startup) must not crash the toggle.
+  Future<void> _flushOutbox() async {
+    try {
+      await ref.read(outboxSyncProvider).flush();
+    } on Object {
+      // Outbox not wired — the pending row waits for the next flush.
+    }
   }
 
   // -- Delete / undo (UI design §3) -------------------------------------------

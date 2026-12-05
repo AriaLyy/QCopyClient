@@ -15,8 +15,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/outbox_sync.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -175,6 +179,10 @@ ProviderContainer _container({
     overrides: [
       localStoreProvider.overrideWithValue(store),
       clipboardProvider.overrideWithValue(clipboard),
+      toggleFavoriteProvider.overrideWithValue(
+        ToggleFavorite(localStore: store, ledger: ClipLedger()),
+      ),
+      outboxSyncProvider.overrideWithValue(_RecordingOutbox()),
       // Control-message seam (#8/#9); null = unwired (offline degradation).
       if (channel != null)
         historyControlChannelProvider.overrideWithValue(channel),
@@ -196,6 +204,40 @@ Future<ClipHistoryState> _read(ProviderContainer container) async {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+
+/// Records flush requests; nothing leaves the device in these tests.
+class _RecordingOutbox extends OutboxSync {
+  _RecordingOutbox() : super(
+    localStore: _NeverStore(),
+    ledger: ClipLedger(),
+    transport: _NeverTransport(),
+  );
+
+  int flushes = 0;
+
+  @override
+  Future<OutboxFlushReport> flush() async {
+    flushes++;
+    return const OutboxFlushReport();
+  }
+}
+
+class _NeverStore implements LocalStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _NeverTransport implements ControlTransport {
+  @override
+  bool get isOnline => false;
+
+  @override
+  Future<MessageEnvelope?> request(
+    MessageEnvelope envelope, {
+    required Duration timeout,
+  }) async => null;
+}
 
 void main() {
   group('ClipHistoryState (pure)', () {
@@ -415,15 +457,14 @@ void main() {
     });
   });
 
-  group('ClipHistoryNotifier (AC-T20-3: togglePin)', () {
-    test('pins an unpinned item and persists', () async {
+  group('ClipHistoryNotifier (AC-T20-3: togglePin, T-14 local-first)', () {
+    test('pins an unpinned item locally and persists', () async {
       final store = _FakeLocalStore([
         _textItem(hash: 'a', text: 'A', pinned: false),
       ]);
       final container = _container(
         store: store,
         clipboard: _FakeClipboard(),
-        channel: _RecordingChannel(),
       );
       addTearDown(container.dispose);
 
@@ -437,18 +478,18 @@ void main() {
       expect(updated.items.first.pinned, isTrue);
       expect(updated.pinnedItems.first.dedupHash, 'a');
       expect(store.items.first.pinned, isTrue);
+      expect(store.items.first.pinSync, PinSync.pending,
+          reason: 'the favorite waits for the next flush');
     });
 
-    test('pins through the hub PIN envelope and mirrors locally (#9)',
+    test('togglePin requests an outbox flush (frame rides the flush)',
         () async {
       final store = _FakeLocalStore([
         _textItem(hash: 'a', text: 'A', pinned: false),
       ]);
-      final channel = _RecordingChannel();
       final container = _container(
         store: store,
         clipboard: _FakeClipboard(),
-        channel: channel,
       );
       addTearDown(container.dispose);
 
@@ -457,52 +498,21 @@ void main() {
 
       await notifier.togglePin(state.items.first);
 
-      // Hub message first (contract §2.3): PIN{record_id, pinned:true}.
-      expect(channel.sent, hasLength(1));
-      final env = channel.sent.single;
-      expect(env.type, MessageType.pin);
-      expect(env.proto, 'v1');
-      final payload = env.payload as PinPayload;
-      expect(payload.recordId, 'a');
-      expect(payload.pinned, isTrue);
-      // Then the local mirror.
+      // Local-first (T-14): no frame leaves the toggle itself; the
+      // pending row rides the next flush (recorded by the fake outbox).
+      expect(
+          (container.read(outboxSyncProvider) as _RecordingOutbox).flushes,
+          1);
       expect(store.items.first.pinned, isTrue);
     });
 
-    test('a channel failure leaves the pin untouched (#9)', () async {
-      final store = _FakeLocalStore([
-        _textItem(hash: 'a', text: 'A', pinned: false),
-      ]);
-      final channel =
-          _RecordingChannel(failWith: PushClipException(code: 'OFFLINE'));
-      final container = _container(
-        store: store,
-        clipboard: _FakeClipboard(),
-        channel: channel,
-      );
-      addTearDown(container.dispose);
-
-      final notifier = container.read(clipHistoryNotifierProvider.notifier);
-      final state = await _read(container);
-
-      await notifier.togglePin(state.items.first);
-
-      final updated = container.read(clipHistoryNotifierProvider).requireValue;
-      expect(updated.items.first.pinned, isFalse,
-          reason: 'hub-first: the local flag must not flip on channel failure');
-      expect(store.items.first.pinned, isFalse);
-      expect(channel.sent, isEmpty);
-    });
-
-    test('unpins a pinned item', () async {
+    test('unpins a pinned item and stays pending', () async {
       final store = _FakeLocalStore([
         _textItem(hash: 'a', text: 'A', pinned: true),
       ]);
-      final channel = _RecordingChannel();
       final container = _container(
         store: store,
         clipboard: _FakeClipboard(),
-        channel: channel,
       );
       addTearDown(container.dispose);
 
@@ -514,7 +524,8 @@ void main() {
       final updated = container.read(clipHistoryNotifierProvider).requireValue;
       expect(updated.items.first.pinned, isFalse);
       expect(updated.pinnedItems, isEmpty);
-      expect((channel.sent.single.payload as PinPayload).pinned, isFalse);
+      expect(store.items.first.pinSync, PinSync.pending,
+          reason: 'the unpin still has to reach the hub');
     });
   });
 

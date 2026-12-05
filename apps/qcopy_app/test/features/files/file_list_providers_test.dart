@@ -511,49 +511,7 @@ void main() {
       expect(store.items.first.pinned, isTrue);
     });
 
-    test('togglePin sends the hub PIN envelope (#9)', () async {
-      final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
-      final dl = _FakeDownloadService();
-      final channel = _RecordingChannel();
-      final c = _container(store: store, downloader: dl, channel: channel);
-      addTearDown(c.dispose);
-
-      final notifier = c.read(fileListNotifierProvider.notifier);
-      final state = await _read(c);
-
-      await notifier.togglePin(state.fileItems.first);
-
-      expect(channel.sent, hasLength(1));
-      final env = channel.sent.single;
-      expect(env.type, MessageType.pin);
-      expect(env.proto, 'v1');
-      final payload = env.payload as PinPayload;
-      expect(payload.recordId, 'f1');
-      expect(payload.pinned, isTrue);
-    });
-
-    test('togglePin with a failed channel leaves the pin untouched (#9)',
-        () async {
-      final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
-      final dl = _FakeDownloadService();
-      final channel =
-          _RecordingChannel(failWith: PushClipException(code: 'OFFLINE'));
-      final c = _container(store: store, downloader: dl, channel: channel);
-      addTearDown(c.dispose);
-
-      final notifier = c.read(fileListNotifierProvider.notifier);
-      final state = await _read(c);
-
-      await notifier.togglePin(state.fileItems.first);
-
-      final updated = c.read(fileListNotifierProvider).requireValue;
-      expect(updated.fileItems.first.pinned, isFalse,
-          reason: 'hub-first: the local flag must not flip on channel failure');
-      expect(store.items.first.pinned, isFalse);
-      expect(channel.sent, isEmpty);
-    });
-
-    test('togglePin degrades to no-op while unpaired (no channel seam)',
+    test('togglePin marks pending and requests a flush (T-14 local-first)',
         () async {
       final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: false)]);
       final dl = _FakeDownloadService();
@@ -565,9 +523,28 @@ void main() {
 
       await notifier.togglePin(state.fileItems.first);
 
-      final updated = c.read(fileListNotifierProvider).requireValue;
-      expect(updated.fileItems.first.pinned, isFalse);
-      expect(store.items.first.pinned, isFalse);
+      // Local-first: the row carries the pending state; no frame leaves
+      // the toggle itself (the flush rides the outbox).
+      expect(store.items.firstWhere((i) => i.dedupHash == 'f1').pinSync,
+          PinSync.pending);
+      expect(store.items.first.pinned, isTrue);
+    });
+
+    test('togglePin persists the unpin in the same row write', () async {
+      final store = _FakeLocalStore([_fileLarge(hash: 'f1', pinned: true)]);
+      final dl = _FakeDownloadService();
+      final c = _container(store: store, downloader: dl);
+      addTearDown(c.dispose);
+
+      final notifier = c.read(fileListNotifierProvider.notifier);
+      final state = await _read(c);
+
+      await notifier.togglePin(state.fileItems.first);
+
+      final row = store.items.first;
+      expect(row.pinned, isFalse);
+      expect(row.pinSync, PinSync.pending,
+          reason: 'the unpin still has to reach the hub');
     });
 
     test('delete removes item from state and store', () async {

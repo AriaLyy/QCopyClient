@@ -305,7 +305,7 @@ void main() {
     // row. State now lives in the single command glyph.
     expect(find.text('Not downloaded'), findsNothing);
     expect(find.text('Download'), findsNothing);
-    expect(find.text('Pin'), findsNothing);
+    expect(find.text('Favorite'), findsNothing);
     expect(find.text('Delete'), findsNothing);
     expect(find.byKey(const Key('file-action-f1')), findsOneWidget);
   });
@@ -324,7 +324,7 @@ void main() {
     await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Pin'), findsOneWidget);
+    expect(find.text('Favorite'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
     // Save-as only exists once the bytes are on disk.
     expect(find.text('Save as…'), findsNothing);

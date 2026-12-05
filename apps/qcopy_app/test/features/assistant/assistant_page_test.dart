@@ -20,6 +20,9 @@ import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/outbox_sync.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/domain/seams/file_opener.dart';
@@ -364,6 +367,11 @@ Future<_Harness> _pump(
     filePickerProvider.overrideWithValue(picker),
     clipboardProvider.overrideWithValue(clipboard),
     pinChannelProvider.overrideWithValue(pinChannel),
+    syncLocalStoreProvider.overrideWithValue(store),
+    toggleFavoriteProvider.overrideWithValue(
+      ToggleFavorite(localStore: store, ledger: ClipLedger()),
+    ),
+    outboxSyncProvider.overrideWithValue(_RecordingOutbox(store)),
     isDesktopHostProvider.overrideWithValue(desktopHost),
     resumeClipReaderProvider.overrideWithValue(reader ?? _InertReader()),
     if (sessionConfig != null)
@@ -482,6 +490,35 @@ const unpairedLocalItem = RecentItem(
   sourceDevice: kLocalUnpairedDeviceId,
   sourceApp: 'qcopy_app',
 );
+
+/// Records flush requests; nothing leaves the device in these tests.
+class _RecordingOutbox extends OutboxSync {
+  _RecordingOutbox(LocalStore store)
+      : super(
+    localStore: store,
+    ledger: ClipLedger(),
+    transport: _NeverTransport(),
+  );
+
+  int flushes = 0;
+
+  @override
+  Future<OutboxFlushReport> flush() async {
+    flushes++;
+    return const OutboxFlushReport();
+  }
+}
+
+class _NeverTransport implements ControlTransport {
+  @override
+  bool get isOnline => false;
+
+  @override
+  Future<MessageEnvelope?> request(
+    MessageEnvelope envelope, {
+    required Duration timeout,
+  }) async => null;
+}
 
 void main() {
   group('chat stream rendering (2026-10 redesign)', () {
@@ -1029,21 +1066,19 @@ void main() {
       await tester.longPress(find.byKey(const Key('bubble_meta_t1')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Pin'), findsOneWidget);
+      expect(find.text('Favorite'), findsOneWidget);
       expect(find.text('Copy to clipboard'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
 
-      await tester.tap(find.text('Pin'));
+      await tester.tap(find.text('Favorite'));
       await tester.pumpAndSettle();
 
-      expect(harness.pinChannel.sent, hasLength(1));
-      final envelope = harness.pinChannel.sent.single;
-      expect(envelope.type, MessageType.pin);
-      expect(
-          envelope.payload,
-          isA<PinPayload>()
-              .having((p) => p.recordId, 'recordId', 't1')
-              .having((p) => p.pinned, 'pinned', true));
+      // Local-first (T-14): no frame leaves the toggle; the row carries
+      // pinned + pending and rides the outbox flush.
+      final row =
+          harness.store.items.firstWhere((i) => i.dedupHash == 't1');
+      expect(row.pinned, isTrue);
+      expect(row.pinSync, PinSync.pending);
 
       // Pinned items render before the unpinned ones in the merged chat
       // stream (pinned first in the merged list → bottom in the reversed
@@ -1712,7 +1747,7 @@ void main() {
       // Merged announcement: payload + from-device phrase + time + pin
       // state — not a component soup of separate text nodes.
       final rowFinder =
-          find.bySemanticsLabel(RegExp('wifi password[\\s\\S]*Pinned'));
+          find.bySemanticsLabel(RegExp('wifi password[\\s\\S]*Favorited'));
       expect(rowFinder, findsOneWidget);
       final row = tester.getSemantics(rowFinder);
       expect(row.hasFlag(SemanticsFlag.isButton), isTrue);

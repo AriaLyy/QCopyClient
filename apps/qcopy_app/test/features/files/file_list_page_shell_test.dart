@@ -42,6 +42,10 @@ import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show bubblePreviewProvider, downloadCacheStoreProvider, mobileDownloadServiceProvider;
 import 'package:qcopy_app/features/files/file_list_page.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/outbox_sync.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
@@ -171,14 +175,34 @@ class _HoldingDownloadService implements FileDownloadService {
   }
 }
 
-/// A control channel that accepts every envelope — with it the hub-first
-/// [PinItem] applies a toggle locally, exactly as a paired session does.
-class _AcceptingPinChannel implements PinChannel {
-  /// Envelopes handed to the channel, in order.
-  final List<MessageEnvelope> sent = [];
+/// A never-online transport: ToggleFavorite is local-first (no frames),
+/// and the outbox flush records how many rounds were requested (T-14).
+class _OfflineTransport implements ControlTransport {
+  @override
+  bool get isOnline => false;
 
   @override
-  Future<void> send(MessageEnvelope envelope) async => sent.add(envelope);
+  Future<MessageEnvelope?> request(
+    MessageEnvelope envelope, {
+    required Duration timeout,
+  }) async => null;
+}
+
+/// Records flush requests; nothing leaves the device.
+class _RecordingOutboxSync extends OutboxSync {
+  _RecordingOutboxSync(LocalStore store) : super(
+    localStore: store,
+    ledger: ClipLedger(),
+    transport: _OfflineTransport(),
+  );
+
+  int flushes = 0;
+
+  @override
+  Future<OutboxFlushReport> flush() async {
+    flushes++;
+    return const OutboxFlushReport();
+  }
 }
 
 class _RecordingOpener implements FileOpener {
@@ -1728,7 +1752,6 @@ void main() {
   testWidgets('unfavoriting on the favorites page removes the row at once',
       (tester) async {
     final cache = _cacheStore();
-    final channel = _AcceptingPinChannel();
     final store = _FakeLocalStore([
       _fileItem(
         hash: 'f1',
@@ -1756,8 +1779,11 @@ void main() {
       tester,
       overrides: [
         ..._baseOverrides(store: store, cache: cache),
-        fileListPinItemProvider.overrideWithValue(
-          PinItem(channel: channel, localStore: store),
+        fileListToggleFavoriteProvider.overrideWithValue(
+          ToggleFavorite(localStore: store, ledger: ClipLedger()),
+        ),
+        outboxSyncProvider.overrideWithValue(
+          _RecordingOutboxSync(store),
         ),
       ],
     );
@@ -1779,7 +1805,6 @@ void main() {
     // the visible slice. Not asserted here: see the T-17 report.)
     await _unfavoriteViaPane(tester, 't1');
 
-    expect(channel.sent, hasLength(1));
     expect(_tableRows(tester, names), ['a.pdf', 'c.png'],
         reason: 'AC-T17-2: 该条立即离开页面');
     expect(
@@ -1794,7 +1819,6 @@ void main() {
     // The other two follow; the last one lands on the favorites empty state.
     await _unfavoriteViaPane(tester, 'f1');
     await _unfavoriteViaPane(tester, 'i1');
-    expect(channel.sent, hasLength(3));
     expect(find.byType(QCopyEmptyState), findsOneWidget);
     expect(find.text(l10n.emptyPinnedTitle), findsOneWidget);
     expect(find.byKey(const Key('file_status_bar')), findsNothing,
@@ -1812,7 +1836,6 @@ void main() {
     'unfavoriting_the_last_item_shows_the_empty_state',
     (tester) async {
       final cache = _cacheStore();
-      final channel = _AcceptingPinChannel();
       final store = _FakeLocalStore([
         _text('only', 'the last favorite', serverTs: 5000, pinned: true),
         _fileItem(
@@ -1826,8 +1849,11 @@ void main() {
         tester,
         overrides: [
           ..._baseOverrides(store: store, cache: cache),
-          fileListPinItemProvider.overrideWithValue(
-            PinItem(channel: channel, localStore: store),
+          fileListToggleFavoriteProvider.overrideWithValue(
+            ToggleFavorite(localStore: store, ledger: ClipLedger()),
+          ),
+          outboxSyncProvider.overrideWithValue(
+            _RecordingOutboxSync(store),
           ),
         ],
       );
@@ -1842,8 +1868,7 @@ void main() {
 
       await _unfavoriteViaPane(tester, 'only');
 
-      expect(channel.sent, hasLength(1));
-      expect(find.byType(QCopyEmptyState), findsOneWidget);
+        expect(find.byType(QCopyEmptyState), findsOneWidget);
       expect(find.text(l10n.emptyPinnedTitle), findsOneWidget);
       expect(h.tracker.topRouteName, Routes.favorites,
           reason: 'E19: the page stays put');

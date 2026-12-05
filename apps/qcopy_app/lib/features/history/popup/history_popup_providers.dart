@@ -25,6 +25,7 @@ import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show SessionPinChannel;
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/services/clip_ledger.dart' show ClipLanded;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -73,16 +74,16 @@ final historyControlChannelProvider = Provider<PinChannel>((ref) {
   return SessionPinChannel(ref.watch(syncSessionProvider));
 });
 
-/// PIN/UNPIN through the hub PIN message + local mirror (#9: the popup used
-/// to toggle the local flag only, so pins never synced cross-device).
-final historyPinItemProvider = Provider<PinItem>((ref) => PinItem(
-      channel: ref.watch(historyControlChannelProvider),
-      localStore: ref.watch(localStoreProvider),
-    ));
-
 /// Hub DELETE envelope sender (#8: the popup used to delete locally only).
 final historyDeleteItemProvider = Provider<DeleteItem>(
     (ref) => DeleteItem(channel: ref.watch(historyControlChannelProvider)));
+
+/// T-14: local-first favorite toggle bound to THIS panel store slot.
+final historyToggleFavoriteProvider = Provider<ToggleFavorite>((ref) =>
+    ToggleFavorite(
+      localStore: ref.watch(localStoreProvider),
+      ledger: ref.watch(clipLedgerProvider),
+    ));
 
 // ---------------------------------------------------------------------------
 // ClipHistoryNotifier
@@ -113,6 +114,8 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
   Timer? _debounceTimer;
   String _pendingQuery = '';
   StreamSubscription<ClipLanded>? _ledgerSub;
+  StreamSubscription<RecentItem>? _favSub;
+  StreamSubscription<String>? _rmSub;
 
   @override
   Future<ClipHistoryState> build() async {
@@ -120,6 +123,10 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
       _debounceTimer?.cancel();
       unawaited(_ledgerSub?.cancel());
       _ledgerSub = null;
+      unawaited(_favSub?.cancel());
+      _favSub = null;
+      unawaited(_rmSub?.cancel());
+      _rmSub = null;
     });
     _observeConnectionStatus();
     // The notifier is a process-lifetime singleton (non-autoDispose): the
@@ -127,6 +134,12 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     // ledger subscription every summon after the first shows the first-load
     // snapshot — offline copies only reach the store and stayed invisible
     // (2026-11-28 用户报告: 离线复制后历史面板看不到最新条目).
+    _favSub = ref.watch(clipLedgerProvider).favorites.listen((_) {
+      unawaited(reloadQuietly());
+    });
+    _rmSub = ref.watch(clipLedgerProvider).removals.listen((_) {
+      unawaited(reloadQuietly());
+    });
     _ledgerSub = ref.watch(clipLedgerProvider).stream.listen((_) {
       unawaited(reloadQuietly());
     });
@@ -232,25 +245,30 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
   /// Hub-first ordering (same as the assistant's toggle): a channel failure
   /// aborts BEFORE the local write — a pin the hub never received must not
   /// surface as pinned locally. Unpaired / offline degrades to no-op.
+  /// T-14: favorites are local-first — ToggleFavorite persists
+  /// pinned + pending in one row write (offline-safe); the ledger streams
+  /// refresh this panel, and the outbox flush carries the frame.
   Future<void> togglePin(RecentItem item) async {
-    RecentItem? updated;
-    try {
-      final result = await ref.read(historyPinItemProvider).toggle(item);
-      if (result.outcome != PinOutcome.applied) return;
-      updated = result.item;
-    } on Object {
-      // Seam not wired (unpaired) — state unchanged, as before #9.
-      return;
-    }
-    updated ??= item.copyWith(pinned: !item.pinned);
-    final next = updated;
+    final updated = await ref.read(historyToggleFavoriteProvider).toggle(item);
+    if (updated == null) return;
 
     final current = state.valueOrNull;
     if (current != null) {
       final newItems = current.items.map((i) {
-        return i.dedupHash == next.dedupHash ? next : i;
+        return i.dedupHash == updated.dedupHash ? updated : i;
       }).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
+    }
+    unawaited(_flushOutbox());
+  }
+
+  /// Fire-and-forget flush; a graph without the outbox (bare tests,
+  /// unpaired startup) must not crash the toggle.
+  Future<void> _flushOutbox() async {
+    try {
+      await ref.read(outboxSyncProvider).flush();
+    } on Object {
+      // Outbox not wired — the pending row waits for the next flush.
     }
   }
 
@@ -298,7 +316,15 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
   Future<ClipHistoryState> _load(ClipHistoryState? prev) async {
     final store = ref.read(localStoreProvider);
     try {
-      final items = await store.getRecent(kHistoryLoadLimit);
+      // T-14 / P0-5: 全部收藏 + 最近未收藏。Stores without the capability
+      // keep the old window (test fakes).
+      final List<RecentItem> items;
+      if (store is FavoriteStore) {
+        items = await (store as FavoriteStore)
+            .getRecentWithFavorites(unpinnedLimit: kHistoryLoadLimit);
+      } else {
+        items = await store.getRecent(kHistoryLoadLimit);
+      }
       logPipeline('history.load', '${items.length} item(s) from local store');
       return ClipHistoryState(
         items: items,

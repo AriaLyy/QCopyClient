@@ -106,7 +106,7 @@ void main() {
 
     // The pin button is on screen but transparent — its slot must not answer
     // taps, or an empty-looking row would pin itself.
-    await tester.tap(find.byTooltip('Pin'), warnIfMissed: false);
+    await tester.tap(find.byTooltip('Favorite'), warnIfMissed: false);
     await tester.pump();
     expect(pins, 0);
 
@@ -118,7 +118,7 @@ void main() {
 
     expect(tester.getTopLeft(find.text('https://ccswitch.io/zh/')), before,
         reason: 'the text column must not move when the actions appear');
-    await tester.tap(find.byTooltip('Pin'));
+    await tester.tap(find.byTooltip('Favorite'));
     await tester.pump();
     expect(pins, 1);
   });

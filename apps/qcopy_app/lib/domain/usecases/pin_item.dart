@@ -1,21 +1,14 @@
-/// PIN/UNPIN use case — T-31 / M-F09 (US-T09) — and the DELETE use case (#8).
+/// Control-frame senders for the clip history (#8) — DELETE today; the
+/// pre-T-14 hub-first PIN use case (PinItem) is gone: favorites are
+/// local-first via ToggleFavorite (favorites iteration, T-9/T-14) and the
+/// outbox flush carries their frames.
 ///
-/// Toggling a pin is a two-step write (tech spec T-31):
-///   1. send the hub `PIN{record_id, pinned}` control message through the
-///      [PinChannel] seam (contract §2.3), then
-///   2. mirror the new state into the kernel [LocalStore] so the pinned
-///      section and the filter-chip count update immediately (US-T09 AC2).
-///
-/// A channel failure aborts BEFORE the local write — a pin the hub never
-/// received must not surface as pinned locally (the BROADCAST_PIN echo is
-/// the authoritative confirmation for other-device pins).
-///
-/// `record_id` convention: [RecentItem.dedupHash] — the local store's
-/// primary key and the hub's dedup identity for the same clip, so both
-/// sides address the same record.
+/// record_id convention: [RecentItem.dedupHash] — the local store's
+/// primary key and the hub's content key for the same clip.
 ///
 /// Pure Dart (zero Flutter dependency); every collaborator is injected.
 library;
+
 
 import 'dart:math';
 
@@ -38,85 +31,6 @@ String newControlMsgId(Random random) {
   return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }
 
-/// How one pin toggle ended.
-enum PinOutcome {
-  /// The hub message went out and the local store was updated.
-  applied,
-
-  /// The channel rejected the send; nothing changed locally.
-  channelFailed,
-}
-
-/// Result of one [PinItem.toggle] attempt.
-class PinItemResult {
-  /// Creates a result.
-  const PinItemResult({required this.outcome, this.item});
-
-  /// Terminal classification.
-  final PinOutcome outcome;
-
-  /// The locally persisted item for [PinOutcome.applied].
-  final RecentItem? item;
-}
-
-/// Applies pin toggles through the hub PIN message + local sync.
-class PinItem {
-  /// Creates the use case.
-  PinItem({
-    required PinChannel channel,
-    required LocalStore localStore,
-  })  : _channel = channel,
-        _localStore = localStore;
-
-  final PinChannel _channel;
-  final LocalStore _localStore;
-  final Random _random = Random.secure();
-
-  /// Toggles [item]'s pin state (hub message first, then local mirror).
-  Future<PinItemResult> toggle(RecentItem item) {
-    return apply(recordId: item.dedupHash, pinned: !item.pinned);
-  }
-
-  /// Applies an explicit pin state for [recordId].
-  Future<PinItemResult> apply({
-    required String recordId,
-    required bool pinned,
-  }) async {
-    final envelope = MessageEnvelope(
-      proto: 'v1',
-      type: MessageType.pin,
-      msgId: _newMsgId(),
-      ts: DateTime.now().millisecondsSinceEpoch,
-      payload: PinPayload(recordId: recordId, pinned: pinned),
-    );
-    try {
-      await _channel.send(envelope);
-    } on Object {
-      return const PinItemResult(outcome: PinOutcome.channelFailed);
-    }
-    final updated = await _mirrorLocally(recordId, pinned);
-    return PinItemResult(outcome: PinOutcome.applied, item: updated);
-  }
-
-  /// Flips the pinned flag of the stored record, preserving every other
-  /// field. Returns null when the record is no longer cached locally (it
-  /// still exists hub-side; the SYNC replay re-materializes it).
-  Future<RecentItem?> _mirrorLocally(String recordId, bool pinned) async {
-    final recent = await _localStore.getRecent(kMirrorLookupLimit);
-    final index = recent.indexWhere((i) => i.dedupHash == recordId);
-    if (index < 0) return null;
-    final updated = recent[index].copyWith(pinned: pinned);
-    await _localStore.upsert(updated);
-    return updated;
-  }
-
-  /// How many cached records the mirror lookup scans (bounded so a huge
-  /// cache cannot turn one pin toggle into a table scan).
-  static const int kMirrorLookupLimit = 200;
-
-  String _newMsgId() => newControlMsgId(_random);
-}
-
 /// How one remote delete attempt ended.
 enum DeleteOutcome {
   /// The hub DELETE message went out; the hub is now authoritative for the
@@ -124,20 +38,19 @@ enum DeleteOutcome {
   sent,
 
   /// The channel rejected the send (offline / transport failure). The remote
-  /// record survives and the LOCAL delete still stands — the same
-  /// fail-fast-no-queue semantics the PIN use case applies to control
-  /// messages (user-triggered, failure surfaces immediately instead of
-  /// silently retrying).
+  /// record survives and the LOCAL delete still stands — user-triggered,
+  /// failure surfaces immediately instead of silently retrying. (Favorites
+  /// iteration: deletes become queued/removable via T-13's RemoveItem.)
   channelFailed,
 }
 
 /// Sends the hub DELETE control message (contract §2.3 soft delete) — #8.
 ///
-/// Mirrors the [PinItem] envelope pattern: one `DELETE{record_id}` frame
-/// through the [PinChannel] seam, `record_id` = [RecentItem.dedupHash] (the
-/// hub's dedup identity for the same clip). Send-only by design: the callers
-/// own the local optimistic delete (and the assistant's undo window decides
-/// WHETHER this use case runs at all), so there is no local mirror here.
+/// One `DELETE{record_id}` frame through the [PinChannel] seam, `record_id`
+/// = [RecentItem.dedupHash] (the hub's content key for the same clip).
+/// Send-only by design: the callers own the local optimistic delete (and
+/// the assistant's undo window decides WHETHER this use case runs at all),
+/// so there is no local mirror here.
 class DeleteItem {
   /// Creates the use case.
   DeleteItem({required PinChannel channel}) : _channel = channel;

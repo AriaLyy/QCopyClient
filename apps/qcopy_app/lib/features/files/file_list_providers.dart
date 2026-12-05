@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/app_startup.dart' show startupAppliedProvider;
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show
@@ -123,16 +124,17 @@ final fileListControlChannelProvider = Provider<PinChannel>((ref) {
   return SessionPinChannel(ref.watch(syncSessionProvider));
 });
 
-/// PIN/UNPIN through the hub PIN message + local mirror (#9: this list used
-/// to toggle the local flag only, so pins never synced cross-device).
-final fileListPinItemProvider = Provider<PinItem>((ref) => PinItem(
-      channel: ref.watch(fileListControlChannelProvider),
-      localStore: ref.watch(fileListLocalStoreProvider),
-    ));
-
 /// Hub DELETE envelope sender (#8: this list used to delete locally only).
 final fileListDeleteItemProvider = Provider<DeleteItem>(
     (ref) => DeleteItem(channel: ref.watch(fileListControlChannelProvider)));
+
+/// T-14: local-first favorite toggle bound to THIS list's store slot
+/// (production resolves to the same app store; tests bind their fake here).
+final fileListToggleFavoriteProvider = Provider<ToggleFavorite>((ref) =>
+    ToggleFavorite(
+      localStore: ref.watch(fileListLocalStoreProvider),
+      ledger: ref.watch(clipLedgerProvider),
+    ));
 
 /// Abstract single-file download seam.
 ///
@@ -282,9 +284,17 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     // watcher's OWN upload, a received broadcast) joins the list in place; it
     // used to reach the chat page only, so an uploaded zip never showed up
     // here. The ledger has already persisted it, the merge is display-only.
-    final ledgerSub =
-        ref.watch(clipLedgerProvider).stream.listen(_onLedgerClip);
-    ref.onDispose(() => unawaited(ledgerSub.cancel()));
+    final ledger = ref.watch(clipLedgerProvider);
+    final ledgerSub = ledger.stream.listen(_onLedgerClip);
+    // T-14: favorite changes (local toggle, hub answer, remote change) and
+    // removals follow every open surface in the same frame.
+    final favSub = ledger.favorites.listen(_onFavoriteChanged);
+    final rmSub = ledger.removals.listen(_onFavoriteRemoved);
+    ref.onDispose(() {
+      unawaited(ledgerSub.cancel());
+      unawaited(favSub.cancel());
+      unawaited(rmSub.cancel());
+    });
     // B1 root fix: AWAIT the store (watch, not read). The rail mounts this
     // notifier before the T-37 bootstrap opens the store; awaiting the
     // ready seam keeps the state in AsyncLoading (skeleton, rail count 0)
@@ -320,10 +330,44 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
         'landed file clip ${item.dedupHash} (${item.type.name})');
   }
 
+  /// T-14: a favorite changed anywhere — replace or insert the row in place.
+  void _onFavoriteChanged(RecentItem updated) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final items = [...current.items];
+    final idx = items.indexWhere((i) => i.dedupHash == updated.dedupHash);
+    if (idx >= 0) {
+      items[idx] = updated;
+    } else {
+      items.add(updated);
+    }
+    state = AsyncData(current.copyWith(items: items, clearError: true));
+  }
+
+  /// T-14: the row disappeared (local delete, remote delete, reconcile).
+  void _onFavoriteRemoved(String dedupHash) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        items:
+            current.items.where((i) => i.dedupHash != dedupHash).toList(),
+      ),
+    );
+  }
+
   Future<FileListViewState> _load(FileListViewState prev) async {
     final store = ref.read(fileListLocalStoreProvider);
     try {
-      final items = await store.getRecent(kFileListLoadLimit);
+      // T-14 / P0-5: 全部收藏 + 最近未收藏 —— 收藏不再被挤出窗口。Stores
+      // without the capability keep the old window (test fakes).
+      final List<RecentItem> items;
+      if (store is FavoriteStore) {
+        items = await (store as FavoriteStore)
+            .getRecentWithFavorites(unpinnedLimit: kFileListLoadLimit);
+      } else {
+        items = await store.getRecent(kFileListLoadLimit);
+      }
       logPipeline(
           'files.load', '${items.length} file item(s) from local store');
       return FileListViewState(
@@ -627,30 +671,32 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
   // -- PIN / delete -------------------------------------------------------
 
   /// Toggles the pinned flag on a file item through the hub PIN message
-  /// (#9), then persists the mirrored change locally.
-  ///
-  /// Hub-first ordering: a channel failure aborts BEFORE the local write —
-  /// a pin the hub never received must not surface as pinned locally.
-  /// Unpaired / offline degrades to no-op.
+  /// T-14: favorites are local-first — ToggleFavorite persists
+  /// pinned + pending in one row write (offline-safe), every surface follows
+  /// through the ledger stream, and the outbox flush carries the frame when
+  /// a session is up.
   Future<void> togglePin(RecentItem item) async {
-    RecentItem? updated;
-    try {
-      final result = await ref.read(fileListPinItemProvider).toggle(item);
-      if (result.outcome != PinOutcome.applied) return;
-      updated = result.item;
-    } on Object {
-      // Seam not wired (unpaired) — state unchanged, as before #9.
-      return;
-    }
-    updated ??= item.copyWith(pinned: !item.pinned);
-    final next = updated;
+    final updated =
+        await ref.read(fileListToggleFavoriteProvider).toggle(item);
+    if (updated == null) return;
 
     final current = state.valueOrNull;
     if (current != null) {
       final newItems = current.items.map((i) {
-        return i.dedupHash == next.dedupHash ? next : i;
+        return i.dedupHash == updated.dedupHash ? updated : i;
       }).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
+    }
+    unawaited(_flushOutbox());
+  }
+
+  /// Fire-and-forget flush; a graph without the outbox (bare tests,
+  /// unpaired startup) must not crash the toggle.
+  Future<void> _flushOutbox() async {
+    try {
+      await ref.read(outboxSyncProvider).flush();
+    } on Object {
+      // Outbox not wired — the pending row waits for the next flush.
     }
   }
 

@@ -13,6 +13,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/outbox_sync.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
@@ -212,9 +215,14 @@ ProviderContainer _container({
   Future<CursorReplayResult> Function()? resync,
   ImagePreviewStore? previews,
 }) {
+  final outbox = _RecordingOutbox();
   return ProviderContainer(overrides: [
     syncLocalStoreProvider.overrideWithValue(store),
     pinChannelProvider.overrideWithValue(channel ?? RecordingPinChannel()),
+    toggleFavoriteProvider.overrideWithValue(
+      ToggleFavorite(localStore: store, ledger: ClipLedger()),
+    ),
+    outboxSyncProvider.overrideWithValue(outbox),
     if (sendService != null)
       clipSendServiceProvider.overrideWithValue(sendService),
     if (resync != null) assistantResyncProvider.overrideWithValue(resync),
@@ -224,6 +232,39 @@ ProviderContainer _container({
 
 Future<AssistantState> _loaded(ProviderContainer c) =>
     c.read(assistantNotifierProvider.future);
+
+/// Records flush requests; nothing leaves the device in these tests.
+class _RecordingOutbox extends OutboxSync {
+  _RecordingOutbox() : super(
+    localStore: _NeverStore(),
+    ledger: ClipLedger(),
+    transport: _NeverTransport(),
+  );
+
+  int flushes = 0;
+
+  @override
+  Future<OutboxFlushReport> flush() async {
+    flushes++;
+    return const OutboxFlushReport();
+  }
+}
+
+class _NeverStore implements LocalStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _NeverTransport implements ControlTransport {
+  @override
+  bool get isOnline => false;
+
+  @override
+  Future<MessageEnvelope?> request(
+    MessageEnvelope envelope, {
+    required Duration timeout,
+  }) async => null;
+}
 
 void main() {
   group('AC-T31-1 AssistantNotifier data states', () {
@@ -630,13 +671,11 @@ void main() {
     });
   });
 
-  group('AC-T31-4 AssistantNotifier pin', () {
-    test(
-        'togglePin sends the PIN message and moves the item to the pinned '
-        'section with the chip count linked', () async {
-      final channel = RecordingPinChannel();
+  group('AC-T31-4 AssistantNotifier pin (T-14 local-first)', () {
+    test('togglePin applies locally, marks pending, and requests a flush',
+        () async {
       final store = FakeLocalStore(const [textItem, pinnedItem]);
-      final container = _container(store: store, channel: channel);
+      final container = _container(store: store);
       addTearDown(container.dispose);
       await _loaded(container);
 
@@ -647,9 +686,10 @@ void main() {
           .read(assistantNotifierProvider.notifier)
           .togglePin(textItem);
 
-      final payload = channel.sent.single.payload as PinPayload;
-      expect(payload.recordId, 't1');
-      expect(payload.pinned, isTrue);
+      // No hub frame leaves the toggle — the local state IS the result.
+      final row = store.items.firstWhere((i) => i.dedupHash == 't1');
+      expect(row.pinned, isTrue);
+      expect(row.pinSync, PinSync.pending);
 
       state = container.read(assistantNotifierProvider).value!;
       expect(state.pinnedCount, 2);
@@ -657,13 +697,20 @@ void main() {
         state.visiblePinned.map((i) => i.dedupHash),
         containsAll(['t1', 'p1']),
       );
-      expect(store.items.firstWhere((i) => i.dedupHash == 't1').pinned, isTrue);
+
+      // The flush was requested (E9 ordering); the offline transport
+      // keeps everything pending. The FakeLocalStore has no FavoriteStore
+      // capability, so the pending row lives on the row itself.
+      final outbox =
+          container.read(outboxSyncProvider) as _RecordingOutbox;
+      expect(outbox.flushes, 1);
+      expect(store.items.firstWhere((i) => i.dedupHash == 't1').pinSync,
+          PinSync.pending);
     });
 
-    test('togglePin on a pinned item unpins it', () async {
-      final channel = RecordingPinChannel();
+    test('togglePin on a pinned item unpins it and stays pending', () async {
       final store = FakeLocalStore(const [pinnedItem]);
-      final container = _container(store: store, channel: channel);
+      final container = _container(store: store);
       addTearDown(container.dispose);
       await _loaded(container);
 
@@ -671,18 +718,19 @@ void main() {
           .read(assistantNotifierProvider.notifier)
           .togglePin(pinnedItem);
 
-      final payload = channel.sent.single.payload as PinPayload;
-      expect(payload.pinned, isFalse);
+      final row = store.items.single;
+      expect(row.pinned, isFalse);
+      expect(row.pinSync, PinSync.pending,
+          reason: 'the unpin still has to reach the hub');
       final state = container.read(assistantNotifierProvider).value!;
       expect(state.pinnedCount, 0);
       expect(state.visiblePinned, isEmpty);
     });
 
-    test('a channel failure keeps the pin state unchanged', () async {
-      final channel =
-          RecordingPinChannel(failWith: StateError('session offline'));
-      final store = FakeLocalStore(const [textItem]);
-      final container = _container(store: store, channel: channel);
+    test('a vanished row leaves the state untouched (ToggleFavorite null)',
+        () async {
+      final store = FakeLocalStore(const []);
+      final container = _container(store: store);
       addTearDown(container.dispose);
       await _loaded(container);
 
@@ -692,7 +740,7 @@ void main() {
 
       final state = container.read(assistantNotifierProvider).value!;
       expect(state.pinnedCount, 0);
-      expect(store.items.single.pinned, isFalse);
+      expect(store.items, isEmpty);
     });
   });
 

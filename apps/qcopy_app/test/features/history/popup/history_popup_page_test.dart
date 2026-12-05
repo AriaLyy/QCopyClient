@@ -524,12 +524,12 @@ void main() {
           buttons: kSecondaryButton);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Pin'));
+      await tester.tap(find.text('Favorite'));
       await tester.pumpAndSettle();
 
       // 2026-10 (Paste 版式): there is no Pinned SECTION any more — the card
       // itself carries the pin marker in its footer line.
-      expect(find.byIcon(Icons.push_pin), findsOneWidget);
+      expect(find.byIcon(Icons.star), findsOneWidget);
       expect(find.byType(QCopySectionHeader), findsNothing);
     });
   });
@@ -596,14 +596,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('summary_card_p')),
-          matching: find.byIcon(Icons.push_pin),
+          matching: find.byIcon(Icons.star),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const Key('summary_card_r')),
-          matching: find.byIcon(Icons.push_pin),
+          matching: find.byIcon(Icons.star),
         ),
         findsNothing,
       );
@@ -810,7 +810,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2026-10 (Paste 版式): the pinned card marks itself; no Pinned section.
-      expect(find.byIcon(Icons.push_pin), findsOneWidget);
+      expect(find.byIcon(Icons.star), findsOneWidget);
     });
 
     testWidgets('arrow keys move the selection and Enter copies it',
