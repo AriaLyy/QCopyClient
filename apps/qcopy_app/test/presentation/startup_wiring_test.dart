@@ -36,12 +36,14 @@ const _serverChallengeHex =
 
 int _msgSeq = 0;
 
-MessageEnvelope _env(MessageType type, MessagePayload payload) =>
+/// A reply passes the request's [ts]: the hub echoes it (protocol addendum
+/// §1) and the kernel's push use case claims its reply by it.
+MessageEnvelope _env(MessageType type, MessagePayload payload, {int? ts}) =>
     MessageEnvelope(
       proto: 'v1',
       type: type,
       msgId: 'msg-${_msgSeq++}',
-      ts: DateTime.now().millisecondsSinceEpoch,
+      ts: ts ?? DateTime.now().millisecondsSinceEpoch,
       payload: payload,
     );
 
@@ -207,6 +209,7 @@ class _HubTransport implements Transport {
         _emit(_env(
           MessageType.ack,
           AckPayload(serverTs: 2, accepted: true, storageKey: 'k'),
+          ts: msg.ts,
         ));
       default:
         break;

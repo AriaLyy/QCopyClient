@@ -36,12 +36,19 @@ const _certB = 'CERT-B';
 
 int _msgSeq = 0;
 
-MessageEnvelope _env(MessageType type, MessagePayload payload) {
+/// Builds a hub-side envelope. A reply passes the request's [ts]: the hub
+/// echoes it (protocol addendum §1) and the kernel's push use case claims its
+/// reply by it.
+MessageEnvelope _env(
+  MessageType type,
+  MessagePayload payload, {
+  int? ts,
+}) {
   return MessageEnvelope(
     proto: 'v1',
     type: type,
     msgId: 'msg-${_msgSeq++}',
-    ts: DateTime.now().millisecondsSinceEpoch,
+    ts: ts ?? DateTime.now().millisecondsSinceEpoch,
     payload: payload,
   );
 }
@@ -120,7 +127,7 @@ class FakeHubBehavior {
         ? _env(MessageType.authOk,
             AuthOkPayload(deviceId: _deviceId, serverTs: 1700000000000))
         : _env(MessageType.authFail, authFail!));
-    onPushClip = (t, _) {
+    onPushClip = (t, msg) {
       t.emit(_env(
         MessageType.ack,
         const AckPayload(
@@ -128,6 +135,7 @@ class FakeHubBehavior {
           accepted: true,
           storageKey: 'abc123',
         ),
+        ts: msg.ts,
       ));
     };
     onSync = (t, _) => t.emit(_env(
@@ -827,6 +835,7 @@ void main() {
               accepted: false,
               code: 'QUOTA_EXCEEDED',
             ),
+            ts: m.ts,
           ));
 
       await session.start();
