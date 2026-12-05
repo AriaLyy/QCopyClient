@@ -2,15 +2,15 @@
 ///
 /// The file page's own category column moved here: when the topmost route is
 /// the file list (`selected == ShellTab.files`, derived from the live route
-/// stack — no shadow state), the five categories render indented under the
-/// 文件 entry:
+/// stack — no shadow state), the four categories render indented under the
+/// 文件 entry (已收藏 left the sub-tree in 2026-12 for a rail tab of its
+/// own — see [ShellTab.favorites]):
 ///
 ///   │ 📄 文件                    │  ← the rail tab (route operation)
 ///   │    ◻ 全部内容        128  │  ← one sub-item per [FileCategoryNav],
 ///   │    ◻ 图片             10  │    each with a live count badge
 ///   │    ◻ 文本            108  │
 ///   │    ◻ 文件             12  │
-///   │    ◻ 已收藏            0  │
 ///
 /// A sub-item is NOT a route operation — the file page is already the open
 /// route, so a pick only writes [fileListNotifierProvider]'s category (the

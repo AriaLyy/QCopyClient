@@ -17,6 +17,7 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
+import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
@@ -107,6 +108,7 @@ void main() {
     expect(Routes.settings, '/settings');
     expect(Routes.pairingGuide, '/pairing/guide');
     expect(Routes.revoked, '/revoked');
+    expect(Routes.favorites, '/favorites');
   });
 
   // B4 (2026-11): at this window width the shell rail is mounted, so the
@@ -121,6 +123,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsPage), findsOneWidget);
+  });
+
+  // 2026-12 用户指令「将已收藏提到和文件同级别的菜单位置」: 已收藏 is a rail
+  // tab of its own now, so /favorites must sit in the REAL route table and
+  // land on the list page.
+  testWidgets('the rail 已收藏 tab opens /favorites (the list page)',
+      (tester) async {
+    await _pumpHome(tester);
+
+    await tester.tap(find.byKey(const Key('shell_nav_favorites')));
+    // Bounded pumps, not pumpAndSettle: the list page's loading skeleton
+    // pulses forever while the unpaired store seam is still pending.
+    await _settleRoute(tester);
+
+    expect(find.byType(FileListPage), findsOneWidget);
   });
 
   testWidgets('revoked page re-pair button returns to the pairing guide',

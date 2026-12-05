@@ -1212,6 +1212,10 @@
   "@shellTabFiles": {
     "description": "Shell rail tab: the files surface."
   },
+  "shellTabFavorites": "已收藏",
+  "@shellTabFavorites": {
+    "description": "Shell rail tab: favorites — a peer of the 文件 tab since 2026-12 (it used to be the last 文件 sub-item)."
+  },
   "shellTabSettings": "设置",
   "@shellTabSettings": {
     "description": "Shell rail tab: settings (pinned to the rail bottom)."

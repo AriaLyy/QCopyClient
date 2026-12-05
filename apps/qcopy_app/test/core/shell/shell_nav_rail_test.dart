@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart' show syncLocalStoreProvider;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_file_categories.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_pairing_card.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
@@ -81,10 +82,13 @@ double _railWidthFor(QCopyShellMode mode) => switch (mode) {
 /// Pumps the rail standalone inside a shell scope.
 ///
 /// [statuses] replaces the kernel connection snapshot so the online / offline
-/// mapping can be asserted deterministically.
+/// mapping can be asserted deterministically. [topRoute] is the route the
+/// rail is told sits on top (it decides the selected tab and, on /files,
+/// whether the category sub-tree expands).
 Future<void> _pumpRail(
   WidgetTester tester, {
   required QCopyShellMode mode,
+  String topRoute = Routes.assistant,
   Stream<ConnectionStatus>? statuses,
   List<Override> overrides = const [],
 }) async {
@@ -93,7 +97,7 @@ Future<void> _pumpRail(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final routeListenable = ValueNotifier<String?>(Routes.assistant);
+  final routeListenable = ValueNotifier<String?>(topRoute);
   addTearDown(routeListenable.dispose);
 
   await tester.pumpWidget(
@@ -126,7 +130,7 @@ Future<void> _pumpRail(
             child: ShellNavRail(
               mode: mode,
               routeListenable: routeListenable,
-              topRouteName: () => Routes.assistant,
+              topRouteName: () => topRoute,
               navigatorKey: GlobalKey<NavigatorState>(),
               width: width,
             ),
@@ -398,9 +402,75 @@ void main() {
         // The tab entries themselves survive — only their badge is gone.
         expect(find.byKey(const Key('shell_nav_chat')), findsOneWidget);
         expect(find.byKey(const Key('shell_nav_files')), findsOneWidget);
+        expect(find.byKey(const Key('shell_nav_favorites')), findsOneWidget,
+            reason: 'the 已收藏 tab is a top-level entry on every band — and '
+                'carries no count either (it lost the sub-item badge)');
         expect(find.byKey(const Key('shell_nav_settings')), findsOneWidget);
       });
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // 2026-12 用户指令「将已收藏提到和文件同级别的菜单位置」: 已收藏 leaves
+  // the 文件 sub-tree and becomes a rail tab of its own. The sub-tree it
+  // left keeps the four content categories only.
+  // -------------------------------------------------------------------------
+  group('已收藏 is a top-level tab, a peer of 文件', () {
+    test('the /favorites route and the favorites tab map onto each other', () {
+      expect(shellTabForRoute(Routes.favorites), ShellTab.favorites);
+      expect(routeForShellTab(ShellTab.favorites), Routes.favorites);
+    });
+
+    testWidgets('expanded rail: 聊天 / 文件 / 已收藏 … 设置, in that order',
+        (tester) async {
+      await _pumpRail(tester, mode: QCopyShellMode.desktop);
+
+      final favorites = find.byKey(const Key('shell_nav_favorites'));
+      expect(favorites, findsOneWidget);
+      expect(
+        find.descendant(of: favorites, matching: find.text('Favorites')),
+        findsOneWidget,
+        reason: 'the entry reads 已收藏 / Favorites as a tab of its own',
+      );
+
+      double top(String tab) =>
+          tester.getTopLeft(find.byKey(Key('shell_nav_$tab'))).dy;
+      expect(top('chat'), lessThan(top('files')));
+      expect(top('files'), lessThan(top('favorites')));
+      expect(top('favorites'), lessThan(top('settings')));
+    });
+
+    testWidgets('the 文件 sub-tree keeps the four content categories only',
+        (tester) async {
+      await _pumpRail(tester,
+          mode: QCopyShellMode.desktop, topRoute: Routes.files);
+
+      for (final category in ['all', 'image', 'text', 'file']) {
+        expect(find.byKey(Key('file_nav_$category')), findsOneWidget);
+      }
+      expect(
+        find.byKey(const Key('file_nav_favorite')),
+        findsNothing,
+        reason: '已收藏 moved out of the sub-tree — it is a rail tab now',
+      );
+    });
+
+    testWidgets('on /favorites the tab is selected and no sub-tree expands',
+        (tester) async {
+      await _pumpRail(tester,
+          mode: QCopyShellMode.desktop, topRoute: Routes.favorites);
+
+      expect(_isSelected(tester, ShellTab.favorites), isTrue);
+      expect(_isSelected(tester, ShellTab.files), isFalse);
+      expect(find.byType(ShellFileCategories), findsNothing);
+    });
+
+    testWidgets('the 72px icon rail still shows the 已收藏 entry',
+        (tester) async {
+      await _pumpRail(tester, mode: QCopyShellMode.iconRail);
+
+      expect(find.byKey(const Key('shell_nav_favorites')), findsOneWidget);
+    });
   });
 
   // 2026-10-25: a page-level half-screen popup dims the whole window, but the
@@ -438,4 +508,15 @@ void main() {
       expect(closed, 1, reason: '点 rail 那格 = 页面的关闭动作');
     });
   });
+}
+
+/// Whether the rail entry for [tab] declares itself selected — the
+/// accessibility `selected` flag, i.e. the same value that paints its bar.
+bool _isSelected(WidgetTester tester, ShellTab tab) {
+  final semantics = find.ancestor(
+    of: find.byKey(Key('shell_nav_${tab.name}')),
+    matching: find.byType(Semantics),
+  );
+  return tester.widget<Semantics>(semantics.first).properties.selected ??
+      false;
 }

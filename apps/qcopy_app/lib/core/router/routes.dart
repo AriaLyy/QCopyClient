@@ -52,4 +52,9 @@ abstract final class Routes {
 
   /// Desktop file list with lazy download.
   static const String files = '/files';
+
+  /// 收藏 (2026-12): the file list page with its slice fixed to 已收藏.
+  /// A rail tab of its own — a peer of [files], no longer one of its
+  /// sub-items — so it stays reachable on the collapsed icon rail too.
+  static const String favorites = '/favorites';
 }

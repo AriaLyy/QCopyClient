@@ -10,9 +10,11 @@
 //   │ 状态栏：N 项 · 已选 M 项      │               │
 //   └──────────────────────────────┴───────────────┘
 //
-// The content categories (全部内容 / 图片 / 文本 / 文件 / 已收藏) are the
-// shell rail's sub-items under the 文件 tab — see ShellFileCategories; the
-// page renders no sidebar column of its own any more.
+// The content categories (全部内容 / 图片 / 文本 / 文件) are the shell
+// rail's sub-items under the 文件 tab — see ShellFileCategories; the page
+// renders no sidebar column of its own any more. 已收藏 is a rail tab of its
+// own (2026-12): the /favorites route mounts this same page with
+// [FileListPage.category] fixed, so both routes share one list state.
 //
 // The phone band (compact, no shell rail) keeps the legacy single-column
 // list verbatim — zero regression (AC5).
@@ -73,6 +75,8 @@ import 'package:qcopy_app/presentation/shared/widgets/qcopy_filter_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_state_views.dart'
+    show QCopyEmptyState;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Window width (UI §7.6.1: 720 x 560).
@@ -91,12 +95,14 @@ const Duration _kDoubleTapWindow = Duration(milliseconds: 350);
 ///
 /// Wrap in a desktop window. [onClose] is called on ⌘W / close button.
 /// [initialFocusKey] sets the notification-jump target (UI §7.6.1 entry 2).
+/// [category] fixes the slice the route shows (the /favorites route).
 class FileListPage extends ConsumerStatefulWidget {
   /// Creates the file list page.
   const FileListPage({
     super.key,
     this.onClose,
     this.initialFocusKey,
+    this.category,
   });
 
   /// Called when the user dismisses the window.
@@ -105,6 +111,16 @@ class FileListPage extends ConsumerStatefulWidget {
   /// Dedup hash of the file to scroll to and highlight on open
   /// (notification jump-to, UI §7.6.1 entry 2 / AC-T24-5).
   final String? initialFocusKey;
+
+  /// The slice this route is fixed to; null follows the rail's 文件
+  /// sub-items (the notifier's own `category`).
+  ///
+  /// The /favorites route passes [FileCategoryNav.favorite]: the page then
+  /// renders the favorited clips only — text / image / file alike — whatever
+  /// the shared list state's category is. The choice is never written back
+  /// (see [_view]), so switching to the 文件 tab cannot inherit it, while
+  /// sort / view / search / downloads stay the one shared state either way.
+  final FileCategoryNav? category;
 
   @override
   ConsumerState<FileListPage> createState() => _FileListPageState();
@@ -115,6 +131,10 @@ class _FileListPageState extends ConsumerState<FileListPage>
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
+
+  /// Set once the search box has been seeded from the shared list state
+  /// (AC-T17-5) — see [_seedSearchBox].
+  bool _searchSeeded = false;
 
   /// Stable key per row / tile — [Scrollable.ensureVisible] needs the row's
   /// own context when the keyboard moves the cursor.
@@ -248,6 +268,25 @@ class _FileListPageState extends ConsumerState<FileListPage>
   void _onSearchChanged(String value) {
     ref.read(fileListNotifierProvider.notifier).setQuery(value);
     _setCursor(-1);
+  }
+
+  /// Back-fills the search box from the shared list state (AC-T17-5).
+  ///
+  /// The search term is a property of the list state both routes render;
+  /// the text controller is this page's own. A page mounted while a query
+  /// is already active — 文件 after searching on 已收藏 — would otherwise
+  /// open with an EMPTY box over a narrowed list. Seeded once, on the first
+  /// data this page sees; typing afterwards is never overwritten by the
+  /// debounce's lagging echo.
+  void _seedSearchBox(AsyncValue<FileListViewState> asyncState) {
+    if (_searchSeeded || !asyncState.hasValue) return;
+    _searchSeeded = true;
+    final query = asyncState.valueOrNull?.query ?? '';
+    if (query.isEmpty || _searchController.text.isNotEmpty) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
   }
 
   void _clearSearch() {
@@ -391,14 +430,23 @@ class _FileListPageState extends ConsumerState<FileListPage>
 
   // -- Keyboard ----------------------------------------------------------
 
+  /// The list state THIS route renders: the notifier's state with its
+  /// category swapped for [FileListPage.category] when the route fixes one
+  /// (the /favorites route). Pure — the shared state is never written, so
+  /// the two routes differ only in what they show, never in what they hold.
+  FileListViewState? _view(FileListViewState? state) =>
+      state == null || widget.category == null
+          ? state
+          : state.copyWith(category: widget.category);
+
   /// The rows the keyboard walks (the same list the surface renders).
   List<RecentItem> get _visibleItems =>
-      ref.read(fileListNotifierProvider).valueOrNull?.visibleItems ??
+      _view(ref.read(fileListNotifierProvider).valueOrNull)?.visibleItems ??
       const <RecentItem>[];
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final state = ref.read(fileListNotifierProvider).valueOrNull;
+    final state = _view(ref.read(fileListNotifierProvider).valueOrNull);
     if (state == null) return KeyEventResult.ignored;
     final items = state.visibleItems;
     if (items.isEmpty) return KeyEventResult.ignored;
@@ -505,6 +553,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final asyncState = ref.watch(fileListNotifierProvider);
+    // A page mounted over an active query shows the term it filters by.
+    _seedSearchBox(asyncState);
     final selectedHash = ref.watch(filePreviewSelectionProvider);
     final style = QCopyStyleProfile.of(context);
     final compact = style.density == QCopyAdaptiveDensity.compact;
@@ -667,7 +717,24 @@ class _FileListPageState extends ConsumerState<FileListPage>
         onRetry: () => ref.read(fileListNotifierProvider.notifier).refresh(),
       );
     }
+    // From here on `state` is the slice THIS route shows (see [_view]).
+    state = _view(state)!;
     final style = QCopyStyleProfile.of(context);
+    // The /favorites route with nothing favorited: the favorites empty
+    // state. 「清除筛选」 would be a lie — no search or filter is what
+    // emptied the list. The compact band lists file clips only, so for it
+    // "nothing" means no favorited FILE.
+    final nothingFavorited = widget.category == FileCategoryNav.favorite &&
+        (style.density == QCopyAdaptiveDensity.compact
+            ? state.pinnedFileItems.isEmpty
+            : !state.items.any((item) => item.pinned));
+    if (nothingFavorited) {
+      return QCopyEmptyState(
+        icon: Icons.star_border,
+        title: l10n.emptyPinnedTitle,
+        description: l10n.emptyPinnedBody,
+      );
+    }
     if (style.density == QCopyAdaptiveDensity.compact) {
       return _buildBody(state, l10n, theme);
     }
@@ -804,6 +871,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
   /// Turns [FileListPage.initialFocusKey] into the selection once the row is
   /// on screen (notification jump-to, UI §7.6.1 entry 2).
   void _scheduleInitialFocus(FileListViewState state) {
+    state = _view(state)!;
     final key = _highlightKey;
     if (key == null) return;
     if (!state.items.any((item) => item.dedupHash == key)) return;
@@ -1021,7 +1089,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
   /// result, falling back to the tapped one when the list has nothing yet.
   List<RecentItem> _imageGalleryOf(RecentItem item) {
     final images = _picturesOf(
-      ref.read(fileListNotifierProvider).valueOrNull?.visibleItems ??
+      _view(ref.read(fileListNotifierProvider).valueOrNull)?.visibleItems ??
           const <RecentItem>[],
     );
     return images.isEmpty ? <RecentItem>[item] : images;
@@ -1153,7 +1221,10 @@ class _FileListPageState extends ConsumerState<FileListPage>
     }
 
     final pinned = state.pinnedFileItems;
-    final recent = state.recentFileItems;
+    // The /favorites route is the pinned section and nothing else.
+    final recent = widget.category == FileCategoryNav.favorite
+        ? const <RecentItem>[]
+        : state.recentFileItems;
 
     return Column(
       children: [
@@ -1176,7 +1247,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
               }
               // Recent section header.
               final recentHeaderOffset = pinned.isEmpty ? 0 : pinned.length + 1;
-              if (index == recentHeaderOffset) {
+              if (recent.isNotEmpty && index == recentHeaderOffset) {
                 return QCopySectionHeader(label: l10n.fileListRecentSection);
               }
               // Recent items.

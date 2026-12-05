@@ -61,7 +61,11 @@ QCopyShellMode resolveShellMode(
 }
 
 /// A top-level destination of the shell rail.
-enum ShellTab { chat, files, settings }
+///
+/// [favorites] joined in 2026-12 (用户指令「将已收藏提到和文件同级别的菜单位置」):
+/// it used to be the last sub-item of [files], which the icon rail collapses
+/// away — as a tab of its own it is reachable on every band.
+enum ShellTab { chat, files, favorites, settings }
 
 /// Maps the topmost route name onto the rail tab that represents it, or null
 /// for surfaces that are not rail destinations (pairing wizard, revoked,
@@ -69,6 +73,7 @@ enum ShellTab { chat, files, settings }
 ShellTab? shellTabForRoute(String? routeName) => switch (routeName) {
       Routes.assistant => ShellTab.chat,
       Routes.files => ShellTab.files,
+      Routes.favorites => ShellTab.favorites,
       Routes.settings => ShellTab.settings,
       _ => null,
     };
@@ -78,5 +83,6 @@ ShellTab? shellTabForRoute(String? routeName) => switch (routeName) {
 String routeForShellTab(ShellTab tab) => switch (tab) {
       ShellTab.chat => Routes.assistant,
       ShellTab.files => Routes.files,
+      ShellTab.favorites => Routes.favorites,
       ShellTab.settings => Routes.settings,
     };

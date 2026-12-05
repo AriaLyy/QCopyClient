@@ -3,8 +3,9 @@
 /// Three orthogonal knobs the desktop/tablet file page owns:
 ///
 ///   * [FileCategoryNav] — which slice of the clip ledger the rail's
-///     文件 sub-items narrow the list to (全部内容 / 图片 / 文本 / 文件 /
-///     已收藏);
+///     文件 sub-items narrow the list to (全部内容 / 图片 / 文本 / 文件);
+///     已收藏 is a rail tab of its own since 2026-12 and rides the
+///     /favorites route instead — see [FileCategoryNav.favorite];
 ///   * [FileSortMode]    — the order of the list (最新 / 最旧 / 大小);
 ///   * [FileViewMode]    — the middle pane's shape (列表 / 网格).
 ///
@@ -33,6 +34,9 @@ enum FileCategoryNav {
   file,
 
   /// Pinned clips (the 收藏 flag is the pin flag — one concept, one word).
+  ///
+  /// NOT one of [navOrder]: since 2026-12 已收藏 is a rail tab of its own —
+  /// the /favorites route fixes the list page's slice to this value.
   favorite;
 
   /// Stable order the rail renders the categories in.
@@ -41,7 +45,6 @@ enum FileCategoryNav {
     FileCategoryNav.image,
     FileCategoryNav.text,
     FileCategoryNav.file,
-    FileCategoryNav.favorite,
   ];
 }
 
