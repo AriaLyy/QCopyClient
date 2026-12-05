@@ -249,6 +249,7 @@ class BroadcastHandler {
       sourceApp: payload.sourceApp,
       // T-12: a clip the hub already favorited lands favorited (E16).
       pinned: payload.pinned,
+      // Hub-authoritative: pinned → synced; unpinned → no difference.
     );
     final preview = imagePreviewOfClip(payload);
     await ledger.record(item, preview: preview);

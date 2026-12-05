@@ -92,6 +92,11 @@ class ClipLedger {
     if (store != null) {
       try {
         await store.upsert(item);
+        // Rule 13 / E22: re-copying content whose delete is still queued
+        // withdraws it — the newest user intent is to keep this clip.
+        if (store is DeleteOutboxStore) {
+          await (store as DeleteOutboxStore).dequeue(item.dedupHash);
+        }
       } on Object {
         // Non-fatal — see the class doc.
       }
