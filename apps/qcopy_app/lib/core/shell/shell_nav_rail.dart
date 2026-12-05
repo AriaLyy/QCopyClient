@@ -2,10 +2,10 @@
 ///
 /// Top-to-bottom: brand row (logo + QCopy + connection dot) → top search
 /// field (opens the same SmartDialog search panel as the assistant AppBar,
-/// with a `Ctrl K` badge) → chat / files tabs (with the 3px leading selection
-/// bar; the files tab carries the five file-category sub-items on the files
-/// route, expanded bands) → the pairing card → pinned-bottom settings tab +
-/// sync status line.
+/// with a `Ctrl K` badge) → chat / files / 已收藏 tabs (with the 3px leading
+/// selection bar; the files tab carries the four file-category sub-items on
+/// the files route, expanded bands) → the pairing card → pinned-bottom
+/// settings tab + sync status line.
 ///
 /// Tab switching is a ROUTE operation: `pushNamedAndRemoveUntil(target,
 /// (r) => r.isFirst)` — pop back to the startup gate, then push the
@@ -176,6 +176,20 @@ class ShellNavRail extends ConsumerWidget {
                   // only (the icon rail collapses them with the rest).
                   if (selected == ShellTab.files && !_collapsed)
                     const ShellFileCategories(),
+                  // 2026-12 用户指令「将已收藏提到和文件同级别的菜单位置」:
+                  // 已收藏 used to be the last sub-item of 文件 — and the
+                  // whole sub-tree collapses away on the icon rail, so the
+                  // entry vanished with it. It is a destination of its own
+                  // now (the list page, slice fixed to 已收藏) and therefore
+                  // rides every band.
+                  _NavItem(
+                    tab: ShellTab.favorites,
+                    selected: selected == ShellTab.favorites,
+                    collapsed: _collapsed,
+                    icon: Icons.star_border,
+                    selectedIcon: Icons.star,
+                    onTap: () => _selectTab(ShellTab.favorites),
+                  ),
                   const Spacer(),
                   if (!_collapsed) ...[
                     const ShellPairingCard(),
@@ -320,6 +334,7 @@ class _NavItem extends StatelessWidget {
   String _label(AppLocalizations l10n) => switch (tab) {
         ShellTab.chat => l10n.shellTabChat,
         ShellTab.files => l10n.shellTabFiles,
+        ShellTab.favorites => l10n.shellTabFavorites,
         ShellTab.settings => l10n.shellTabSettings,
       };
 

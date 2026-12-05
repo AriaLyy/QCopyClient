@@ -38,6 +38,7 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/core/router/window_shell.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
@@ -293,6 +294,10 @@ class QCopyApp extends ConsumerWidget {
         Routes.pairingGuide: (_) => const PairingGuidePage(),
         Routes.onboarding: (_) => const OnboardingPage(),
         Routes.files: (_) => const FileListPage(),
+        // 已收藏 (2026-12): a rail tab of its own — the same list page with
+        // its slice fixed to the favorited clips.
+        Routes.favorites: (_) =>
+            const FileListPage(category: FileCategoryNav.favorite),
       },
       home: const StartupGate(),
       // The assistant search popup is a SmartDialog, which needs its host

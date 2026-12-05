@@ -9,6 +9,7 @@
 //   AC5     手机（compact、无 shell scope）零回归对照
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -37,15 +38,20 @@ import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/open_clip.dart';
+import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show bubblePreviewProvider, downloadCacheStoreProvider, mobileDownloadServiceProvider;
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/files/file_list_providers.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart';
+import 'package:qcopy_app/features/files/widgets/file_empty_states.dart';
 import 'package:qcopy_app/features/files/widgets/file_grid_view.dart';
 import 'package:qcopy_app/features/files/widgets/file_table.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_state_views.dart'
+    show QCopyEmptyState;
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
     show QCopyKeyHint;
 import 'package:qcopy_app/services/image_preview_store.dart';
@@ -134,6 +140,47 @@ class _CacheWritingDownloadService implements FileDownloadService {
   }
 }
 
+/// A download that stays in flight until the test moves it on — the seam for
+/// seeing ONE transfer from two pages (AC-T17-4). Unlike
+/// [_CacheWritingDownloadService] it lands no bytes: the test only reads the
+/// shared progress, so the transfer never has to finish.
+class _HoldingDownloadService implements FileDownloadService {
+  /// Storage keys whose transfer was started, in start order.
+  final List<String> started = [];
+
+  final Map<String, void Function(double)> _sinks = {};
+
+  @override
+  Future<void> download({
+    required String storageKey,
+    int? expectedBytes,
+    required void Function(double progress) onProgress,
+  }) async {
+    started.add(storageKey);
+    _sinks[storageKey] = onProgress;
+    // The first chunk lands at once, like a real transfer's first tick.
+    onProgress(0.42);
+    // Never completes inside the test: the transfer stays in flight so both
+    // pages can be seen reading the same live progress.
+    await Completer<void>().future;
+  }
+
+  /// Moves the in-flight transfer of [storageKey] on to [progress].
+  void advanceTo(String storageKey, double progress) {
+    _sinks[storageKey]!(progress);
+  }
+}
+
+/// A control channel that accepts every envelope — with it the hub-first
+/// [PinItem] applies a toggle locally, exactly as a paired session does.
+class _AcceptingPinChannel implements PinChannel {
+  /// Envelopes handed to the channel, in order.
+  final List<MessageEnvelope> sent = [];
+
+  @override
+  Future<void> send(MessageEnvelope envelope) async => sent.add(envelope);
+}
+
 class _RecordingOpener implements FileOpener {
   final List<String> opened = [];
 
@@ -161,6 +208,7 @@ RecentItem _fileItem({
   required String mime,
   int size = 524288,
   int serverTs = 3000,
+  bool pinned = false,
 }) {
   final meta = FileMetadata(
     filename: filename,
@@ -175,6 +223,7 @@ RecentItem _fileItem({
     serverTs: serverTs,
     clientTs: serverTs,
     sourceDevice: 'win-pc',
+    pinned: pinned,
   );
 }
 
@@ -189,7 +238,8 @@ RecentItem _image(String hash, String filename, {int serverTs = 3000}) =>
 
 /// A TEXT clip — 方案 B's sidebar makes text a first-class category, and the
 /// clipboard seam is text-only, so 复制 is testable on it without file IO.
-RecentItem _text(String hash, String body, {int serverTs = 3000}) =>
+RecentItem _text(String hash, String body,
+        {int serverTs = 3000, bool pinned = false}) =>
     RecentItem(
       dedupHash: hash,
       type: ClipItemType.text,
@@ -197,6 +247,7 @@ RecentItem _text(String hash, String body, {int serverTs = 3000}) =>
       serverTs: serverTs,
       clientTs: serverTs,
       sourceDevice: 'win-pc',
+      pinned: pinned,
     );
 
 /// Records what the page wrote to the clipboard (the seam is text-only).
@@ -281,6 +332,59 @@ Widget _wholeShellApp({
       home: child,
     ),
   );
+}
+
+/// Pumps the REAL shell (rail + navigator) carrying BOTH list routes — /files
+/// and /favorites — and lands on /files, where the real gate lands.
+///
+/// This is the harness for moving between the 文件 tab and 已收藏 the way a
+/// user does, a tap on the rail entry (AC-T17-4 / AC-T17-5): every switch
+/// mounts a FRESH page over the one shared list state.
+Future<({GlobalKey<NavigatorState> navigatorKey, ShellRouteTracker tracker})>
+    _pumpTabShell(
+  WidgetTester tester, {
+  required List<Override> overrides,
+}) async {
+  _desktopViewport(tester);
+  final navigatorKey = GlobalKey<NavigatorState>();
+  final tracker = ShellRouteTracker();
+  addTearDown(tracker.dispose);
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp(
+        navigatorKey: navigatorKey,
+        theme: QCopyTheme.lightTheme,
+        localizationsDelegates: _delegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        navigatorObservers: [tracker],
+        // /files as the FIRST route of the stack — the rail's
+        // pushNamedAndRemoveUntil keeps the first route and swaps the rest.
+        onGenerateInitialRoutes: (initialRoute) => [
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: Routes.files),
+            builder: (_) => const FileListPage(),
+          ),
+        ],
+        routes: {
+          Routes.files: (_) => const FileListPage(),
+          Routes.favorites: (_) =>
+              const FileListPage(category: FileCategoryNav.favorite),
+        },
+        builder: (context, navigation) => QCopyDesktopShell(
+          routeListenable: tracker,
+          topRouteName: () => tracker.topRouteName,
+          navigatorKey: navigatorKey,
+          child: navigation ?? const SizedBox.shrink(),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(tracker.topRouteName, Routes.files,
+      reason: 'the harness must land on /files');
+  return (navigatorKey: navigatorKey, tracker: tracker);
 }
 
 /// Rail + page side by side with the files route pinned as the top route —
@@ -380,6 +484,53 @@ bool paneShows(WidgetTester tester, String name) => find
     )
     .evaluate()
     .isNotEmpty;
+
+/// What the page's search box shows (its controller's text).
+String _searchText(WidgetTester tester) => tester
+    .widget<TextField>(find.descendant(
+      of: find.byKey(const Key('file_list_toolbar')),
+      matching: find.byType(TextField),
+    ))
+    .controller
+    ?.text ??
+    '';
+
+/// Whether the row of [hash] renders [text] — the table's size cell shows a
+/// live transfer as `NN%` instead of the file size.
+bool _rowShowsText(WidgetTester tester, String hash, String text) => find
+    .descendant(
+      of: find.byKey(Key('file_row_$hash')),
+      matching: find.text(text),
+    )
+    .evaluate()
+    .isNotEmpty;
+
+/// The rendered row order inside the table alone — unlike [rowNames] this
+/// never picks up the docked detail pane, which repeats the selected clip.
+List<String> _tableRows(WidgetTester tester, List<String> candidates) {
+  final rows = <(double, String)>[];
+  for (final name in candidates) {
+    final found = find.descendant(
+      of: find.byKey(const Key('file_table_rows')),
+      matching: find.text(name),
+    );
+    if (found.evaluate().isEmpty) continue;
+    rows.add((tester.getTopLeft(found.first).dy, name));
+  }
+  rows.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final row in rows) row.$2];
+}
+
+/// Unfavorites the row of [hash] the way a user does on the desktop page:
+/// select the row, then 取消收藏 in the detail pane's overflow menu.
+Future<void> _unfavoriteViaPane(WidgetTester tester, String hash) async {
+  await tester.tap(find.byKey(Key('file_row_$hash')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('file_preview_more')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('file_preview_pin')));
+  await tester.pumpAndSettle();
+}
 
 /// The rendered row order (the table's name cells, top to bottom).
 List<String> rowNames(WidgetTester tester, List<String> candidates) {
@@ -1265,7 +1416,7 @@ void main() {
   // 方案 B / 2026-10 — rail 文件子分类 / 排序 / 视图切换 / 状态栏
   // =========================================================================
 
-  testWidgets('the rail 文件 tab lists the five categories with their counts',
+  testWidgets('the rail 文件 tab lists the four categories with their counts',
       (tester) async {
     _desktopViewport(tester);
     final cache = _cacheStore();
@@ -1294,7 +1445,6 @@ void main() {
       l10n.fileNavImage,
       l10n.fileNavText,
       l10n.fileNavFile,
-      l10n.fileNavFavorite,
     ]) {
       expect(
         find.descendant(
@@ -1305,8 +1455,12 @@ void main() {
         reason: '2026-10: $label is one rail sub-item',
       );
     }
+    // 2026-12 用户指令「将已收藏提到和文件同级别的菜单位置」: 已收藏 is a
+    // rail tab of its own now — it no longer lives in this sub-tree.
+    expect(find.byKey(const Key('file_nav_favorite')), findsNothing);
+    expect(find.byKey(const Key('shell_nav_favorites')), findsOneWidget);
 
-    // Counts: 全部 4 · 图片 1 · 文本 1 · 文件 3 · 已收藏 0.
+    // Counts: 全部 4 · 图片 1 · 文本 1 · 文件 3.
     expect(
       find.descendant(
         of: find.byKey(const Key('file_nav_all')),
@@ -1339,6 +1493,318 @@ void main() {
     await tester.pumpAndSettle();
     expect(rowNames(tester, ['a.pdf', 'b.zip', 'c.png', 'hello there']),
         ['c.png']);
+  });
+
+  // 2026-12 用户指令「将已收藏提到和文件同级别的菜单位置」: /favorites is a
+  // destination of its own. It renders the SAME page with the slice fixed to
+  // 已收藏 — text / image / file clips alike — and shares the list state
+  // (sort, view, search, downloads) with the 文件 tab, so nothing is keyed
+  // twice and nothing diverges between the two.
+  testWidgets('the favorites route shows only the favorited clips',
+      (tester) async {
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    final store = _FakeLocalStore([
+      _fileItem(
+        hash: 'f1',
+        filename: 'a.pdf',
+        mime: 'application/pdf',
+        pinned: true,
+      ),
+      _fileItem(hash: 'f2', filename: 'b.zip', mime: 'application/zip'),
+      _image('i1', 'c.png', serverTs: 2000),
+      _text('t1', 'hello there', serverTs: 1500, pinned: true),
+    ]);
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(store: store, cache: cache),
+      child: const FileListPage(category: FileCategoryNav.favorite),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(
+      rowNames(tester, ['a.pdf', 'b.zip', 'c.png', 'hello there']),
+      ['a.pdf', 'hello there'],
+    );
+
+    // The slice is a property of the ROUTE, never of the shared state: the
+    // 文件 tab must not inherit it when the user switches back.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FileListPage)),
+    );
+    expect(
+      container.read(fileListNotifierProvider).valueOrNull?.category,
+      FileCategoryNav.all,
+    );
+  });
+
+  testWidgets(
+      'the favorites route with nothing favorited shows the favorites empty '
+      'state — not 清除筛选', (tester) async {
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _fileItem(hash: 'f1', filename: 'a.pdf', mime: 'application/pdf'),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(category: FileCategoryNav.favorite),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
+    expect(find.byType(QCopyEmptyState), findsOneWidget);
+    expect(find.text(l10n.emptyPinnedTitle), findsOneWidget);
+    expect(find.byType(FileListNoResults), findsNothing,
+        reason: 'no search or filter is active — there is nothing to clear');
+  });
+
+  // AC-T17-4 (PRD §8 E20): both routes render ONE list state, so a file's
+  // transfer is the same fact on both pages — same status, same number — and
+  // a transfer started on either page is on the other at once, no refresh.
+  testWidgets('download_progress_is_shared_between_files_and_favorites_pages',
+      (tester) async {
+    final cache = _cacheStore();
+    final download = _HoldingDownloadService();
+    await _pumpTabShell(
+      tester,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _fileItem(
+            hash: 'doc',
+            filename: 'report.pdf',
+            mime: 'application/pdf',
+            serverTs: 3000,
+            pinned: true,
+          ),
+          _fileItem(
+            hash: 'zip',
+            filename: 'bundle.zip',
+            mime: 'application/zip',
+            serverTs: 2000,
+            pinned: true,
+          ),
+        ]),
+        cache: cache,
+        download: download,
+      ),
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
+    final favoritesTab = find.byKey(const Key('shell_nav_favorites'));
+    final filesTab = find.byKey(const Key('shell_nav_files'));
+
+    // 文件: the favorited report is not local yet …
+    await tester.tap(find.byKey(const Key('file_row_doc')));
+    await tester.pumpAndSettle();
+    expect(paneShows(tester, l10n.fileListStatusNotDownloaded), isTrue);
+
+    // … and 「另存为」 on a blob that is not local starts its transfer.
+    await tester.tap(find.byKey(const Key('file_preview_download')));
+    await tester.pumpAndSettle();
+    expect(download.started, ['doc']);
+    expect(_rowShowsText(tester, 'doc', '42%'), isTrue,
+        reason: '文件 shows the live transfer');
+    expect(paneShows(tester, l10n.fileListStatusDownloading(42)), isTrue);
+
+    // 已收藏: the very same transfer, the very same number, straight after
+    // the switch — the fresh page reads the shared state and nothing else.
+    await tester.tap(favoritesTab);
+    await tester.pumpAndSettle();
+    expect(_rowShowsText(tester, 'doc', '42%'), isTrue,
+        reason: 'AC-T17-4: 一页开始下载，另一页立即可见');
+    await tester.tap(find.byKey(const Key('file_row_doc')));
+    await tester.pumpAndSettle();
+    expect(paneShows(tester, l10n.fileListStatusDownloading(42)), isTrue,
+        reason: 'AC-T17-4: 两页显示一致的下载状态与进度');
+
+    // The transfer moves on while the user is on 已收藏 — seen at once.
+    download.advanceTo('doc', 0.75);
+    await tester.pump();
+    expect(_rowShowsText(tester, 'doc', '75%'), isTrue);
+    expect(paneShows(tester, l10n.fileListStatusDownloading(75)), isTrue);
+
+    // 文件 reads the same number the moment the user switches back …
+    await tester.tap(filesTab);
+    await tester.pumpAndSettle();
+    expect(_rowShowsText(tester, 'doc', '75%'), isTrue);
+
+    // … and it holds the other way round too: a transfer started on 已收藏
+    // is on 文件 at once.
+    await tester.tap(favoritesTab);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file_row_zip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file_preview_download')));
+    await tester.pumpAndSettle();
+    expect(download.started, ['doc', 'zip']);
+    await tester.tap(filesTab);
+    await tester.pumpAndSettle();
+    expect(_rowShowsText(tester, 'zip', '42%'), isTrue,
+        reason: 'AC-T17-4: started on 已收藏, visible on 文件');
+    expect(_rowShowsText(tester, 'doc', '75%'), isTrue);
+  });
+
+  // AC-T17-5 (PRD §8 E21): the search term rides the SHARED list state, not
+  // the page that happened to be on screen when it was typed. Switching to
+  // 文件 mounts a fresh page: its search box must show the term the list is
+  // still filtered by — a list narrowed by a term nobody can see is the bug.
+  testWidgets('favorites_page_shares_search_with_the_files_page',
+      (tester) async {
+    final cache = _cacheStore();
+    final h = await _pumpTabShell(
+      tester,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _fileItem(
+            hash: 'f1',
+            filename: 'alpha.pdf',
+            mime: 'application/pdf',
+            serverTs: 4000,
+          ),
+          _fileItem(
+            hash: 'f2',
+            filename: 'hello.zip',
+            mime: 'application/zip',
+            serverTs: 3000,
+          ),
+          _text('t1', 'hello there', serverTs: 2000, pinned: true),
+          _text('t2', 'goodbye', serverTs: 1000),
+        ]),
+        cache: cache,
+      ),
+    );
+    const names = ['alpha.pdf', 'hello.zip', 'hello there', 'goodbye'];
+    expect(rowNames(tester, names), names,
+        reason: 'precondition: 文件 lists everything');
+    expect(_searchText(tester), isEmpty);
+
+    // 已收藏 → search there.
+    await tester.tap(find.byKey(const Key('shell_nav_favorites')));
+    await tester.pumpAndSettle();
+    expect(h.tracker.topRouteName, Routes.favorites);
+    expect(rowNames(tester, names), ['hello there']);
+
+    await tester.enterText(find.byType(TextField).first, 'hello');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(_searchText(tester), 'hello');
+    expect(rowNames(tester, names), ['hello there'],
+        reason: 'the one favorited clip that matches the term');
+
+    // 文件: a FRESH page over the same list state.
+    await tester.tap(find.byKey(const Key('shell_nav_files')));
+    await tester.pumpAndSettle();
+    expect(h.tracker.topRouteName, Routes.files);
+
+    // The term stayed in the shared list state …
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FileListPage)),
+    );
+    expect(
+      container.read(fileListNotifierProvider).valueOrNull?.query,
+      'hello',
+      reason: 'AC-T17-5: 搜索词随列表状态保留',
+    );
+    // … the 文件 page's search box shows it …
+    expect(
+      _searchText(tester),
+      'hello',
+      reason: 'AC-T17-5: 文件页的搜索框回填该词 — an empty box over a '
+          'narrowed list is exactly the bug',
+    );
+    // … and the rows are what that VISIBLE term matches.
+    expect(rowNames(tester, names), ['hello.zip', 'hello there']);
+  });
+
+  // AC-T17-2, second half: unfavoriting ON the favorites page. The page is a
+  // live view of the pinned slice, so the row leaves the moment the flag
+  // flips — the row count follows, and the last one lands on the favorites
+  // empty state. Nothing is deleted: 文件 still lists every clip.
+  testWidgets('unfavoriting on the favorites page removes the row at once',
+      (tester) async {
+    final cache = _cacheStore();
+    final channel = _AcceptingPinChannel();
+    final store = _FakeLocalStore([
+      _fileItem(
+        hash: 'f1',
+        filename: 'a.pdf',
+        mime: 'application/pdf',
+        serverTs: 4000,
+        pinned: true,
+      ),
+      _fileItem(
+        hash: 'i1',
+        filename: 'c.png',
+        mime: 'image/png',
+        serverTs: 3000,
+        pinned: true,
+      ),
+      _text('t1', 'hello there', serverTs: 2000, pinned: true),
+      _fileItem(
+        hash: 'f2',
+        filename: 'b.zip',
+        mime: 'application/zip',
+        serverTs: 1000,
+      ),
+    ]);
+    final h = await _pumpTabShell(
+      tester,
+      overrides: [
+        ..._baseOverrides(store: store, cache: cache),
+        fileListPinItemProvider.overrideWithValue(
+          PinItem(channel: channel, localStore: store),
+        ),
+      ],
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
+    const names = ['a.pdf', 'c.png', 'hello there', 'b.zip'];
+    expect(_tableRows(tester, names), names,
+        reason: 'precondition: 文件 lists all four clips');
+
+    // 已收藏: the three favorited clips, and only those.
+    await tester.tap(find.byKey(const Key('shell_nav_favorites')));
+    await tester.pumpAndSettle();
+    expect(h.tracker.topRouteName, Routes.favorites);
+    expect(_tableRows(tester, names), ['a.pdf', 'c.png', 'hello there']);
+    expect(find.text(l10n.fileStatusBarTotal(3)), findsOneWidget);
+
+    // 取消收藏 one of them. (The docked detail pane keeps showing the clip
+    // that was just unfavorited — the selection is not validated against
+    // the visible slice. Not asserted here: see the T-17 report.)
+    await _unfavoriteViaPane(tester, 't1');
+
+    expect(channel.sent, hasLength(1));
+    expect(_tableRows(tester, names), ['a.pdf', 'c.png'],
+        reason: 'AC-T17-2: 该条立即离开页面');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('file_status_bar')),
+        matching: find.textContaining(l10n.fileStatusBarTotal(2)),
+      ),
+      findsOneWidget,
+      reason: 'AC-T17-2: 计数变为 2',
+    );
+
+    // The other two follow; the last one lands on the favorites empty state.
+    await _unfavoriteViaPane(tester, 'f1');
+    await _unfavoriteViaPane(tester, 'i1');
+    expect(channel.sent, hasLength(3));
+    expect(find.byType(QCopyEmptyState), findsOneWidget);
+    expect(find.text(l10n.emptyPinnedTitle), findsOneWidget);
+    expect(find.byKey(const Key('file_status_bar')), findsNothing,
+        reason: 'nothing is left to count');
+
+    // Nothing was deleted — 文件 still lists all four.
+    await tester.tap(find.byKey(const Key('shell_nav_files')));
+    await tester.pumpAndSettle();
+    expect(h.tracker.topRouteName, Routes.files);
+    expect(_tableRows(tester, names), names);
   });
 
   testWidgets('the sort flyout reorders the rows', (tester) async {
