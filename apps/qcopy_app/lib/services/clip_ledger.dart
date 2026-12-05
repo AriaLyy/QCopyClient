@@ -42,8 +42,39 @@ class ClipLedger {
   final StreamController<ClipLanded> _feed =
       StreamController<ClipLanded>.broadcast();
 
+  /// Favorite-state changes on this device (favorites iteration, T-9): a
+  /// local toggle (ToggleFavorite), a hub answer applied by the outbox, or a
+  /// remote change landing — every path emits the row AS IT IS NOW, so a
+  /// listener can replace its copy verbatim.
+  final StreamController<RecentItem> _favorites =
+      StreamController<RecentItem>.broadcast();
+
+  /// Rows that disappeared on this device (favorites iteration, T-13): a
+  /// local delete (with undo), a remote BROADCAST_DELETE, a reconciliation
+  /// delete. The value is the row's content key.
+  final StreamController<String> _removals =
+      StreamController<String>.broadcast();
+
   /// Live feed of landed clips (the cache writes were already attempted).
   Stream<ClipLanded> get stream => _feed.stream;
+
+  /// Favorite-state changes; see [_favorites].
+  Stream<RecentItem> get favorites => _favorites.stream;
+
+  /// Row removals; see [_removals].
+  Stream<String> get removals => _removals.stream;
+
+  /// Announces a favorite-state change to every open surface. Called by the
+  /// paths that already persisted the change — the event is notification
+  /// only, it never writes.
+  void emitFavorite(RecentItem item) {
+    if (!_favorites.isClosed) _favorites.add(item);
+  }
+
+  /// Announces that [dedupHash] disappeared from this device.
+  void emitRemoval(String dedupHash) {
+    if (!_removals.isClosed) _removals.add(dedupHash);
+  }
 
   /// Upserts [item] into the cache, caches [preview] bytes for image clips,
   /// and emits to the feed. A cache failure never suppresses the live update
@@ -90,6 +121,10 @@ class ClipLedger {
     }
   }
 
-  /// Releases the feed.
-  Future<void> dispose() => _feed.close();
+  /// Releases the feed and the change streams.
+  Future<void> dispose() async {
+    await _feed.close();
+    await _favorites.close();
+    await _removals.close();
+  }
 }
