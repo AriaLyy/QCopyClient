@@ -279,6 +279,12 @@ abstract class DeleteOutboxStore {
   /// row was really deleted.
   Future<bool> removeRemote(String dedupHash);
 
+  /// Drops the queued delete of [dedupHash] ONLY — the row (if it re-landed)
+  /// is untouched. The outbox flush confirms its own DELETEs with this; the
+  /// E5 re-read (user re-copied the content while the frame flew) must never
+  /// turn a flush confirmation into a row delete.
+  Future<void> dequeue(String dedupHash);
+
   /// Queued keys in arrival order.
   Future<List<String>> getPendingDeletes();
 
@@ -705,6 +711,15 @@ class SqfliteLocalStore
       );
       return removed > 0;
     });
+  }
+
+  @override
+  Future<void> dequeue(String dedupHash) async {
+    await _db.delete(
+      _tablePendingDeletes,
+      where: 'dedup_hash = ?',
+      whereArgs: [dedupHash],
+    );
   }
 
   @override
