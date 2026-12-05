@@ -214,6 +214,64 @@ void main() {
             .having((e) => e.code, 'code', 'ACK_TIMEOUT')),
       );
     });
+
+    // ── AC-T6-1: the reply is claimed by its echoed ts ───────────────────
+    //
+    // The hub answers every request with its ts echoed (protocol addendum
+    // §1) and never echoes msg_id. Once favorites actually reach the hub, a
+    // favorite's ACK can land while a push is waiting.
+
+    test('push_ignores_an_ack_that_answers_another_request', () async {
+      // A favorite's ACK: server_ts is 0 because it is no clock authority.
+      // Taken as the push's own reply it would fake a success AND reset the
+      // sync cursor to 0.
+      transport.enqueueAck(
+        serverTs: 0,
+        accepted: true,
+        foreignTs: 1700000000000,
+      );
+      transport.enqueueAck(serverTs: 5000, accepted: true);
+
+      final result = await useCase.push(_textPayload(dedupHash: 'sha256-aaa'));
+
+      expect(result.accepted, isTrue);
+      expect(result.serverTs, 5000);
+      expect(cursorAdvances, [5000]);
+      expect(dedupGuard.shouldSkip('sha256-aaa'), isTrue);
+    });
+
+    test('push_ignores_a_non_fatal_error_that_answers_another_request',
+        () async {
+      transport.enqueueError(
+        'INTERNAL',
+        fatal: false,
+        foreignTs: 1700000000000,
+      );
+      transport.enqueueAck(serverTs: 5000, accepted: true);
+
+      final result = await useCase.push(_textPayload());
+
+      expect(result.accepted, isTrue);
+      expect(result.serverTs, 5000);
+      expect(cursorAdvances, [5000]);
+    });
+
+    test('a_fatal_error_is_claimed_whatever_ts_it_carries', () async {
+      // Fatal ends the session whichever request it answers; waiting for a
+      // better-matched reply would only turn it into an ACK_TIMEOUT.
+      transport.enqueueError(
+        'MSG_TOO_LARGE',
+        fatal: true,
+        foreignTs: 1700000000000,
+      );
+
+      await expectLater(
+        useCase.push(_textPayload()),
+        throwsA(isA<PushClipException>()
+            .having((e) => e.code, 'code', 'MSG_TOO_LARGE')),
+      );
+      expect(cursorAdvances, isEmpty);
+    });
   });
 }
 
@@ -238,6 +296,9 @@ Future<void> _pump({int iterations = 3}) async {
 
 /// Fake [Transport] that auto-emits queued responses whenever a PUSH_CLIP is
 /// sent. Mirrors the pattern in cursor_replay_test.dart.
+///
+/// Like the hub, a queued response echoes the request's `ts` unless it is
+/// queued with [foreignTs] — a reply to some other request.
 class FakeTransport implements Transport {
   FakeTransport();
 
@@ -245,7 +306,8 @@ class FakeTransport implements Transport {
       StreamController<MessageEnvelope>.broadcast();
 
   final List<MessageEnvelope> sentMessages = [];
-  final List<MessageEnvelope> _responseQueue = [];
+  final List<({MessageType type, MessagePayload payload, int? foreignTs})>
+      _responseQueue = [];
 
   /// Queues an ACK response to be emitted when the next PUSH_CLIP is sent.
   void enqueueAck({
@@ -253,33 +315,30 @@ class FakeTransport implements Transport {
     required bool accepted,
     String? storageKey,
     String? code,
+    int? foreignTs,
   }) {
-    _responseQueue.add(MessageEnvelope(
-      proto: 'v1',
+    _responseQueue.add((
       type: MessageType.ack,
-      msgId: _syntheticMsgId(),
-      ts: DateTime.now().millisecondsSinceEpoch,
       payload: AckPayload(
         serverTs: serverTs,
         accepted: accepted,
         storageKey: storageKey,
         code: code,
       ),
+      foreignTs: foreignTs,
     ));
   }
 
   /// Queues an ERROR response.
-  void enqueueError(String code, {required bool fatal}) {
-    _responseQueue.add(MessageEnvelope(
-      proto: 'v1',
+  void enqueueError(String code, {required bool fatal, int? foreignTs}) {
+    _responseQueue.add((
       type: MessageType.error,
-      msgId: _syntheticMsgId(),
-      ts: DateTime.now().millisecondsSinceEpoch,
       payload: ErrorPayload(
         code: code,
         reason: 'test reason',
         fatal: fatal,
       ),
+      foreignTs: foreignTs,
     ));
   }
 
@@ -292,9 +351,20 @@ class FakeTransport implements Transport {
   @override
   void send(MessageEnvelope msg) {
     sentMessages.add(msg);
-    if (msg.type == MessageType.pushClip && _responseQueue.isNotEmpty) {
-      final response = _responseQueue.removeAt(0);
-      scheduleMicrotask(() => _controller.add(response));
+    // Every queued reply comes out, in order, so a test can make a foreign
+    // reply land before the push's own.
+    if (msg.type == MessageType.pushClip) {
+      while (_responseQueue.isNotEmpty) {
+        final response = _responseQueue.removeAt(0);
+        final envelope = MessageEnvelope(
+          proto: 'v1',
+          type: response.type,
+          msgId: _syntheticMsgId(),
+          ts: response.foreignTs ?? msg.ts,
+          payload: response.payload,
+        );
+        scheduleMicrotask(() => _controller.add(envelope));
+      }
     }
   }
 

@@ -20,12 +20,11 @@
 //   6. ERROR{code} → surface a PushClipException (e.g. MSG_TOO_LARGE).
 //   7. Stream closing before a response arrives → PushClipException.
 //
-// NOTE on msg_id correlation: contract §2.1 defines msg_id for
-// request-response pairing. The current architecture (ClipboardWatcher)
-// pushes one clip at a time and awaits the ACK before the next push, so the
-// next ACK/ERROR on the stream is unambiguously the response for this PUSH.
-// Strict msg_id multiplexing is deferred to a future hardening pass (it
-// belongs at a transport-multiplexing layer that T-11 does not introduce).
+// Reply correlation (protocol addendum "favorites" §1): the hub echoes the
+// request `ts` of every reply and never the `msg_id`, so the ts is the
+// correlation key. Only an ACK, or a non-fatal ERROR, whose ts equals this
+// push's is taken as its reply; anything else answers another request (a
+// favorite's ACK can land while a push is waiting) and is skipped.
 //
 // This file is pure Dart (zero host-framework dependency).
 library;
@@ -154,7 +153,7 @@ class PushClipUseCase {
     try {
       _transport.send(envelope);
 
-      final response = await _awaitResponse(iter);
+      final response = await _awaitResponse(iter, envelope.ts);
       if (response == null) {
         throw const PushClipException(code: 'STREAM_CLOSED');
       }
@@ -208,17 +207,22 @@ class PushClipUseCase {
     }
   }
 
-  /// Reads messages from the stream until an ACK or ERROR arrives.
+  /// Reads messages from the stream until this push's reply arrives.
   ///
-  /// Non-push messages (PING, BROADCAST_CLIP, …) arriving during the await
+  /// Unrelated messages (PING, BROADCAST_CLIP, …) arriving during the await
   /// are skipped — they are consumed by their own dedicated listeners on the
-  /// broadcast stream (Heartbeat, BroadcastHandler). Returns null when the
-  /// stream closes before a relevant response is delivered.
+  /// broadcast stream (Heartbeat, BroadcastHandler). So is a reply to another
+  /// request: the hub echoes the request `ts` (protocol addendum §1), hence
+  /// only an ACK or a non-fatal ERROR carrying [requestTs] is this push's. A
+  /// fatal ERROR is taken whatever ts it carries — it ends the session
+  /// whichever request it answers. Returns null when the stream closes before
+  /// a relevant response is delivered.
   ///
   /// Throws [PushClipException]('ACK_TIMEOUT') when the hub stays silent for
   /// [ackTimeout]; the caller's `finally` cancels the iterator either way.
   Future<MessageEnvelope?> _awaitResponse(
     StreamIterator<MessageEnvelope> iter,
+    int requestTs,
   ) async {
     while (true) {
       final bool hasMore;
@@ -229,12 +233,17 @@ class PushClipUseCase {
       }
       if (!hasMore) return null;
       final msg = iter.current;
-      if (msg.type == MessageType.ack || msg.type == MessageType.error) {
+      final isReply = msg.type == MessageType.ack ||
+          msg.type == MessageType.error;
+      if (isReply && (msg.ts == requestTs || _isFatal(msg))) {
         return msg;
       }
-      // Skip heartbeat / broadcast / other messages.
+      // Skip heartbeat / broadcast / other requests' replies.
     }
   }
+
+  static bool _isFatal(MessageEnvelope msg) =>
+      msg.type == MessageType.error && (msg.payload as ErrorPayload).fatal;
 
   /// Marks the payload's dedup hash (if any) so the inbound BROADCAST of our
   /// own push is suppressed within the dedup window (BR-T02).
