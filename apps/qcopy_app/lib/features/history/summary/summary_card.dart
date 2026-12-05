@@ -21,6 +21,7 @@ import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show bubblePreviewProvider, downloadStatesProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_favorite_mark.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// One summary card.
@@ -127,8 +128,8 @@ class SummaryCard extends ConsumerWidget {
                         ),
                       ),
                       if (item.pinned)
-                        Icon(Icons.push_pin,
-                            size: 12, color: scheme.onSurfaceVariant),
+                        Icon(Icons.star,
+                            size: 12, color: kFavoriteOrange),
                     ],
                   ),
                 ),

@@ -707,7 +707,7 @@
   "@filterFile": {
     "description": "Filter chip: file items only."
   },
-  "sectionPinned": "Pinned ({count})",
+  "sectionPinned": "Favorites ({count})",
   "@sectionPinned": {
     "description": "Pinned section header with item count (M-F09).",
     "placeholders": {
@@ -773,11 +773,11 @@
   "@itemFileFailedQuota": {
     "description": "Non-retryable download failure: hub storage quota exceeded (507)."
   },
-  "itemPinAction": "Pin",
+  "itemPinAction": "Favorite",
   "@itemPinAction": {
     "description": "Context-menu / tooltip action to pin an item."
   },
-  "itemUnpinAction": "Unpin",
+  "itemUnpinAction": "Unfavorite",
   "@itemUnpinAction": {
     "description": "Context-menu / tooltip action to unpin an item."
   },
@@ -864,11 +864,11 @@
   "@noResultsClear": {
     "description": "Search/filter no-result state action."
   },
-  "emptyPinnedTitle": "Nothing pinned yet",
+  "emptyPinnedTitle": "No favorites yet",
   "@emptyPinnedTitle": {
     "description": "Pinned-filter empty state title (UI §4.3)."
   },
-  "emptyPinnedBody": "Long-press any item to pin it",
+  "emptyPinnedBody": "Long-press or right-click any item to favorite it",
   "@emptyPinnedBody": {
     "description": "Pinned-filter empty state body (UI §4.3)."
   },
@@ -1150,11 +1150,11 @@
   "@historyLoadError": {
     "description": "Error message shown when local cache cannot be read."
   },
-  "historyPinTooltip": "Pin",
+  "historyPinTooltip": "Favorite",
   "@historyPinTooltip": {
     "description": "Tooltip for the pin button on a clip item."
   },
-  "historyUnpinTooltip": "Unpin",
+  "historyUnpinTooltip": "Unfavorite",
   "@historyUnpinTooltip": {
     "description": "Tooltip for the unpin button on a pinned clip item."
   },
@@ -1524,7 +1524,7 @@
   "@fileListFilterOther": {
     "description": "Filter chip: show other file types."
   },
-  "fileListPinnedSection": "Pinned ({count})",
+  "fileListPinnedSection": "Favorites ({count})",
   "@fileListPinnedSection": {
     "description": "Section header for pinned files.",
     "placeholders": {
@@ -1598,11 +1598,11 @@
   "@fileListButtonRetry": {
     "description": "Button: retry failed download."
   },
-  "fileListButtonPin": "Pin",
+  "fileListButtonPin": "Favorite",
   "@fileListButtonPin": {
     "description": "Tooltip: pin file."
   },
-  "fileListButtonUnpin": "Unpin",
+  "fileListButtonUnpin": "Unfavorite",
   "@fileListButtonUnpin": {
     "description": "Tooltip: unpin file."
   },
@@ -1720,7 +1720,7 @@
   "@pairingGuideRefresh": {
     "description": "Refresh button for the mDNS discovery list when no hub is found."
   },
-  "a11yItemPinnedState": "Pinned",
+  "a11yItemPinnedState": "Favorited",
   "@a11yItemPinnedState": {
     "description": "Screen-reader state appended to a list row whose item is pinned (PRD §5 accessibility)."
   },
@@ -2334,5 +2334,13 @@
   "onboardingSampleClip": "git push origin HEAD",
   "@onboardingSampleClip": {
     "description": "Sample clipboard content used by the page-1 scene (locale-neutral command line)."
+  },
+  "filterFavorite": "Favorites",
+  "favoriteLocalOnlyTooltip": "Local-only favorite (not on the hub)",
+  "@filterFavorite": {
+    "description": "Mobile chat filter menu: show only favorited items (favorites iteration)."
+  },
+  "@favoriteLocalOnlyTooltip": {
+    "description": "Tooltip + Semantics for the hollow-dot badge: the favorite exists on this device only, the hub has no such record (NOT_FOUND)."
   }
 }

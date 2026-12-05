@@ -33,6 +33,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_favorite_mark.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart'
     show kClipBubbleMaxLines;
@@ -898,7 +899,7 @@ class _RowOverflowMenu extends StatelessWidget {
             height: style.menuItemHeight,
             child: _menuRow(
               context,
-              pinned ? Icons.push_pin : Icons.push_pin_outlined,
+              pinned ? Icons.star : Icons.star_border,
               pinned ? l10n.fileListButtonUnpin : l10n.fileListButtonPin,
               null,
             ),
@@ -1003,13 +1004,13 @@ class _HoverActions extends StatelessWidget {
       final Color? color;
       switch (action) {
         case QCopyItemAction.pin:
-          icon = Icons.push_pin_outlined;
+          icon = Icons.star_border;
           tooltip = l10n.historyPinTooltip;
           color = null;
         case QCopyItemAction.unpin:
-          icon = Icons.push_pin;
+          icon = Icons.star;
           tooltip = l10n.historyUnpinTooltip;
-          color = scheme.primary;
+          color = kFavoriteOrange;
         case QCopyItemAction.delete:
           icon = Icons.delete_outline;
           tooltip = l10n.historyDeleteTooltip;

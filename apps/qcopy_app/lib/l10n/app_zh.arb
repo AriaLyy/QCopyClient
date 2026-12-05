@@ -707,7 +707,7 @@
   "@filterFile": {
     "description": "Filter chip: file items only."
   },
-  "sectionPinned": "已置顶 ({count})",
+  "sectionPinned": "已收藏 ({count})",
   "@sectionPinned": {
     "description": "Pinned section header with item count (M-F09).",
     "placeholders": {
@@ -773,11 +773,11 @@
   "@itemFileFailedQuota": {
     "description": "Non-retryable download failure: hub storage quota exceeded (507)."
   },
-  "itemPinAction": "置顶",
+  "itemPinAction": "收藏",
   "@itemPinAction": {
     "description": "Context-menu / tooltip action to pin an item."
   },
-  "itemUnpinAction": "取消置顶",
+  "itemUnpinAction": "取消收藏",
   "@itemUnpinAction": {
     "description": "Context-menu / tooltip action to unpin an item."
   },
@@ -864,11 +864,11 @@
   "@noResultsClear": {
     "description": "Search/filter no-result state action."
   },
-  "emptyPinnedTitle": "还没有置顶内容",
+  "emptyPinnedTitle": "还没有收藏内容",
   "@emptyPinnedTitle": {
     "description": "Pinned-filter empty state title (UI §4.3)."
   },
-  "emptyPinnedBody": "长按任意条目可选择置顶",
+  "emptyPinnedBody": "长按或右键任意条目即可收藏",
   "@emptyPinnedBody": {
     "description": "Pinned-filter empty state body (UI §4.3)."
   },
@@ -1021,8 +1021,8 @@
   "historyOfflineBar": "离线模式 · 仅显示本地缓存",
   "historyRetryButton": "重试加载",
   "historyLoadError": "本地数据读取失败",
-  "historyPinTooltip": "置顶",
-  "historyUnpinTooltip": "取消置顶",
+  "historyPinTooltip": "收藏",
+  "historyUnpinTooltip": "取消收藏",
   "historyDeleteTooltip": "删除",
   "historyDownloadTooltip": "下载",
   "historyImageLabel": "图片 {width}x{height}",
@@ -1106,7 +1106,7 @@
   "fileListFilterImage": "图片",
   "fileListFilterArchive": "压缩包",
   "fileListFilterOther": "其他",
-  "fileListPinnedSection": "已置顶 ({count})",
+  "fileListPinnedSection": "已收藏 ({count})",
   "fileListRecentSection": "近期",
   "fileListEmptyTitle": "还没有收到文件",
   "fileListEmptyBody": "其他设备发送的文件会出现在这里",
@@ -1122,8 +1122,8 @@
   "fileListButtonCancel": "取消",
   "fileListButtonOpen": "打开",
   "fileListButtonRetry": "重试",
-  "fileListButtonPin": "置顶",
-  "fileListButtonUnpin": "取消置顶",
+  "fileListButtonPin": "收藏",
+  "fileListButtonUnpin": "取消收藏",
   "fileListButtonDelete": "删除",
   "fileListErrorNotFound": "文件在中枢已不存在",
   "fileListErrorQuota": "存储配额已满",
@@ -1148,7 +1148,7 @@
   "@pairingGuideRefresh": {
     "description": "Refresh button for the mDNS discovery list when no hub is found."
   },
-  "a11yItemPinnedState": "已置顶",
+  "a11yItemPinnedState": "已收藏",
   "@a11yItemPinnedState": {
     "description": "Screen-reader state appended to a list row whose item is pinned (PRD §5 accessibility)."
   },
@@ -1597,5 +1597,7 @@
   "onboardingSampleClip": "git push origin HEAD",
   "@onboardingSampleClip": {
     "description": "Sample clipboard content used by the page-1 scene (locale-neutral command line)."
-  }
+  },
+  "filterFavorite": "收藏",
+  "favoriteLocalOnlyTooltip": "仅本机收藏（中枢上没有这条记录）"
 }

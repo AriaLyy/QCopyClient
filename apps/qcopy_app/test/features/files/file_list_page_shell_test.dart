@@ -1806,6 +1806,53 @@ void main() {
     expect(h.tracker.topRouteName, Routes.files);
     expect(_tableRows(tester, names), names);
   });
+  /// AC-T15-5 / E19: the LAST favorite leaving lands on the favorites
+  /// empty state in place — no navigation away, no error.
+  testWidgets(
+    'unfavoriting_the_last_item_shows_the_empty_state',
+    (tester) async {
+      final cache = _cacheStore();
+      final channel = _AcceptingPinChannel();
+      final store = _FakeLocalStore([
+        _text('only', 'the last favorite', serverTs: 5000, pinned: true),
+        _fileItem(
+          hash: 'f9',
+          filename: 'plain.zip',
+          mime: 'application/zip',
+          serverTs: 1000,
+        ),
+      ]);
+      final h = await _pumpTabShell(
+        tester,
+        overrides: [
+          ..._baseOverrides(store: store, cache: cache),
+          fileListPinItemProvider.overrideWithValue(
+            PinItem(channel: channel, localStore: store),
+          ),
+        ],
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
+      const names = ['the last favorite', 'plain.zip'];
+      expect(_tableRows(tester, names), names);
+
+      await tester.tap(find.byKey(const Key('shell_nav_favorites')));
+      await tester.pumpAndSettle();
+      expect(_tableRows(tester, names), ['the last favorite']);
+
+      await _unfavoriteViaPane(tester, 'only');
+
+      expect(channel.sent, hasLength(1));
+      expect(find.byType(QCopyEmptyState), findsOneWidget);
+      expect(find.text(l10n.emptyPinnedTitle), findsOneWidget);
+      expect(h.tracker.topRouteName, Routes.favorites,
+          reason: 'E19: the page stays put');
+      // 文件 keeps its rows.
+      await tester.tap(find.byKey(const Key('shell_nav_files')));
+      await tester.pumpAndSettle();
+      expect(_tableRows(tester, names), names);
+    },
+  );
 
   testWidgets('the sort flyout reorders the rows', (tester) async {
     _desktopViewport(tester);
