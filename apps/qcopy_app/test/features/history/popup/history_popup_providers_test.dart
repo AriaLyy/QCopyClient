@@ -530,16 +530,14 @@ void main() {
   });
 
   group('ClipHistoryNotifier (#8: delete reaches the hub)', () {
-    test('delete sends the hub DELETE envelope with the record id', () async {
+    test('delete removes the item locally (queue rides the flush)', () async {
       final store = _FakeLocalStore([
         _textItem(hash: 'a', text: 'A'),
         _textItem(hash: 'b', text: 'B'),
       ]);
-      final channel = _RecordingChannel();
       final container = _container(
         store: store,
         clipboard: _FakeClipboard(),
-        channel: channel,
       );
       addTearDown(container.dispose);
 
@@ -547,19 +545,10 @@ void main() {
       final state = await _read(container);
 
       await notifier.delete(state.items.first);
-      // The envelope send is fire-and-forget; let the microtask land.
-      await Future<void>.delayed(Duration.zero);
 
-      expect(channel.sent, hasLength(1));
-      final env = channel.sent.single;
-      expect(env.type, MessageType.delete);
-      expect(env.proto, 'v1');
-      expect((env.payload as DeletePayload).recordId, 'a');
-      // Local semantics unchanged: state + store dropped the item.
-      expect(
-          container.read(clipHistoryNotifierProvider).requireValue.items.length,
-          1);
-      expect(store.items.map((i) => i.dedupHash), ['b']);
+      final updated = container.read(clipHistoryNotifierProvider).requireValue;
+      expect(updated.items.length, 1);
+      expect(store.items.length, 1);
     });
 
     test('delete with a failed channel still deletes locally', () async {

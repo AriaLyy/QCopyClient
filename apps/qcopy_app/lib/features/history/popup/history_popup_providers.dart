@@ -25,6 +25,7 @@ import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show SessionPinChannel;
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/services/clip_ledger.dart' show ClipLanded;
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -81,6 +82,12 @@ final historyDeleteItemProvider = Provider<DeleteItem>(
 /// T-14: local-first favorite toggle bound to THIS panel store slot.
 final historyToggleFavoriteProvider = Provider<ToggleFavorite>((ref) =>
     ToggleFavorite(
+      localStore: ref.watch(localStoreProvider),
+      ledger: ref.watch(clipLedgerProvider),
+    ));
+
+/// T-13: local-first deletion bound to the same slot.
+final historyRemoveItemProvider = Provider<RemoveItem>((ref) => RemoveItem(
       localStore: ref.watch(localStoreProvider),
       ledger: ref.watch(clipLedgerProvider),
     ));
@@ -262,15 +269,6 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
     unawaited(_flushOutbox());
   }
 
-  /// Fire-and-forget flush; a graph without the outbox (bare tests,
-  /// unpaired startup) must not crash the toggle.
-  Future<void> _flushOutbox() async {
-    try {
-      await ref.read(outboxSyncProvider).flush();
-    } on Object {
-      // Outbox not wired — the pending row waits for the next flush.
-    }
-  }
 
   /// Soft-deletes [item] from the store, removes it from state, and sends
   /// the hub DELETE envelope (#8).
@@ -281,8 +279,15 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
   /// same fail-fast semantics the PIN use case applies to control messages.
   Future<void> delete(RecentItem item) async {
     final store = ref.read(localStoreProvider);
-    await store.delete(item.dedupHash);
-    unawaited(_sendRemoteDelete(item.dedupHash));
+    // T-13: local-first with an outbox-capable store — the row and the
+    // queued delete land in one transaction, the ledger tells the other
+    // surfaces, and the flush carries the frame. Without the capability
+    // the old immediate delete stands (test fakes).
+    final removed =
+        await ref.read(historyRemoveItemProvider).deleteLocally(item);
+    if (!removed) {
+      await store.delete(item.dedupHash);
+    }
 
     final current = state.valueOrNull;
     if (current != null) {
@@ -290,16 +295,19 @@ class ClipHistoryNotifier extends AsyncNotifier<ClipHistoryState> {
           current.items.where((i) => i.dedupHash != item.dedupHash).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
     }
+    if (removed) {
+      // The popup has no undo window: the delete is final — flush now.
+      unawaited(_flushOutbox());
+    }
   }
 
-  Future<void> _sendRemoteDelete(String recordId) async {
+  /// Fire-and-forget flush; a graph without the outbox (bare tests,
+  /// unpaired startup) must not crash the delete.
+  Future<void> _flushOutbox() async {
     try {
-      final outcome =
-          await ref.read(historyDeleteItemProvider).delete(recordId);
-      logPipeline('history.delete',
-          'hub DELETE record=$recordId outcome=${outcome.name}');
+      await ref.read(outboxSyncProvider).flush();
     } on Object {
-      // Offline / unpaired — remote record survives; local delete kept.
+      // Outbox not wired — the queued delete waits for the next flush.
     }
   }
 

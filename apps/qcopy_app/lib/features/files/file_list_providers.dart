@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/app_startup.dart' show startupAppliedProvider;
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
@@ -132,6 +133,12 @@ final fileListDeleteItemProvider = Provider<DeleteItem>(
 /// (production resolves to the same app store; tests bind their fake here).
 final fileListToggleFavoriteProvider = Provider<ToggleFavorite>((ref) =>
     ToggleFavorite(
+      localStore: ref.watch(fileListLocalStoreProvider),
+      ledger: ref.watch(clipLedgerProvider),
+    ));
+
+/// T-13: local-first deletion bound to the same slot.
+final fileListRemoveItemProvider = Provider<RemoveItem>((ref) => RemoveItem(
       localStore: ref.watch(fileListLocalStoreProvider),
       ledger: ref.watch(clipLedgerProvider),
     ));
@@ -690,15 +697,6 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     unawaited(_flushOutbox());
   }
 
-  /// Fire-and-forget flush; a graph without the outbox (bare tests,
-  /// unpaired startup) must not crash the toggle.
-  Future<void> _flushOutbox() async {
-    try {
-      await ref.read(outboxSyncProvider).flush();
-    } on Object {
-      // Outbox not wired — the pending row waits for the next flush.
-    }
-  }
 
   /// Deletes a file item from store and state, and sends the hub DELETE
   /// envelope (#8).
@@ -709,8 +707,15 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
   /// case applies to control messages.
   Future<void> delete(RecentItem item) async {
     final store = ref.read(fileListLocalStoreProvider);
-    await store.delete(item.dedupHash);
-    unawaited(_sendRemoteDelete(item.dedupHash));
+    // T-13: local-first with an outbox-capable store — the row and the
+    // queued delete land in one transaction, the ledger tells the other
+    // surfaces, and the flush carries the frame. Without the capability
+    // the old immediate delete stands (test fakes).
+    final removed =
+        await ref.read(fileListRemoveItemProvider).deleteLocally(item);
+    if (!removed) {
+      await store.delete(item.dedupHash);
+    }
 
     final current = state.valueOrNull;
     if (current != null) {
@@ -718,16 +723,19 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
           current.items.where((i) => i.dedupHash != item.dedupHash).toList();
       state = AsyncData(current.copyWith(items: newItems, clearError: true));
     }
+    if (removed) {
+      // Files page has no undo window: the delete is final — flush now.
+      unawaited(_flushOutbox());
+    }
   }
 
-  Future<void> _sendRemoteDelete(String recordId) async {
+  /// Fire-and-forget flush; a graph without the outbox (bare tests,
+  /// unpaired startup) must not crash the delete.
+  Future<void> _flushOutbox() async {
     try {
-      final outcome =
-          await ref.read(fileListDeleteItemProvider).delete(recordId);
-      logPipeline('files.delete',
-          'hub DELETE record=$recordId outcome=${outcome.name}');
+      await ref.read(outboxSyncProvider).flush();
     } on Object {
-      // Offline / unpaired — remote record survives; local delete kept.
+      // Outbox not wired — the queued delete waits for the next flush.
     }
   }
 }

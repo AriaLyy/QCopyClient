@@ -12,6 +12,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/app_startup.dart'
     show startupAppliedProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
+import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_app/services/outbox_sync.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
@@ -97,111 +103,138 @@ Future<AssistantState> _read(ProviderContainer container) async {
 Future<void> _pastUndoWindow() =>
     Future<void>.delayed(const Duration(milliseconds: 120));
 
-void main() {
-  group('#8 assistant delete → hub DELETE after the undo window', () {
-    test('sends the DELETE envelope only after the window expires', () async {
-      final store = FakeLocalStore([_item('a'), _item('b')]);
-      final channel = RecordingPinChannel();
-      final container = _container(store: store, channel: channel);
-      addTearDown(container.dispose);
 
+/// Records every frame the outbox sends; reply-less by default.
+class _RecordingControlTransport implements ControlTransport {
+  final List<MessageEnvelope> frames = [];
+  bool online = true;
+
+  @override
+  bool get isOnline => online;
+
+  @override
+  Future<MessageEnvelope?> request(
+    MessageEnvelope envelope, {
+    required Duration timeout,
+  }) async {
+    frames.add(envelope);
+    return null; // no reply: entries stay pending (E2)
+  }
+}
+
+void main() {
+  group('#8/T-13 assistant delete → outbox flush after the undo window', () {
+    late SqfliteLocalStore store;
+    late ClipLedger ledger;
+    late _RecordingControlTransport transport;
+    late ProviderContainer container;
+
+    setUp(() async {
+      sqfliteFfiInit();
+      store = await SqfliteLocalStore.open(
+        dbPath: inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+      );
+      ledger = ClipLedger();
+      transport = _RecordingControlTransport();
+      container = ProviderContainer(overrides: [
+        syncLocalStoreProvider.overrideWithValue(store),
+        assistantUndoWindowProvider.overrideWithValue(
+            const Duration(milliseconds: 40)),
+        removeItemProvider.overrideWithValue(
+            RemoveItem(localStore: store, ledger: ledger)),
+        toggleFavoriteProvider.overrideWithValue(
+            ToggleFavorite(localStore: store, ledger: ledger)),
+        outboxSyncProvider.overrideWithValue(OutboxSync(
+          localStore: store,
+          ledger: ledger,
+          transport: transport,
+          ackTimeout: const Duration(milliseconds: 200),
+        )),
+      ]);
+    });
+
+    tearDown(() async {
+      container.dispose();
+      await ledger.dispose();
+      await store.close();
+    });
+
+    Future<AssistantState> loaded() async {
+    final future = container.read(assistantNotifierProvider.future);
+    return future;
+  }
+
+    test('the queued delete rides the flush only after the window',
+        () async {
+      await store.upsert(_item('a'));
+      await store.upsert(_item('b'));
       final notifier = container.read(assistantNotifierProvider.notifier);
-      final state = await _read(container);
+      final state = await loaded();
 
       await notifier
           .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
 
-      // Inside the window: deleted locally, hub untouched yet.
-      expect(channel.sent, isEmpty, reason: 'the undo window is still open');
-      expect(store.items.map((i) => i.dedupHash), ['b']);
+      // Inside the window: deleted locally and QUEUED, no frame out.
+      expect(transport.frames, isEmpty,
+          reason: 'the undo window is still open');
+      expect(await (store as DeleteOutboxStore).getPendingDeletes(),
+          ['a']);
+      expect((await (store as FavoriteStore).getRecentByKey('b')),
+          isNotNull);
 
       await _pastUndoWindow();
 
-      // Window closed: exactly one DELETE{record_id:"a"} went out.
-      expect(channel.sent, hasLength(1));
-      final env = channel.sent.single;
-      expect(env.type, MessageType.delete);
-      expect(env.proto, 'v1');
-      expect((env.payload as DeletePayload).recordId, 'a');
-      expect(store.items.map((i) => i.dedupHash), ['b'],
+      // Window closed: the flush carried exactly one DELETE{a}.
+      final deletes = transport.frames
+          .where((f) => f.type == MessageType.delete)
+          .map((f) => (f.payload as DeletePayload).recordId)
+          .toList();
+      expect(deletes, ['a']);
+      // The recording transport never replies, so the entry stays pending
+      // (E2: not retried to death) — the FRAME is the proof it went out.
+      expect(await (store as DeleteOutboxStore).getPendingDeletes(),
+          ['a']);
+      expect(await store.hasRecent('a'), isFalse,
           reason: 'the local delete stays');
     });
 
     test('an undone delete never reaches the hub', () async {
-      final store = FakeLocalStore([_item('a')]);
-      final channel = RecordingPinChannel();
-      final container = _container(store: store, channel: channel);
-      addTearDown(container.dispose);
-
+      await store.upsert(_item('a'));
       final notifier = container.read(assistantNotifierProvider.notifier);
-      final state = await _read(container);
+      final state = await loaded();
 
-      await notifier.deleteItem(state.items.single);
+      await notifier
+          .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
       await notifier.undoDelete(); // inside the window
 
       await _pastUndoWindow();
 
-      expect(channel.sent, isEmpty,
-          reason: 'undo cancels the pending remote delete');
-      expect(store.items.single.dedupHash, 'a',
+      expect(transport.frames, isEmpty,
+          reason: 'undo withdraws the queued delete (E23)');
+      expect(await (store as DeleteOutboxStore).getPendingDeletes(),
+          isEmpty);
+      expect(await store.hasRecent('a'), isTrue,
           reason: 'the item is restored locally');
-      expect(
-        container
-            .read(assistantNotifierProvider)
-            .requireValue
-            .items
-            .single
-            .dedupHash,
-        'a',
-      );
     });
 
-    test('an offline channel keeps the local delete, sends nothing', () async {
-      final store = FakeLocalStore([_item('a')]);
-      final channel =
-          RecordingPinChannel(failWith: PushClipException(code: 'OFFLINE'));
-      final container = _container(store: store, channel: channel);
-      addTearDown(container.dispose);
-
-      final notifier = container.read(assistantNotifierProvider.notifier);
-      final state = await _read(container);
-
-      await notifier.deleteItem(state.items.single);
-      await _pastUndoWindow();
-
-      expect(channel.sent, isEmpty, reason: 'fail-fast, nothing queued');
-      expect(store.items, isEmpty, reason: 'the local delete stands');
-      // The failed send must not have thrown into the notifier state.
-      expect(container.read(assistantNotifierProvider).hasValue, isTrue);
-    });
-
-    test('a delete superseded by a newer one goes out at supersede time',
+    test('an offline transport keeps the queue, flush stops silently',
         () async {
-      final store = FakeLocalStore([_item('a'), _item('b')]);
-      final channel = RecordingPinChannel();
-      final container = _container(store: store, channel: channel);
-      addTearDown(container.dispose);
-
+      transport.online = false;
+      await store.upsert(_item('a'));
       final notifier = container.read(assistantNotifierProvider.notifier);
-      final state = await _read(container);
+      final state = await loaded();
 
       await notifier
           .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'a'));
-      // Supersede A's undo window with a newer delete before it expires:
-      // A was NOT undone, so its DELETE must not be lost.
-      await notifier
-          .deleteItem(state.items.firstWhere((i) => i.dedupHash == 'b'));
-      await Future<void>.delayed(Duration.zero);
-
-      expect(
-          channel.sent.map((e) => (e.payload as DeletePayload).recordId), ['a'],
-          reason: 'the superseded delete is final immediately');
-
       await _pastUndoWindow();
 
-      expect(channel.sent.map((e) => (e.payload as DeletePayload).recordId),
-          ['a', 'b'],
-          reason: 'the newest delete still waits out its own window');
+      expect(transport.frames, isEmpty,
+          reason: 'offline: nothing sent, nothing lost');
+      expect(await (store as DeleteOutboxStore).getPendingDeletes(),
+          ['a'],
+          reason: 'E24/E6: the queued delete waits for the next flush');
+      expect(container.read(assistantNotifierProvider).hasValue, isTrue);
     });
   });
 

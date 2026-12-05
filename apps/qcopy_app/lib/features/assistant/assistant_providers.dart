@@ -23,6 +23,7 @@ import 'package:qcopy_app/core/di/app_startup.dart'
     show startupAppliedProvider;
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
@@ -58,9 +59,15 @@ class SessionPinChannel implements PinChannel {
   }
 }
 
+/// T-13: local-first deletion over the app store.
+final removeItemProvider = Provider<RemoveItem>((ref) => RemoveItem(
+      localStore: ref.watch(syncLocalStoreProvider),
+      ledger: ref.watch(clipLedgerProvider),
+    ));
+
 /// Hub DELETE use case (#8): sends `DELETE{record_id}` through the session
-/// seam, so an offline send fails fast (never queued, never silently
-/// retried) exactly like the pre-T-14 PIN did.
+/// seam. Kept for callers outside the favorites flow; the assistant's own
+/// deletes ride the outbox (T-13).
 final deleteItemProvider = Provider<DeleteItem>(
     (ref) => DeleteItem(channel: ref.watch(pinChannelProvider)));
 
@@ -463,29 +470,33 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     }
   }
 
-  // -- Delete / undo (UI design §3) -------------------------------------------
+  // -- Delete / undo (UI design §3, T-13) ---------------------------------------
 
   /// Deletes locally, keeping a stash for [undoDelete] within the window.
   ///
-  /// #8 sequencing: the hub DELETE goes out only when the undo window
-  /// EXPIRES — an undo cancels the timer, so an undone delete never reaches
-  /// the hub. A delete whose window is superseded by a newer one was not
-  /// undone; its DELETE is sent at supersede time so it cannot silently
-  /// resurface from the hub on the next SYNC replay.
+  /// T-13: the row AND its pending-delete enter the outbox in ONE
+  /// transaction ([RemoveItem.deleteLocally]) — a kill between the two
+  /// leaves neither (E24). The hub DELETE no longer goes out directly:
+  /// when the undo window EXPIRES the outbox flush carries the queued key
+  /// (an undo cancels the timer and withdraws the queued delete, E23), so
+  /// an undone delete never reaches the hub.
   Future<void> deleteItem(RecentItem item) async {
     final current = state.valueOrNull;
     if (current == null) return;
-    await ref.read(syncLocalStoreProvider).delete(item.dedupHash);
-    final superseded = _undoStash;
-    _undoTimer?.cancel();
-    if (superseded != null && superseded.dedupHash != item.dedupHash) {
-      unawaited(_sendRemoteDelete(superseded.dedupHash));
+    final queued =
+        await ref.read(removeItemProvider).deleteLocally(item);
+    if (!queued) {
+      // Store without the outbox capability (bare fakes): the old
+      // immediate delete stands — no queue, no undo of the queue.
+      await ref.read(syncLocalStoreProvider).delete(item.dedupHash);
     }
+    _undoTimer?.cancel();
     _undoStash = item;
     _undoTimer = Timer(ref.read(assistantUndoWindowProvider), () {
       _undoStash = null;
-      // Window closed — the local delete is final; now tell the hub.
-      unawaited(_sendRemoteDelete(item.dedupHash));
+      // Window closed — the local delete is final; flush the outbox (the
+      // queued delete rides the same serial channel as favorites, E9).
+      unawaited(_flushOutbox());
     });
     state = AsyncData(current.copyWith(
       items: current.items
@@ -500,26 +511,15 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     if (stashed == null) return;
     _undoTimer?.cancel();
     _undoStash = null;
+    final restored =
+        await ref.read(removeItemProvider).undo(stashed);
+    if (restored) return;
+    // Store without the outbox capability (bare fakes): the plain upsert.
     await ref.read(syncLocalStoreProvider).upsert(stashed);
     final current = state.valueOrNull;
     if (current == null) return;
     state =
         AsyncData(current.copyWith(items: _upsertIn(current.items, stashed)));
-  }
-
-  /// Fire-and-forget hub DELETE (#8): same fail-fast path as the PIN seam —
-  /// offline / unwired degrades to [DeleteOutcome.channelFailed] (the remote
-  /// record survives and will re-materialize on the next SYNC replay), the
-  /// local delete stays. Never throws into the undo-timer callback.
-  Future<void> _sendRemoteDelete(String recordId) async {
-    try {
-      final outcome =
-          await ref.read(deleteItemProvider).delete(recordId);
-      logPipeline('assistant.delete',
-          'hub DELETE record=$recordId outcome=${outcome.name}');
-    } on Object {
-      // Session offline / not paired — same degradation as the PIN seam.
-    }
   }
 
   // -- Send pipeline (A4 / US-T06) ---------------------------------------------

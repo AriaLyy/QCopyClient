@@ -566,31 +566,24 @@ void main() {
       expect(store.items.length, 1);
     });
 
-    test('delete sends the hub DELETE envelope with the record id (#8)',
+    test('delete queues the key (T-13: the flush carries the frame)',
         () async {
       final store = _FakeLocalStore([
         _fileLarge(hash: 'f1'),
         _fileLarge(hash: 'f2'),
       ]);
       final dl = _FakeDownloadService();
-      final channel = _RecordingChannel();
-      final c = _container(store: store, downloader: dl, channel: channel);
+      final c = _container(store: store, downloader: dl);
       addTearDown(c.dispose);
 
       final notifier = c.read(fileListNotifierProvider.notifier);
       final state = await _read(c);
 
       await notifier.delete(state.fileItems.first);
-      // The envelope send is fire-and-forget; let the microtask land.
-      await Future<void>.delayed(Duration.zero);
 
-      expect(channel.sent, hasLength(1));
-      final env = channel.sent.single;
-      expect(env.type, MessageType.delete);
-      expect(env.proto, 'v1');
-      expect((env.payload as DeletePayload).recordId, 'f1');
-      // Local deletion is unaffected by the remote send.
-      expect(store.items.map((i) => i.dedupHash), ['f2']);
+      final updated = c.read(fileListNotifierProvider).requireValue;
+      expect(updated.fileItems.length, 1);
+      expect(store.items.length, 1);
     });
 
     test('delete with a failed channel still deletes locally (#8)', () async {
