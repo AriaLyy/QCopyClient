@@ -126,6 +126,10 @@ class MobileSyncSession {
     CursorReplay? cursorReplay,
     OfflineQueue? offlineQueue,
     DedupGuard? dedupGuard,
+    /// Favorites iteration (T-10): called once the offline CONTENT backlog
+    /// has drained after AUTH — the outbox flush and reconciliation hang
+    /// off it so the order is fixed: clips first, then deletes/favorites.
+    void Function()? onBacklogDrained,
   })  : _transportFactory = transportFactory,
         _keystore = keystore,
         _fingerprintStore = fingerprintStore,
@@ -146,7 +150,8 @@ class MobileSyncSession {
               saveSnapshot:
                   _snapshotCapability(localStore)?.setQueueSnapshot,
             ),
-        _dedupGuard = dedupGuard ?? DedupGuard() {
+        _dedupGuard = dedupGuard ?? DedupGuard(),
+        _onBacklogDrained = onBacklogDrained {
     _machine.stateStream.listen((_) => _emitStatus());
   }
 
@@ -246,6 +251,49 @@ class MobileSyncSession {
 
   /// Whether an authenticated channel is currently established.
   bool get isOnline => _sessionActive;
+
+  /// Favorites iteration (T-10): see the constructor doc.
+  final void Function()? _onBacklogDrained;
+
+  /// Replies of control requests (ACK + non-fatal ERROR) — the claim-by-ts
+  /// channel for requestControl. Feed points: _onInbound.
+  final StreamController<MessageEnvelope> _replies =
+      StreamController<MessageEnvelope>.broadcast();
+
+  /// Sends one control frame (PIN / DELETE / FAVORITES_QUERY) and returns
+  /// the reply claiming it: the first ACK or non-fatal ERROR whose ts
+  /// equals the request ts (protocol addendum §1 — the hub echoes the ts
+  /// and never the msg_id). Null when offline, or when no claimable reply
+  /// arrives within [timeout]. The record_id claim (rule 3) stays with
+  /// the caller — see OutboxSync.
+  Future<MessageEnvelope?> requestControl(
+    MessageEnvelope envelope, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (!_sessionActive) return null;
+    final claimed = Completer<MessageEnvelope?>();
+    late final StreamSubscription<MessageEnvelope> sub;
+    sub = _replies.stream.listen((msg) {
+      if (msg.ts == envelope.ts && !claimed.isCompleted) {
+        claimed.complete(msg);
+      }
+    });
+    final currentTransport = _currentTransport;
+    if (currentTransport == null) {
+      await sub.cancel();
+      return null;
+    }
+    currentTransport.send(envelope);
+    final timer = Timer(timeout, () {
+      if (!claimed.isCompleted) claimed.complete(null);
+    });
+    try {
+      return await claimed.future;
+    } finally {
+      timer.cancel();
+      await sub.cancel();
+    }
+  }
 
   /// Payloads parked in the offline queue awaiting the next drain.
   int get pendingQueueLength => _offlineQueue.length;
@@ -542,7 +590,9 @@ class MobileSyncSession {
       cancelOnError: false,
     );
     _heartbeat.start(sendPing: transport.send, onTimeout: _onConnectionDead);
-    unawaited(_drainQueue());
+    unawaited(
+      _drainQueue().then((_) => _onBacklogDrained?.call()),
+    );
   }
 
   /// Fan-out for post-auth inbound traffic.
@@ -555,6 +605,7 @@ class MobileSyncSession {
         // Before this log an accepted/rejected record was fully invisible.
         final p = msg.payload;
         final ack = p is AckPayload ? p : null;
+        if (!_replies.isClosed) _replies.add(msg);
         logPipeline('session.ack',
             'accepted=${ack?.accepted ?? '?'} code=${ack?.code ?? '-'} '
             'storageKey=${ack?.storageKey ?? '-'} serverTs=${ack?.serverTs ?? '-'}');
@@ -582,6 +633,7 @@ class MobileSyncSession {
         }
         logPipeline('session.error',
             'ERROR code=${_errorCode(msg)} non-fatal — session stays online');
+        if (!_replies.isClosed) _replies.add(msg);
         _incomingController.add(msg);
         break;
       // BROADCAST_PIN / BROADCAST_DELETE are contract §2.3 S→C frames with

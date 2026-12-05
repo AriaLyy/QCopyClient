@@ -79,7 +79,10 @@ Future<void> _until(bool Function() condition) async {
     await Future<void>.delayed(const Duration(milliseconds: 2));
   }
   expect(condition(), isTrue, reason: 'condition never became true');
+
+
 }
+
 
 // ---------------------------------------------------------------------------
 // Fakes (hub side of the wire + kernel persistence seams)
@@ -306,6 +309,7 @@ class FakeLocalStore implements LocalStore {
   FakeLocalStore? localStore,
   Heartbeat? heartbeat,
   ReconnectBackoff? backoff,
+  void Function()? onBacklogDrained,
 }) {
   final hub = behavior ?? (FakeHubBehavior()..standard());
   final session = MobileSyncSession(
@@ -318,6 +322,7 @@ class FakeLocalStore implements LocalStore {
     port: _port,
     heartbeat: heartbeat,
     backoff: backoff,
+    onBacklogDrained: onBacklogDrained,
   );
   return (hub, session);
 }
@@ -848,6 +853,51 @@ void main() {
       expect(session.pendingQueueLength, 0,
           reason: 'quota errors must not poison the retry queue');
 
+      await session.stop();
+    });
+    // AC-T10-6 / E9: the offline CONTENT backlog drains BEFORE the
+    // favorites hook fires — the fixed order clips → deletes/favorites.
+    test('on_authenticated_drains_clips_before_favorites', () async {
+      final order = <String>[];
+      final (hub, session) = _session(
+        backoff: _instantBackoff(),
+        onBacklogDrained: () => order.add('backlog'),
+      );
+      // First visit: the hub swallows the push so it parks, then the
+      // transport dies — the proven re-queue path.
+      hub.onPushClip = (_, __) {};
+
+      await session.start();
+      await _until(() => session.isOnline);
+      final wire = hub.created.single;
+      // Hold the reconnect BEFORE killing the stream: the re-queue and the
+      // reconnect race, and the hook must observe a NON-empty backlog.
+      hub.connectThrows = true;
+      final pending = session.push(_textPush(clientTs: 1));
+      await _pump(3);
+      await wire.dropStream();
+      await expectLater(pending, throwsA(isA<PushClipException>()));
+      await _until(() => session.pendingQueueLength == 1);
+      hub.onPushClip = (t, m) {
+        order.add('clip');
+        t.emit(_env(
+          MessageType.ack,
+          const AckPayload(serverTs: 1700000000123, accepted: true),
+          ts: m.ts,
+        ));
+      };
+      hub.connectThrows = false;
+
+      await _until(() => order.contains('clip'));
+      await _pump(3);
+
+      // The hook fires after EVERY auth (flush is idempotent); the
+      // meaningful order is the LAST of each: the drain completes before
+      // the post-drain hook of that same auth.
+      expect(order, contains('clip'));
+      expect(order, contains('backlog'));
+      expect(order.lastIndexOf('clip'), lessThan(order.lastIndexOf('backlog')),
+          reason: 'E9: 先补传内容，再触发收藏补发');
       await session.stop();
     });
 
