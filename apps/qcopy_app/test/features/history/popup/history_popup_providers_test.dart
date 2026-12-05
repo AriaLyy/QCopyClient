@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
@@ -208,10 +209,12 @@ Future<ClipHistoryState> _read(ProviderContainer container) async {
 
 /// Records flush requests; nothing leaves the device in these tests.
 class _RecordingOutbox extends OutboxSync {
-  _RecordingOutbox() : super(
-    localStore: _NeverStore(),
+  _RecordingOutbox({LocalStore? store}) : super(
+    localStore: store ?? _NeverStore(),
     ledger: ClipLedger(),
     transport: _NeverTransport(),
+    removeItem: RemoveItem(
+        localStore: store ?? _NeverStore(), ledger: ClipLedger()),
   );
 
   int flushes = 0;

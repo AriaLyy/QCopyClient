@@ -20,6 +20,7 @@ import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/services/outbox_sync.dart';
@@ -498,6 +499,7 @@ class _RecordingOutbox extends OutboxSync {
     localStore: store,
     ledger: ClipLedger(),
     transport: _NeverTransport(),
+    removeItem: RemoveItem(localStore: store, ledger: ClipLedger()),
   );
 
   int flushes = 0;

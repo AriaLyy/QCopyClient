@@ -149,6 +149,7 @@ void main() {
           localStore: store,
           ledger: ledger,
           transport: transport,
+          removeItem: RemoveItem(localStore: store, ledger: ledger),
           ackTimeout: const Duration(milliseconds: 200),
         )),
       ]);

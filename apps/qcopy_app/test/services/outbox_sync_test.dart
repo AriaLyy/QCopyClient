@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/services/outbox_sync.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -100,6 +101,7 @@ void main() {
       localStore: store,
       ledger: ledger,
       transport: hub,
+      removeItem: RemoveItem(localStore: store, ledger: ledger),
       ackTimeout: const Duration(milliseconds: 200),
     );
   });

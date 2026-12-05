@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/services/outbox_sync.dart';
@@ -235,10 +236,12 @@ Future<AssistantState> _loaded(ProviderContainer c) =>
 
 /// Records flush requests; nothing leaves the device in these tests.
 class _RecordingOutbox extends OutboxSync {
-  _RecordingOutbox() : super(
-    localStore: _NeverStore(),
+  _RecordingOutbox({LocalStore? store}) : super(
+    localStore: store ?? _NeverStore(),
     ledger: ClipLedger(),
     transport: _NeverTransport(),
+    removeItem: RemoveItem(
+        localStore: store ?? _NeverStore(), ledger: ClipLedger()),
   );
 
   int flushes = 0;

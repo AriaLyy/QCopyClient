@@ -24,6 +24,7 @@ import 'package:photo_view/photo_view.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart'
     show clipboardProvider, filePickerProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/core/router/app.dart' show ShellRouteTracker;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
@@ -194,6 +195,7 @@ class _RecordingOutboxSync extends OutboxSync {
     localStore: store,
     ledger: ClipLedger(),
     transport: _OfflineTransport(),
+    removeItem: RemoveItem(localStore: store, ledger: ClipLedger()),
   );
 
   int flushes = 0;

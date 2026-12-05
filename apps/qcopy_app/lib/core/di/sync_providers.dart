@@ -31,6 +31,7 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/services/app_startup.dart' show restEndpointFor;
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
+import 'package:qcopy_app/features/assistant/assistant_providers.dart' show removeItemProvider;
 import 'package:qcopy_app/services/image_preview_store.dart';
 import 'package:qcopy_app/services/outbox_sync.dart';
 import 'package:qcopy_app/services/sync_session.dart';
@@ -356,6 +357,7 @@ final outboxSyncProvider = Provider<OutboxSync>((ref) => OutboxSync(
       localStore: ref.watch(syncLocalStoreProvider),
       ledger: ref.watch(clipLedgerProvider),
       transport: ref.watch(controlTransportProvider),
+      removeItem: ref.watch(removeItemProvider),
     ));
 
 /// T-9: local-first favorite toggling over the app store.
