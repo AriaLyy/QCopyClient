@@ -28,8 +28,8 @@ const Map<String, String> contractFixtures = <String, String>{
   'ACK_accepted': '{"proto":"v1","type":"ACK","msg_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","ts":1690000000009,"payload":{"server_ts":1690000000009,"storage_key":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","accepted":true}}',
   'ACK_dup': '{"proto":"v1","type":"ACK","msg_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","ts":1690000000010,"payload":{"server_ts":1690000000009,"accepted":false,"code":"DUP_PUSH"}}',
 
-  // --- BROADCAST_CLIP (§2.3: PUSH_CLIP payload + server_ts + record_id) ---
-  'BROADCAST_CLIP': '{"proto":"v1","type":"BROADCAST_CLIP","msg_id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","ts":1690000000011,"payload":{"type":"text","payload":{"text":"broadcast"},"source_device":"dev-02","source_app":"com.qcopy.desktop","client_ts":1690000000011,"server_ts":1690000000012,"record_id":"rec-01"}}',
+  // --- BROADCAST_CLIP (§2.3: PUSH_CLIP payload + server_ts + record_id; `pinned` since the favorites addendum §4.5) ---
+  'BROADCAST_CLIP': '{"proto":"v1","type":"BROADCAST_CLIP","msg_id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","ts":1690000000011,"payload":{"type":"text","payload":{"text":"broadcast"},"source_device":"dev-02","source_app":"com.qcopy.desktop","client_ts":1690000000011,"server_ts":1690000000012,"record_id":"rec-01","pinned":false}}',
 
   // --- SYNC / SYNC_BATCH (§2.3) ---
   'SYNC': '{"proto":"v1","type":"SYNC","msg_id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","ts":1690000000012,"payload":{"last_cursor":1690000000000,"limit":100}}',

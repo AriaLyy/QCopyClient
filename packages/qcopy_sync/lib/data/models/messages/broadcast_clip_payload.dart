@@ -20,6 +20,7 @@ class BroadcastClipPayload extends MessagePayload {
     required this.serverTs,
     required this.recordId,
     this.dedupHash,
+    this.pinned = false,
   });
 
   final ClipType type;
@@ -44,6 +45,10 @@ class BroadcastClipPayload extends MessagePayload {
 
   @JsonKey(name: 'record_id')
   final String recordId;
+
+  /// Whether the hub has this clip favorited (protocol addendum §4.5). A clip
+  /// that arrives already pinned must land pinned.
+  final bool pinned;
 
   factory BroadcastClipPayload.fromJson(Map<String, dynamic> json) =>
       _$BroadcastClipPayloadFromJson(json);

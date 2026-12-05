@@ -18,21 +18,29 @@
 //    `expires_at`, `type` in Rust snake_case (incl. `web_url`), and NO
 //    `source_app`. `BroadcastClipPayload` requires `record_id`, `source_app` and
 //    an object `payload`, so a raw record would throw on every live push.
-//  * ACK **inbound** — `bridge.rs:267,271` answer PIN/DELETE with `{accepted}`
-//    only (no `server_ts`, which `AckPayload` requires), and `bridge.rs:207`
-//    serialises a push rejection as Rust's `{:?}` of the single `RejectCode`
-//    variant — the literal `"QuotaExceeded"` (`service/src/sync.rs:79-82`) —
-//    while contract §5.2 says `QUOTA_EXCEEDED`.
+//  * ACK **inbound** — `bridge.rs:267,271` answered PIN/DELETE with `{accepted}`
+//    only before the favorites addendum (no `server_ts`, which `AckPayload`
+//    requires); the addendum adds an echoed `record_id` and an optional
+//    `reason`, which pass through untouched. `bridge.rs:207` serialises a push
+//    rejection as Rust's `{:?}` of the single `RejectCode` variant — the
+//    literal `"QuotaExceeded"` (`service/src/sync.rs:79-82`) — while contract
+//    §5.2 says `QUOTA_EXCEEDED`.
 //
 // Adapting here (rather than in the models) keeps `PushClipUseCase`,
 // `CursorReplay`, `Heartbeat` and `OfflineQueue` — which speak the contract —
 // working unchanged against the gateway. Everything else is passed through
 // byte-stable in contract field order.
 //
-// Two deliberate, documented losses:
-//   * `pinned` / `expires_at` on a live BROADCAST_CLIP have no slot in the
-//     contract payload model and are dropped; the same fields DO survive on the
-//     SYNC_BATCH path, whose records stay opaque maps.
+// Deliberate, documented behaviours:
+//   * `expires_at` on a live BROADCAST_CLIP has no slot in the contract
+//     payload model and is dropped; the same field DOES survive on the
+//     SYNC_BATCH path, whose records stay opaque maps. `pinned` and
+//     `dedup_hash` are kept (protocol addendum "favorites" §4.5): a clip that
+//     arrives already pinned must land pinned, and the received key is what a
+//     later PIN sends back.
+//   * outbound `dedup_hash` is forwarded verbatim (addendum §2 / §4.1): it is
+//     the sender's content key and the hub resolves PIN / DELETE by it. A push
+//     without one leaves the hub computing its own key, as before.
 //   * `web_url` has no `ClipType` value (contract §2.4 ships four variants), so
 //     it degrades to `text` — mirroring the hub's own lossy `parse_clip_type`
 //     direction (`bridge.rs:359-367`).
@@ -57,6 +65,9 @@ const String lanKeyClientTs = 'client_ts';
 const String lanKeyFilename = 'filename';
 const String lanKeySize = 'size';
 const String lanKeyStorageKey = 'storage_key';
+
+/// Sender's content key (protocol addendum "favorites" §2).
+const String lanKeyDedupHash = 'dedup_hash';
 
 /// [MessageCodec] that reads and writes the gateway dialect.
 ///
@@ -103,9 +114,10 @@ class LanWireCodec extends MessageCodec {
 /// Only the keys the hub actually reads are emitted, plus `filename` / `size` /
 /// `storage_key`, which the hub ignores today (`bridge.rs:182-191`) but the
 /// mini program already sends — sending them is harmless and forward-compatible.
-/// `source_device`, `source_app` and `dedup_hash` are dropped on purpose: the
-/// hub stamps `source_device` from the authenticated session and recomputes
-/// `dedup_hash` itself (`sync.rs:257`).
+/// `source_device` and `source_app` are dropped on purpose: the hub stamps
+/// `source_device` from the authenticated session. `dedup_hash` is the
+/// sender's content key and is forwarded verbatim (protocol addendum §4.1);
+/// only a push that carries none lets the hub compute its own (`sync.rs:257`).
 Map<String, dynamic> flattenPushClipPayload(Map<String, dynamic> payload) {
   final out = <String, dynamic>{};
   final type = payload['type'];
@@ -113,6 +125,8 @@ Map<String, dynamic> flattenPushClipPayload(Map<String, dynamic> payload) {
   if (payload.containsKey(lanKeyClientTs)) {
     out[lanKeyClientTs] = payload[lanKeyClientTs];
   }
+  final dedupHash = payload[lanKeyDedupHash];
+  if (dedupHash is String) out[lanKeyDedupHash] = dedupHash;
 
   final body = payload[lanKeyPayload];
   if (body is Map<String, dynamic>) {
@@ -199,7 +213,11 @@ Map<String, dynamic>? _broadcastFromRecord(Map<String, dynamic> payload) {
     'client_ts': payload['client_ts'] as int? ?? 0,
     'server_ts': payload['server_ts'] as int? ?? 0,
     'record_id': id,
-    if (payload['dedup_hash'] is String) 'dedup_hash': payload['dedup_hash'],
+    if (payload[lanKeyDedupHash] is String)
+      lanKeyDedupHash: payload[lanKeyDedupHash],
+    // The hub's favorite state rides along so the clip lands already pinned
+    // when it is (protocol addendum §4.5).
+    'pinned': payload['pinned'] == true,
   };
 }
 
@@ -223,9 +241,11 @@ String _clipTypeWire(Object? wire) {
 Map<String, dynamic> _normalizeAck(Map<String, dynamic> payload) {
   final out = <String, dynamic>{...payload};
 
-  // PIN / DELETE ACKs carry no server_ts (bridge.rs:267,271). AckPayload
-  // requires one; 0 means "this ack is not a clock authority" — consumers must
-  // not advance a cursor from it. PUSH ACKs always carry the real server_ts.
+  // PIN / DELETE ACKs carried no server_ts before the favorites addendum
+  // (bridge.rs:267,271). AckPayload requires one; 0 means "this ack is not a
+  // clock authority" — consumers must not advance a cursor from it. PUSH ACKs
+  // always carry the real server_ts. The echoed `record_id` and `reason` of
+  // the addendum need no normalisation.
   out.putIfAbsent('server_ts', () => 0);
 
   final code = out['code'];

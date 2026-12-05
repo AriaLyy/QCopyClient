@@ -38,18 +38,23 @@ class DeletePayload extends MessagePayload {
 
 /// BROADCAST_PIN / BROADCAST_DELETE payload (S → C). Contract §2.3.
 ///
-/// Both broadcasts share the same shape `{record_id, server_ts, by_device}`,
-/// so a single class is reused.
+/// Both broadcasts share the shape `{record_id, server_ts, by_device}`, so a
+/// single class is reused; only BROADCAST_PIN adds `pinned`.
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class BroadcastChangePayload extends MessagePayload {
   const BroadcastChangePayload({
     required this.recordId,
     required this.serverTs,
     required this.byDevice,
+    this.pinned,
   });
 
   @JsonKey(name: 'record_id')
   final String recordId;
+
+  /// New favorite state. Carried by BROADCAST_PIN only; absent on
+  /// BROADCAST_DELETE and on frames from before the protocol addendum.
+  final bool? pinned;
 
   @JsonKey(name: 'server_ts')
   final int serverTs;

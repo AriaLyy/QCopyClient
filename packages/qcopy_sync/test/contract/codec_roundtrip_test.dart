@@ -35,4 +35,66 @@ void main() {
       });
     }
   });
+
+  // Protocol addendum "favorites" (2026-12): fields the hub started to emit.
+  // A PIN / DELETE is answered with the echoed content key (PRD AS-10), and a
+  // pin change is broadcast with its new value.
+  group('favorites addendum', () {
+    const key =
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+    test('ack_payload_parses_record_id_and_reason', () {
+      const raw =
+          '{"proto":"v1","type":"ACK","msg_id":"66666666-7777-4888-8999-aaaaaaaaaaaa","ts":1690000000016,'
+          '"payload":{"server_ts":0,"record_id":"$key","accepted":false,"code":"NOT_FOUND","reason":"no live record"}}';
+
+      final ack = codec.decode(raw).payload as AckPayload;
+      expect(ack.accepted, isFalse);
+      expect(ack.code, 'NOT_FOUND');
+      expect(ack.recordId, key);
+      expect(ack.reason, 'no live record');
+      expect(codec.encode(codec.decode(raw)), raw);
+    });
+
+    test('ack without record_id / reason decodes them as null', () {
+      final ack = codec.decode(contractFixtures['ACK_dup']!).payload as AckPayload;
+      expect(ack.recordId, isNull);
+      expect(ack.reason, isNull);
+    });
+
+    test('broadcast_delete_roundtrip', () {
+      const raw =
+          '{"proto":"v1","type":"BROADCAST_DELETE","msg_id":"55555555-6666-4777-8888-999999999999","ts":1690000000019,'
+          '"payload":{"record_id":"$key","server_ts":1690000000019,"by_device":"dev-03"}}';
+
+      final env = codec.decode(raw);
+      expect(env.type, MessageType.broadcastDelete);
+      final change = env.payload as BroadcastChangePayload;
+      expect(change.recordId, key);
+      expect(change.serverTs, 1690000000019);
+      expect(change.byDevice, 'dev-03');
+      expect(change.pinned, isNull);
+      expect(codec.encode(env), raw);
+    });
+
+    test('broadcast_pin_keeps_pinned', () {
+      // Unpinning is broadcast too, so `false` must survive as well as `true`.
+      for (final pinned in const [true, false]) {
+        final raw =
+            '{"proto":"v1","type":"BROADCAST_PIN","msg_id":"44444444-5555-4666-8777-888888888888","ts":1690000000018,'
+            '"payload":{"record_id":"$key","pinned":$pinned,"server_ts":1690000000018,"by_device":"dev-03"}}';
+
+        final change = codec.decode(raw).payload as BroadcastChangePayload;
+        expect(change.pinned, pinned);
+        expect(change.recordId, key);
+        expect(codec.encode(codec.decode(raw)), raw);
+      }
+
+      // A frame from before the addendum carries no `pinned` at all.
+      final legacy =
+          codec.decode(contractFixtures['BROADCAST_PIN']!).payload
+              as BroadcastChangePayload;
+      expect(legacy.pinned, isNull);
+    });
+  });
 }

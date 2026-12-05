@@ -23,6 +23,10 @@ import 'dart:convert';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:test/test.dart';
 
+/// A well-formed content key (protocol addendum §2: 64 lower-case hex chars).
+const String kContentKey =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
 void main() {
   const codec = LanWireCodec();
 
@@ -107,21 +111,44 @@ void main() {
       expect(wire['size'], 999999);
     });
 
-    test('hub-owned / unused envelope fields are not duplicated into payload',
-        () {
-      // bridge.rs:182-186 stamps source_device from the AUTHENTICATED session;
-      // dedup_hash is recomputed by the hub (sync.rs:257).
+    test('hub-owned envelope fields are not duplicated into payload', () {
+      // bridge.rs:182-186 stamps source_device from the AUTHENTICATED session.
       final wire = wireOf(const PushClipPayload(
         type: ClipType.text,
         body: ClipBody(text: 'x'),
         sourceDevice: 'dev-1',
         sourceApp: 'terminal',
         clientTs: 1,
-        dedupHash: 'abc',
       ));
       expect(wire.containsKey('source_device'), isFalse);
       expect(wire.containsKey('source_app'), isFalse);
+    });
+
+    // Protocol addendum "favorites" §2 / §4.1: dedup_hash is the sender's
+    // content key and the hub resolves PIN / DELETE by it. Dropping it here is
+    // what kept favorites from ever matching a hub record.
+    test('push_clip_forwards_dedup_hash', () {
+      final wire = wireOf(const PushClipPayload(
+        type: ClipType.text,
+        body: ClipBody(text: 'x'),
+        sourceDevice: 'dev-1',
+        sourceApp: 'terminal',
+        clientTs: 1,
+        dedupHash: kContentKey,
+      ));
+      expect(wire['dedup_hash'], kContentKey);
+    });
+
+    test('push_clip_without_dedup_hash_still_encodes', () {
+      final wire = wireOf(const PushClipPayload(
+        type: ClipType.text,
+        body: ClipBody(text: 'x'),
+        sourceDevice: 'dev-1',
+        sourceApp: 'terminal',
+        clientTs: 1,
+      ));
       expect(wire.containsKey('dedup_hash'), isFalse);
+      expect(wire.keys, unorderedEquals({'type', 'payload', 'client_ts'}));
     });
 
     test('envelope keeps contract field order and its own ts', () {
@@ -169,7 +196,8 @@ void main() {
       String type = 'text',
       String? payload = 'from desktop',
       String? blobStorageKey,
-      bool pinned = false,
+      bool? pinned = false,
+      String? dedupHash = 'dh-1',
       String? filename,
       String? mime,
       int? size,
@@ -190,8 +218,8 @@ void main() {
             if (filename != null) 'filename': filename,
             if (mime != null) 'mime': mime,
             if (size != null) 'size': size,
-            'dedup_hash': 'dh-1',
-            'pinned': pinned,
+            if (dedupHash != null) 'dedup_hash': dedupHash,
+            if (pinned != null) 'pinned': pinned,
             'expires_at': 1700086400500,
           },
         };
@@ -308,6 +336,53 @@ void main() {
       expect(clip.recordId, 'r');
       expect(clip.sourceApp, 'terminal');
       expect(clip.body.text, 'contract');
+    });
+
+    // The receiver's local key is the hub's key, so a later PIN must be able
+    // to send back exactly what arrived (addendum §4.5).
+    test('broadcast_clip_keeps_dedup_hash', () {
+      final fromRecord = codec
+          .decode(jsonEncode(hubRecord(dedupHash: kContentKey)))
+          .payload as BroadcastClipPayload;
+      expect(fromRecord.dedupHash, kContentKey);
+
+      final fromContract = codec.decode(jsonEncode({
+        'proto': 'v1',
+        'type': 'BROADCAST_CLIP',
+        'msg_id': 'srv-2',
+        'ts': 1,
+        'payload': {
+          'type': 'text',
+          'payload': {'text': 'contract'},
+          'source_device': 'd',
+          'source_app': 'terminal',
+          'client_ts': 2,
+          'server_ts': 3,
+          'record_id': 'r',
+          'dedup_hash': kContentKey,
+        },
+      })).payload as BroadcastClipPayload;
+      expect(fromContract.dedupHash, kContentKey);
+    });
+
+    // A clip that lands already pinned on the hub must land pinned here too
+    // (addendum §4.5, E16) — the field used to be dropped for having no slot.
+    test('broadcast_clip_keeps_pinned', () {
+      final pinned = codec
+          .decode(jsonEncode(hubRecord(pinned: true)))
+          .payload as BroadcastClipPayload;
+      expect(pinned.pinned, isTrue);
+
+      final unpinned = codec
+          .decode(jsonEncode(hubRecord()))
+          .payload as BroadcastClipPayload;
+      expect(unpinned.pinned, isFalse);
+
+      // A record without the field at all still decodes, as unpinned.
+      final absent = codec
+          .decode(jsonEncode(hubRecord(pinned: null)))
+          .payload as BroadcastClipPayload;
+      expect(absent.pinned, isFalse);
     });
   });
 
