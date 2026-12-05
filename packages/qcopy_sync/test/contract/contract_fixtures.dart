@@ -51,4 +51,9 @@ const Map<String, String> contractFixtures = <String, String>{
   'KICKED': '{"proto":"v1","type":"KICKED","msg_id":"88888888-9999-4aaa-8bbb-cccccccccccc","ts":1690000000022,"payload":{"reason":"revoked"}}',
   'ERROR': '{"proto":"v1","type":"ERROR","msg_id":"99999999-aaaa-4bbb-8ccc-dddddddddddd","ts":1690000000023,"payload":{"code":"CURSOR_OUT_OF_TTL","reason":"cursor too old","fatal":false}}',
   'ERROR_fatal': '{"proto":"v1","type":"ERROR","msg_id":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee","ts":1690000000024,"payload":{"code":"MSG_TOO_LARGE","reason":"frame too large","fatal":true}}',
+
+  // --- FAVORITES_QUERY / FAVORITES_SNAPSHOT (protocol addendum "favorites" §4.7 / §4.8) ---
+  // The snapshot answers the query, so it echoes the query's ts (addendum §1).
+  'FAVORITES_QUERY': '{"proto":"v1","type":"FAVORITES_QUERY","msg_id":"bbbbbbbb-7777-4888-8999-bbbbbbbbbbbb","ts":1690000000025,"payload":{"keys":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],"deleted_since":1690000000019}}',
+  'FAVORITES_SNAPSHOT': '{"proto":"v1","type":"FAVORITES_SNAPSHOT","msg_id":"cccccccc-8888-4999-8aaa-cccccccccccc","ts":1690000000025,"payload":{"pinned":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],"missing":["fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"],"deleted":[{"record_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","deleted_at":1690000000019}],"deleted_cursor":1690000000019}}',
 };

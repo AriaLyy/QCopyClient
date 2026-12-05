@@ -100,6 +100,15 @@ MessagePayload _payloadFor(MessageType t) {
       return KickedPayload(reason: 'revoked');
     case MessageType.error:
       return ErrorPayload(code: 'CURSOR_OUT_OF_TTL', reason: 'cursor too old', fatal: false);
+    case MessageType.favoritesQuery:
+      return const FavoritesQueryPayload(keys: ['a'], deletedSince: 1690000000019);
+    case MessageType.favoritesSnapshot:
+      return const FavoritesSnapshotPayload(
+        pinned: ['a'],
+        missing: ['b'],
+        deleted: [DeletedKeyPayload(recordId: 'b', deletedAt: 1690000000019)],
+        deletedCursor: 1690000000019,
+      );
   }
 }
 
@@ -110,9 +119,11 @@ void main() {
     codec = JsonMessageCodec();
   });
 
-  group('AC-T02-1 MessageType roundtrip (all 20)', () {
-    test('MessageType has exactly 20 values', () {
-      expect(MessageType.values, hasLength(20));
+  // 20 of the base contract + FAVORITES_QUERY / FAVORITES_SNAPSHOT of the
+  // favorites addendum (§4.7 / §4.8).
+  group('AC-T02-1 MessageType roundtrip (all 22)', () {
+    test('MessageType has exactly 22 values', () {
+      expect(MessageType.values, hasLength(22));
     });
 
     for (final t in MessageType.values) {
@@ -162,6 +173,8 @@ void main() {
         'PONG',
         'KICKED',
         'ERROR',
+        'FAVORITES_QUERY',
+        'FAVORITES_SNAPSHOT',
       ];
       expect(MessageType.values.map((e) => e.wireName).toList(), expected);
     });

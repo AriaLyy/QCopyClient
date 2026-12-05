@@ -8,6 +8,7 @@ export 'data/models/messages/broadcast_clip_payload.dart';
 export 'data/models/messages/clip_body.dart';
 export 'data/models/messages/control_payloads.dart';
 export 'data/models/messages/error_payload.dart';
+export 'data/models/messages/favorites_payloads.dart';
 export 'data/models/messages/file_payloads.dart';
 export 'data/models/messages/message_envelope.dart';
 export 'data/models/messages/message_payload.dart';

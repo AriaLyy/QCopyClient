@@ -3,6 +3,7 @@ import 'auth_payloads.dart';
 import 'broadcast_clip_payload.dart';
 import 'control_payloads.dart';
 import 'error_payload.dart';
+import 'favorites_payloads.dart';
 import 'file_payloads.dart';
 import 'message_payload.dart';
 import 'message_type.dart';
@@ -116,6 +117,10 @@ class MessageEnvelope {
         return KickedPayload.fromJson(json);
       case MessageType.error:
         return ErrorPayload.fromJson(json);
+      case MessageType.favoritesQuery:
+        return FavoritesQueryPayload.fromJson(json);
+      case MessageType.favoritesSnapshot:
+        return FavoritesSnapshotPayload.fromJson(json);
     }
   }
 }

@@ -1,4 +1,5 @@
-/// All 20 WebSocket message types defined by contract §2.3.
+/// All 22 WebSocket message types: the 20 of contract §2.3 plus
+/// FAVORITES_QUERY / FAVORITES_SNAPSHOT of the favorites addendum (§4.7/§4.8).
 ///
 /// Each value exposes its contract wire name (uppercase) so the codec can
 /// emit/parse the exact strings the Rust hub and Vue dashboard exchange.
@@ -22,7 +23,9 @@ enum MessageType {
   ping,
   pong,
   kicked,
-  error;
+  error,
+  favoritesQuery,
+  favoritesSnapshot;
 
   /// Contract §2.3 wire name (uppercase, stable across stacks).
   String get wireName {
@@ -67,6 +70,10 @@ enum MessageType {
         return 'KICKED';
       case MessageType.error:
         return 'ERROR';
+      case MessageType.favoritesQuery:
+        return 'FAVORITES_QUERY';
+      case MessageType.favoritesSnapshot:
+        return 'FAVORITES_SNAPSHOT';
     }
   }
 

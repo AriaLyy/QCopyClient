@@ -17,12 +17,12 @@ void main() {
   });
 
   group('AC-T02-4 cross-stack fixture decode -> encode byte-identical', () {
-    test('fixture suite covers all 20 MessageType', () {
+    test('fixture suite covers all 22 MessageType', () {
       final seen = <MessageType>{};
       for (final raw in contractFixtures.values) {
         seen.add(codec.decode(raw).type);
       }
-      expect(seen, hasLength(20));
+      expect(seen, hasLength(22));
       expect(seen, containsAll(MessageType.values));
     });
 
@@ -95,6 +95,39 @@ void main() {
           codec.decode(contractFixtures['BROADCAST_PIN']!).payload
               as BroadcastChangePayload;
       expect(legacy.pinned, isNull);
+    });
+
+    // Reconciliation frames (addendum §4.7 / §4.8), AC-T7-1.
+    test('favorites_query_roundtrip', () {
+      final raw = contractFixtures['FAVORITES_QUERY']!;
+      final env = codec.decode(raw);
+      expect(env.type, MessageType.favoritesQuery);
+      final query = env.payload as FavoritesQueryPayload;
+      expect(query.keys, hasLength(1));
+      expect(query.deletedSince, 1690000000019);
+      expect(codec.encode(env), raw);
+
+      // A first reconciliation has no delete cursor yet: the key is absent.
+      final first = codec.decode(
+        '{"proto":"v1","type":"FAVORITES_QUERY","msg_id":"bbbbbbbb-7777-4888-8999-bbbbbbbbbbbb",'
+        '"ts":1690000000025,"payload":{"keys":[]}}',
+      ).payload as FavoritesQueryPayload;
+      expect(first.keys, isEmpty);
+      expect(first.deletedSince, isNull);
+    });
+
+    test('favorites_snapshot_roundtrip', () {
+      final raw = contractFixtures['FAVORITES_SNAPSHOT']!;
+      final env = codec.decode(raw);
+      expect(env.type, MessageType.favoritesSnapshot);
+      final snapshot = env.payload as FavoritesSnapshotPayload;
+      expect(snapshot.pinned, hasLength(1));
+      expect(snapshot.missing, hasLength(1));
+      expect(snapshot.deleted.single.recordId,
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+      expect(snapshot.deleted.single.deletedAt, 1690000000019);
+      expect(snapshot.deletedCursor, 1690000000019);
+      expect(codec.encode(env), raw);
     });
   });
 }
