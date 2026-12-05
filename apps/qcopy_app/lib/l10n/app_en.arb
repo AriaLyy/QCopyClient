@@ -2342,5 +2342,9 @@
   },
   "@favoriteLocalOnlyTooltip": {
     "description": "Tooltip + Semantics for the hollow-dot badge: the favorite exists on this device only, the hub has no such record (NOT_FOUND)."
+  },
+  "favoriteCapHint": "At the favorite limit — the rest stays stored",
+  "@favoriteCapHint": {
+    "description": "Shown next to the favorites section header when the favorite load limit is reached (P2-1)."
   }
 }

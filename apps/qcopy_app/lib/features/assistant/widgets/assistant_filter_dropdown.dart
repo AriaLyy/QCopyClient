@@ -51,6 +51,8 @@ class AssistantFilterDropdown extends StatelessWidget {
         QCopyFilterOption(
             value: AssistantFilter.image, label: l10n.filterImage),
         QCopyFilterOption(value: AssistantFilter.file, label: l10n.filterFile),
+        QCopyFilterOption(
+            value: AssistantFilter.favorite, label: l10n.filterFavorite),
       ],
     );
   }

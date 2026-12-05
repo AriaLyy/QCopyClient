@@ -1599,5 +1599,6 @@
     "description": "Sample clipboard content used by the page-1 scene (locale-neutral command line)."
   },
   "filterFavorite": "收藏",
-  "favoriteLocalOnlyTooltip": "仅本机收藏（中枢上没有这条记录）"
+  "favoriteLocalOnlyTooltip": "仅本机收藏（中枢上没有这条记录）",
+  "favoriteCapHint": "已到收藏上限——其余仍保留在本地库"
 }

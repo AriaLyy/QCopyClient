@@ -67,7 +67,7 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 // viewer and the open flow need)
 // ---------------------------------------------------------------------------
 
-class _FakeLocalStore implements LocalStore {
+class _FakeLocalStore implements LocalStore, FavoriteStore {
   _FakeLocalStore(this._items);
 
   final List<RecentItem> _items;
@@ -98,7 +98,45 @@ class _FakeLocalStore implements LocalStore {
   }
 
   @override
-  Future<void> close() async {}
+  Future<void> close() async {}
+  @override
+  Future<List<RecentItem>> getPendingFavorites() async =>
+      [..._items]..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+
+  @override
+  Future<List<String>> getPinnedKeys() async =>
+      _items.where((i) => i.pinned).map((i) => i.dedupHash).toList();
+
+  @override
+  Future<RecentItem?> getRecentByKey(String dedupHash) async {
+    for (final i in _items) {
+      if (i.dedupHash == dedupHash) return i;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<RecentItem>> getRecentByKeys(Iterable<String> keys) async =>
+      _items.where((i) => keys.contains(i.dedupHash)).toList();
+
+  @override
+  Future<void> setPinSync(String dedupHash, PinSync state) async {}
+
+  @override
+  Future<List<RecentItem>> getRecentWithFavorites({
+    required int unpinnedLimit,
+    int favoriteLimit = kFavoriteLoadLimit,
+  }) async {
+    final sorted = [..._items]
+      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    final favorites2 =
+        sorted.where((i) => i.pinned).take(favoriteLimit).toList();
+    final unpinned = sorted
+        .where((i) => !i.pinned)
+        .take(unpinnedLimit)
+        .toList();
+    return [...favorites2, ...unpinned];
+  }
 }
 
 class _RecordingPicker implements FilePickerService {
@@ -1878,6 +1916,38 @@ void main() {
       await tester.tap(find.byKey(const Key('shell_nav_files')));
       await tester.pumpAndSettle();
       expect(_tableRows(tester, names), names);
+    },
+  );
+  /// P2-1: at the favorite load limit the header shows the cap hint.
+  testWidgets(
+    'favorite_cap_hint_shows_at_the_limit',
+    (tester) async {
+      final cache = _cacheStore();
+      final store = _FakeLocalStore([
+        for (var i = 0; i < kFavoriteLoadLimit; i++)
+          _fileItem(
+            hash: 'fav$i',
+            filename: 'fav-$i.pdf',
+            mime: 'application/pdf',
+            serverTs: 10000 + i,
+            pinned: true,
+          ),
+      ]);
+      final h = await _pumpTabShell(
+        tester,
+        overrides: [
+          ..._baseOverrides(store: store, cache: cache),
+        ],
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
+
+      await tester.tap(find.byKey(const Key('shell_nav_favorites')));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip(l10n.favoriteCapHint), findsOneWidget,
+          reason: 'P2-1: 收藏达到上限时，分组头旁出现提示');
+      expect(h.tracker.topRouteName, Routes.favorites);
     },
   );
 

@@ -28,6 +28,9 @@ enum AssistantFilter {
 
   /// File clips (inline small + uploaded large).
   file,
+
+  /// Favorited items only (favorites iteration, T-16).
+  favorite,
 }
 
 /// Lifecycle of one "sending" section entry (A4 发送中分区).
@@ -170,6 +173,8 @@ class AssistantState {
         AssistantFilter.file =>
           item.type == ClipItemType.fileSmall ||
               item.type == ClipItemType.fileLarge,
+
+        AssistantFilter.favorite => item.pinned,
       };
     });
   }

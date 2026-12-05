@@ -816,6 +816,31 @@ class _FileListPageState extends ConsumerState<FileListPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // P2-1: at the favorite load limit the visible list is a
+                  // window — the rest stays stored; tell the user.
+                  if (widget.category == FileCategoryNav.favorite &&
+                      items.length >= kFavoriteLoadLimit)
+                    Tooltip(
+                      message: AppLocalizations.of(context)!.favoriteCapHint,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: QCopySpacing.space2),
+                          const Icon(
+                            Icons.info_outline,
+                            size: 14,
+                          ),
+                          const SizedBox(width: QCopySpacing.space1),
+                          Expanded(
+                            child: Text(
+                              AppLocalizations.of(context)!.favoriteCapHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   Expanded(child: content),
                   FileStatusBar(
                     total: items.length,
@@ -1238,6 +1263,14 @@ class _FileListPageState extends ConsumerState<FileListPage>
               if (index == 0 && pinned.isNotEmpty) {
                 return QCopySectionHeader(
                   label: l10n.fileListPinnedSection(pinned.length),
+                  // P2-1: at the load limit the visible list is a window —
+                  // the rest stays stored; tell the user.
+                  trailing: pinned.length >= kFavoriteLoadLimit
+                      ? Tooltip(
+                          message: l10n.favoriteCapHint,
+                          child: const Icon(Icons.info_outline, size: 14),
+                        )
+                      : null,
                 );
               }
               // Pinned items.
