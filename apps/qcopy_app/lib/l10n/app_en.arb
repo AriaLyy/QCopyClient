@@ -1220,7 +1220,7 @@
   },
   "settingsShortcutSection": "Shortcuts",
   "@settingsShortcutSection": {
-    "description": "Settings group holding the global shortcut row (desktop only)."
+    "description": "Settings group holding the shortcut rows (desktop only): the global history-strip hotkey and the in-app search shortcut."
   },
   "settingsPopupHotkey": "Show the history strip",
   "@settingsPopupHotkey": {
@@ -1229,6 +1229,18 @@
   "settingsPopupHotkeyHint": "Global — works from any application",
   "@settingsPopupHotkeyHint": {
     "description": "Row hint under the popup hotkey."
+  },
+  "settingsSearchHotkey": "Search clips",
+  "@settingsSearchHotkey": {
+    "description": "Row title: the in-app shortcut that opens the clip search panel."
+  },
+  "settingsSearchHotkeyHint": "In-app — works only while this app is focused",
+  "@settingsSearchHotkeyHint": {
+    "description": "Row hint under the search shortcut."
+  },
+  "settingsHotkeyReserved": "This combination is taken by the other shortcut — pick a different one",
+  "@settingsHotkeyReserved": {
+    "description": "Recorder hint when the combo belongs to the other shortcut row."
   },
   "settingsHotkeyRecordTitle": "Change shortcut",
   "@settingsHotkeyRecordTitle": {

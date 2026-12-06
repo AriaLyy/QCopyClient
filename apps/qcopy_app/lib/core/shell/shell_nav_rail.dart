@@ -2,17 +2,19 @@
 ///
 /// Top-to-bottom: brand row (logo + QCopy + connection dot) → top search
 /// field (opens the same SmartDialog search panel as the assistant AppBar,
-/// with a `Ctrl K` badge) → chat / files / 已收藏 tabs (with the 3px leading
-/// selection bar; the files tab carries the four file-category sub-items on
-/// the files route, expanded bands) → the pairing card → pinned-bottom
-/// settings tab + sync status line.
-///
+/// with a configurable search-shortcut badge (default `Ctrl K`) → chat /
+/// files / 已收藏 tabs (with the 3px leading selection bar; the files tab
+/// carries the four file-category sub-items on the files route, expanded
+/// bands) → the pairing card → pinned-bottom settings tab + sync status line.///
 /// Tab switching is a ROUTE operation: `pushNamedAndRemoveUntil(target,
 /// (r) => r.isFirst)` — pop back to the startup gate, then push the
 /// destination (flat route stack, arch §2). The selected tab is derived from
 /// the live route stack via [ShellRouteTracker]'s `topRouteName` — no shadow
 /// state, so pairing / revoked / history surfaces automatically clear the
-/// selection.
+/// selection. Tapping the tab that is ALREADY on top is a no-op (the same
+/// live-stack guard the window-intent layer applies): re-pushing the open
+/// destination tore the page down and rebuilt it (2026-12 「重复点击已选中的
+/// item，右侧页面会重复进入、加载」).
 ///
 /// [QCopyShellMode.iconRail] collapses the rail to a 72px icon strip: brand
 /// text, the search placeholder, the pairing card and the sync status line
@@ -20,7 +22,7 @@
 ///
 /// The collapsed strip still carries ONE entry per capability, so no rail band
 /// loses anything the AppBar removal (B4) made the rail responsible for:
-/// a search icon button (same [AssistantSearchDialog] panel as the expanded
+/// a search icon button (the same [openSearchPanel] panel as the expanded
 /// field), the 8px connection dot under the brand logo (B3: the rail brand row
 /// owns the dot on every rail band), and a bottom status-glyph button whose
 /// tooltip / SmartDialog carries the same sync-status line the expanded rail
@@ -34,14 +36,14 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
+import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
+import 'package:qcopy_app/core/shell/search_panel.dart';
 import 'package:qcopy_app/core/shell/shell_file_categories.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_pairing_card.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
-import 'package:qcopy_app/features/assistant/assistant_providers.dart';
-import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_brand_mark.dart';
@@ -78,23 +80,18 @@ class ShellNavRail extends ConsumerWidget {
   bool get _collapsed => mode == QCopyShellMode.iconRail;
 
   void _selectTab(ShellTab tab) {
+    final target = routeForShellTab(tab);
+    // 「已经在最上面」必须问真实路由栈（与 WindowIntentShell 的守卫同一
+    // 口径）：切页是无条件的 pushNamedAndRemoveUntil，点**已选中**的 tab 会
+    // 把右侧页面销毁、再重建一份压在上面（用户 2026-12「重复点击已选中的
+    // item，右侧页面会重复进入、加载」）。目标已在最上面 = 这次点击无事可做。
+    if (topRouteName() == target) {
+      logPipeline('rail.tab', 'skipped — $target already on top');
+      return;
+    }
     navigatorKey.currentState?.pushNamedAndRemoveUntil(
-      routeForShellTab(tab),
+      target,
       (route) => route.isFirst,
-    );
-  }
-
-  /// P1-3: the rail search field opens the SAME SmartDialog search panel as
-  /// the assistant AppBar button (dismissal clears the active query, so a
-  /// filter nobody can see cannot hide the transcript).
-  Future<void> _openSearchPanel(WidgetRef ref) {
-    final notifier = ref.read(assistantNotifierProvider.notifier);
-    return SmartDialog.show(
-      alignment: Alignment.topCenter,
-      onDismiss: () => notifier.search(''),
-      builder: (context) => AssistantSearchDialog(
-        onChanged: notifier.search,
-      ),
     );
   }
 
@@ -151,7 +148,7 @@ class ShellNavRail extends ConsumerWidget {
                           ),
                     child: _SearchTrigger(
                       collapsed: _collapsed,
-                      onOpen: () => _openSearchPanel(ref),
+                      onOpen: () => openSearchPanel(ref),
                     ),
                   ),
                   if (!_collapsed) const SizedBox(height: QCopySpacing.space2),
@@ -443,7 +440,8 @@ class _NavItem extends StatelessWidget {
 
 /// The rail's top search trigger, one widget for both rail widths:
 ///
-///  * expanded — a rectangular fluent field (34px) with a `Ctrl K` badge;
+///  * expanded — a rectangular fluent field (34px) with a search-shortcut
+///    badge (`Ctrl F` / `⌘F`);
 ///  * collapsed — the same control degraded to a search icon button, because
 ///    a 72px strip has no room for the placeholder / badge but must not lose
 ///    the entry (B4 removed the AppBar that hosted it on every rail band).

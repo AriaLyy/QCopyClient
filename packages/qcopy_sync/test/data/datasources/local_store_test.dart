@@ -2,6 +2,7 @@
 //
 // Covers cursor persistence (AC-T15-1) and recent-item upsert/getRecent/delete
 // (AC-T15-2) using an in-memory sqflite_common_ffi database.
+
 // Schema v3 (favorites iteration, T-8) adds the favorite sync state, the
 // pending-delete outbox and the delete cursor.
 import 'dart:io';
@@ -176,6 +177,7 @@ void main() {
       expect(await store.hasRecent('seen'), isFalse);
     });
   });
+
 
   group('T-8 schema v3 · favorites and the delete outbox', () {
     RecentItem item(

@@ -2,3 +2,11 @@
 dependency_overrides:
   qcopy_sync:
     path: ../../packages/qcopy_sync
+  # sqlite3 3.x 的构建钩子要从 GitHub 下载预编译 DLL（dart hooks_runner），
+  # 本机 github.com DNS 解析失败 → dart_build / native assets 失败
+  #（2026-11-28 打包报告）。钉回 2026-11-23 实际可构建的版本集；
+  # 网络恢复或换本地编译方案后可移除。melos bootstrap 只管理上面 qcopy_sync
+  # 一行，以下条目不会被改写。
+  sqlite3: 2.9.4
+  sqflite_common_ffi: 2.3.4+4
+  sqflite_common: 2.5.4+6

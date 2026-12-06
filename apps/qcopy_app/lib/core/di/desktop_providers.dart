@@ -45,6 +45,7 @@ import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show mobileDownloadServiceProvider;
 import 'package:qcopy_app/services/broadcast_handler.dart';
 import 'package:qcopy_app/services/popup_hotkey.dart';
+import 'package:qcopy_app/services/search_hotkey.dart';
 import 'package:qcopy_app/services/tray_l10n.dart';
 import 'package:qcopy_app/services/window_preferences.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -149,23 +150,39 @@ final WindowPreferences windowPreferences = WindowPreferences(
 
 /// Resolves localized tray strings for the active platform locale.
 ///
-/// The tray service has no [BuildContext]; this provider loads
-/// [AppLocalizations] via the delegate (locale-only, no widget tree) and maps
-/// it to a [TrayL10n] bundle.
-final trayL10nProvider = FutureProvider<TrayL10n>((ref) async {
+/// The tray service has no [BuildContext]; this provider resolves
+/// [AppLocalizations] through the generated locale lookup — the delegate's
+/// `load` is a [SynchronousFuture], so there is nothing asynchronous to
+/// await — and maps it to a [TrayL10n] bundle.
+///
+/// Deliberately SYNCHRONOUS (2026-12): as a FutureProvider it put an `await`
+/// in the middle of [trayControllerProvider]'s first build, and that await
+/// is what stranded the desktop arm (see [trayControllerProvider]).
+final trayL10nProvider = Provider<TrayL10n>((ref) {
   final locale = PlatformDispatcher.instance.locale;
-  final l10n = await AppLocalizations.delegate.load(locale);
-  return TrayL10n.fromAppLocalizations(l10n);
+  return TrayL10n.fromAppLocalizations(lookupAppLocalizations(locale));
 });
 
-/// Builds the [TrayController] once the l10n bundle is resolved.
+/// Builds the [TrayController] over the resolved l10n bundle.
 ///
 /// The controller subscribes to [connectionStatusStreamProvider] and drives
 /// [trayProvider]. Surface entry points publish [WindowIntent]s on the
 /// [windowIntentBus]; the app shell (T-103) consumes them against the root
 /// navigator.
-final trayControllerProvider = FutureProvider<TrayController>((ref) async {
-  final l10n = await ref.watch(trayL10nProvider.future);
+///
+/// Deliberately SYNCHRONOUS (2026-12 用户报告「快捷键不生效」, installed build,
+/// 2 of 3 fresh-start paired sessions): this used to be a FutureProvider that
+/// the startup arm took with a one-shot `ref.read(trayControllerProvider.future)`
+/// — on a provider nothing listens to. Riverpod 2.6.1 cancels an in-flight
+/// build the moment the provider or a dependency is invalidated and defers
+/// the rebuild to the scheduler, which only rebuilds providers that HAVE
+/// listeners; with none the rebuild is dropped, and the handed-out future
+/// never completes and never errors. The tray then never started, and the
+/// hotkey — armed after it — was never registered. A plain [Provider] has no
+/// gap: the read either hands back a built controller or throws, so there is
+/// nothing to strand.
+final trayControllerProvider = Provider<TrayController>((ref) {
+  final l10n = ref.watch(trayL10nProvider);
   // windowIntentBus is an app-global singleton: disposing this provider
   // (container teardown, Flutter hot restart) must NOT close it, or every
   // tray/hotkey entry point goes silently dead until the process restarts.
@@ -205,7 +222,12 @@ final trayControllerProvider = FutureProvider<TrayController>((ref) async {
       await notifier.notifyFile(title: 'QCopy', body: message);
     },
     onNavigateToPairing: () async {
-      windowIntentBus.emit(const WindowIntent(WindowRoutes.pairingGuide));
+      // Raised by the status stream (KICKED), not by a click: on a silent
+      // login start the shell pushes this route without revealing the window
+      // (登录项静默启动, 2026-12) — the toast already told the user.
+      windowIntentBus.emit(
+        const WindowIntent(WindowRoutes.pairingGuide, automatic: true),
+      );
     },
   );
   // The status-stream override re-runs on the unpaired → paired transition
@@ -269,6 +291,19 @@ final popupHotkeyControllerProvider = Provider<PopupHotkeyController>((ref) {
     hotkey: ref.watch(hotkeyProvider),
     prefs: windowPreferences,
   );
+});
+
+/// Injects the 「搜索剪贴板」controller (设置 → 快捷键, 2026-12): startup
+/// publishes the persisted in-app search accelerator through it, the settings
+/// page applies changes through it, and the search keycap chips plus the
+/// shell key listener read the same [searchHotkeySetting] it publishes.
+///
+/// Nothing here touches the OS — an in-app shortcut has nothing to register —
+/// so, like [popupHotkeyControllerProvider], it is a plain [Provider]: the
+/// startup arm gets a built controller or an error, never a future a dropped
+/// rebuild could strand.
+final searchHotkeyControllerProvider = Provider<SearchHotkeyController>((ref) {
+  return SearchHotkeyController(prefs: windowPreferences);
 });
 
 /// Injects the auto-start service (T-21, D-F05).

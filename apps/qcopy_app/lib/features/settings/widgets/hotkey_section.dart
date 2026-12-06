@@ -1,8 +1,18 @@
-/// 「修改快捷键」row (desktop only, 设置 → 快捷键): shows the accelerator that
-/// summons the history strip RIGHT NOW, and records a replacement — click the
-/// caps, press a combo, apply. The new registration is live before the dialog
-/// even closes ([PopupHotkeyController.apply] re-arms the OS hotkey), and a
-/// combo another app already owns is reported, not silently adopted.
+/// 「快捷键」group (desktop only, 设置 → 快捷键): the two shortcuts, ONE
+/// recorder (2026-12 用户: 「搜索框角标的 Ctrl K 不生效」→ 增加两个快捷键设置).
+///
+///   * 「唤起历史浮窗」 — the GLOBAL hotkey that summons the history strip.
+///   * 「搜索剪贴板」   — the IN-APP shortcut that opens the search panel.
+///
+/// Each row shows the accelerator in force RIGHT NOW and records a
+/// replacement — click the caps, press a combo, apply. The popup row's new
+/// registration is live before the dialog even closes
+/// ([PopupHotkeyController.apply] re-arms the OS hotkey); the search row
+/// publishes instantly ([SearchHotkeyController.apply] — nothing is registered
+/// with the OS, so nothing can be refused). A combo another application
+/// already owns is reported, not silently adopted — and neither row may take
+/// the other's combo: the GLOBAL registration swallows that keystroke before
+/// the app sees it, so the in-app shortcut would be dead on arrival.
 ///
 /// Recording constraint (mirrors what the registrar can arm): at least one
 /// main modifier (⌘/Ctrl/Alt) plus a letter, digit, a punctuation key
@@ -15,64 +25,112 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/desktop_providers.dart'
-    show popupHotkeyControllerProvider;
+    show popupHotkeyControllerProvider, searchHotkeyControllerProvider;
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_app/services/popup_hotkey.dart';
+import 'package:qcopy_app/services/search_hotkey.dart';
+import 'package:qcopy_app/services/shortcut_setting.dart';
 
-/// Desktop-only popup-hotkey row.
+/// Desktop-only shortcut group: the popup hotkey row and the search
+/// shortcut row.
 class HotkeySection extends ConsumerWidget {
-  /// Creates the row. [controller] is injectable (tests use a double).
-  const HotkeySection({super.key, PopupHotkeyController? controller})
-      : _controller = controller;
+  /// Creates the group. [controller] / [searchController] are injectable
+  /// (tests use doubles).
+  const HotkeySection({
+    super.key,
+    PopupHotkeyController? controller,
+    SearchHotkeyController? searchController,
+  })  : _controller = controller,
+        _searchController = searchController;
 
   final PopupHotkeyController? _controller;
+  final SearchHotkeyController? _searchController;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final PopupHotkeyController controller =
-        _controller ?? ref.read(popupHotkeyControllerProvider);
     return SettingsGroup(
       icon: Icons.keyboard_outlined,
       title: l10n.settingsShortcutSection,
       children: [
-        SettingsTile(
+        _shortcutTile(
+          context: context,
+          l10n: l10n,
+          shortcut:
+              _controller ?? ref.read(popupHotkeyControllerProvider),
           title: l10n.settingsPopupHotkey,
-          subtitle: l10n.settingsPopupHotkeyHint,
+          hint: l10n.settingsPopupHotkeyHint,
           icon: Icons.keyboard_command_key,
-          iconTone: QCopyTone.brand,
-          // The caps ARE the button: the row's tap target is the shortcut
-          // itself, matching how the switch sits in the row it controls.
-          trailing: ValueListenableBuilder<String>(
-            valueListenable: popupHotkeySetting,
-            builder: (context, accelerator, _) => _CapsButton(
-              accelerator: accelerator,
-              onTap: () => _record(context, controller),
-            ),
-          ),
+          capsKey: const Key('hotkey_caps'),
+        ),
+        _shortcutTile(
+          context: context,
+          l10n: l10n,
+          shortcut:
+              _searchController ?? ref.read(searchHotkeyControllerProvider),
+          title: l10n.settingsSearchHotkey,
+          hint: l10n.settingsSearchHotkeyHint,
+          icon: Icons.search,
+          capsKey: const Key('hotkey_caps_search'),
         ),
       ],
     );
   }
 
-  Future<void> _record(
-    BuildContext context,
-    PopupHotkeyController controller,
-  ) async {
+  /// One row. The whole row is the tap target (2026-12 优化: 点行即弹录制
+  /// 弹窗，而不是只认右侧按键帽)；the caps stay as a visible affordance.
+  /// They follow [ShortcutSetting.value], so what the row spells is what the
+  /// keyboard does — the same notifier the hint chips read.
+  Widget _shortcutTile({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required ShortcutSetting shortcut,
+    required String title,
+    required String hint,
+    required IconData icon,
+    required Key capsKey,
+  }) {
+    return SettingsTile(
+      title: title,
+      subtitle: hint,
+      icon: icon,
+      iconTone: QCopyTone.brand,
+      onTap: () => _record(context, shortcut),
+      trailing: ValueListenableBuilder<String>(
+        valueListenable: shortcut.value,
+        builder: (capsContext, accelerator, _) => _CapsButton(
+          key: capsKey,
+          accelerator: accelerator,
+          onTap: () => _record(capsContext, shortcut),
+        ),
+      ),
+    );
+  }
+
+  /// The one recorder both rows share: [shortcut] is the whole difference
+  /// between them — it says whether a combo applies ([ShortcutSetting
+  /// .canonicalize]), makes it live ([ShortcutSetting.apply]) and clears it
+  /// ([ShortcutSetting.reset]).
+  Future<void> _record(BuildContext context, ShortcutSetting shortcut) async {
     final l10n = AppLocalizations.of(context)!;
     var recorded = '';
     var conflict = false;
 
+    // Why the recorded combo cannot apply — empty when it can.
     String hint() {
       if (conflict) return l10n.settingsHotkeyConflict;
       if (recorded.isEmpty) return '';
-      return PopupHotkeyController.tryCanonicalize(recorded) == null
+      if (shortcut.canonicalize(recorded) != null) return '';
+      // Not applicable. A malformed combo is a syntax problem; a well-formed
+      // one that is still refused belongs to another shortcut (the other row,
+      // or the global settings hotkey) — different fix, different wording.
+      return canonicalizeAccelerator(recorded) == null
           ? l10n.settingsHotkeyInvalid
-          : '';
+          : l10n.settingsHotkeyReserved;
     }
 
     await showDialog<void>(
@@ -80,8 +138,7 @@ class HotkeySection extends ConsumerWidget {
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) {
           final theme = Theme.of(dialogContext);
-          final canonical =
-              PopupHotkeyController.tryCanonicalize(recorded);
+          final canonical = shortcut.canonicalize(recorded);
           return AlertDialog(
             title: Text(l10n.settingsHotkeyRecordTitle),
             content: Column(
@@ -108,7 +165,7 @@ class HotkeySection extends ConsumerWidget {
                       });
                       return KeyEventResult.handled;
                     }
-                    final token = _keyToken(key);
+                    final token = acceleratorKeyToken(key);
                     if (token == null) return KeyEventResult.ignored;
                     setState(() {
                       recorded = _comboFromModifiers(token);
@@ -148,7 +205,7 @@ class HotkeySection extends ConsumerWidget {
             actions: [
               TextButton(
                 onPressed: () async {
-                  await controller.reset();
+                  await shortcut.reset();
                   if (dialogContext.mounted) {
                     Navigator.of(dialogContext).pop();
                   }
@@ -160,12 +217,12 @@ class HotkeySection extends ConsumerWidget {
                 child: Text(l10n.settingsCancel),
               ),
               FilledButton(
-                // Only a combo the registrar can arm is applicable.
+                // Only a combo this shortcut can take is applicable.
                 onPressed: canonical == null
                     ? null
                     : () async {
                         try {
-                          await controller.apply(canonical);
+                          await shortcut.apply(canonical);
                         } on Object {
                           // The OS kept the previous hotkey armed (the
                           // controller rolled back); say why this one failed.
@@ -187,26 +244,9 @@ class HotkeySection extends ConsumerWidget {
     );
   }
 
-  /// The key token the registrar vocabulary uses, or null for keys it cannot
-  /// arm (arrows, F-keys, tab, …). Punctuation keys resolve through the
-  /// shared vocabulary ([kPunctuationKeyLabels]) — `` ` `` / `-` / `=` / `[`
-  /// `]` / `\` / `;` / `'` / `/` record just like `,` and `.` do.
-  static String? _keyToken(LogicalKeyboardKey key) {
-    final label = key.keyLabel;
-    if (label.length == 1) {
-      final lower = label.toLowerCase();
-      final code = lower.codeUnitAt(0);
-      final isLetter = code >= 'a'.codeUnitAt(0) && code <= 'z'.codeUnitAt(0);
-      final isDigit = code >= '0'.codeUnitAt(0) && code <= '9'.codeUnitAt(0);
-      if (isLetter || isDigit) return lower;
-      return kPunctuationTokensByLabel[label];
-    }
-    if (key == LogicalKeyboardKey.space) return 'space';
-    return null;
-  }
-
   /// Reads the modifiers held at this instant from the hardware keyboard —
-  /// the only source of truth while a KeyDownEvent is being handled.
+  /// the only source of truth while a KeyDownEvent is being handled — and
+  /// spells the combo the way the accelerator vocabulary does.
   static String _comboFromModifiers(String keyToken) {
     final held = HardwareKeyboard.instance;
     final mods = <String>[
@@ -221,7 +261,11 @@ class HotkeySection extends ConsumerWidget {
 
 /// The tappable caps of the current accelerator.
 class _CapsButton extends StatelessWidget {
-  const _CapsButton({required this.accelerator, required this.onTap});
+  const _CapsButton({
+    super.key,
+    required this.accelerator,
+    required this.onTap,
+  });
 
   final String accelerator;
   final VoidCallback onTap;
@@ -229,7 +273,6 @@ class _CapsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      key: const Key('hotkey_caps'),
       onTap: onTap,
       borderRadius: BorderRadius.circular(QCopyRadius.sm),
       child: Padding(

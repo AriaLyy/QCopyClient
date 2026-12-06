@@ -12,10 +12,8 @@ build/
 *.swp
 # OS
 .DS_Store
-# 生成代码
-**/generated/
-*.g.dart
-*.freezed.dart
+*.log
+
 
 # Mini program dependencies (T-48)
 apps/qcopy_miniprogram/node_modules/

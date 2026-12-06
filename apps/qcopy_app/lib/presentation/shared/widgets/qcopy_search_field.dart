@@ -48,9 +48,9 @@ class QCopySearchField extends StatelessWidget {
   /// Grab keyboard focus on first frame.
   final bool autofocus;
 
-  /// Shows the host's search shortcut (`⌘` `K` / `Ctrl` `K`) in the field
-  /// while it is empty (F 预览①). Off keeps the field bare — the phone band
-  /// never shows it.
+  /// Shows the host's in-app search shortcut (`⌘` `F` / `Ctrl` `F`) in the
+  /// field while it is empty (F 预览①). Off keeps the field bare — the phone
+  /// band never shows it.
   final bool showSearchShortcut;
 
   @override

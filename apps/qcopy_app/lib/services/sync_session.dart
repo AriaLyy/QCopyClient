@@ -772,7 +772,15 @@ class MobileSyncSession {
 
   /// Persists the ACK server_ts as the new sync cursor (fire-and-forget).
   void _onCursorAdvance(int serverTs) {
-    unawaited(_localStore.setCursor(serverTs));
+    unawaited(_persistCursor(serverTs));
+  }
+
+  Future<void> _persistCursor(int serverTs) async {
+    try {
+      await _localStore.setCursor(serverTs);
+    } on Object catch (e, st) {
+      logPipelineError('session.cursor', e, st);
+    }
   }
 
   // -- Status bridging ------------------------------------------------------

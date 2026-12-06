@@ -237,13 +237,14 @@ class PairingGuideState {
     bool clearBlockedMinutes = false,
     bool clearLanAccess = false,
     bool clearScan = false,
+    bool clearScannedTotp = false,
   }) {
     return PairingGuideState(
       step: step ?? this.step,
       discoveredServers: discoveredServers ?? this.discoveredServers,
       isDiscovering: isDiscovering ?? this.isDiscovering,
       lanAccess: clearLanAccess ? null : (lanAccess ?? this.lanAccess),
-      scannedTotp: clearScan
+      scannedTotp: (clearScan || clearScannedTotp)
           ? null
           : (scannedTotp ?? this.scannedTotp),
       scannedFingerprint: clearScan

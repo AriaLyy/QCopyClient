@@ -30,6 +30,7 @@ import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/platform/desktop/auto_paste.dart';
 import 'package:qcopy_app/platform/desktop/dock_icon.dart';
+import 'package:qcopy_app/platform/desktop/login_launch.dart';
 import 'package:qcopy_app/platform/desktop/strip_window.dart';
 
 /// Window-side state of the ⌘K surface (2026-10, Paste 版式): the SINGLE
@@ -249,6 +250,7 @@ class WindowIntentShell extends StatefulWidget {
     required this.navigatorKey,
     required this.topRouteName,
     required this.child,
+    this.loginLaunch,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
@@ -259,6 +261,14 @@ class WindowIntentShell extends StatefulWidget {
   final String? Function() topRouteName;
 
   final Widget child;
+
+  /// 这次进程是否处于「登录项静默启动」——静默期间应用自动发起的唤起
+  /// （[WindowIntent.automatic]）不把窗口带上屏（2026-12）。用户的手动
+  /// 召唤不受影响，并且就此结束静默。默认取 App 级会话；测试注入自己的。
+  final LoginLaunchSession? loginLaunch;
+
+  /// The session in force (the app-wide one unless one was injected).
+  LoginLaunchSession get _loginLaunch => loginLaunch ?? loginLaunchSession;
 
   @override
   State<WindowIntentShell> createState() => _WindowIntentShellState();
@@ -299,12 +309,21 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
     logPipeline('window.intent',
         'route=${intent.route} kind=${intent.kind.name} top=$topBefore');
 
+    // 登录项静默启动 (2026-12): the runner left the window hidden on purpose.
+    // An intent the app raised on its own (KICKED → pairing guide) must not
+    // undo that — no reveal, no un-staging. The route still lands below, so
+    // the next real summon opens on the pairing guide instead of a stale page.
+    final silent = intent.automatic && widget._loginLaunch.silent;
+
     // Paste 版式 (2026-10): a popup intent re-frames the window into the
     // bottom strip WITHOUT revealing the resident main window — staging
     // applies the geometry first and shows only the strip. Normal intents
     // still bring the resident window forward.
     final isPopup = intent.kind == WindowKind.popup;
-    if (isPopup) {
+    if (silent) {
+      logPipeline('window.intent',
+          'reveal suppressed — silent login start (${intent.route})');
+    } else if (isPopup) {
       // Unawaited: the route push must not wait on a chain of window-manager
       // platform calls; stage's own try/catch absorbs their failures.
       unawaited(panelWindowSession.stageBottomStrip());
@@ -315,6 +334,9 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
       if (panelWindowSession.staged) await panelWindowSession.restore();
       await _revealWindow();
     }
+    // A user gesture is the end of a silent start, whichever way it came in
+    // (tray click, hotkey, notification tap, ⌘K strip).
+    if (!intent.automatic) widget._loginLaunch.endSilentStart();
 
     // 「已经在最上面」必须问真实路由栈。自己记一份「当前 surface」会撒谎：
     // rail 切页走 pushNamedAndRemoveUntil，被 REMOVE 掉的浮窗路由不会完成

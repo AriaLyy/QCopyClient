@@ -197,3 +197,22 @@ PUBLISH_PROXY=http://127.0.0.1:7890 ./publish.sh
 6. 文件出站：Finder 中复制一个文件，手机应收到该文件。
 7. 无原生端的降级面：托盘/通知/自启在 macOS 未实现——启动不崩溃，仅日志
    记录 `startup.tray` / `startup.receive` 等降级错误行。
+
+### macOS 待真机验证（登录项静默启动，2026-12）
+
+`macos/Runner/AppDelegate.swift` 里的登录启动分支同样在 Windows 主机上编写，
+**未经 macOS 编译与运行**（Swift 侧标注 `UNVERIFIED-ON-MACOS`）。Windows
+端同一功能已用隔离工程实跑验证；macOS 请在 Mac 上逐项验证：
+
+1. 编译：`flutter build macos` 通过。
+2. 手动打开 App：主窗口照常出现、Dock 有图标——与改动前一致。
+3. 设置 → 启动 → 打开「登录时自动启动 QCopy」，确认
+   `~/Library/LaunchAgents/com.qcopy.desktop.plist` 的 `ProgramArguments`
+   中可执行文件后面跟着 `--autostart`。
+4. 模拟登录启动：`launchctl kickstart -k gui/$(id -u)/com.qcopy.desktop`
+   （或注销重登）。预期：主窗口不上屏、Dock 无 QCopy、菜单栏有托盘图标，
+   启动日志 `boot` 行为 `loginLaunch=true`；留意窗口是否有一瞬闪现。
+5. 点托盘菜单任一入口：主窗口出现、Dock 图标恢复；之后点 Dock 图标仍能把
+   窗口带回。
+6. 回归：设备被中枢移除后，登录启动只出 toast、不弹配对窗口；手动打开
+   App 时照旧弹出配对窗口。

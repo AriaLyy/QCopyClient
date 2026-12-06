@@ -892,6 +892,15 @@ void main() {
       expect(find.byKey(const Key('assistant_search_dialog_close')),
           findsOneWidget,
           reason: 'expanded: the field opens the same panel');
+      // Close it again before tearing the tree down. SmartDialog's layer
+      // registry is process-wide: a panel left open here still "exists" for
+      // the next test, whose opener is idempotent by tag (2026-12: the rail
+      // field and the in-app shortcut share ONE panel and never stack) —
+      // the leaked layer would turn its tap into a silent no-op.
+      await tester.tap(find.byKey(const Key('assistant_search_dialog_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assistant_search_dialog_close')),
+          findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
 
       // Collapsed (icon rail, the 480–640 desktop band): the SAME key, an

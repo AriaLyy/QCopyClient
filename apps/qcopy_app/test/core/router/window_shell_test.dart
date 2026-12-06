@@ -13,6 +13,7 @@ import 'package:qcopy_app/core/router/app.dart' show dismissHistorySurface;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/router/window_shell.dart';
+import 'package:qcopy_app/platform/desktop/login_launch.dart';
 
 class _PushObserver extends NavigatorObserver {
   final pushed = <String?>[];
@@ -94,7 +95,8 @@ void _mockChannels() {
     });
 }
 
-Widget _host(GlobalKey<NavigatorState> key, _PushObserver observer) {
+Widget _host(GlobalKey<NavigatorState> key, _PushObserver observer,
+    {LoginLaunchSession? loginLaunch}) {
   return MaterialApp(
     navigatorKey: key,
     navigatorObservers: [observer],
@@ -102,11 +104,13 @@ Widget _host(GlobalKey<NavigatorState> key, _PushObserver observer) {
       Routes.settings: (_) => const SizedBox(),
       Routes.history: (_) => const SizedBox(),
       Routes.files: (_) => const SizedBox(),
+      Routes.pairingGuide: (_) => const SizedBox(),
     },
     home: const Scaffold(body: SizedBox()),
     builder: (context, child) => WindowIntentShell(
       navigatorKey: key,
       topRouteName: () => observer.topName,
+      loginLaunch: loginLaunch ?? LoginLaunchSession(),
       child: child ?? const SizedBox.shrink(),
     ),
   );
@@ -357,5 +361,100 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(observer.pushed, ['/', Routes.history, Routes.settings]);
+  });
+
+  // 登录项静默启动 (2026-12 用户报告「开机启动时弹出窗口，只要静默启动到
+  // 托盘」): the runner keeps the window hidden on a login launch, and the
+  // shell must not undo that for an intent the app raised on its own (the
+  // KICKED → pairing guide navigation). Only a user's summon reveals.
+  group('silent login start (2026-12)', () {
+    const kicked = WindowIntent(WindowRoutes.pairingGuide, automatic: true);
+
+    testWidgets('an automatic intent pushes its route but never reveals',
+        (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final observer = _PushObserver();
+      final session = LoginLaunchSession()..beginSilentStart();
+      await tester.pumpWidget(_host(key, observer, loginLaunch: session));
+      wmCalls.clear();
+
+      windowIntentBus.emit(kicked);
+      await tester.pumpAndSettle();
+
+      expect(observer.pushed.last, Routes.pairingGuide,
+          reason: 'the route still lands — the next reveal opens on the '
+              'pairing guide instead of a stale page');
+      expect(wmCalls, isNot(contains('show')),
+          reason: 'a silent start must not put a window on screen');
+      expect(session.silent, isTrue,
+          reason: 'the app talking to itself is not the user summoning');
+    });
+
+    testWidgets('the same automatic intent still reveals on a manual launch',
+        (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final observer = _PushObserver();
+      await tester.pumpWidget(_host(key, observer));
+      wmCalls.clear();
+
+      windowIntentBus.emit(kicked);
+      await tester.pumpAndSettle();
+
+      expect(wmCalls, contains('show'),
+          reason: 'AC-T19-4 (toast + pairing window) is unchanged when the '
+              'user opened the app by hand');
+      expect(observer.pushed.last, Routes.pairingGuide);
+    });
+
+    testWidgets('a user intent reveals during a silent start and ends it',
+        (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final observer = _PushObserver();
+      final session = LoginLaunchSession()..beginSilentStart();
+      await tester.pumpWidget(_host(key, observer, loginLaunch: session));
+      wmCalls.clear();
+
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.settings));
+      await tester.pumpAndSettle();
+
+      expect(wmCalls, contains('show'),
+          reason: 'the tray / hotkey must bring the window up');
+      expect(session.silent, isFalse);
+    });
+
+    testWidgets('a popup summon ends the silent start too', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final observer = _PushObserver();
+      final session = LoginLaunchSession()..beginSilentStart();
+      await tester.pumpWidget(_host(key, observer, loginLaunch: session));
+
+      windowIntentBus.emit(
+        const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+      );
+      await tester.pumpAndSettle();
+
+      expect(session.silent, isFalse,
+          reason: 'the strip is on screen — the user is in charge again');
+    });
+
+    testWidgets(
+        'after the first summon the next automatic intent reveals as before',
+        (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final observer = _PushObserver();
+      final session = LoginLaunchSession()..beginSilentStart();
+      await tester.pumpWidget(_host(key, observer, loginLaunch: session));
+
+      windowIntentBus.emit(const WindowIntent(WindowRoutes.settings));
+      await tester.pumpAndSettle();
+      wmCalls.clear();
+
+      windowIntentBus.emit(kicked);
+      await tester.pumpAndSettle();
+
+      expect(wmCalls, contains('show'),
+          reason: 'silence is a login-start state, not a process lifetime');
+      expect(observer.pushed.last, Routes.pairingGuide);
+    });
   });
 }

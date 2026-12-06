@@ -34,6 +34,7 @@ class WindowPreferences {
   static const String _fileName = 'window_prefs.json';
   static const String _keyMinimizeToTray = 'minimizeToTray';
   static const String _keyPopupHotkey = 'popupHotkey';
+  static const String _keySearchHotkey = 'searchHotkey';
 
   final WindowPrefsDirResolver _resolveBaseDir;
 
@@ -79,22 +80,33 @@ class WindowPreferences {
   /// The user's custom popup hotkey (canonical form, e.g. `cmd+shift+p`), or
   /// null when the platform default is in force. A corrupt or unknown value
   /// reads as null — the default must always be armable.
-  Future<String?> loadPopupHotkey() async {
+  Future<String?> loadPopupHotkey() => _loadKey(_keyPopupHotkey);
+
+  /// Persists the popup hotkey; null CLEARS the override (back to default).
+  Future<void> savePopupHotkey(String? accelerator) =>
+      _saveKey(_keyPopupHotkey, accelerator);
+
+  /// The user's custom IN-APP search hotkey (canonical form, e.g.
+  /// `ctrl+shift+g`), or null when the platform default is in force. A
+  /// corrupt or unknown value reads as null.
+  Future<String?> loadSearchHotkey() => _loadKey(_keySearchHotkey);
+
+  /// Persists the search hotkey; null CLEARS the override (back to default).
+  Future<void> saveSearchHotkey(String? accelerator) =>
+      _saveKey(_keySearchHotkey, accelerator);
+
+  Future<String?> _loadKey(String key) async {
     try {
       final file = await _file();
       if (!await file.exists()) return null;
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map<String, dynamic>) return null;
-      final value = decoded[_keyPopupHotkey];
+      final value = decoded[key];
       return value is String && value.trim().isNotEmpty ? value : null;
     } on Object {
       return null;
     }
   }
-
-  /// Persists the popup hotkey; null CLEARS the override (back to default).
-  Future<void> savePopupHotkey(String? accelerator) =>
-      _saveKey(_keyPopupHotkey, accelerator);
 
   Future<void> _saveKey(String key, Object? value) async {
     try {

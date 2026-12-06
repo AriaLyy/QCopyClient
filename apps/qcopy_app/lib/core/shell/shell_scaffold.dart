@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
+import 'package:qcopy_app/core/shell/search_shortcut.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
@@ -90,33 +91,41 @@ class QCopyDesktopShell extends ConsumerWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              // Paste 版式 (2026-10): while the ⌘K strip owns the window, the
-              // navigator spans the FULL width — the rail would read as a
-              // foreign column inside the strip.
-              ValueListenableBuilder<bool>(
-                valueListenable: panelWindowSession.stagedNotifier,
-                builder: (context, stripStaged, _) => Row(
-                  key: const Key('qcopy_desktop_shell'),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!stripStaged) ...[
-                      ShellNavRail(
-                        mode: mode,
-                        routeListenable: routeListenable,
-                        topRouteName: topRouteName,
-                        navigatorKey: navigatorKey,
-                        width: railWidth,
-                      ),
-                      // Hairline divider between rail and page (fluent
-                      // family).
-                      VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
+              // The in-app search shortcut covers rail + Navigator — the
+              // subtree that carries the rail's search entry — and NOT the
+              // image viewer layer below: a full-screen viewer keeps its own
+              // keys. It wraps the Row from the outside so a focus inside the
+              // rail bubbles through it too.
+              SearchShortcut(
+                topRouteName: topRouteName,
+                // Paste 版式 (2026-10): while the ⌘K strip owns the window, the
+                // navigator spans the FULL width — the rail would read as a
+                // foreign column inside the strip.
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: panelWindowSession.stagedNotifier,
+                  builder: (context, stripStaged, _) => Row(
+                    key: const Key('qcopy_desktop_shell'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!stripStaged) ...[
+                        ShellNavRail(
+                          mode: mode,
+                          routeListenable: routeListenable,
+                          topRouteName: topRouteName,
+                          navigatorKey: navigatorKey,
+                          width: railWidth,
+                        ),
+                        // Hairline divider between rail and page (fluent
+                        // family).
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ],
+                      Expanded(child: child),
                     ],
-                    Expanded(child: child),
-                  ],
+                  ),
                 ),
               ),
               const ImageViewerOverlayLayer(),

@@ -537,6 +537,16 @@ class SqfliteLocalStore
     );
   }
 
+  /// Whether this wrapper and [other] share the same underlying sqflite
+  /// [Database] handle.
+  ///
+  /// `sqflite` defaults to `singleInstance: true`, so opening the same path
+  /// twice produces two distinct [SqfliteLocalStore] wrappers backed by one
+  /// shared [Database] — closing the second wrapper would silently close the
+  /// first one too.
+  bool sharesDatabaseWith(Object other) =>
+      other is SqfliteLocalStore && identical(_db, other._db);
+
   @override
   Future<void> close() => _db.close();
 

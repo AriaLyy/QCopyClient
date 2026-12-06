@@ -277,12 +277,14 @@ class FakeFingerprintStore implements FingerprintStore {
 class FakeLocalStore implements LocalStore {
   int? cursor;
   final List<int> setCursorCalls = [];
+  Object? setCursorError;
 
   @override
   Future<int?> getCursor() async => cursor;
 
   @override
   Future<void> setCursor(int serverTs) async {
+    if (setCursorError != null) throw setCursorError!;
     cursor = serverTs;
     setCursorCalls.add(serverTs);
   }
@@ -1166,6 +1168,35 @@ void main() {
 
       await session.stop();
       expect(session.liveTransport, isNull);
+    });
+  });
+
+  group('cursor persistence fault isolation (2026-12-02)', () {
+    test(
+        'a failing localStore.setCursor on ACK does not leak an unhandled '
+        'exception out of push()', () async {
+      final store = FakeLocalStore()
+        ..setCursorError = StateError('database_closed');
+      final (hub, session) = _session(localStore: store);
+      await session.start();
+      await _until(() => session.isOnline);
+
+      final uncaught = <Object>[];
+      late PushClipResult result;
+      await runZonedGuarded(() async {
+        result = await session.push(_textPush(clientTs: 1000, text: 'hi'));
+        await _pump();
+      }, (error, _) {
+        uncaught.add(error);
+      });
+
+      expect(result.accepted, isTrue);
+      expect(uncaught, isEmpty,
+          reason: 'fire-and-forget cursor persistence must catch and log, '
+              'never escape as an unhandled exception');
+      expect(hub.created, isNotEmpty);
+
+      await session.stop();
     });
   });
 }

@@ -64,7 +64,8 @@ class FileToolbar extends StatelessWidget {
   /// Reports a view toggle.
   final ValueChanged<FileViewMode> onViewChanged;
 
-  /// Render the `Ctrl K` chip inside the field (desktop-only affordance).
+  /// Render the search-shortcut chip (`⌘` `F` / `Ctrl` `F`) inside the field
+  /// (desktop-only affordance).
   final bool showKeyHint;
 
   @override

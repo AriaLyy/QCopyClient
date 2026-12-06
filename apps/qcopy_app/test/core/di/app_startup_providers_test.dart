@@ -33,11 +33,15 @@ import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
+import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart'
+    show searchHotkeyAccelerator, searchHotkeySetting;
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/search_hotkey.dart';
 import 'package:qcopy_app/services/sync_session.dart'
     show MobileSyncSession, SessionEvent, SessionRevoked;
 import 'package:qcopy_app/services/tray_l10n.dart';
+import 'package:qcopy_app/services/window_preferences.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 const _serverChallengeHex =
@@ -162,6 +166,30 @@ class _FakeTray implements TrayInterface {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// A tray whose `init()` never completes — the shape of the 2026-12 field
+/// report, where the tray step stalled without throwing.
+class _StuckTray extends _FakeTray {
+  @override
+  Future<void> init() async => Completer<void>().future;
+}
+
+/// Preferences double carrying only the persisted search shortcut — it is all
+/// the startup arm reads off it, and real file IO deadlocks the test zone.
+class _SearchPrefs extends WindowPreferences {
+  _SearchPrefs(this.search) : super(resolveBaseDir: _noIo);
+
+  static Future<Directory> _noIo() async =>
+      throw UnsupportedError('memory prefs do no IO');
+
+  final String? search;
+
+  @override
+  Future<String?> loadSearchHotkey() async => search;
+
+  @override
+  Future<void> saveSearchHotkey(String? accelerator) async {}
 }
 
 /// HotkeyInterface double: records registrations, keeps triggers callable.
@@ -300,7 +328,9 @@ ProviderContainer _wiredContainer({
   SecureStorageBackend? backend,
   _FakeTray? tray,
   _FakeHotkey? hotkey,
+  SearchHotkeyController? searchHotkey,
   _DesktopReceipts? desktopReceipts,
+  Future<LocalStore> Function()? openLocalStore,
 }) {
   final desktopSurfaces = desktopReceipts ?? _DesktopReceipts();
   return ProviderContainer(overrides: [
@@ -309,8 +339,10 @@ ProviderContainer _wiredContainer({
     fingerprintStoreProvider.overrideWithValue(_FakeFingerprintStore()),
     clipboardProvider.overrideWithValue(clipboard),
     // The unpaired local-first arm opens the store through this seam; the
-    // stub keeps the test off the real sqlite path.
-    localStoreOpenerProvider.overrideWith((ref) => () async => _StoreStub()),
+    // stub keeps the test off the real sqlite path unless overridden.
+    localStoreOpenerProvider.overrideWith(
+      (ref) => openLocalStore ?? () async => _StoreStub(),
+    ),
     notificationProvider.overrideWithValue(_FakeNotifications()),
     shareReceiverProvider.overrideWithValue(receiver),
     foregroundShareFeedbackProvider.overrideWithValue(_NoopFeedback()),
@@ -319,9 +351,11 @@ ProviderContainer _wiredContainer({
     // desktop arm off the platform channels in every test below. The l10n
     // bundle is fixture-loaded so the real tray controller stays
     // host-locale-independent.
-    desktop_di.trayL10nProvider.overrideWith((ref) async => TrayL10n.fixtures()),
+    desktop_di.trayL10nProvider.overrideWith((ref) => TrayL10n.fixtures()),
     desktop_di.trayProvider.overrideWithValue(tray ?? _FakeTray()),
     desktop_di.hotkeyProvider.overrideWithValue(hotkey ?? _FakeHotkey()),
+    if (searchHotkey != null)
+      desktop_di.searchHotkeyControllerProvider.overrideWithValue(searchHotkey),
     desktop_di.desktopBroadcastHandlerProvider.overrideWith((ref) {
       final handler = BroadcastHandler(
         incoming: desktopSurfaces.incoming.stream,
@@ -864,6 +898,195 @@ void main() {
           reason: 'desktop receipts must stay unarmed off desktop');
       // The rest of the resident chain still ran (slots + session).
       expect(container.read(loadedSessionConfigProvider), isNotNull);
+      await container.read(syncSessionProvider).stop();
+    });
+
+    // 2026-12 用户报告「快捷键不生效」(installed build; 2 of 3 fresh-start
+    // paired sessions): the TRAY step of the desktop arm never completed —
+    // silently, no error line — and because the hotkey was armed strictly
+    // AFTER `await tray.start()`, neither the popup nor the settings hotkey
+    // was ever registered (probed: Ctrl+K / Ctrl+, unowned while the process
+    // ran). Tray and hotkey are independent resident services: a tray that
+    // never comes up must not take the hotkey down with it.
+    test('a tray that never finishes starting leaves the hotkey armed',
+        () async {
+      final hotkey = _FakeHotkey();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        tray: _StuckTray(),
+        hotkey: hotkey,
+      );
+      addTearDown(container.dispose);
+
+      final applier =
+          StartupApplier(read: container.read, isDesktopHost: true);
+      await applier.apply(_pairedResult);
+      await _pump();
+
+      expect(
+        hotkey.registered,
+        [
+          Platform.isWindows ? 'ctrl+k' : 'cmd+k',
+          Platform.isWindows ? 'ctrl+comma' : 'cmd+comma',
+        ],
+        reason: 'the hotkey must not wait on the tray',
+      );
+      await container.read(syncSessionProvider).stop();
+    });
+
+    // 2026-12 (用户: 「搜索框角标的 Ctrl K 不生效」→ 设置里可改): the in-app
+    // search shortcut is user-configurable, so startup must publish the
+    // persisted choice — the shell's key listener and every search chip read
+    // searchHotkeySetting, and until arm() runs they all still spell the
+    // default while the user's own combo does nothing.
+    test('startup publishes the persisted in-app search shortcut', () async {
+      final hotkey = _FakeHotkey();
+      final container = _wiredContainer(
+        hub: _HubTransport(),
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        hotkey: hotkey,
+        searchHotkey:
+            SearchHotkeyController(prefs: _SearchPrefs('ctrl+shift+g')),
+      );
+      addTearDown(container.dispose);
+      // Process-wide notifier: leave the default for the next test.
+      addTearDown(() => searchHotkeySetting.value = searchHotkeyAccelerator);
+
+      final applier =
+          StartupApplier(read: container.read, isDesktopHost: true);
+      await applier.apply(_pairedResult);
+      await _pump();
+
+      expect(searchHotkeySetting.value, 'ctrl+shift+g',
+          reason: 'the persisted choice must be live before the first frame');
+      // In-app: publishing it registers nothing with the OS — only the popup
+      // and settings accelerators are.
+      expect(hotkey.registered, [
+        Platform.isWindows ? 'ctrl+k' : 'cmd+k',
+        Platform.isWindows ? 'ctrl+comma' : 'cmd+comma',
+      ]);
+      await container.read(syncSessionProvider).stop();
+    });
+  });
+
+  group('unpaired → paired SqfliteLocalStore continuity (2026-12-02 database_closed)',
+      () {
+    test(
+        'coordinator bootstrap after unpaired local-first reuses the live '
+        'SqfliteLocalStore without closing the shared Database', () async {
+      final dir = Directory.systemTemp.createTempSync('qcopy_startup_db_');
+      final dbPath = '${dir.path}${Platform.pathSeparator}qcopy_sync.db';
+
+      var openCalls = 0;
+      final backend = _InMemorySecureBackend();
+      final hub = _HubTransport();
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: backend,
+        openLocalStore: () async {
+          openCalls++;
+          return SqfliteLocalStore.open(dbPath: dbPath);
+        },
+      );
+      addTearDown(() async {
+        final store = container.read(loadedLocalStoreProvider);
+        container.dispose();
+        await store?.close();
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+
+      // 1. Desktop starts unpaired → local-first arm opens qcopy_sync.db.
+      final applier = StartupApplier(read: container.read, isDesktopHost: true);
+      await applier.apply(const AppStartupResult.unpaired());
+      expect(openCalls, 1);
+
+      // 2. Pairing finishes and writes trust material → coordinator bootstraps
+      //    and StartupApplier applies the paired result.
+      await backend.write('qcopy.device_id', 'device-1');
+      await backend.write('qcopy.hub_address', '192.168.1.10:9443');
+      await backend.write('qcopy.hub_rest_address', 'http://192.168.1.10:19444');
+
+      final paired =
+          await container.read(appStartupCoordinatorProvider).bootstrap();
+      expect(paired.paired, isTrue);
+      await applier.apply(paired);
+
+      // Wait for the cold-start share drain & ACK cursor advance (serverTs=2)
+      // to settle on the real SQLite handle.
+      await _until(() => container.read(syncSessionProvider).isOnline);
+      await _until(
+          () => hub.sent.any((m) => m.type == MessageType.pushClip));
+      await _pump();
+
+      // 3. The live LocalStore must stay open for subsequent cursor / mirror
+      //    writes (previously fresh.close() closed sqflite's singleInstance DB
+      //    and every write crashed with DatabaseException(error database_closed)).
+      expect(openCalls, 1,
+          reason: 'bootstrap must reuse the already-open local store slot');
+      final store = container.read(syncLocalStoreProvider);
+      expect(await store.getCursor(), 2,
+          reason: 'session ACK cursor advance must persist into the live DB');
+      await store.setCursor(1796214951997);
+      expect(await store.getCursor(), 1796214951997);
+
+      await container.read(syncSessionProvider).stop();
+    });
+
+    test(
+        'apply() with a second SqfliteLocalStore wrapper on the same file does '
+        'not close the shared singleInstance Database', () async {
+      final dir = Directory.systemTemp.createTempSync('qcopy_startup_dup_');
+      final dbPath = '${dir.path}${Platform.pathSeparator}qcopy_sync.db';
+
+      final hub = _HubTransport();
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        backend: _InMemorySecureBackend(),
+        openLocalStore: () => SqfliteLocalStore.open(dbPath: dbPath),
+      );
+      addTearDown(() async {
+        final store = container.read(loadedLocalStoreProvider);
+        container.dispose();
+        await store?.close();
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+
+      final applier = StartupApplier(read: container.read, isDesktopHost: true);
+      await applier.apply(const AppStartupResult.unpaired());
+
+      // Simulate a caller that opened a second wrapper against the same path.
+      final duplicateWrapper = await SqfliteLocalStore.open(dbPath: dbPath);
+      await applier.apply(
+        AppStartupResult.paired(
+          const AppStartupCredentials(
+            deviceId: 'device-1',
+            host: '192.168.1.10',
+            port: 9443,
+            restHost: '192.168.1.10',
+            restPort: 19444,
+            restScheme: 'http',
+          ),
+          duplicateWrapper,
+        ),
+      );
+
+      await _until(() => container.read(syncSessionProvider).isOnline);
+      await _until(
+          () => hub.sent.any((m) => m.type == MessageType.pushClip));
+      await _pump();
+
+      final store = container.read(syncLocalStoreProvider);
+      expect(await store.getCursor(), 2);
+      await store.setCursor(424242);
+      expect(await store.getCursor(), 424242);
+
       await container.read(syncSessionProvider).stop();
     });
   });

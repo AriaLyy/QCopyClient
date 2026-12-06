@@ -30,6 +30,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
@@ -526,6 +527,8 @@ class _QCopyItemRowState extends State<QCopyItemRow>
               data: data,
               provider: _providerFor(data.imagePreview),
               onBubble: onBubble,
+              onContextMenu:
+                  widget.onLongPress == null ? null : _openContextMenu,
             ),
             SizedBox(height: QCopySpacing.space1),
             meta,
@@ -560,14 +563,14 @@ class _QCopyItemRowState extends State<QCopyItemRow>
               // AC17: the context menu opens at the pointer. The long-press
               // callback itself carries no position, so the global tap-down
               // position is captured first (the tap-down that eventually
-              // becomes the long press); right-click anchors at its own
-              // tap-down. onTapDown / onSecondaryTapDown ride InkResponse's
-              // pass-through — the ripple and haptics are untouched.
+              // becomes the long press); right-click anchors on tap-up so only
+              // the gesture-arena winner fires (avoiding a duplicate trigger if
+              // held past kPressTimeout over SelectionArea).
               onTapDown: (details) => _lastPointerDown = details.globalPosition,
               onLongPress: widget.onLongPress == null
                   ? null
                   : () => _openContextMenu(_lastPointerDown),
-              onSecondaryTapDown: widget.onLongPress == null
+              onSecondaryTapUp: widget.onLongPress == null
                   ? null
                   : (details) => _openContextMenu(details.globalPosition),
               radius: style.bubbleRadius * 4,
@@ -1136,25 +1139,22 @@ class _BubbleContentCell extends StatelessWidget {
     required this.data,
     required this.provider,
     required this.onBubble,
+    this.onContextMenu,
   });
 
   final QCopyItemRowData data;
   final ImageProvider? provider;
   final Color onBubble;
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (data.type == ClipItemType.text) {
-      return SelectionArea(
-        child: Text(
-          data.primary,
-          // 20 行视觉上限兜底 —— 展示字符串已由页面截断(排版预算有界),
-          // 这一行只负责短文本超行的视觉收口.
-          maxLines: kClipBubbleMaxLines,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(color: onBubble),
-        ),
+      return _SelectableBubbleText(
+        text: data.primary,
+        style: theme.textTheme.bodyMedium?.copyWith(color: onBubble),
+        onContextMenu: onContextMenu,
       );
     }
     return Column(
@@ -1197,6 +1197,119 @@ class _BubbleContentCell extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Selectable text inside a chat bubble that delegates right-clicks on
+/// unselected text to the bubble's QCopy context menu instead of flashing
+/// Flutter's lone "全选" / "Select all" toolbar.
+///
+/// When the user explicitly selects a substring and right-clicks ON that
+/// selection, Flutter's adaptive selection toolbar (with Copy) stays intact so
+/// partial copy continues to work.
+class _SelectableBubbleText extends StatefulWidget {
+  const _SelectableBubbleText({
+    required this.text,
+    required this.style,
+    this.onContextMenu,
+  });
+
+  final String text;
+  final TextStyle? style;
+  final ValueChanged<Offset>? onContextMenu;
+
+  @override
+  State<_SelectableBubbleText> createState() => _SelectableBubbleTextState();
+}
+
+class _SelectableBubbleTextState extends State<_SelectableBubbleText> {
+  String _selectedText = '';
+  bool _hadSelectionAtSecondaryDown = false;
+  bool _lastTriggerWasSecondaryClick = false;
+  Offset? _lastSecondaryDownPosition;
+  bool _delegatingContextMenu = false;
+
+  static Widget _defaultContextMenuBuilder(
+    BuildContext context,
+    SelectableRegionState selectableRegionState,
+  ) =>
+      AdaptiveTextSelectionToolbar.selectableRegion(
+        selectableRegionState: selectableRegionState,
+      );
+
+  Widget _buildContextMenu(
+    BuildContext context,
+    SelectableRegionState selectableRegionState,
+  ) {
+    final hasCopyAction = selectableRegionState.contextMenuButtonItems.any(
+      (item) => item.type == ContextMenuButtonType.copy,
+    );
+    // Delegate to the bubble's QCopy context menu whenever there is no
+    // copyable selection — or on macOS where right-clicking unselected text
+    // auto-selects the word under the cursor before building the toolbar.
+    final shouldDelegate = !hasCopyAction ||
+        (_lastTriggerWasSecondaryClick && !_hadSelectionAtSecondaryDown);
+    if (!shouldDelegate) {
+      return _defaultContextMenuBuilder(context, selectableRegionState);
+    }
+
+    if (!_delegatingContextMenu) {
+      _delegatingContextMenu = true;
+      final position = _lastTriggerWasSecondaryClick &&
+              _lastSecondaryDownPosition != null
+          ? _lastSecondaryDownPosition!
+          : selectableRegionState.contextMenuAnchors.primaryAnchor;
+      final clearAutoSelection =
+          _lastTriggerWasSecondaryClick && !_hadSelectionAtSecondaryDown;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _delegatingContextMenu = false;
+        if (!mounted) return;
+        if (selectableRegionState.mounted) {
+          selectableRegionState.hideToolbar();
+          if (clearAutoSelection) {
+            selectableRegionState.clearSelection();
+          }
+        }
+        widget.onContextMenu?.call(position);
+      });
+    }
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      widget.text,
+      // 20 行视觉上限兜底 —— 展示字符串已由页面截断(排版预算有界),
+      // 这一行只负责短文本超行的视觉收口.
+      maxLines: kClipBubbleMaxLines,
+      overflow: TextOverflow.ellipsis,
+      style: widget.style,
+    );
+    if (widget.onContextMenu == null) {
+      return SelectionArea(child: text);
+    }
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if ((event.buttons & kSecondaryMouseButton) != 0) {
+          _lastTriggerWasSecondaryClick = true;
+          _hadSelectionAtSecondaryDown = _selectedText.isNotEmpty;
+          _lastSecondaryDownPosition = event.position;
+          _delegatingContextMenu = false;
+        } else if ((event.buttons & kPrimaryButton) != 0) {
+          _lastTriggerWasSecondaryClick = false;
+          _lastSecondaryDownPosition = null;
+        }
+      },
+      child: SelectionArea(
+        onSelectionChanged: (content) {
+          _selectedText = content?.plainText ?? '';
+        },
+        contextMenuBuilder: _buildContextMenu,
+        child: text,
+      ),
     );
   }
 }

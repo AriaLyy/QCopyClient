@@ -25,8 +25,10 @@
 //            never wraps; the selection scrolls itself into view.
 //   Enter    复制 to the clipboard (the pane's primary action).
 //   ⌘/Ctrl F focus search · Esc clear search / close · ⌘P pin · ⌘⌫ delete.
-// Every other key — including the global `Ctrl K` search hotkey — is left
-// IGNORED so the shell's own shortcuts keep working.
+// Every other key is left IGNORED so the shell's own shortcuts keep working.
+// ⌘/Ctrl F is the page's own take on the search shortcut: the page's focus
+// node handles it BEFORE the shell sees it, so this field wins over the
+// shell's search panel while the file list is on screen.
 library;
 
 import 'dart:async';

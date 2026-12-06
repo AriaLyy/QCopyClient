@@ -19,8 +19,37 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// 登录项静默启动 (2026-12): a LaunchAgent launch arrives with
+  /// `--autostart` (the plist is written by Dart, see
+  /// platform/desktop/login_launch.dart). The main window is already on
+  /// screen here — Visible At Launch in the storyboard — so it is ordered out
+  /// and the app runs as tray-resident (no Dock icon): the menu-bar item is
+  /// the only entry, exactly like the state after ✕. Only a flagged launch
+  /// gets past the guard; a manual launch is untouched.
+  ///
+  /// No `super` call, like the overrides above: FlutterAppDelegate did not
+  /// implement this selector in the engine's main branch when this was
+  /// written (2026-12).
+  ///
+  /// UNVERIFIED-ON-MACOS: authored on a Windows host, never compiled or run
+  /// there. The manual checklist is in apps/qcopy_app/README.md
+  /// (「macOS 待真机验证（登录项静默启动，2026-12）」).
+  private static let autostartSwitch = "--autostart"
+  private var startsHidden = false
+
+  override func applicationDidFinishLaunching(_ notification: Notification) {
+    guard ProcessInfo.processInfo.arguments.contains(Self.autostartSwitch) else { return }
+    startsHidden = true
+    NSApp.setActivationPolicy(.accessory)
+    for window in NSApp.windows where window.level == .normal {
+      window.orderOut(nil)
+    }
+  }
+
   /// Dock click / reopen brings the hidden window back.
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    // An explicit reopen IS the user summoning: it ends a silent login start.
+    startsHidden = false
     showHiddenWindows(sender)
     return true
   }
@@ -28,8 +57,11 @@ class AppDelegate: FlutterAppDelegate {
   /// Same recovery from the activation path: clicking the Dock icon or ⌘-Tab
   /// back to a resident app that has nothing on screen must not leave the
   /// user staring at an empty menu bar.
+  ///
+  /// Not while a silent login start is still silent: launchd starting the app
+  /// can activate it, and that must not put the window back on screen.
   override func applicationDidBecomeActive(_ notification: Notification) {
-    guard let sender = notification.object as? NSApplication else { return }
+    guard !startsHidden, let sender = notification.object as? NSApplication else { return }
     showHiddenWindows(sender)
   }
 

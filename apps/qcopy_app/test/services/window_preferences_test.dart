@@ -81,4 +81,33 @@ void main() {
       expect(await store.loadMinimizeToTray(), isFalse);
     });
   });
+
+  group('search hotkey (2026-12 搜索快捷键)', () {
+    test('missing / corrupt / non-string values read as the default (null)',
+        () async {
+      expect(await prefsOver(temp).loadSearchHotkey(), isNull);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{not json at all');
+      expect(await prefsOver(temp).loadSearchHotkey(), isNull);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"searchHotkey": 7}');
+      expect(await prefsOver(temp).loadSearchHotkey(), isNull);
+    });
+
+    test('save + load round-trips, and null clears the override', () async {
+      final store = prefsOver(temp);
+      await store.savePopupHotkey('cmd+shift+p');
+      await store.saveSearchHotkey('cmd+shift+g');
+
+      expect(await store.loadSearchHotkey(), 'cmd+shift+g');
+      // Same file, fresh instance — the choice survives a restart.
+      expect(await prefsOver(temp).loadSearchHotkey(), 'cmd+shift+g');
+      // The two shortcuts live side by side; neither write drops the other.
+      expect(await store.loadPopupHotkey(), 'cmd+shift+p');
+
+      await store.saveSearchHotkey(null);
+      expect(await store.loadSearchHotkey(), isNull);
+      expect(await store.loadPopupHotkey(), 'cmd+shift+p');
+    });
+  });
 }

@@ -94,6 +94,7 @@ sqflite.DatabaseFactory? _pluginFactoryOrNull() {
 /// The two read seams log what they found: the coordinator itself stays pure
 /// Dart, and its degrade-to-unpaired branches are only diagnosable from here.
 final appStartupCoordinatorProvider = Provider<AppStartupCoordinator>((ref) {
+  final openLocalStore = ref.watch(localStoreOpenerProvider);
   return AppStartupCoordinator(
     readDeviceId: () async {
       final value = await ref.watch(deviceIdStoreProvider).read();
@@ -112,7 +113,18 @@ final appStartupCoordinatorProvider = Provider<AppStartupCoordinator>((ref) {
       logPipeline('startup.bootstrap', 'restAddress=${value ?? '<missing>'}');
       return value;
     },
-    openLocalStore: ref.watch(localStoreOpenerProvider),
+    // Reuse the store already opened by the unpaired local-first arm rather
+    // than re-opening qcopy_sync.db (sqflite defaults to singleInstance: true,
+    // so a duplicate open returns a second wrapper around the same Database).
+    openLocalStore: () async {
+      final existing = ref.read(loadedLocalStoreProvider);
+      if (existing != null) {
+        logPipeline('startup.localStore',
+            'reusing already-open local store (skipping duplicate open)');
+        return existing;
+      }
+      return openLocalStore();
+    },
   );
 });
 
@@ -296,17 +308,24 @@ class StartupApplier {
     // 1. Persistence slots FIRST — session construction reads both.
     //
     // Handle reuse: the unpaired local-first arm may already have opened the
-    // db. Two FFI handles on one sqlite file fight over locks, so the
-    // bootstrap's fresh open is DISCARDED when a slot store exists.
+    // db. Only close a discarded fresh store when it owns a DISTINCT database
+    // handle — sqflite's default `singleInstance: true` hands back the SAME
+    // underlying Database wrapped in a new SqfliteLocalStore, so closing that
+    // wrapper would close the live handle `existingStore` still holds.
     final existingStore = _read(loadedLocalStoreProvider);
     if (existingStore != null) {
       final fresh = result.localStore;
-      if (!identical(existingStore, fresh) && fresh != null) {
+      final sharesHandle = existingStore is SqfliteLocalStore &&
+          fresh != null &&
+          existingStore.sharesDatabaseWith(fresh);
+      if (!identical(existingStore, fresh) && fresh != null && !sharesHandle) {
         try {
           await fresh.close();
         } on Object catch (e) {
           logPipelineError('startup.localStore', e);
         }
+      }
+      if (!identical(existingStore, fresh) && fresh != null) {
         logPipeline('startup.apply',
             'store slot reused (opened by the unpaired local-first arm)');
       }
@@ -580,7 +599,7 @@ class StartupApplier {
     //    once at apply time). Same fault isolation as apply() 3c/3d.
     if (_isDesktopHost) {
       try {
-        final tray = await _read(desktop_di.trayControllerProvider.future);
+        final tray = _read(desktop_di.trayControllerProvider);
         await tray.start();
         logPipeline('startup.tray', 'tray controller restarted over the new session');
       } on Object catch (e, st) {
@@ -598,29 +617,62 @@ class StartupApplier {
 
   /// Arms the desktop shell services (tray + hotkey) off the activation path.
   ///
-  /// Each stage is independently fault-isolated: a failed tray never blocks
-  /// the hotkey, and neither can stall the rest of startup (they cross into
-  /// Win32/Carbon FFI whose completion is not tied to the Dart event loop).
+  /// Each stage is independently fault-isolated AND runs on its own: a failed
+  /// or stalled tray never blocks the hotkey, and neither can stall the rest
+  /// of startup (they cross into Win32/Carbon FFI whose completion is not
+  /// tied to the Dart event loop).
+  ///
+  /// 2026-12 用户报告「快捷键不生效」: the hotkey used to be armed strictly
+  /// AFTER `await tray.start()`, so a session where the tray step never
+  /// completed — silently, see `trayControllerProvider` — registered no
+  /// hotkey at all. They are independent resident services; neither gates
+  /// the other.
   Future<void> _armDesktopShell() async {
+    await Future.wait<void>([_armTray(), _armHotkey()]);
+  }
+
+  Future<void> _armTray() async {
     try {
-      final tray = await _read(desktop_di.trayControllerProvider.future);
+      // A synchronous read: the controller provider is deliberately not
+      // async, so there is no future a dropped rebuild could strand.
+      final tray = _read(desktop_di.trayControllerProvider);
+      // Stage marker — "resolved" without the "started" line below pinpoints
+      // a stall inside TrayController.start() (tray.init / first render).
+      logPipeline('startup.tray', 'controller resolved — starting tray');
       await tray.start();
       logPipeline('startup.tray', 'tray controller started');
     } on Object catch (e, st) {
       logPipelineError('startup.tray', e, st);
       // Degraded tray: pages keep working, no status dot/context menu.
     }
+  }
 
+  Future<void> _armHotkey() async {
+    // The GLOBAL popup hotkey. 2026-10: the popup accelerator is
+    // user-configurable (设置 → 快捷键) — arm whatever is persisted, default
+    // when nothing is. arm() also brings the settings accelerator (⌘, /
+    // Ctrl+,) back on the same lifetime.
     try {
-      // 2026-10: the popup accelerator is user-configurable (设置 → 快捷键) —
-      // arm whatever is persisted, default when nothing is. arm() also brings
-      // the settings accelerator (⌘, / Ctrl+,) back on the same lifetime.
       final armed = await _read(desktop_di.popupHotkeyControllerProvider).arm();
       logPipeline('startup.hotkey',
           'global hotkey armed ($armed → history popup)');
     } on Object catch (e, st) {
       logPipelineError('startup.hotkey', e, st);
       // Degraded hotkey: the popup stays reachable from the tray menu.
+    }
+    // The IN-APP search shortcut (2026-12 用户: 「搜索框角标的 Ctrl K 不生效」):
+    // publishes the persisted choice, default when nothing is. Its own try,
+    // because it must not depend on the popup registration succeeding — and
+    // AFTER it, because a search combo colliding with the popup hotkey is
+    // refused, so the popup must already be the one in force.
+    try {
+      final armed =
+          await _read(desktop_di.searchHotkeyControllerProvider).arm();
+      logPipeline('startup.hotkey.search', 'in-app search shortcut armed ($armed)');
+    } on Object catch (e, st) {
+      logPipelineError('startup.hotkey.search', e, st);
+      // Degraded: the notifier's initial value is the platform default, so
+      // the shortcut keeps working — only a customized combo is lost.
     }
   }
 }

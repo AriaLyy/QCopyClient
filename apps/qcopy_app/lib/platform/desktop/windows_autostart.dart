@@ -17,6 +17,7 @@ import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
 import 'macos_autostart.dart' show AutostartException, AutostartService;
+import 'login_launch.dart' show isLegacyEntryFor, loginRunCommand;
 
 /// Abstract registry seam over one preselected key subtree.
 abstract class RegistryStore {
@@ -155,16 +156,47 @@ class WindowsAutostartService implements AutostartService {
     }
   }
 
-  /// Registers the Run value so QCopy launches at login.
+  /// Registers the Run value so QCopy launches at login — silently: the
+  /// command carries the login switch (2026-12), which the runner keys off to
+  /// skip the first-frame reveal and keep the app in the tray.
   @override
   Future<void> enable({required String executablePath}) async {
     try {
-      _store.writeString(_valueName, executablePath);
+      _store.writeString(_valueName, loginRunCommand(executablePath));
     } on AutostartException {
       rethrow;
     } catch (e) {
       throw AutostartException(
         'Failed to enable auto-start (could not write the Run value).',
+        cause: e,
+      );
+    }
+  }
+
+  /// 自启已开启时，把指向当前 exe 的旧条目补成「带登录开关」的命令。
+  ///
+  /// 登录静默启动靠的就是这个开关，而 2026-12 之前的版本只写了裸 exe
+  /// 路径：不补的话，升级后的第一次开机照旧弹窗。只升级本来就是这个
+  /// 可执行文件的条目（[isLegacyEntryFor]）—— 指向别的 exe 的一律不碰，
+  /// 否则调试包一跑就会把登录项改写成它自己。只在内容不同的时候写；
+  /// 自启关着、已是现状、或属于别的 exe 时都不动。返回是否改写。
+  @override
+  Future<bool> ensureCurrentCommand({required String executablePath}) async {
+    try {
+      final registered = _store.readString(_valueName);
+      if (registered == null) return false;
+      final command = loginRunCommand(executablePath);
+      // Windows paths are case-insensitive: a letter-case difference is not
+      // drift.
+      if (registered.toLowerCase() == command.toLowerCase()) return false;
+      if (!isLegacyEntryFor(registered, executablePath)) return false;
+      _store.writeString(_valueName, command);
+      return true;
+    } on AutostartException {
+      rethrow;
+    } catch (e) {
+      throw AutostartException(
+        'Failed to update the auto-start command (Run value).',
         cause: e,
       );
     }

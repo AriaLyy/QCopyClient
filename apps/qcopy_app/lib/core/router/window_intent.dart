@@ -16,10 +16,26 @@ enum WindowKind {
 }
 
 class WindowIntent {
-  const WindowIntent(this.route, {this.kind = WindowKind.normal});
+  /// [automatic] marks an intent the APP raised on its own — a status change
+  /// navigating somewhere (KICKED → pairing guide) — rather than a user
+  /// gesture (tray click, hotkey, notification tap).
+  ///
+  /// Same route either way; only the origin differs, and the origin decides
+  /// whether a HIDDEN window may be brought forward: on a silent login start
+  /// (`platform/desktop/login_launch.dart`) the shell pushes an automatic
+  /// route without revealing, so a login launch never puts a window on
+  /// screen. Manual launches are unaffected.
+  const WindowIntent(
+    this.route, {
+    this.kind = WindowKind.normal,
+    this.automatic = false,
+  });
 
   final String route;
   final WindowKind kind;
+
+  /// Raised by the app itself, not by the user.
+  final bool automatic;
 }
 
 class WindowIntentBus {

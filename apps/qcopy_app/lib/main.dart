@@ -8,6 +8,11 @@
 /// 3. [QCopyApp] — unified route table; the startup gate drives pairing /
 ///    bootstrap per platform (desktop uses the same mobile composition root
 ///    with the desktop platform arms from `desktop_providers`).
+///
+/// A login auto-start launch (`--autostart`, see
+/// `platform/desktop/login_launch.dart`) is a SILENT start: the runner skips
+/// the first-frame reveal and the app stays in the tray until the user
+/// summons a window. A manual launch is exactly what it was.
 library;
 
 import 'dart:async' show unawaited;
@@ -21,7 +26,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart'
-    show windowPreferences;
+    show autostartProvider, windowPreferences;
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show connectionStatusOverrides;
 import 'package:qcopy_app/core/router/app.dart'
@@ -30,6 +35,7 @@ import 'package:qcopy_app/core/router/routes.dart' show Routes;
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
 import 'package:qcopy_app/platform/desktop/dock_icon.dart';
+import 'package:qcopy_app/platform/desktop/login_launch.dart';
 import 'package:qcopy_app/platform/desktop/windows_start_menu_shortcut.dart';
 import 'package:qcopy_app/services/window_preferences.dart'
     show minimizeToTraySetting;
@@ -40,15 +46,21 @@ import 'package:qcopy_app/services/window_preferences.dart'
 /// geometry.
 const Size _kDefaultWindowSize = Size(1180, 760);
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // First act after bindings: everything that fails later must reach a file.
   final logFile = await initFileLogging();
+  // 登录项拉起 (2026-12): the switch comes from the auto-start entry the app
+  // itself registered. Logged first thing — 「开机还是弹窗」is diagnosed from
+  // whether this line says loginLaunch=true at all.
+  final loginLaunch = launchedAtLogin(arguments);
+  if (loginLaunch) loginLaunchSession.beginSilentStart();
   logPipeline(
     'boot',
     'QCopy client starting os=${Platform.operatingSystem} '
         'osVersion=${Platform.operatingSystemVersion} '
+        'loginLaunch=$loginLaunch '
         'logFile=${logFile ?? "<console only>"}',
   );
 
@@ -56,6 +68,9 @@ Future<void> main() async {
   if (isDesktop) {
     await _initDesktopWindow();
     await _initDesktopNotifier();
+    // 2026-12 之前写下的自启项不带登录开关：补上，下一次开机才是静默的。
+    // Not awaited: it decides the NEXT login's behaviour, not this boot's.
+    unawaited(_ensureSilentLoginStart());
   }
 
   // Not const: the overrides list replaces the kernel's placeholder
@@ -107,6 +122,32 @@ Future<void> _initDesktopWindow() async {
   } catch (e, st) {
     // Headless / unsupported environment — skip window setup.
     logPipelineError('boot.window', e, st);
+  }
+}
+
+/// 把指向当前 exe 的旧自启条目补成「静默启动」命令 (2026-12)。
+///
+/// 2026-12 之前的版本只把 exe 路径写进 Run 键 / LaunchAgent，runner 无从
+/// 判断这是登录项拉起 —— 不补的话，升级后的第一次开机照旧弹窗。启动时
+/// 自愈一次：只升级本来就是这个 exe 的条目（调试包不会改写正式版的
+/// 登录项），关着则不动。任何失败只记日志：它影响的是下一次开机，不该
+/// 拖累这一次启动。
+Future<void> _ensureSilentLoginStart() async {
+  // The host → service choice lives in autostartProvider; a throwaway
+  // container reads it without a second copy of that ternary here.
+  final container = ProviderContainer();
+  try {
+    final updated = await container
+        .read(autostartProvider)
+        .ensureCurrentCommand(executablePath: Platform.resolvedExecutable);
+    if (updated) {
+      logPipeline('boot.autostart',
+          'login entry updated → silent start next login');
+    }
+  } catch (e, st) {
+    logPipelineError('boot.autostart', e, st);
+  } finally {
+    container.dispose();
   }
 }
 

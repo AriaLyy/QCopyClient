@@ -14,6 +14,8 @@ import 'package:qcopy_app/platform/discovery/lan_mdns.dart';
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/platform/desktop/macos_autostart.dart';
 import 'package:qcopy_app/services/broadcast_handler.dart';
+import 'package:qcopy_app/services/popup_hotkey.dart';
+import 'package:qcopy_app/services/search_hotkey.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -92,6 +94,25 @@ void main() {
     });
   });
 
+  group('shortcut controller providers (设置 → 快捷键)', () {
+    // 2026-12: the startup arm takes both controllers with a one-shot
+    // `ref.read` on providers nothing listens to — the exact shape that
+    // stranded the tray while it was a FutureProvider. They must stay
+    // synchronous: the read hands back a built controller or throws, never a
+    // future a dropped rebuild could leave pending forever.
+    test('both controllers resolve synchronously on an unlistened provider',
+        () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final Object popup = container.read(popupHotkeyControllerProvider);
+      final Object search = container.read(searchHotkeyControllerProvider);
+
+      expect(popup, isA<PopupHotkeyController>());
+      expect(search, isA<SearchHotkeyController>());
+    });
+  });
+
   group('desktopBroadcastHandlerProvider (desktop inbound receipts, #19)', () {
     test('composes BroadcastHandler from the desktop arms; arming is left to '
         'the startup applier', () {
@@ -111,6 +132,27 @@ void main() {
   });
 
   group('trayControllerProvider surface intents (desktop shell)', () {
+    // 2026-12 用户报告「快捷键不生效」: the startup arm took the controller
+    // with a one-shot `ref.read(trayControllerProvider.future)` on a provider
+    // nobody listens to. Riverpod 2.6.1 cancels an in-flight build the moment
+    // the provider or a dependency is invalidated and DEFERS the rebuild to
+    // the scheduler — which only rebuilds providers that have listeners. With
+    // none, the rebuild is dropped and the handed-out future never completes
+    // and never errors. A synchronous read has nothing to strand.
+    test('exposes the controller synchronously — no future a dropped rebuild '
+        'could strand', () {
+      final container = ProviderContainer(overrides: [
+        trayProvider.overrideWithValue(_RecordingTray()),
+      ]);
+      addTearDown(container.dispose);
+
+      final Object exposed = container.read(trayControllerProvider);
+
+      expect(exposed, isA<TrayController>(),
+          reason: 'reading the controller must not hand back a pending '
+              'AsyncValue on a provider no one listens to');
+    });
+
     test('the "files" menu entry publishes the /files window intent on the '
         'shared bus as a NORMAL window', () async {
       final container = ProviderContainer(overrides: [
@@ -118,7 +160,7 @@ void main() {
       ]);
       addTearDown(container.dispose);
 
-      final controller = await container.read(trayControllerProvider.future);
+      final controller = container.read(trayControllerProvider);
       final intents = <WindowIntent>[];
       final sub = windowIntentBus.stream.listen(intents.add);
       addTearDown(sub.cancel);

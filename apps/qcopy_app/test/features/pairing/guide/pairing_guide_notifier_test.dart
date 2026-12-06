@@ -794,6 +794,50 @@ void main() {
       expect(s.scannedFingerprint, isNull);
       expect(s.qrFingerprintMismatch, isFalse);
     });
+
+    test(
+        'manual setTotp or retryFromHostInput after a failed QR scan drops the '
+        'stale scannedTotp instead of re-sending it', () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result())
+        ..startError = LanPairingException(
+          LanPairingErrorCode.invalidCode,
+          'invalid pairing code',
+        );
+      final container = _container(client: client);
+      final notifier = await _read(container);
+      notifier.selectServer(_server());
+
+      // 1. Scan an expired QR code → hub rejects with NOT_FOUND (totp mismatch).
+      await notifier.applyScannedPairing(_qr(totp: '111111'));
+      expect(_state(container).step, PairingStep.failure);
+      expect(client.lastTotp, '111111');
+
+      // 2. Return to step 1 and type the fresh TOTP manually → must send the
+      //    newly typed TOTP, NOT the stale scannedTotp from step 1.
+      client.startError = null;
+      notifier.retryFromHostInput();
+      expect(_state(container).scannedTotp, isNull,
+          reason: 'returning to input after failure must clear stale scanned TOTP');
+
+      notifier.setTotp('654321');
+      await notifier.startPairing();
+      expect(client.lastTotp, '654321');
+      expect(_state(container).step, PairingStep.fingerprint);
+    });
+
+    test('setTotp overrides an existing scannedTotp directly', () async {
+      final client = _FakePairingClient(challenge: _challenge(), result: _result());
+      final container = _container(client: client);
+      final notifier = await _read(container);
+      notifier.selectServer(_server());
+
+      await notifier.applyScannedPairing(_qr(totp: '111111'));
+      notifier.setTotp('987654');
+      expect(_state(container).scannedTotp, isNull);
+
+      await notifier.startPairing();
+      expect(client.lastTotp, '987654');
+    });
   });
 }
 

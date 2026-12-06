@@ -168,36 +168,37 @@ class QCopyKindChip extends StatelessWidget {
 }
 
 /// The search surfaces' keyboard hint, rendered as one keycap per key
-/// (`⌘` `K` / `Ctrl` `K`) — F 预览① carries it in the rail field and the
-/// files toolbar alike.
+/// (`⌘` `F` / `Ctrl` `F`) — the rail field and the files toolbar alike.
 ///
 /// The modifier follows the HOST, not the locale: key names are not
 /// translatable — a single localized 'Ctrl K' string taught macOS users a
-/// shortcut that does nothing there. The shortcut is user-configurable
-/// (设置 → 快捷键), so `.search()` reads the LIVE [popupHotkeySetting] at
-/// build time and rebuilds when the user picks a new combo; an explicit
-/// `keys` list stays fixed.
+/// shortcut that does nothing there. The chip reads the LIVE in-app SEARCH
+/// shortcut ([searchHotkeySetting], 设置 → 快捷键) and rebuilds when the user
+/// picks a new combo. It used to read the popup hotkey (2026-12 用户报告
+/// 「搜索框角标的 Ctrl K 不生效」) — that combo summons the history strip, never
+/// the search panel the chip sits on; an explicit `keys` list stays fixed.
 class QCopyKeyHint extends StatelessWidget {
   /// Constructs the hint from explicit [keys].
   const QCopyKeyHint({required this.keys, super.key});
 
-  /// Constructs the hint for the popup hotkey as it is armed RIGHT NOW.
+  /// Constructs the hint for the in-app search shortcut as it is in force
+  /// RIGHT NOW.
   const QCopyKeyHint.search({super.key}) : keys = null;
 
-  /// One label per keycap, in reading order; null = the live popup hotkey.
+  /// One label per keycap, in reading order; null = the live search shortcut.
   final List<String>? keys;
 
-  /// Host-correct keycaps: `⌘` `K` on macOS, `Ctrl` `K` elsewhere — until the
+  /// Host-correct keycaps: `⌘` `F` on macOS, `Ctrl` `F` elsewhere — until the
   /// user customizes the accelerator, after which the caps spell exactly what
-  /// was registered.
+  /// was recorded.
   static List<String> get searchShortcutKeys {
-    final accelerator = popupHotkeySetting.value;
-    final isDefaultAccelerator =
-        accelerator == GlobalHotkey.normalizeAccelerator(popupHotkeyAccelerator);
+    final accelerator = searchHotkeySetting.value;
+    final isDefaultAccelerator = accelerator ==
+        GlobalHotkey.normalizeAccelerator(searchHotkeyAccelerator);
     if (isDefaultAccelerator) {
       return defaultTargetPlatform == TargetPlatform.macOS
-          ? const ['⌘', 'K']
-          : const ['Ctrl', 'K'];
+          ? const ['⌘', 'F']
+          : const ['Ctrl', 'F'];
     }
     return acceleratorKeyCaps(accelerator);
   }
@@ -206,11 +207,11 @@ class QCopyKeyHint extends StatelessWidget {
   /// what a tooltip shows (the caps are read piecewise otherwise).
   static String searchShortcutLabel({TargetPlatform? platformOverride}) {
     final platform = platformOverride ?? defaultTargetPlatform;
-    final accelerator = popupHotkeySetting.value;
+    final accelerator = searchHotkeySetting.value;
     final isDefaultAccelerator = accelerator ==
-        GlobalHotkey.normalizeAccelerator(popupHotkeyAccelerator);
+        GlobalHotkey.normalizeAccelerator(searchHotkeyAccelerator);
     if (isDefaultAccelerator) {
-      return platform == TargetPlatform.macOS ? '⌘K' : 'Ctrl K';
+      return platform == TargetPlatform.macOS ? '⌘F' : 'Ctrl F';
     }
     return acceleratorLabel(accelerator);
   }
@@ -220,7 +221,7 @@ class QCopyKeyHint extends StatelessWidget {
     final fixed = keys;
     if (fixed != null) return _caps(context, fixed);
     return ValueListenableBuilder<String>(
-      valueListenable: popupHotkeySetting,
+      valueListenable: searchHotkeySetting,
       builder: (context, _, __) => _caps(context, searchShortcutKeys),
     );
   }

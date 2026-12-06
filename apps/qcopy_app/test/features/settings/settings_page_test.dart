@@ -181,11 +181,16 @@ Future<ProviderContainer> _pumpSettings(
 }
 
 /// Scrolls a lazily-built ListView child into view before interacting.
-/// (Sections below the fold are not built until scrolled to.)
-Future<void> _show(WidgetTester tester, Finder finder) async {
+/// (Sections below the fold are not built until scrolled to.) A negative
+/// [delta] scrolls back up, for a row the list has already dropped.
+Future<void> _show(
+  WidgetTester tester,
+  Finder finder, {
+  double delta = 200,
+}) async {
   await tester.scrollUntilVisible(
     finder,
-    200,
+    delta,
     scrollable: find.byType(Scrollable).first,
   );
   await tester.pumpAndSettle();
@@ -691,8 +696,11 @@ void main() {
           reason: 'doubled header: $title');
     }
     // The list is lazy and the loop above ended at the last group, so bring
-    // the autostart row back on screen before counting it.
-    await _show(tester, find.text(l10n.settingsAutostart));
+    // the autostart row back on screen before counting it — by scrolling UP.
+    // That far down the row is no longer built (2026-12: one more row in the
+    // shortcut group pushed it out of the lazy cache), and a downward scroll
+    // can never reach what sits above.
+    await _show(tester, find.text(l10n.settingsAutostart), delta: -200);
     expect(find.text(l10n.settingsAutostart), findsOneWidget);
   });
 

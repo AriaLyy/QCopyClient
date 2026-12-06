@@ -12,29 +12,18 @@
 /// changes through [apply] / [reset].
 library;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:qcopy_sync/qcopy_sync.dart' show HotkeyInterface;
 
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/platform/desktop/global_hotkey.dart'
     show GlobalHotkey;
 import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart';
+import 'package:qcopy_app/services/shortcut_setting.dart';
 import 'package:qcopy_app/services/window_preferences.dart';
 
-/// Keys the current registrar seam can actually arm (see
-/// `HotkeyManagerRegistrar._keyForToken`); a combo outside this vocabulary
-/// would silently register as `k`. Punctuation tokens come from the shared
-/// vocabulary ([kPunctuationKeyLabels]) so the recorder, the canonicalizer
-/// and the registrar can never drift apart.
-final Set<String> _keyTokens = {
-  for (var c = 'a'.codeUnitAt(0); c <= 'z'.codeUnitAt(0); c++)
-    String.fromCharCode(c),
-  for (var d = 0; d <= 9; d++) '$d',
-  ...kPunctuationKeyLabels.keys,
-  'space',
-};
-
 /// Owns the popup hotkey's persistence + live registration.
-class PopupHotkeyController {
+class PopupHotkeyController implements ShortcutSetting {
   /// Creates the controller. Both seams are injectable (tests use doubles).
   PopupHotkeyController({
     required HotkeyInterface hotkey,
@@ -47,34 +36,32 @@ class PopupHotkeyController {
 
   /// Canonicalizes [raw] into a registrable accelerator, or returns null when
   /// it is not one: it needs ≥1 main modifier (cmd/ctrl/alt — shift alone just
-  /// types), exactly one key the registrar can arm, and must not collide with
-  /// the reserved settings accelerator.
+  /// types), exactly one key the registrar can arm, and must not take a
+  /// RESERVED combo — the settings accelerator, or the in-app search shortcut
+  /// (2026-12: a GLOBAL registration swallows that keystroke before the app
+  /// sees it, which would silently kill the search shortcut).
   ///
   /// Modifier order is normalized (cmd, ctrl, alt, shift) so two spellings of
   /// the same combo compare equal.
   static String? tryCanonicalize(String raw) {
-    final tokens = GlobalHotkey.normalizeAccelerator(raw).split('+');
-    if (tokens.length < 2) return null;
-    // Accept the typed-character spelling too (`ctrl+`` == `ctrl+backquote`)
-    // so a hand-edited or legacy value still canonicalizes.
-    final key = kPunctuationTokensByLabel[tokens.last] ?? tokens.last;
-    if (!_keyTokens.contains(key)) return null;
-    const order = ['cmd', 'ctrl', 'alt', 'shift'];
-    final mods = tokens.sublist(0, tokens.length - 1).toSet();
-    if (mods.difference(order.toSet()).isNotEmpty) return null;
-    if (!mods.contains('cmd') && !mods.contains('ctrl') && !mods.contains('alt')) {
-      return null; // shift+k (or a bare key) is typing, not a shortcut
-    }
-    final canonical = [
-      for (final m in order)
-        if (mods.contains(m)) m,
-      key,
-    ].join('+');
-    if (canonical == GlobalHotkey.normalizeAccelerator(settingsHotkeyAccelerator)) {
+    final canonical = canonicalizeAccelerator(raw);
+    if (canonical == null) return null;
+    if (canonical ==
+        GlobalHotkey.normalizeAccelerator(settingsHotkeyAccelerator)) {
       return null; // reserved: ⌘, / Ctrl+, opens settings
+    }
+    if (canonical ==
+        GlobalHotkey.normalizeAccelerator(searchHotkeySetting.value)) {
+      return null; // reserved: the in-app search shortcut owns it
     }
     return canonical;
   }
+
+  @override
+  String? canonicalize(String raw) => tryCanonicalize(raw);
+
+  @override
+  ValueListenable<String> get value => popupHotkeySetting;
 
   /// Whether [canonical] is the platform default (nothing to persist).
   static bool isDefault(String canonical) =>
@@ -95,6 +82,7 @@ class PopupHotkeyController {
   /// Applies [canonical] (from [tryCanonicalize]): registers it, persists it,
   /// publishes it. On a registration conflict the PREVIOUS hotkey is re-armed
   /// and the error rethrown — the caller reports it, nothing is persisted.
+  @override
   Future<void> apply(String canonical) async {
     assert(tryCanonicalize(canonical) == canonical,
         'apply() takes a canonical accelerator from tryCanonicalize');
@@ -121,6 +109,7 @@ class PopupHotkeyController {
   }
 
   /// Back to the platform default (persisted override cleared).
+  @override
   Future<void> reset() =>
       apply(GlobalHotkey.normalizeAccelerator(popupHotkeyAccelerator));
 

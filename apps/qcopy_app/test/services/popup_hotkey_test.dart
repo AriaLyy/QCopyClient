@@ -57,6 +57,7 @@ class _MemPrefs extends WindowPreferences {
 void main() {
   tearDown(() {
     popupHotkeySetting.value = popupHotkeyAccelerator;
+    searchHotkeySetting.value = searchHotkeyAccelerator;
   });
 
   group('tryCanonicalize', () {
@@ -83,6 +84,20 @@ void main() {
         isNull,
         reason: '⌘, / Ctrl+, opens settings and must stay reserved',
       );
+    });
+
+    test('rejects the accelerator the in-app search shortcut owns (2026-12)',
+        () {
+      // A GLOBAL registration swallows the keystroke before the app sees it:
+      // taking Ctrl+F here would silently kill the in-app search shortcut.
+      expect(
+        PopupHotkeyController.tryCanonicalize(searchHotkeyAccelerator),
+        isNull,
+        reason: 'the default search combo stays the search combo',
+      );
+      searchHotkeySetting.value = 'ctrl+j';
+      expect(PopupHotkeyController.tryCanonicalize('ctrl+j'), isNull,
+          reason: 'a customized search combo is just as reserved');
     });
 
     test('accepts the full key vocabulary', () {

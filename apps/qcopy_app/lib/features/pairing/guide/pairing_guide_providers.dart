@@ -236,10 +236,14 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
   }
 
   /// Updates the dashboard's rotating 6-digit TOTP input.
+  ///
+  /// Clears any previously scanned TOTP so a manually entered code always wins
+  /// over an expired QR code from an earlier attempt.
   void setTotp(String value) {
     state = state.copyWith(
       totp: value.replaceAll(RegExp(r'[^0-9]'), ''),
       clearTotpError: true,
+      clearScannedTotp: true,
     );
   }
 
@@ -435,12 +439,16 @@ class PairingGuideNotifier extends Notifier<PairingGuideState> {
   }
 
   /// Returns from failure (or the fingerprint step) to step 1.
+  ///
+  /// Drops any previously scanned TOTP (it has either expired or already
+  /// failed) so retrying from the input step uses the user's fresh TOTP.
   void retryFromHostInput() {
     _discardChallenge();
     state = state.copyWith(
       step: PairingStep.hostInput,
       clearFailureCode: true,
       clearBlockedMinutes: true,
+      clearScannedTotp: true,
       serverFingerprint: null,
       fingerprintConfirm: FingerprintConfirm.none,
     );
