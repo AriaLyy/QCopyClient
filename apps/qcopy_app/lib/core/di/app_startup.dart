@@ -37,6 +37,7 @@ import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:qcopy_app/core/di/debug_log.dart';
+import 'package:qcopy_app/core/di/widget_providers.dart';
 
 // ---------------------------------------------------------------------------
 // Coordinator composition
@@ -269,6 +270,20 @@ class StartupApplier {
     }
   }
 
+  /// Android widget refresh arm (widget iteration T-3): starts the one live
+  /// refresher fed by the ledger streams. Safe on every host (Android-only
+  /// inside), safe to call from both apply() branches (start is idempotent),
+  /// and fault-isolated like every other arm.
+  void _armWidgetRefresh() {
+    if (!Platform.isAndroid) return;
+    try {
+      _read(widgetRefresherProvider).start();
+      logPipeline('startup.widgetRefresh', 'widget refresher started');
+    } on Object catch (e, st) {
+      logPipelineError('startup.widgetRefresh', e, st);
+    }
+  }
+
   /// Applies [result]: paired → slots + resident chain; unpaired → desktop
   /// local-first arm (store + watcher; 桌面端允许未配对) with the sync
   /// session still silent.
@@ -287,6 +302,7 @@ class StartupApplier {
       logPipeline('startup.apply',
           'unpaired result — desktop local-first arm (store + watcher + tray), session silent');
       await _armDesktopLocalFirst();
+      _armWidgetRefresh();
       // Tray + global hotkey are LOCAL surfaces (restore / quit / summon):
       // without them a hidden window is an unreachable ghost process —
       // exactly the 「点 X 后找不回应用」 symptom. Receipts stay silent
@@ -343,6 +359,7 @@ class StartupApplier {
     );
     logPipeline('startup.apply',
         'slots set (localStore=${existingStore != null || result.localStore != null}, sessionConfig ready)');
+    _armWidgetRefresh();
 
     // 1b. TLS pinning (W7): load the paired hub certificate into the
     //     SecurityContext slot BEFORE the session constructs its transport —
