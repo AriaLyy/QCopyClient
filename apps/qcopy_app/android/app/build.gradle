@@ -5,8 +5,8 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-// 正式签名走 android/key.properties(不入库);不存在时 release 保持 debug
-// 签名,保证本地 `flutter run --release` 与无凭证打包流程不变。
+// 姝ｅ紡绛惧悕璧?android/key.properties(涓嶅叆搴?;涓嶅瓨鍦ㄦ椂 release 淇濇寔 debug
+// 绛惧悕,淇濊瘉鏈湴 `flutter run --release` 涓庢棤鍑瘉鎵撳寘娴佺▼涓嶅彉銆?
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -41,8 +41,8 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // 正式包只发 arm64 手机;插件 AAR(扫码等)默认带全 ABI,
-        // 不过滤的话 --target-platform android-arm64 后 APK 仍混入 x86 等。
+        // 姝ｅ紡鍖呭彧鍙?arm64 鎵嬫満;鎻掍欢 AAR(鎵爜绛?榛樿甯﹀叏 ABI,
+        // 涓嶈繃婊ょ殑璇?--target-platform android-arm64 鍚?APK 浠嶆贩鍏?x86 绛夈€?
         ndk {
             abiFilters += ["arm64-v8a"]
         }
@@ -68,8 +68,15 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+
+    // Widget pure-layer unit tests (T-4): plain JUnit on the JVM. org.json is
+    // provided by the Android runtime in production; the test classpath needs
+    // the real artifact (the SDK jar only throws "not mocked").
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 flutter {
     source = "../.."
 }
+
