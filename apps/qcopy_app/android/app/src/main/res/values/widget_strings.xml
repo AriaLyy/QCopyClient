@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-only copy. These live in Android resources (NOT the Flutter arb)
+     because widget clicks render outside the Flutter engine — see arch
+     ARCH-AS-16. Chinese in values-zh/widget_strings.xml. -->
+<resources>
+    <string name="widget_title" translatable="false">QCopy</string>
+    <string name="widget_empty_title">Nothing here yet</string>
+    <string name="widget_empty_body">Content copied on your computer shows up here</string>
+    <string name="widget_unpaired_title">Pair to start</string>
+    <string name="widget_unpaired_body">Open QCopy and pair with your hub to see clipboard content here</string>
+    <string name="widget_copied">Copied</string>
+    <string name="widget_kind_image">Image</string>
+    <string name="widget_oversize">Too long — tap to open</string>
+    <string name="widget_a11y_copy_text">Copy clipboard content: text</string>
+    <string name="widget_a11y_copy_image">Copy clipboard content: image</string>
+    <string name="widget_a11y_copy_file">Copy clipboard content: file</string>
+    <string name="widget_a11y_open">Open QCopy</string>
+</resources>

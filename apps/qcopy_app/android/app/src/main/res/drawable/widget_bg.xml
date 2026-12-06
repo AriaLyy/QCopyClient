@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget root background: opaque surface with the 12dp radius (UI §1-5,
+     US-3). Android 12+ lets the system round the corners on top; pre-12 the
+     shape IS the rounding. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_surface" />
+    <corners android:radius="12dp" />
+</shape>

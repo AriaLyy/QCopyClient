@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget palette — dark-mode values (Neutral Transit tokens). -->
+<resources>
+    <color name="widget_surface">#FF161C24</color>
+    <color name="widget_text_primary">#FFE6EBF2</color>
+    <color name="widget_text_secondary">#FF9DA7B4</color>
+    <color name="widget_text_tertiary">#FF8792A1</color>
+    <color name="widget_dot_online">#FF4ADE80</color>
+    <color name="widget_dot_reconnecting">#FFFACC15</color>
+    <color name="widget_dot_offline">#FFF87171</color>
+    <color name="widget_kind_image">#FF60A5FA</color>
+    <color name="widget_kind_document">#FFFBBF24</color>
+    <color name="widget_kind_archive">#FFFB923C</color>
+    <color name="widget_divider">#1F9DA7B4</color>
+</resources>

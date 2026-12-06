@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget palette — mapped 1:1 from the app's Neutral Transit tokens
+     (qcopy_ui_tokens.dart / QCopyColors). Light-mode values; dark mode lives
+     in values-night/widget_colors.xml. Pairings are the WCAG-verified token
+     pairs — never invent a new color here. -->
+<resources>
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_text_primary">#FF0F172A</color>
+    <color name="widget_text_secondary">#FF475569</color>
+    <color name="widget_text_tertiary">#FF5B6B7E</color>
+    <!-- Connection status dots (spec §2.1) -->
+    <color name="widget_dot_online">#FF16A34A</color>
+    <color name="widget_dot_reconnecting">#FFB45309</color>
+    <color name="widget_dot_offline">#FFEF4444</color>
+    <!-- File-kind glyph colors (QCopyFilePalette.forKind) -->
+    <color name="widget_kind_image">#FF2563EB</color>
+    <color name="widget_kind_document">#FFB45309</color>
+    <color name="widget_kind_archive">#FFEA580C</color>
+    <!-- Hairline between the hybrid widget's zones -->
+    <color name="widget_divider">#1F475569</color>
+</resources>
