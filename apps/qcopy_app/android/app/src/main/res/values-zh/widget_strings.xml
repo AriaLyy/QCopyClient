@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 组件文案（中文）。唯一允许进 Android res 的文案层（ARCH-AS-16）。 -->
+<resources>
+    <string name="widget_empty_title">暂无内容</string>
+    <string name="widget_empty_body">在电脑上复制的内容会出现在这里</string>
+    <string name="widget_unpaired_title">配对后开始</string>
+    <string name="widget_unpaired_body">打开 QCopy 完成配对，剪贴板内容就会显示在这里</string>
+    <string name="widget_copied">已复制</string>
+    <string name="widget_kind_image">图片</string>
+    <string name="widget_oversize">内容过长，点按打开</string>
+    <string name="widget_a11y_copy_text">复制剪贴板内容：文本</string>
+    <string name="widget_a11y_copy_image">复制剪贴板内容：图片</string>
+    <string name="widget_a11y_copy_file">复制剪贴板内容：文件</string>
+    <string name="widget_a11y_open">打开 QCopy</string>
+</resources>
