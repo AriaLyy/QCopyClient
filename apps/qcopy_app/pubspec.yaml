@@ -74,6 +74,10 @@ dependencies:
   # devices. iOS binds the same seam to UIActivityViewController's AirDrop.
   # Pinned to 12.x — 13+ requires Dart ^3.10 / Flutter >=3.38 (toolchain 3.27).
   share_plus: ^12.0.2
+  # Pinned to 0.10.0 (widget iteration T-2, resolved + verified on toolchain
+  # 3.41.10-ohos/Dart 3.11 via pub.flutter-io.cn 2026-12-06). Pin-exact per
+  # the release-pipeline discipline (see receive_sharing_intent 1.8.1 note).
+  home_widget: 0.10.0
 
 dev_dependencies:
   flutter_test:
