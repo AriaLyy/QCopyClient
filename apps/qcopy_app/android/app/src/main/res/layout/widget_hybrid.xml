@@ -58,21 +58,23 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- Primary zone: the latest item, big (UI §4.2). An entry like the
-             rows (dual hot zone, PRD P0-3): the BODY copies text originals /
-             opens the app otherwise; the BADGE always opens the app. The text
-             stops at two lines — its zone may not outgrow the 64dp the row
-             budget reserves (WidgetEntryLayoutTest). -->
-        <FrameLayout
+        <!-- Primary zone: the latest item, big (UI §4.2). The trailing
+             control is the SYSTEM Button labelled 复制, M3-sized (see
+             view_widget_row.xml); body and button are weight siblings.
+             The text stops at two lines — its zone may not outgrow the 64dp
+             the row budget reserves (WidgetEntryLayoutTest). -->
+        <LinearLayout
             android:id="@+id/widget_primary_zone"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/widget_primary_body"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="44dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
                 android:gravity="center_vertical"
                 android:minHeight="64dp"
                 android:orientation="horizontal">
@@ -92,25 +94,25 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="2"
+                    android:singleLine="false"
                     android:textColor="@color/widget_text_primary"
                     android:textSize="17sp" />
             </LinearLayout>
 
-            <FrameLayout
-                android:id="@+id/widget_primary_badge_zone"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_gravity="end|center_vertical">
-
-                <ImageView
-                    android:id="@+id/widget_primary_badge"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@string/widget_a11y_open"
-                    android:src="@mipmap/ic_launcher" />
-            </FrameLayout>
-        </FrameLayout>
+            <Button
+                android:id="@+id/widget_primary_copy"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:text="@string/widget_copy"
+                android:textAllCaps="false"
+                android:textSize="14sp" />
+        </LinearLayout>
 
         <!-- Hidden again by the renderer when there are no sub rows. -->
         <ImageView

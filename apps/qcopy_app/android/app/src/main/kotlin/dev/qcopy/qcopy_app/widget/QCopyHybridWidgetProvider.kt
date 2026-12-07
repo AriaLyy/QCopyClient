@@ -96,25 +96,25 @@ class QCopyHybridWidgetProvider : AppWidgetProvider() {
                 )
             }
             views.setTextViewText(R.id.widget_primary_text, model.display)
-            // Dual hot zone on the featured item too (device feedback
-            // 2026-12-07: it had no badge): the BODY copies text originals /
-            // opens the app otherwise, the BADGE always opens the app —
-            // the same rule the rows follow.
-            views.setOnClickPendingIntent(R.id.widget_primary_badge_zone, openApp)
+            // Same rule as the rows (see WidgetRenderer.bindRow): the SYSTEM
+            // 复制 button and the body both copy text originals; non-text
+            // rows hide the button and the body opens the app.
             when (model.tap) {
                 WidgetTap.COPY -> {
-                    views.setOnClickPendingIntent(
-                        R.id.widget_primary_body,
-                        WidgetRenderer.copyPendingIntent(context, item.key),
-                    )
+                    val copy = WidgetRenderer.copyPendingIntent(context, item.key)
+                    views.setViewVisibility(R.id.widget_primary_copy, android.view.View.VISIBLE)
+                    views.setOnClickPendingIntent(R.id.widget_primary_copy, copy)
+                    views.setOnClickPendingIntent(R.id.widget_primary_body, copy)
                     // Read-screen: kind-level label, never the clip text (UI §7).
                     views.setContentDescription(
                         R.id.widget_primary_body,
                         WidgetGlyphs.kindCopyLabel(item.kind, context),
                     )
                 }
-                WidgetTap.OPEN ->
+                WidgetTap.OPEN -> {
+                    views.setViewVisibility(R.id.widget_primary_copy, android.view.View.GONE)
                     views.setOnClickPendingIntent(R.id.widget_primary_body, openApp)
+                }
             }
         }
     }

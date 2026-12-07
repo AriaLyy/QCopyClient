@@ -6,6 +6,7 @@
     <string name="widget_unpaired_title">配对后开始</string>
     <string name="widget_unpaired_body">打开 QCopy 完成配对，剪贴板内容就会显示在这里</string>
     <string name="widget_copied">已复制</string>
+    <string name="widget_copy">复制</string>
     <string name="widget_kind_image">图片</string>
     <string name="widget_oversize">内容过长，点按打开</string>
     <string name="widget_a11y_copy_text">复制剪贴板内容：文本</string>
