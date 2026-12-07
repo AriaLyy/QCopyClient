@@ -135,3 +135,12 @@ abstract class TransferQueueRepository {
   /// (persist first, then update UI) is the caller's discipline.
   Future<void> save(List<QueuedTransfer> rows);
 }
+
+/// Write-side port the watcher publishes oversized captures through (arch
+/// §3.1: the watcher depends on this seam instead of the controller, which
+/// breaks the dependency loop). Implementations must never throw into the
+/// watcher's capture loop (arch §3.7).
+abstract class TransferQueueSink {
+  /// Files one oversized capture into the queue.
+  void capture(QueuedTransfer transfer);
+}

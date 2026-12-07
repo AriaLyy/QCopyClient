@@ -14,6 +14,7 @@ import 'package:qcopy_app/core/di/desktop_providers.dart' as desktop_di;
 import 'package:qcopy_app/core/di/platform_providers.dart' as host_di;
 import 'package:qcopy_app/core/di/share_providers.dart' show shareFileHttpProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/features/queue/queue_providers.dart' as queue_di;
 import 'package:qcopy_app/services/clipboard_watcher.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -57,6 +58,10 @@ final desktopFileRouterProvider = Provider<FileRouter>((ref) {
 /// upload shunt degrades to the unpaired stub.
 final desktopClipboardWatcherProvider = Provider<ClipboardWatcher>((ref) {
   final coords = ref.watch(loadedSessionConfigProvider);
+  // Watching the queue controller (a stable non-autodispose provider) gives
+  // the watcher its capture sink AND kicks the queue's startup restore — the
+  // watcher provider itself is resolved eagerly at startup.
+  final queue = ref.watch(queue_di.transferQueueControllerProvider);
   final watcher = ClipboardWatcher(
     clipboard: ref.watch(host_di.clipboardProvider),
     hasher: const Sha256Hasher(),
@@ -66,6 +71,15 @@ final desktopClipboardWatcherProvider = Provider<ClipboardWatcher>((ref) {
     offlineQueue: ref.watch(offlineQueueProvider),
     sourceDevice: coords?.deviceId ?? kLocalUnpairedDeviceId,
     sourceApp: 'qcopy_app',
+    // 2026-12 size-limit iteration (T-3 wiring): the soft limit is read LIVE
+    // from the in-memory mirror on every file capture — a limit change must
+    // never rebuild the watcher (arch §3.2). The value is in MB here and in
+    // BYTES at the watcher seam, hence the conversion. The capture closure
+    // publishes into the queue controller, which implements the sink
+    // isolation itself (never throws into the capture loop, arch §3.7).
+    softLimitBytesOf: () =>
+        ref.read(queue_di.syncSizeLimitMbProvider) * 1024 * 1024,
+    onNeedsConfirmation: queue.capture,
     // Accepted AND parked copies land in the local cache + live feed so the
     // chat shows what this device copied without a resync (BR-M04; offline
     // records converge via the hash-keyed upsert after replay).
