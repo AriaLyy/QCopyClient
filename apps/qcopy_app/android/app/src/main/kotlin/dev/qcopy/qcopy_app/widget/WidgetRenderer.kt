@@ -223,7 +223,10 @@ object WidgetRenderer {
     /// (PRD A5 snapshot-is-truth), and when the app is alive it live-updates
     /// the widgets on its own (T-3 debounce) — so the pill re-draws from
     /// prefs (fixing launcher-side staleness) and cannot invent newer data
-    /// on its own. Never throws to the system.
+    /// on its own. Round 11: toasts 「已刷新」 so the tap has visible
+    /// feedback even when the content was already current (device evidence:
+    /// refresh ok in logcat while the screen showed no change). Never
+    /// throws to the system.
     fun refreshAll(context: Context) {
         try {
             val manager = AppWidgetManager.getInstance(context)
@@ -236,6 +239,7 @@ object WidgetRenderer {
                 QCopyHybridWidgetProvider.render(context, manager, id)
                 count += 1
             }
+            Toast.makeText(context, R.string.widget_refreshed, Toast.LENGTH_SHORT).show()
             Log.i(TAG, "refresh ok ids=$count")
         } catch (e: Exception) {
             Log.i(TAG, "refresh failed: $e")

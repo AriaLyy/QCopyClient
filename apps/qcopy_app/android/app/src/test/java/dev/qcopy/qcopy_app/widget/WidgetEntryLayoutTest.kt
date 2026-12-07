@@ -223,5 +223,10 @@ class WidgetEntryLayoutTest {
     fun `refresh label survives as the a11y string in both languages`() {
         assertEquals("刷新", strings("values-zh/widget_strings.xml")["widget_refresh"])
         assertEquals("Refresh", strings("values/widget_strings.xml")["widget_refresh"])
+        // Round 11: every refresh tap toasts 「已刷新」 — device evidence
+        // showed the re-render DID run (qcopy_widget: refresh ok) while the
+        // content stayed identical, so the tap looked dead.
+        assertEquals("已刷新", strings("values-zh/widget_strings.xml")["widget_refreshed"])
+        assertEquals("Refreshed", strings("values/widget_strings.xml")["widget_refreshed"])
     }
 }
