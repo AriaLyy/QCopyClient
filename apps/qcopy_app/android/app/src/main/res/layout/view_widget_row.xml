@@ -43,8 +43,8 @@
 
         <ImageView
             android:id="@+id/widget_row_badge"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:layout_gravity="center"
             android:contentDescription="@string/widget_a11y_open"
             android:src="@mipmap/ic_launcher" />
