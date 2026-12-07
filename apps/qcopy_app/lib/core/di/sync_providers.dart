@@ -324,6 +324,9 @@ final syncSessionProvider = Provider<MobileSyncSession>((ref) {
     fingerprintStore: ref.watch(fingerprintStoreProvider),
     localStore: ref.watch(syncLocalStoreProvider),
     dedupGuard: ref.watch(dedupGuardProvider),
+    // Drained offline/cold-start pushes land in the ledger (2026-12 冷启动
+    // 分享发送记录): hub never echoes own sends back (BR-M04).
+    ledger: ref.watch(clipLedgerProvider),
     // The SHARED backlog (offlineQueueProvider): out-of-band senders park
     // into the same queue this session drains, and unpaired captures made
     // before the session ever existed ride the same persistence.

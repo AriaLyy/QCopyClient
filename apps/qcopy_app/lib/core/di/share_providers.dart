@@ -134,6 +134,11 @@ final clipSendServiceProvider = Provider<ClipSendService>((ref) {
     // id on every record it persists (gateway bridge.rs:372).
     sourceDevice: config?.deviceId ?? kLocalUnpairedDeviceId,
     dedupGuard: ref.watch(dedupGuardProvider),
+    // Own sends land in the ledger (2026-12 分享链路发送记录): the share
+    // entry has no mirror of its own and the hub never echoes own pushes
+    // back (BR-M04) — without the ledger a shared image never showed in
+    // this device's chat/recent list until a manual resync.
+    ledger: ref.watch(clipLedgerProvider),
     // Images land in the local content cache BEFORE the hub is contacted.
     contentCache: ref.watch(imagePreviewStoreProvider),
     // Every send boundary (route / cache / upload / push / ACK) on the

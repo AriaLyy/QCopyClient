@@ -20,6 +20,8 @@ import 'dart:io';
 
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Terminal classification of one send attempt.
@@ -141,6 +143,7 @@ class ClipSendService {
     FileSizeProbe? fileSizeOf,
     OutboundContentCache? contentCache,
     void Function(String message)? onLog,
+    ClipLedger? ledger,
   })  : _push = push,
         _fileRouter = fileRouter,
         _sourceDevice = sourceDevice,
@@ -151,7 +154,8 @@ class ClipSendService {
         _readFileBytes = readFileBytes ?? _defaultReadFileBytes,
         _fileSizeOf = fileSizeOf ?? _defaultFileSizeOf,
         _contentCache = contentCache,
-        _log = onLog;
+        _log = onLog,
+        _ledger = ledger;
 
   /// Mobile send ceiling, mirroring the desktop clipboard limit
   /// (kClipboardMaxBytes, AC-T17-6): content above this is not auto-synced.
@@ -183,6 +187,11 @@ class ClipSendService {
   /// contacted, so the picture exists locally even if the send fails.
   final OutboundContentCache? _contentCache;
 
+  /// 2026-12 幻影标记免疫(与桌面 watcher 同契约): deduped 必须以内容
+  /// 真正落库为前提 —— queuedOffline / 广播处理器都会在落库前 markSeen,
+  /// seen-but-not-landed 的重发照常推送,否则手动发送被静默吞掉。
+  final ClipLedger? _ledger;
+
   /// Send-boundary trace: hash → route → upload → push → ACK. Without it a
   /// send that stops half-way cannot be diagnosed from the console.
   final void Function(String message)? _log;
@@ -211,7 +220,7 @@ class ClipSendService {
     final bytes = utf8.encode(text);
     _emit(const SendProgress(stage: SendStage.hashing));
     final hash = await _hasher.hashBytes(bytes);
-    final guarded = _guard(hash);
+    final guarded = await _guard(hash);
     if (guarded != null) return guarded;
 
     final payload = PushClipPayload(
@@ -272,7 +281,7 @@ class ClipSendService {
   }) async {
     _emit(const SendProgress(stage: SendStage.hashing));
     final hash = await _hasher.hashBytes(bytes);
-    final guarded = _guard(hash);
+    final guarded = await _guard(hash);
     if (guarded != null) return guarded;
     _log?.call('routed $filename ${bytes.length}B mime=$mime '
         'path=${bytes.length > kFileSmallInlineThreshold ? 'upload' : 'inline'} '
@@ -318,15 +327,25 @@ class ClipSendService {
   }
 
   /// Local dedup gate. Returns a [SendStatus.deduped] result when [hash] was
-  /// seen inside the window, else null (caller continues). The mark itself is
-  /// applied in [_pushPayload] AFTER a non-failed outcome so a hub-rejected
-  /// send stays retryable (AC-T29-4) — unlike the desktop watcher, whose
-  /// failures go to a queue rather than a user-facing retry.
-  SendResult? _guard(String hash) {
-    if (_dedupGuard.shouldSkip(hash)) {
-      return SendResult(status: SendStatus.deduped, dedupHash: hash);
+  /// seen inside the window AND the ledger confirms it landed locally, else
+  /// null (caller continues). The mark itself is applied in [_pushPayload]
+  /// AFTER a non-failed outcome so a hub-rejected send stays retryable
+  /// (AC-T29-4) — unlike the desktop watcher, whose failures go to a queue
+  /// rather than a user-facing retry.
+  ///
+  /// 2026-12: seen alone no longer dedupes. queuedOffline marks before
+  /// anything landed, and the broadcast handler marks before its own
+  /// materialization — a seen-but-not-landed hash must send for real, or the
+  /// user's manual re-send vanishes silently (「手动上传文字失败」).
+  Future<SendResult?> _guard(String hash) async {
+    if (!_dedupGuard.shouldSkip(hash)) {
+      return null;
     }
-    return null;
+    final landed = await _ledger?.hasLanded(hash) ?? true;
+    if (!landed) {
+      return null;
+    }
+    return SendResult(status: SendStatus.deduped, dedupHash: hash);
   }
 
   /// Sends [payload] and classifies the session outcome.
@@ -339,6 +358,7 @@ class ClipSendService {
       final status =
           result.duplicate ? SendStatus.duplicate : SendStatus.sent;
       _markDedup(payload);
+      await _recordOwnSend(payload, result.serverTs);
       _log?.call('push $status serverTs=${result.serverTs} '
           'key=${result.storageKey ?? '-'}');
       return SendResult(
@@ -352,6 +372,11 @@ class ClipSendService {
       _log?.call('push failed code=${e.code}');
       if (_queuedCodes.contains(e.code)) {
         // The session already parked the payload in its offline queue.
+        // Deliberately NOT recorded: the mobile queue can be swapped out
+        // mid-run (config-slot rebuild) and the phantom-mark immunity gate
+        // (send_clip_test, 2026-12 「手动上传文字失败」) requires a seen-but-
+        // not-landed hash to re-send for real — landing a parked payload
+        // here would swallow the user's retry for the whole 10s window.
         _markDedup(payload);
         return SendResult(
           status: SendStatus.queuedOffline,
@@ -367,6 +392,44 @@ class ClipSendService {
         pushed: payload,
       );
     }
+  }
+
+  /// Lands an ACCEPTED own send (sent / DUP_PUSH duplicate) into the ledger —
+  /// chat input bar, system share, files: every funnel entry.
+  ///
+  /// 2026-12 分享链路发送记录缺口: BR-M04 keeps the hub from echoing a clip
+  /// back to its source device, and only the assistant composer path mirrored
+  /// its own sends ([AssistantNotifier._mirrorSend]) — the system-share path
+  /// ([ShareEntryService]) reaches this funnel directly with no mirror, so a
+  /// shared image was delivered while THIS device's chat/recent list stayed
+  /// empty until a manual resync. The funnel records itself now.
+  ///
+  /// Mobile asymmetry with the desktop watcher, deliberate: the watcher also
+  /// lands its offline-parked copies (its queue + replay is the recovery
+  /// path), but HERE a parked push records nothing — the mobile queue can be
+  /// swapped out mid-run and the phantom-mark immunity contract demands a
+  /// seen-but-not-landed hash re-send for real (see [_pushPayload]'s queued
+  /// branch). A FAILED send records nothing too — it stays retryable and must
+  /// not fake a record. Image preview bytes are already persisted under the
+  /// same hash by the persist-before-send content cache.
+  Future<void> _recordOwnSend(PushClipPayload payload, int? serverTs) async {
+    final ledger = _ledger;
+    final hash = payload.dedupHash;
+    if (ledger == null || hash == null || hash.isEmpty) return;
+    await ledger.record(RecentItem(
+      dedupHash: hash,
+      type: switch (payload.type) {
+        ClipType.text => ClipItemType.text,
+        ClipType.image => ClipItemType.image,
+        ClipType.fileSmall => ClipItemType.fileSmall,
+        ClipType.fileLarge => ClipItemType.fileLarge,
+      },
+      payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+      serverTs: serverTs ?? payload.clientTs,
+      clientTs: payload.clientTs,
+      sourceDevice: payload.sourceDevice,
+      sourceApp: payload.sourceApp,
+    ));
   }
 
   void _markDedup(PushClipPayload payload) {
