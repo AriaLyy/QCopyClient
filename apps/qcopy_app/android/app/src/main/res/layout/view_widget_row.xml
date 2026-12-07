@@ -6,8 +6,8 @@
      theme painted the stock button huge and purple). Body and button are
      weight siblings in one horizontal row, so text is never drawn under the
      button and the button may size to its label. Click handlers are set at
-     render time (WidgetRenderer.bindRow): body and button both copy text
-     originals; non-text rows hide the button and the body opens the app. -->
+     render time (WidgetRenderer.bindRow): the 复制 button copies (text
+     rows only — non-text rows hide it); tapping the CONTENT opens the app. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="48dp"
