@@ -65,7 +65,9 @@ QCopyShellMode resolveShellMode(
 /// [favorites] joined in 2026-12 (用户指令「将已收藏提到和文件同级别的菜单位置」):
 /// it used to be the last sub-item of [files], which the icon rail collapses
 /// away — as a tab of its own it is reachable on every band.
-enum ShellTab { chat, files, favorites, settings }
+/// [queue] joined in 2026-12 (同步大小限制迭代): oversized captures wait for
+/// a user decision here, so the queue must be reachable on every band too.
+enum ShellTab { chat, files, favorites, queue, settings }
 
 /// Maps the topmost route name onto the rail tab that represents it, or null
 /// for surfaces that are not rail destinations (pairing wizard, revoked,
@@ -74,6 +76,7 @@ ShellTab? shellTabForRoute(String? routeName) => switch (routeName) {
       Routes.assistant => ShellTab.chat,
       Routes.files => ShellTab.files,
       Routes.favorites => ShellTab.favorites,
+      Routes.transferQueue => ShellTab.queue,
       Routes.settings => ShellTab.settings,
       _ => null,
     };
@@ -84,5 +87,6 @@ String routeForShellTab(ShellTab tab) => switch (tab) {
       ShellTab.chat => Routes.assistant,
       ShellTab.files => Routes.files,
       ShellTab.favorites => Routes.favorites,
+      ShellTab.queue => Routes.transferQueue,
       ShellTab.settings => Routes.settings,
     };

@@ -1223,6 +1223,21 @@
   "@shellTabSettings": {
     "description": "Shell rail tab: settings (pinned to the rail bottom)."
   },
+  "shellTabQueue": "传输队列",
+  "@shellTabQueue": {
+    "description": "Shell rail tab: transfer queue (between favorites and settings)."
+  },
+  "queueBadgeActive": "{n} 传",
+  "@queueBadgeActive": {
+    "description": "Rail badge when there are no pending rows but confirmed transfers are in flight.",
+    "placeholders": {
+      "n": {"type": "int"}
+    }
+  },
+  "queueEmptyTitle": "队列已全部处理完毕",
+  "@queueEmptyTitle": {
+    "description": "Empty state of the transfer queue page."
+  },
   "shellSearchPlaceholder": "搜索剪贴板…",
   "@shellSearchPlaceholder": {
     "description": "Placeholder of the rail's top search field (opens the search panel)."

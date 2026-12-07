@@ -36,6 +36,9 @@ import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/domain/usecases/send_clip.dart';
+import 'package:qcopy_app/domain/usecases/transfer_queue.dart';
+import 'package:qcopy_app/features/queue/queue_providers.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
     show QCopyKeyHint;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -508,6 +511,113 @@ void main() {
       expect(closed, 1, reason: '点 rail 那格 = 页面的关闭动作');
     });
   });
+
+  group('queue tab + badge tri-state (2026-12 同步大小限制 / AC-12)', () {
+    testWidgets('expanded rail: the queue tab sits between favorites and '
+        'settings with its localized label', (tester) async {
+      await _pumpRail(tester, mode: QCopyShellMode.desktop);
+      final l10n = _l10n(tester);
+
+      final queue = find.byKey(const Key('shell_nav_queue'));
+      expect(queue, findsOneWidget);
+      expect(find.text(l10n.shellTabQueue), findsOneWidget);
+
+      // Order contract (arch §3.5): favorites → queue → settings.
+      double dy(Key key) => tester.getRect(find.byKey(key)).center.dy;
+      expect(dy(const Key('shell_nav_favorites')), lessThan(dy(const Key('shell_nav_queue'))));
+      expect(dy(const Key('shell_nav_queue')), lessThan(dy(const Key('shell_nav_settings'))));
+    });
+
+    testWidgets('pending > 0 renders the amber count pill', (tester) async {
+      final controller = _seededQueue(pending: 2);
+      addTearDown(controller.dispose);
+      await _pumpRail(tester, mode: QCopyShellMode.desktop,
+          overrides: [transferQueueControllerProvider.overrideWithValue(controller)]);
+
+      expect(find.byKey(const Key('shell_queue_badge')), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('no pending but confirmed > 0 renders the primary '
+        'N-transfers badge', (tester) async {
+      final controller = _seededQueue(active: 3);
+      addTearDown(controller.dispose);
+      await _pumpRail(tester, mode: QCopyShellMode.desktop,
+          overrides: [transferQueueControllerProvider.overrideWithValue(controller)]);
+
+      final l10n = _l10n(tester);
+      expect(find.byKey(const Key('shell_queue_badge')), findsOneWidget);
+      expect(find.text(l10n.queueBadgeActive(3)), findsOneWidget);
+    });
+
+    testWidgets('an empty queue renders no badge at all', (tester) async {
+      final controller = _seededQueue();
+      addTearDown(controller.dispose);
+      await _pumpRail(tester, mode: QCopyShellMode.desktop,
+          overrides: [transferQueueControllerProvider.overrideWithValue(controller)]);
+
+      expect(find.byKey(const Key('shell_queue_badge')), findsNothing);
+    });
+
+    testWidgets('the 72px icon rail keeps the queue entry and its badge '
+        '(overlay on the icon)', (tester) async {
+      final controller = _seededQueue(pending: 1);
+      addTearDown(controller.dispose);
+      await _pumpRail(tester, mode: QCopyShellMode.iconRail,
+          overrides: [transferQueueControllerProvider.overrideWithValue(controller)]);
+
+      expect(find.byKey(const Key('shell_nav_queue')), findsOneWidget);
+      expect(find.byKey(const Key('shell_queue_badge')), findsOneWidget);
+      // The badge overlays the icon INSIDE the collapsed entry.
+      final item = tester.getRect(find.byKey(const Key('shell_nav_queue')));
+      final badge = tester.getRect(find.byKey(const Key('shell_queue_badge')));
+      expect(item.contains(badge.center), isTrue);
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Queue-controller doubles for the badge states
+// ---------------------------------------------------------------------------
+
+TransferQueueController _seededQueue({int pending = 0, int active = 0}) {
+  final controller = TransferQueueController(
+    repository: _NoopQueueRepository(),
+    sendFile: (_) async => const SendResult(status: SendStatus.queuedOffline),
+  );
+  for (var i = 0; i < pending; i++) {
+    controller.capture(QueuedTransfer(
+      id: 'p$i',
+      path: 'D:/x/p$i.zip',
+      name: 'p$i.zip',
+      sizeBytes: 9 * 1024 * 1024,
+      capturedAtMs: 1765000000000 + i,
+      status: QueuedTransferStatus.pending,
+    ));
+  }
+  for (var i = 0; i < active; i++) {
+    controller.capture(QueuedTransfer(
+      id: 'a$i',
+      path: 'D:/x/a$i.zip',
+      name: 'a$i.zip',
+      sizeBytes: 9 * 1024 * 1024,
+      capturedAtMs: 1765000001000 + i,
+      status: QueuedTransferStatus.pending,
+    ));
+    // Confirm against the queuedOffline fake: the row turns confirmed with
+    // the runtime queued phase — the exact「N 传」source state.
+    // ignore: discarded_futures
+    controller.confirm('a$i');
+  }
+  return controller;
+}
+
+class _NoopQueueRepository implements TransferQueueRepository {
+  @override
+  Future<List<QueuedTransfer>> load() async => const [];
+
+  @override
+  Future<void> save(List<QueuedTransfer> rows) async {}
 }
 
 /// Whether the rail entry for [tab] declares itself selected — the

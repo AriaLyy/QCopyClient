@@ -19,6 +19,7 @@ import 'package:qcopy_app/core/router/app.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
+import 'package:qcopy_app/features/queue/queue_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/core/router/routes.dart';
@@ -109,6 +110,7 @@ void main() {
     expect(Routes.pairingGuide, '/pairing/guide');
     expect(Routes.revoked, '/revoked');
     expect(Routes.favorites, '/favorites');
+    expect(Routes.transferQueue, '/transfer-queue');
   });
 
   // B4 (2026-11): at this window width the shell rail is mounted, so the
@@ -138,6 +140,17 @@ void main() {
     await _settleRoute(tester);
 
     expect(find.byType(FileListPage), findsOneWidget);
+  });
+
+  // 2026-12 同步大小限制 (T-4): 传输队列 is a rail tab of its own —
+  // /transfer-queue must sit in the REAL route table and land on the page.
+  testWidgets('the rail 传输队列 tab opens /transfer-queue', (tester) async {
+    await _pumpHome(tester);
+
+    await tester.tap(find.byKey(const Key('shell_nav_queue')));
+    await _settleRoute(tester);
+
+    expect(find.byType(QueuePage), findsOneWidget);
   });
 
   testWidgets('revoked page re-pair button returns to the pairing guide',

@@ -41,6 +41,7 @@ import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_page.dart';
 import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
+import 'package:qcopy_app/features/queue/queue_page.dart';
 import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
@@ -298,6 +299,9 @@ class QCopyApp extends ConsumerWidget {
         // its slice fixed to the favorited clips.
         Routes.favorites: (_) =>
             const FileListPage(category: FileCategoryNav.favorite),
+        // 传输队列 (2026-12 同步大小限制): oversized captures awaiting a
+        // user decision; the rail tab 传输队列 lands here.
+        Routes.transferQueue: (_) => const QueuePage(),
       },
       home: const StartupGate(),
       // The assistant search popup is a SmartDialog, which needs its host
