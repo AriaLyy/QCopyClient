@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hairline between the hybrid widget's zones (UI §4.2). A drawable so the
+     divider can be an ImageView — launchers reject a bare <View> in widget
+     layouts on some devices (WidgetLayoutCompatTest). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_divider" />
+</shape>
