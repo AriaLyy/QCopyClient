@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -30,6 +31,7 @@ object WidgetRenderer {
     const val SNAPSHOT_PREFS = "HomeWidgetPreferences"
 
     const val ACTION_COPY = "dev.qcopy.qcopy_app.widget.ACTION_COPY"
+    const val ACTION_REFRESH = "dev.qcopy.qcopy_app.widget.ACTION_REFRESH"
     const val EXTRA_KEY = "widget_key"
 
     /// Localized labels the pure entry model needs (resources at bind time).
@@ -93,6 +95,9 @@ object WidgetRenderer {
             },
         )
         views.setOnClickPendingIntent(R.id.widget_header, openApp)
+        // Refresh pill (round 6): top-right; its own PendingIntent wins
+        // over the header's open-app tap.
+        views.setOnClickPendingIntent(R.id.widget_refresh, refreshPendingIntent(context))
 
         val empty = presentation.state != WidgetState.READY
         views.setViewVisibility(R.id.widget_rows, if (empty) android.view.View.GONE else android.view.View.VISIBLE)
@@ -197,6 +202,44 @@ object WidgetRenderer {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    fun refreshPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, QCopyListWidgetProvider::class.java).apply {
+            action = ACTION_REFRESH
+            data = Uri.parse("qcopy://widget/refresh")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /// Refresh pill (device feedback round 6): re-renders EVERY instance of
+    /// BOTH providers from the CURRENT snapshot. Honest scope: the prefs
+    /// snapshot is the freshest data that can exist while the app is gone
+    /// (PRD A5 snapshot-is-truth), and when the app is alive it live-updates
+    /// the widgets on its own (T-3 debounce) — so the pill re-draws from
+    /// prefs (fixing launcher-side staleness) and cannot invent newer data
+    /// on its own. Never throws to the system.
+    fun refreshAll(context: Context) {
+        try {
+            val manager = AppWidgetManager.getInstance(context)
+            var count = 0
+            for (id in manager.getAppWidgetIds(ComponentName(context, QCopyListWidgetProvider::class.java))) {
+                renderListWidget(context, manager, id)
+                count += 1
+            }
+            for (id in manager.getAppWidgetIds(ComponentName(context, QCopyHybridWidgetProvider::class.java))) {
+                QCopyHybridWidgetProvider.render(context, manager, id)
+                count += 1
+            }
+            Log.i(TAG, "refresh ok ids=$count")
+        } catch (e: Exception) {
+            Log.i(TAG, "refresh failed: $e")
+        }
     }
 
     // -- tap handling ------------------------------------------------------

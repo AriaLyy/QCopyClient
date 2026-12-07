@@ -34,14 +34,26 @@ class QCopyListWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == WidgetRenderer.ACTION_COPY) {
-            // goAsync: the prefs read + clipboard write must outlive
-            // onReceive's synchronous return.
-            val pending = goAsync()
-            try {
-                WidgetRenderer.handleCopy(context, intent.getStringExtra(WidgetRenderer.EXTRA_KEY))
-            } finally {
-                pending.finish()
+        when (intent.action) {
+            WidgetRenderer.ACTION_COPY -> {
+                // goAsync: the prefs read + clipboard write must outlive
+                // onReceive's synchronous return.
+                val pending = goAsync()
+                try {
+                    WidgetRenderer.handleCopy(context, intent.getStringExtra(WidgetRenderer.EXTRA_KEY))
+                } finally {
+                    pending.finish()
+                }
+            }
+            WidgetRenderer.ACTION_REFRESH -> {
+                // Refresh pill (round 6): re-render every instance of both
+                // providers from the current snapshot.
+                val pending = goAsync()
+                try {
+                    WidgetRenderer.refreshAll(context)
+                } finally {
+                    pending.finish()
+                }
             }
         }
     }
