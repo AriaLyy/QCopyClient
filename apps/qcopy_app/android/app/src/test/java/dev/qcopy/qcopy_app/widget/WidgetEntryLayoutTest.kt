@@ -186,15 +186,30 @@ class WidgetEntryLayoutTest {
             val button = requireNotNull(root.byid("widget_refresh")) {
                 "$file: no @widget_refresh — the refresh pill is required"
             }
-            assertEquals("$file: refresh must be the SYSTEM Button", "Button", button.tagName)
-            assertEquals("$file: refresh label", "@string/widget_refresh", button.attr("text"))
-            assertEquals("$file: same compact pill as the copy button", "28dp", button.attr("layout_height"))
-            assertEquals("13sp", button.attr("textSize"))
-            assertEquals("@drawable/widget_copy_bg", button.attr("background"))
-            assertEquals("@color/widget_text_primary", button.attr("textColor"))
-            assertEquals("@null", button.attr("stateListAnimator"))
-            assertEquals("0dp", button.attr("minWidth"))
-            assertEquals("12dp", button.attr("paddingStart"))
+            // Round 7: icon-only — a 28dp ImageView circle with the refresh
+            // glyph, no text label (the a11y name carries 「刷新」).
+            assertEquals(
+                "$file: refresh must be an ImageView (icon-only, launcher whitelist)",
+                "ImageView", button.tagName,
+            )
+            assertEquals("$file: refresh pill is a 28dp circle", "28dp", button.attr("layout_width"))
+            assertEquals("28dp", button.attr("layout_height"))
+            assertEquals(
+                "$file: refresh glyph must be the shared vector",
+                "@drawable/widget_ic_refresh", button.attr("src"),
+            )
+            assertEquals(
+                "$file: refresh glyph must use the theme text color",
+                "@color/widget_text_secondary", button.attr("tint"),
+            )
+            assertEquals(
+                "$file: same pill family as the copy button",
+                "@drawable/widget_copy_bg", button.attr("background"),
+            )
+            assertEquals(
+                "$file: icon-only button keeps its a11y label",
+                "@string/widget_refresh", button.attr("contentDescription"),
+            )
 
             // The wordmark flexes so the pill lands on the RIGHT edge.
             val header = requireNotNull(root.byid("widget_header")) { "$file: no @widget_header" }
@@ -212,7 +227,7 @@ class WidgetEntryLayoutTest {
     }
 
     @Test
-    fun `refresh label is 刷新 in Chinese and Refresh in English`() {
+    fun `refresh label survives as the a11y string in both languages`() {
         assertEquals("刷新", strings("values-zh/widget_strings.xml")["widget_refresh"])
         assertEquals("Refresh", strings("values/widget_strings.xml")["widget_refresh"])
     }
