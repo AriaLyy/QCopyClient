@@ -17,6 +17,9 @@
 //       is visible locally right away (offline mode) and converges to the
 //       hub's server_ts via the hash-keyed upsert after replay/resync
 //     → content > 50 MB: rejected with onOversized callback (AC-T17-6)
+//     → file content over the sync soft limit (≤ 50 MB): queued for user
+//       confirmation via onNeedsConfirmation BEFORE hashing — zero content
+//       reads (2026-12 size-limit iteration, AC-2)
 //
 // Dependencies are all abstractions (DIP/LoD): the watcher never reaches
 // into Transport, the codec, or the platform layer directly. It is a pure
@@ -32,6 +35,7 @@ import 'package:flutter/foundation.dart';
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/domain/usecases/transfer_queue.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -62,6 +66,16 @@ typedef OversizedCallback = void Function(
   ClipboardSnapshot snapshot,
   int sizeBytes,
 );
+
+/// Reads the current file-sync soft limit in BYTES (2026-12 size-limit
+/// iteration, arch §3.3). Return value is bytes — the DI layer converts the
+/// persisted MB setting. Null = the soft limit is off (mobile / legacy
+/// callers stay untouched, OCP).
+typedef SoftLimitBytesProvider = int Function();
+
+/// Callback fired when a file copy is over the soft limit but under the 50 MB
+/// hard cap: the file is queued for user confirmation instead of auto-syncing.
+typedef NeedsConfirmationCallback = void Function(QueuedTransfer transfer);
 
 /// Desktop clipboard sync limit (AC-T17-6 / open-question §7).
 ///
@@ -102,6 +116,8 @@ class ClipboardWatcher {
     FileHasher? hashFile,
     FileBytesReader? readFileBytes,
     OversizedCallback? onOversized,
+    SoftLimitBytesProvider? softLimitBytesOf,
+    NeedsConfirmationCallback? onNeedsConfirmation,
     ClipLedger? ledger,
     OutboundContentCache? contentCache,
   })  : _clipboard = clipboard,
@@ -117,6 +133,8 @@ class ClipboardWatcher {
         _hashFile = hashFile ?? _defaultHashFile,
         _readFileBytes = readFileBytes ?? _defaultReadFileBytes,
         _onOversized = onOversized,
+        _softLimitBytesOf = softLimitBytesOf,
+        _onNeedsConfirmation = onNeedsConfirmation,
         _ledger = ledger,
         _contentCache = contentCache;
 
@@ -133,6 +151,21 @@ class ClipboardWatcher {
   final FileHasher _hashFile;
   final FileBytesReader _readFileBytes;
   final OversizedCallback? _onOversized;
+
+  /// Soft-limit plumbing (both must be wired to arm the intercept — a limit
+  /// without a sink would silently drop the file, so it stays off then).
+  final SoftLimitBytesProvider? _softLimitBytesOf;
+  final NeedsConfirmationCallback? _onNeedsConfirmation;
+
+  /// Monotonic suffix so ids minted within the same microsecond stay unique.
+  static int _transferIdCounter = 0;
+
+  /// Mints a unique queue-row id. The project carries no uuid dependency
+  /// (zero-new-deps constraint), so this is a timestamp+counter string.
+  static String _nextTransferId() {
+    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    return 'q-$stamp-${(_transferIdCounter++).toRadixString(36)}';
+  }
 
   /// When set, an accepted push is mirrored into the local cache + live feed
   /// (BR-M04: the hub never re-broadcasts a clip to its source device, so
@@ -291,6 +324,31 @@ class ClipboardWatcher {
       return;
     }
 
+    // Soft-limit intercept (2026-12 size-limit iteration, arch §3.3): a file
+    // over the configured soft limit (but under the hard cap above) is queued
+    // for user confirmation INSTEAD of auto-syncing. This sits before the
+    // hash — zero content reads, zero hashing (AC-2). Exactly at the limit is
+    // inclusive and stays on the auto path (AC-20).
+    final softLimitBytesOf = _softLimitBytesOf;
+    final onNeedsConfirmation = _onNeedsConfirmation;
+    if (softLimitBytesOf != null && onNeedsConfirmation != null) {
+      final softLimitBytes = softLimitBytesOf();
+      if (size > softLimitBytes) {
+        logPipeline('clipboard.watch',
+            'file ${_basename(path)} ($size B) is over the sync soft limit '
+            '($softLimitBytes B) — queued for confirmation');
+        onNeedsConfirmation(QueuedTransfer(
+          id: _nextTransferId(),
+          path: path,
+          name: _basename(path),
+          sizeBytes: size,
+          capturedAtMs: clientTs,
+          status: QueuedTransferStatus.pending,
+        ));
+        return;
+      }
+    }
+
     // Streaming hash so the full file is never buffered just for dedup.
     final hash = await _hashFile(path);
     if (_dedupGuard.shouldSkip(hash)) {
@@ -403,10 +461,17 @@ class ClipboardWatcher {
       };
 
   /// Extracts the file name from a path (cross-platform basename).
+  ///
+  /// Handles BOTH separator styles: clipboard file paths arrive either way
+  /// depending on the source app (Windows apps emit `\`, others emit `/` —
+  /// the queue row's `name` and the upload filename must be the bare name in
+  /// both cases).
   static String _basename(String path) {
-    final sep = path.lastIndexOf(Platform.pathSeparator);
-    if (sep < 0) return path;
-    return path.substring(sep + 1);
+    final win = path.lastIndexOf(Platform.pathSeparator);
+    final unix = path.lastIndexOf('/');
+    final cut = win > unix ? win : unix;
+    if (cut < 0) return path;
+    return path.substring(cut + 1);
   }
 
   /// Best-effort MIME sniff from file extension.
@@ -434,7 +499,6 @@ Future<List<int>> _defaultReadFileBytes(String path) =>
     File(path).readAsBytes();
 
 /// Extension → MIME lookup table for [_sniffMime].
-const MapEntry<String, String> _pngPair = MapEntry('.png', 'image/png');
 const List<MapEntry<String, String>> _mimeTable = [
   MapEntry('.txt', 'text/plain'),
   MapEntry('.json', 'application/json'),

@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/domain/usecases/transfer_queue.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/services/clipboard_watcher.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -46,6 +47,8 @@ void main() {
       FileHasher? hashFile,
       FileBytesReader? readFileBytes,
       void Function(ClipboardSnapshot snapshot, int sizeBytes)? onOversized,
+      int Function()? softLimitBytesOf,
+      void Function(QueuedTransfer transfer)? onNeedsConfirmation,
       ClipLedger? ledger,
     }) {
       return ClipboardWatcher(
@@ -61,6 +64,8 @@ void main() {
         hashFile: hashFile ?? ((_) async => 'fake-file-hash'),
         readFileBytes: readFileBytes ?? ((_) async => []),
         onOversized: onOversized,
+        softLimitBytesOf: softLimitBytesOf,
+        onNeedsConfirmation: onNeedsConfirmation,
         ledger: ledger,
       );
     }
@@ -521,6 +526,156 @@ void main() {
       watcher.start();
 
       clipboard.emitChange(ClipboardSnapshot(text: 'once'));
+      await watcherIdle();
+
+      expect(pushFn.calls, hasLength(1));
+      watcher.stop();
+    });
+
+    // ------------------------------------------------------------------
+    // 2026-12 size-limit iteration (AC-1/AC-2/AC-11/AC-20): the file soft
+    // limit intercepts OVER-limit (but under-cap) file copies between the
+    // size probe and the hash — zero content reads, zero hash, zero push.
+    // ------------------------------------------------------------------
+
+    test(
+        'AC-T2-1 / AC-2: an 18.4MB file with a 5MB soft limit is queued for '
+        'confirmation exactly once — hash and push are never touched',
+        () async {
+      var hashCalls = 0;
+      var bytesWereRead = false;
+      final captured = <QueuedTransfer>[];
+      final watcher = buildWatcher(
+        fileSizeOf: (_) async => 18400 * 1024, // ~18.4MB, under the 50MB cap
+        hashFile: (_) async {
+          hashCalls++;
+          return 'should-not-hash';
+        },
+        readFileBytes: (_) async {
+          bytesWereRead = true;
+          return Uint8List(0);
+        },
+        softLimitBytesOf: () => 5 * 1024 * 1024,
+        onNeedsConfirmation: captured.add,
+      );
+      watcher.start();
+
+      clipboard
+          .emitChange(const ClipboardSnapshot(filePath: 'D:/tmp/big.zip'));
+      await watcherIdle();
+
+      expect(captured, hasLength(1));
+      final transfer = captured.single;
+      expect(transfer.path, 'D:/tmp/big.zip');
+      expect(transfer.name, 'big.zip');
+      expect(transfer.sizeBytes, 18400 * 1024);
+      expect(transfer.status, QueuedTransferStatus.pending);
+      expect(transfer.capturedAtMs, greaterThan(0));
+      // Intercept sits BEFORE the hash: zero content reads, zero hash, zero
+      // push, zero offline enqueues.
+      expect(hashCalls, 0);
+      expect(bytesWereRead, isFalse);
+      expect(pushFn.calls, isEmpty);
+      expect(offlineQueue.isEmpty, isTrue);
+      watcher.stop();
+    });
+
+    test(
+        'AC-T2-2 / AC-11: a 60MB file stays on the existing hard-cap path — '
+        'onOversized fires, the confirmation callback does not',
+        () async {
+      var oversizedFired = false;
+      final captured = <QueuedTransfer>[];
+      final watcher = buildWatcher(
+        fileSizeOf: (_) async => 60 * 1024 * 1024,
+        onOversized: (_, __) => oversizedFired = true,
+        softLimitBytesOf: () => 5 * 1024 * 1024,
+        onNeedsConfirmation: captured.add,
+      );
+      watcher.start();
+
+      clipboard.emitChange(const ClipboardSnapshot(filePath: '/tmp/huge.bin'));
+      await watcherIdle();
+
+      expect(oversizedFired, isTrue);
+      expect(captured, isEmpty);
+      expect(pushFn.calls, isEmpty);
+      watcher.stop();
+    });
+
+    test(
+        'AC-T2-3 / AC-20: a file at exactly the soft limit takes the auto '
+        'path (boundary is inclusive)',
+        () async {
+      final captured = <QueuedTransfer>[];
+      final watcher = buildWatcher(
+        fileSizeOf: (_) async => 5 * 1024 * 1024,
+        softLimitBytesOf: () => 5 * 1024 * 1024,
+        onNeedsConfirmation: captured.add,
+      );
+      watcher.start();
+
+      clipboard.emitChange(const ClipboardSnapshot(filePath: '/tmp/exact.bin'));
+      await watcherIdle();
+
+      expect(captured, isEmpty);
+      expect(pushFn.calls, hasLength(1));
+      watcher.stop();
+    });
+
+    test(
+        'AC-T2-3 / AC-20: a null soft limit leaves behaviour untouched even '
+        'when a confirmation sink is wired',
+        () async {
+      final captured = <QueuedTransfer>[];
+      final watcher = buildWatcher(
+        fileSizeOf: (_) async => 10 * 1024 * 1024,
+        softLimitBytesOf: null,
+        onNeedsConfirmation: captured.add,
+      );
+      watcher.start();
+
+      clipboard.emitChange(const ClipboardSnapshot(filePath: '/tmp/ten.bin'));
+      await watcherIdle();
+
+      expect(captured, isEmpty);
+      expect(pushFn.calls, hasLength(1));
+      watcher.stop();
+    });
+
+    test(
+        'AC-T2-4 / AC-1: a file under the soft limit auto-syncs with zero '
+        'capture callbacks',
+        () async {
+      final captured = <QueuedTransfer>[];
+      final watcher = buildWatcher(
+        fileSizeOf: (_) async => 1024 * 1024,
+        softLimitBytesOf: () => 5 * 1024 * 1024,
+        onNeedsConfirmation: captured.add,
+      );
+      watcher.start();
+
+      clipboard.emitChange(const ClipboardSnapshot(filePath: '/tmp/small.bin'));
+      await watcherIdle();
+
+      expect(captured, isEmpty);
+      expect(pushFn.calls, hasLength(1));
+      expect(offlineQueue.isEmpty, isTrue);
+      watcher.stop();
+    });
+
+    test(
+        'support: a wired soft limit WITHOUT a confirmation sink stays off — '
+        'the file must not be silently dropped',
+        () async {
+      final watcher = buildWatcher(
+        fileSizeOf: (_) async => 10 * 1024 * 1024,
+        softLimitBytesOf: () => 5 * 1024 * 1024,
+        onNeedsConfirmation: null,
+      );
+      watcher.start();
+
+      clipboard.emitChange(const ClipboardSnapshot(filePath: '/tmp/ten.bin'));
       await watcherIdle();
 
       expect(pushFn.calls, hasLength(1));
