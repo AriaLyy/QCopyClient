@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- W2 sub row (UI §4.2): 40dp tall, 16dp glyph, 13sp single line. SAME ids
      and SAME structure as view_widget_row so the shared bindRow binds it
-     unchanged — this file is W2's styling, the logic is shared. The badge
-     zone is 44dp wide × the row's 40dp; the neighbouring badges in the same
-     column perform the same open-app action, so the column reads as one
-     continuous target. The badge glyph is 28dp (20dp-class glyphs were
-     reported too small on device — WidgetEntryLayoutTest). -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     unchanged — this file is W2's styling, the logic is shared. The trailing
+     system copy Button (40dp, M3-sized — see view_widget_row.xml) exactly
+     fills the 40dp row height. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="40dp">
+    android:layout_height="40dp"
+    android:orientation="horizontal">
 
     <LinearLayout
         android:id="@+id/widget_row_body"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginEnd="44dp"
+        android:layout_weight="1"
+        android:layout_marginEnd="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -37,18 +37,16 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <FrameLayout
-        android:id="@+id/widget_row_badge_zone"
-        android:layout_width="44dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="end">
-
-        <ImageView
-            android:id="@+id/widget_row_badge"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_gravity="center"
-            android:contentDescription="@string/widget_a11y_open"
-            android:src="@mipmap/ic_launcher" />
-    </FrameLayout>
-</FrameLayout>
+    <Button
+        android:id="@+id/widget_row_copy"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:maxLines="1"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:text="@string/widget_copy"
+        android:textAllCaps="false"
+        android:textSize="14sp" />
+</LinearLayout>

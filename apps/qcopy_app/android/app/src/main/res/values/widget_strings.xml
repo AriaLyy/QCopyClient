@@ -9,6 +9,7 @@
     <string name="widget_unpaired_title">Pair to start</string>
     <string name="widget_unpaired_body">Open QCopy and pair with your hub to see clipboard content here</string>
     <string name="widget_copied">Copied</string>
+    <string name="widget_copy">Copy</string>
     <string name="widget_kind_image">Image</string>
     <string name="widget_oversize">Too long — tap to open</string>
     <string name="widget_a11y_copy_text">Copy clipboard content: text</string>

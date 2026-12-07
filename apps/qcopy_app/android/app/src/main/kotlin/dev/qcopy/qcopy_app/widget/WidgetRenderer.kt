@@ -126,12 +126,14 @@ object WidgetRenderer {
 
     /// Binds one entry into [row] — any layout carrying the shared row ids
     /// (`widget_row_body` / `widget_row_icon` / `widget_row_text` /
-    /// `widget_row_badge_zone`): the W1 48dp row and W2's 40dp sub row.
+    /// `widget_row_copy`): the W1 48dp row and W2's 40dp sub row.
     ///
-    /// Dual hot zone (PRD P0-3): the BODY covers the whole row minus the
-    /// badge column and copies TEXT originals; the BADGE always opens the
-    /// app. Rows the pure model marks OPEN (non-text, over-budget) send
-    /// both zones to the app (PRD AS-4).
+    /// Tap rules (device feedback 2026-12-07: the trailing control is the
+    /// SYSTEM copy Button, M3-sized — the icon badge is gone): TEXT rows put
+    /// the copy intent on BOTH the body (PRD P0-3 content=copy) and the
+    /// 复制 button; non-text rows have nothing to copy — the button hides
+    /// and the whole body opens the app (PRD AS-4). The header keeps the
+    /// open-app hot zone.
     fun bindRow(
         context: Context,
         row: RemoteViews,
@@ -155,8 +157,10 @@ object WidgetRenderer {
 
         when (model.tap) {
             WidgetTap.COPY -> {
-                row.setOnClickPendingIntent(R.id.widget_row_body, copyPendingIntent(context, item.key))
-                row.setOnClickPendingIntent(R.id.widget_row_badge_zone, openApp)
+                val copy = copyPendingIntent(context, item.key)
+                row.setViewVisibility(R.id.widget_row_copy, android.view.View.VISIBLE)
+                row.setOnClickPendingIntent(R.id.widget_row_copy, copy)
+                row.setOnClickPendingIntent(R.id.widget_row_body, copy)
                 // Read-screen: the kind-level label replaces the clip text
                 // (UI §7 — never announce clipboard content).
                 row.setContentDescription(
@@ -165,8 +169,8 @@ object WidgetRenderer {
                 )
             }
             WidgetTap.OPEN -> {
+                row.setViewVisibility(R.id.widget_row_copy, android.view.View.GONE)
                 row.setOnClickPendingIntent(R.id.widget_row_body, openApp)
-                row.setOnClickPendingIntent(R.id.widget_row_badge_zone, openApp)
             }
         }
     }
