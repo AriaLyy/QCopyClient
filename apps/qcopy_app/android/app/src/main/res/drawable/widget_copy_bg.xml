@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copy/refresh button pill (round 4 took styling in-widget; round 8 made
-     it the blue tonal token widget_button_bg and shrank everything by 1/4).
-     Full-pill corners for the 21dp height (11dp = half), colors resolve
-     values-night at inflation. -->
+<!-- Copy button pill (round 4 took styling in-widget; round 8 made it the
+     blue tonal token widget_button_bg; round 9 restored the 28dp size).
+     Full-pill corners for the 28dp height (14dp = half), colors resolve
+     values-night at inflation. The refresh glyph has NO background since
+     round 9 — this drawable is the copy button's only. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/widget_button_bg" />
-    <corners android:radius="11dp" />
+    <corners android:radius="14dp" />
 </shape>

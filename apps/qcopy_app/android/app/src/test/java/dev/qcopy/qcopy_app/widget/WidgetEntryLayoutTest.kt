@@ -26,15 +26,11 @@ class WidgetEntryLayoutTest {
     private companion object {
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
-        /// Compact pill height (round 8: option B chosen from the HTML
-        /// comparison page, then shrunk by 1/4 — 28dp → 21dp).
-        const val BUTTON_HEIGHT_DP = 21
-
-        /// Round 8: label shrunk by 1/4 — 13sp → 10sp.
-        const val BUTTON_LABEL_SP = 10
-
-        /// Round 8: padding shrunk by 1/4 — 12dp → 9dp.
-        const val BUTTON_PADDING_DP = 9
+        /// Round 9: size RESTORED (the round-8 1/4 shrink was undone by
+        /// user decision) — back to 28dp / 13sp / 12dp.
+        const val BUTTON_HEIGHT_DP = 28
+        const val BUTTON_LABEL_SP = 13
+        const val BUTTON_PADDING_DP = 12
 
         /// The featured zone reserves 64dp (WidgetRowBudget.HYBRID_FIXED_DP):
         /// two 17sp lines fit, three push the sub rows out of the widget.
@@ -185,25 +181,25 @@ class WidgetEntryLayoutTest {
             val button = requireNotNull(root.byid("widget_refresh")) {
                 "$file: no @widget_refresh — the refresh pill is required"
             }
-            // Round 7: icon-only — a small circle with the refresh glyph,
-            // no text label (the a11y name carries 「刷新」). Round 8: 21dp.
+            // Round 7: icon-only, no text label (the a11y name carries
+            // 「刷新」). Round 9: NO background — a bare blue glyph, 28dp.
             assertEquals(
                 "$file: refresh must be an ImageView (icon-only, launcher whitelist)",
                 "ImageView", button.tagName,
             )
-            assertEquals("$file: refresh pill is a 21dp circle", "21dp", button.attr("layout_width"))
-            assertEquals("21dp", button.attr("layout_height"))
+            assertEquals("$file: refresh pill is a 28dp circle", "28dp", button.attr("layout_width"))
+            assertEquals("28dp", button.attr("layout_height"))
+            assertEquals(
+                "$file: round 9 — refresh glyph must have NO background",
+                null, button.attr("background"),
+            )
             assertEquals(
                 "$file: refresh glyph must be the shared vector",
                 "@drawable/widget_ic_refresh", button.attr("src"),
             )
             assertEquals(
-                "$file: round-8 option B — refresh glyph uses the brand-blue token",
+                "$file: refresh glyph uses the brand-blue token",
                 "@color/widget_button_text", button.attr("tint"),
-            )
-            assertEquals(
-                "$file: same pill family as the copy button",
-                "@drawable/widget_copy_bg", button.attr("background"),
             )
             assertEquals(
                 "$file: icon-only button keeps its a11y label",
