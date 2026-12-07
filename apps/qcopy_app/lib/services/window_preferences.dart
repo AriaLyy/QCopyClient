@@ -12,6 +12,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:qcopy_app/domain/usecases/transfer_queue.dart'
+    show SyncSizeLimit;
 
 /// Whether clicking the window's CLOSE button tucks it into the tray
 /// (hidden; only the tray icon remains, tray menu has 退出) or really quits.
@@ -35,6 +37,8 @@ class WindowPreferences {
   static const String _keyMinimizeToTray = 'minimizeToTray';
   static const String _keyPopupHotkey = 'popupHotkey';
   static const String _keySearchHotkey = 'searchHotkey';
+  static const String _keySyncSizeLimitMb = 'syncSizeLimitMb';
+  static const String _keyCaptureBannerEnabled = 'captureBannerEnabled';
 
   final WindowPrefsDirResolver _resolveBaseDir;
 
@@ -94,6 +98,46 @@ class WindowPreferences {
   /// Persists the search hotkey; null CLEARS the override (back to default).
   Future<void> saveSearchHotkey(String? accelerator) =>
       _saveKey(_keySearchHotkey, accelerator);
+
+  /// The file-sync soft limit in MB (2026-12 size-limit iteration, AC-6/7).
+  /// Missing, corrupt or type-mismatched values read as the default (5);
+  /// out-of-range values clamp on BOTH read and write (E7).
+  Future<int> loadSyncSizeLimitMb() async {
+    try {
+      final file = await _file();
+      if (!await file.exists()) return SyncSizeLimit.defaultMb;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return SyncSizeLimit.defaultMb;
+      final value = decoded[_keySyncSizeLimitMb];
+      if (value is! int) return SyncSizeLimit.defaultMb;
+      return SyncSizeLimit.clampMb(value);
+    } on Object {
+      return SyncSizeLimit.defaultMb;
+    }
+  }
+
+  /// Persists the sync soft limit; out-of-range values clamp (E7).
+  Future<void> saveSyncSizeLimitMb(int limitMb) =>
+      _saveKey(_keySyncSizeLimitMb, SyncSizeLimit.clampMb(limitMb));
+
+  /// Whether the oversized-capture banner may show (PRD A-8). Missing,
+  /// corrupt or type-mismatched values read as the default (true).
+  Future<bool> loadCaptureBannerEnabled() async {
+    try {
+      final file = await _file();
+      if (!await file.exists()) return true;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return true;
+      final value = decoded[_keyCaptureBannerEnabled];
+      return value is bool ? value : true;
+    } on Object {
+      return true;
+    }
+  }
+
+  /// Persists the capture-banner switch.
+  Future<void> saveCaptureBannerEnabled(bool value) =>
+      _saveKey(_keyCaptureBannerEnabled, value);
 
   Future<String?> _loadKey(String key) async {
     try {
