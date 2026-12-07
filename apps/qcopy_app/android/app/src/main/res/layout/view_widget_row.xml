@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One 48dp list row (UI §3.2). The trailing control is the SYSTEM Button
-     labelled 复制 (device feedback 2026-12-07: self-drawn icon badges were
-     ugly and oversized), sized per Material Design 3 — container 40dp, label
-     14sp, 24dp horizontal padding, the legacy framework 88dp minWidth
-     overridden to 0. The VISUALS (shape, corners, colors) come from the host
-     launcher's theme — that is the "系统自带" part. Body and button are
+     labelled 复制, styled by THIS widget's theme as a compact quiet pill —
+     28dp tall, 13sp label, 12dp horizontal padding, widget_button_bg pill
+     background, no legacy elevation (device feedback: the host launcher
+     theme painted the stock button huge and purple). Body and button are
      weight siblings in one horizontal row, so text is never drawn under the
      button and the button may size to its label. Click handlers are set at
      render time (WidgetRenderer.bindRow): body and button both copy text
@@ -45,14 +44,17 @@
     <Button
         android:id="@+id/widget_row_copy"
         android:layout_width="wrap_content"
-        android:layout_height="40dp"
+        android:layout_height="28dp"
         android:layout_gravity="center_vertical"
+        android:background="@drawable/widget_copy_bg"
         android:maxLines="1"
         android:minWidth="0dp"
         android:minHeight="0dp"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:stateListAnimator="@null"
         android:text="@string/widget_copy"
         android:textAllCaps="false"
-        android:textSize="14sp" />
+        android:textColor="@color/widget_text_primary"
+        android:textSize="13sp" />
 </LinearLayout>
