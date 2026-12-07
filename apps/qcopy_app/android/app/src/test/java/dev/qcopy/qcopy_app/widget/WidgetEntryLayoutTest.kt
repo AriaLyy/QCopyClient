@@ -92,20 +92,26 @@ class WidgetEntryLayoutTest {
         val button = requireNotNull(root.byid(buttonId)) {
             "$file: no @$buttonId — the system copy button is required"
         }
+        // Round 10 (strict option B): the copy control is a plain TextView
+        // carrying the pill drawable. The launcher's own Button chrome
+        // tinted the pill grey and clipped its bottom edge (user report:
+        // "颜色不对、按钮下方展示不全、阴影被吃掉"); TextView has no
+        // theme chrome, so the pill renders EXACTLY as the resources say.
+        // Clicks are bound via RemoteViews either way.
         assertEquals(
-            "$file: @$buttonId must be the SYSTEM Button control (launcher whitelist)",
-            "Button", button.tagName,
+            "$file: copy control must be a plain TextView (no launcher button chrome)",
+            "TextView", button.tagName,
         )
         assertEquals(
             "$file: button label must be @string/widget_copy",
             "@string/widget_copy", button.attr("text"),
         )
         assertEquals(
-            "$file: compact button height is 28dp",
+            "$file: pill height is 28dp",
             "${BUTTON_HEIGHT_DP}dp", button.attr("layout_height"),
         )
         assertEquals(
-            "$file: compact label is 13sp",
+            "$file: label is 13sp",
             "${BUTTON_LABEL_SP}sp", button.attr("textSize"),
         )
         assertEquals(
@@ -113,11 +119,11 @@ class WidgetEntryLayoutTest {
             "false", button.attr("textAllCaps"),
         )
         assertEquals(
-            "$file: legacy framework minWidth (88dp) must be overridden",
-            "0dp", button.attr("minWidth"),
+            "$file: label must be centered in the pill",
+            "center", button.attr("gravity"),
         )
         assertEquals(
-            "$file: compact horizontal padding is 12dp",
+            "$file: horizontal padding is 12dp",
             "${BUTTON_PADDING_DP}dp", button.attr("paddingStart"),
         )
         assertEquals("${BUTTON_PADDING_DP}dp", button.attr("paddingEnd"))
@@ -125,21 +131,13 @@ class WidgetEntryLayoutTest {
             "$file: button must stay on one line",
             "1", button.attr("maxLines"),
         )
-        // Theme adaptation (feedback round 4): the host theme painted the
-        // button purple with a shadow. The widget styles the system Button
-        // itself — its own quiet pill background, its own text color, and
-        // no legacy elevation.
         assertEquals(
-            "$file: button background must be the theme pill",
+            "$file: pill background must be the theme pill",
             "@drawable/widget_copy_bg", button.attr("background"),
         )
         assertEquals(
-            "$file: round-8 option B — button label uses the brand-blue token",
+            "$file: option B — button label uses the brand-blue token",
             "@color/widget_button_text", button.attr("textColor"),
-        )
-        assertEquals(
-            "$file: legacy elevation must be off (no state list animator)",
-            "@null", button.attr("stateListAnimator"),
         )
 
         // Body and button are WEIGHT SIBLINGS in one horizontal row: the
