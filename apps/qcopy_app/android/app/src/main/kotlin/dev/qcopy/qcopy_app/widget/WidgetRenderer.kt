@@ -82,9 +82,10 @@ object WidgetRenderer {
         val openApp = openAppPendingIntent(context)
 
         // Header: status dot (last-known state, UI §2) + open-app hot zone.
-        views.setInt(
+        // The dot is an ImageView and swaps its drawable — a bare View is
+        // outside some launchers' widget view whitelist (WidgetLayoutCompatTest).
+        views.setImageViewResource(
             R.id.widget_status_dot,
-            "setBackgroundResource",
             when (presentation.dot) {
                 WidgetDot.GREEN -> R.drawable.widget_dot_green
                 WidgetDot.AMBER -> R.drawable.widget_dot_amber
