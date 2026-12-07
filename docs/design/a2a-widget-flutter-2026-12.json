@@ -1,0 +1,295 @@
+{
+  "proto": "flutter_tdd_a2a/v2",
+  "from": "arch",
+  "to": "eng",
+  "hid": "5bf3ba03-83be-4b8e-a68d-e93c92b78db6",
+  "ts": "2026-12-06T00:00:00.000Z",
+  "tech": {
+    "title": "小组件 · 客户端技术方案（2026-12）",
+    "prd_sum": "Android 两个桌面小组件：「最近列表」（4x2 起可拉伸）与「混合」（最新一条大字 + 历史行，4x3 起）。双热区：文本条目点主体=完整原文写系统剪贴板（引擎外、不拉界面）+「已复制」toast；角标=打开 app；图片/文件条目点它=打开 app。文本摘要直接展示（TextView 自截断），图片/文件类型标记（类别色+图标，复用 QCopyFilePalette 语义），不渲染缩略图。排序复用 app 列表语义（getRecentWithFavorites 收藏优先）。空态/未配对态点击开 app；深浅色自适应；多实例；头部 8dp 三态连接状态点（最后已知状态语义）。不做常驻服务（存活期秒级推送 + 被杀后最后快照 + updatePeriodMillis=0）。17 条验收标准 AC-1~AC-17 见 PRD §5。",
+    "ui_sum": "Neutral Transit 令牌全复用（不引入新色值/字号/间距）：组件底 bgSurface（亮 #FFFFFF/暗 #161C24）、主文本 fgPrimary、角标/空态图标 fgTertiary、状态点三态 = app statusOnline/Reconnecting/Offline。compact 字号梯度：W2 上区 titleMd 17 maxLines3、W1 行 bodyMd 16 maxLines2、W2 下区 bodySm 13 maxLines1。行结构 [类别图标20dp][摘要][角标20dp]，行高 W1 48dp / W2 下区 40dp，头行 32dp（状态点+logo+词标）。类型记号：image_outlined 蓝 #2563EB/#60A5FA、description_outlined 琥珀 #B45309/#FBBF24、folder_zip_outlined 橙 #EA580C/#FB923C。空态构成复用 QCopyEmptyState（图标48→space4→标题→space2→说明）。无应用层动画/按压态/骨架屏（RemoteViews 平台限制，如实声明）。读屏：主体 contentDescription 不含内容正文（旁泄），角标「打开 QCopy」。深浅色走 values-night。",
+    "api": {
+      "transport": "无网络端点。契约面 = SharedPreferences（home_widget 约定存储，prefs 名 home_widget）键 widget_snapshot，值 = 快照 JSON 字符串（Dart 经 HomeWidget.saveWidgetData 写，Kotlin 经 HomeWidgetPlugin.getData 读）+ HomeWidget.updateWidget poke 两 provider。存储位置以 home_widget 约定为准，两端不自行发明。2026-12-06 用户选定 home_widget（ARCH-AS-10）。",
+      "protocol_path": "docs/design/arch-client-widget-2026-12.md §3.2",
+      "envelope": {
+        "schema": "int ● =1；不识别 → Kotlin 忽略快照渲染空态",
+        "generatedAt": "int ● unix_ms 写入时间（日志用）",
+        "paired": "bool ●",
+        "connection": "string ● online | reconnecting | offline",
+        "items": "array ● ≤12，按最终展示序（收藏优先已在 Dart 完成）"
+      },
+      "endpoints": [
+        {
+          "method": "HomeWidget.saveWidgetData('widget_snapshot', json)",
+          "path": "home_widget 插件（Dart → SharedPreferences）",
+          "direction": "C-int → 契约存储",
+          "summary": "写快照 JSON 串；SharedPreferences 语义保证写入原子可见、失败保旧（PRD P1-3）",
+          "request": { "key": "string ● = widget_snapshot", "value": "string ● 快照 JSON" },
+          "response": { "kind": "Future<bool>；异常被 writer 捕获→保旧+日志" }
+        },
+        {
+          "method": "HomeWidget.updateWidget(qualifiedAndroidName)",
+          "path": "home_widget 插件（Dart → provider）",
+          "direction": "C-int → C-native",
+          "summary": "对两个 provider 发 APPWIDGET_UPDATE（poke）；失败静默吞掉+日志，系统 onUpdate 兜底",
+          "request": { "qualifiedAndroidName": "string ● 两组件 provider 类名各一次" },
+          "response": { "kind": "Future<bool>" }
+        },
+        {
+          "method": "widget_snapshot#items[]",
+          "path": "SharedPreferences home_widget / 键 widget_snapshot（Kotlin 消费）",
+          "direction": "Dart 写 → Kotlin 读",
+          "summary": "单个条目形状；文本随行完整原文（单条软上限 1MB，超限省略 text 且 truncated=true，点击回退开 app）",
+          "request": {
+            "key": "string ● 64 位十六进制内容键（点击复制时按它回查）",
+            "kind": "string ● text | image | document | archive | other",
+            "text": "string ○ 完整原文，仅文本条目；≤1MB",
+            "name": "string ○ 文件名，仅 document/archive/other",
+            "truncated": "bool ○ 缺省 false"
+          },
+          "response": { "kind": "无（单向文件契约）；损坏/不识别 schema → 空态不崩溃" }
+        },
+        {
+          "method": "ACTION_WIDGET_COPY / ACTION_WIDGET_OPEN",
+          "path": "PendingIntent（显式指向 provider 类，exported=false 可达：PendingIntent 以本 app 身份派发）",
+          "direction": "launcher → provider.onReceive",
+          "summary": "COPY 携带 EXTRA_KEY：查快照→setPrimaryClip→Toast(R.string.widget_copied)→日志；text 缺失/截断→回退 OPEN。OPEN=launcher intent 开 MainActivity（singleTop）",
+          "request": { "action": "string ●", "EXTRA_KEY": "string ●（仅 COPY）" },
+          "response": { "kind": "无；失败路径全部捕获记日志不崩溃" }
+        }
+      ]
+    },
+    "arch": {
+      "domain": "无新增领域概念——条目/收藏/连接态全部复用 kernel 与 app 既有模型（RecentItem、ClipLedger 流、liveConnectionStatusProvider）。新增的是展示侧纯模型：WidgetSnapshot（Dart 纯层，零 flutter import）与 WidgetSnapshotMapper 的行模型（Kotlin 纯层，零 android.* import），两者仅以 JSON 契约相接。",
+      "data": "Dart：widget_snapshot_writer（失败保旧、pipeline 日志）+ widget_bridge（WidgetGateway 接口 + HomeWidgetGateway 适配器包住 home_widget 静态调用，接口可 mock）。Kotlin：WidgetSnapshot（org.json 解析，schema 校验失败→空态）、WidgetGlyphs（语义记号→R.drawable/R.string/R.color）。新增生产依赖仅 home_widget（钉版，2026-12-06 用户选定）；测试侧 testImplementation junit + org.json:json。",
+      "presentation": "无 Flutter UI 新增——表现面是 Android AppWidget：QCopyListWidgetProvider（W1）与 QCopyHybridWidgetProvider（W2）共用 mapper 与接收逻辑，渲染=快照→RemoteViews 预拼（≤6 行 addViews），res：xml/provider-info ×2、layout（根/行×2/空态共用）、values(-night) 色彩、values(-zh) 组件字符串。Dart 侧表现层唯一改动是 DI 装配处接刷新触发（ledger 三流+连接态+启动首写→300ms 防抖→writer）。"
+    },
+    "err": "快照损坏/不识别 schema → Kotlin 空态不崩溃；prefs 键缺失（首装未写过）→ 空态；Dart 写失败 → 保旧值+日志（PRD P1-3）；updateWidget 失败 → 静默+日志（系统 onUpdate 兜底）；点击时按 key 查不到 → 重读一次仍无则静默结束+日志；setPrimaryClip 异常 → 捕获+日志。日志不含内容正文（P1-1）；Kotlin 侧日志走 logcat -s qcopy_widget（引擎外无 Dart logger 设施，如实记录差异）。",
+    "diagrams": "@startuml\ntitle 小组件 · 组件图（Kotlin 壳 → 纯层；Dart services → platform 接缝）\npackage \"Dart（app 进程，引擎活着）\" {\n  [ClipLedger 三流] as Ledger\n  [liveConnectionStatusProvider] as Conn\n  [widget_snapshot_writer] as Writer\n  [widget_snapshot 纯层] as Model\n  [widget_bridge WidgetGateway/HomeWidgetGateway] as Bridge\n}\npackage \"Kotlin（同进程，系统/launcher 拉起，无引擎）\" {\n  [QCopyListWidgetProvider W1] as P1\n  [QCopyHybridWidgetProvider W2] as P2\n  [WidgetSnapshotMapper 纯层JUnit] as Mapper\n  [WidgetSnapshot org.json] as KSnap\n  [WidgetGlyphs 记号→资源] as Glyphs\n}\ndatabase \"SharedPreferences home_widget/widget_snapshot（JSON 串，唯一契约面）\" as Snap\nLedger --> Writer\nConn --> Writer\nWriter --> Model\nWriter --> Bridge\nWriter --> Snap\nBridge --> P1\nBridge --> P2\nSnap --> KSnap\nKSnap --> Mapper\nMapper --> Glyphs\nGlyphs --> P1\nGlyphs --> P2\nP1 --> Snap\nP2 --> Snap\n@enduml（时序图与全图见 docs/design/arch-client-widget-2026-12.md §4）"
+  },
+  "scope": {
+    "platform": "flutter",
+    "features": [
+      "W1 最近列表小组件（4x2 起可拉伸，≤6 行）",
+      "W2 混合小组件（4x3 起：上区大字 + 下区 ≤4 行）",
+      "双热区点击：文本复制（引擎外）+ toast / 角标与图片文件行开 app",
+      "快照链路：ledger 三流 + 连接态 + 启动首写 → 300ms 防抖 → saveWidgetData + updateWidget（home_widget）",
+      "深浅色、空态/未配对态、多实例、头部连接状态点",
+      "Kotlin 纯层 JUnit 门控 + Dart 门控测试"
+    ],
+    "non_goals": [
+      "iOS / OHOS 小组件",
+      "组件内发送/分享、configure activity、锁屏小组件",
+      "图片缩略图渲染、图片/文件写系统剪贴板（PRD P2-2 另行评估）",
+      "常驻前台服务、定时轮询、中枢与桌面端改动",
+      "旧版本兼容"
+    ]
+  },
+  "constraints": [
+    "TDD：先门控测试再实现（RED→GREEN 实证）",
+    "Dart 纯层零 flutter import（dart test 可跑）；Kotlin 纯层零 android.* import",
+    "Clean Architecture 分层 + Riverpod；Kotlin 不耦合 kernel sqflite schema",
+    "生产新增依赖仅 home_widget（钉版：toolchain 3.27 + flutter-io.cn 实测锁版，ARCH-AS-10 已确认）；org.json 仅 testImplementation",
+    "令牌复用 Neutral Transit，禁止自创色值/字号；组件文案进 Android res（values/-values-zh/），app 文案仍走 arb",
+    "日志不含剪贴内容正文",
+    "Android release 构建纪律：--no-tree-shake-icons、PATH fvm default 工具链、勿用 D:\\ohos\\flutter 旧 fork",
+    "代码注释英文"
+  ],
+  "tests": {
+    "accept": [
+      "AC-1 W1 渲染（收藏优先排序、摘要两行、类型标记）",
+      "AC-2 W2 渲染（上区大字三行 + 下区单行历史）",
+      "AC-3 引擎外点文本行 → 系统剪贴板=完整原文，无界面拉起",
+      "AC-4 点角标 → 打开 app",
+      "AC-5 存活期落地秒级刷新",
+      "AC-6 app 被杀 → 最后快照不白屏不假空",
+      "AC-7 未配对态引导文案，点击开 app",
+      "AC-8 已配对空库 → 暂无内容",
+      "AC-9 图片行：图标+「图片」标记、点击开 app",
+      "AC-10 文件行：图标+文件名、点击开 app",
+      "AC-11 深浅色跟随系统",
+      "AC-12 多实例独立渲染",
+      "AC-13 超长文本摘要截断、复制完整原文",
+      "AC-14 删除反映到组件",
+      "AC-15 收藏变更排序更新",
+      "AC-16 复制后「已复制」toast（全版本）",
+      "AC-17 头部三态状态点"
+    ],
+    "scenarios": [
+      "T-1 flutter test：编排/编解码/1MB 上限与 truncated/12 条上限/排序保序（AC-13 归属）",
+      "T-2 flutter test（临时目录+mock channel）：原子写、失败保旧、poke 异常不抛",
+      "T-3 flutter test（fake ledger 流）：落地/删除/收藏三触发→防抖→写入；连接态变化→写入",
+      "T-4 ./gradlew testDebugUnitTest：解析（schema 校验/损坏忽略）、高度→行数、类型记号、空态/未配对判定、状态点语义",
+      "T-5/T-6 装机清单（真机逐条记录证据）：AC-1/3/4/6/7/8/9/10/11/16/17（W1）、AC-2（W2）；构建门 flutter build apk --debug",
+      "T-7 全量回归：flutter test 全绿 + gradlew test 全绿 + 17 条 AC 证据落 docs/design/acceptance-widget-2026-12.md"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "T-1",
+      "task_name": "快照模型与编排（Dart 纯层）",
+      "module": "lib/platform/mobile/widget_snapshot.dart + test/platform/mobile/widget_snapshot_test.dart",
+      "responsibility": "定义快照契约并把条目列表+连接态+配对态编排成可编码快照",
+      "interfaces": [
+        { "name": "WidgetSnapshot", "methods": ["schema/generatedAt/paired/connection/items", "encode() → String JSON"] },
+        { "name": "WidgetSnapshotComposer", "methods": ["compose(List<RecentItem>, connection, paired) → WidgetSnapshot（≤12 条、排序保输入序、文本 1MB 软上限→truncated）"] }
+      ],
+      "dependencies": [],
+      "acceptance_criteria": ["AC-13 超长文本摘要截断、复制完整原文"],
+      "acceptance_checklist": [
+        { "id": "AC-T1-1", "criterion": "AC-13：>5000 字文本原文完整随行；>1MB 时省略 text 且 truncated=true", "source": "小组件PRD（2026-12）§5 AC-13、§8-1", "verification": "flutter test test/platform/mobile/widget_snapshot_test.dart（5000 字级 + 1MB 边界用例）", "status": "pending" },
+        { "id": "AC-T1-2", "criterion": "支撑：契约字段齐（schema/paired/connection/items≤12、key/kind/text/name/truncated）、排序保输入序", "source": "arch-client-widget-2026-12.md §3.2", "verification": "同上测试文件", "status": "pending" }
+      ],
+      "data_models": [
+        { "name": "WidgetSnapshot", "fields": ["schema=1", "generatedAt", "paired", "connection(online|reconnecting|offline)", "items[WidgetSnapshotItem]"] },
+        { "name": "WidgetSnapshotItem", "fields": ["key", "kind(text|image|document|archive|other)", "text?", "name?", "truncated=false"] }
+      ],
+      "principle_check": "SRP: 只做契约与编排 | DIP: 零 flutter import | ISP: 单一输入输出"
+    },
+    {
+      "task_id": "T-2",
+      "task_name": "快照写入与桥（services 层，home_widget 接入）",
+      "module": "lib/services/widget_snapshot_writer.dart + lib/platform/mobile/widget_bridge.dart + 对应 test + pubspec.yaml（home_widget 钉版）",
+      "responsibility": "经 WidgetGateway 把快照写进 SharedPreferences 并 poke 两组件，失败保旧不抛出",
+      "interfaces": [
+        { "name": "WidgetGateway", "methods": ["Future<void> save(String snapshotJson)", "Future<void> refresh()"] },
+        { "name": "HomeWidgetGateway", "methods": ["包 HomeWidget.saveWidgetData / updateWidget 的薄适配器（无逻辑）"] },
+        { "name": "WidgetSnapshotWriter", "methods": ["Future<void> write(WidgetSnapshot)（失败保旧+日志）"] }
+      ],
+      "dependencies": [{ "task_id": "T-1", "interface": "WidgetSnapshot" }],
+      "acceptance_criteria": [],
+      "acceptance_checklist": [
+        { "id": "AC-T2-1", "criterion": "支撑（PRD §3 P1-3）：写失败保旧值不假空；P1-1：日志行不含内容正文", "source": "小组件PRD（2026-12）§3 P1-3、P1-1", "verification": "flutter test（fake gateway：成功/失败/refresh 异常三分支）+ pub 版本锁定记录", "status": "pending" }
+      ],
+      "data_models": [],
+      "principle_check": "SRP: 落盘与通道分离 | LSP: gateway 生产/测试实现互换 | DIP: services 不碰 home_widget 静态"
+    },
+    {
+      "task_id": "T-3",
+      "task_name": "存活期刷新接线（DI 装配）",
+      "module": "lib/core/di/app_startup.dart（或同级装配文件）+ test/core/di/*",
+      "responsibility": "把 ledger 三流、连接态、启动首写接到写入器并做 300ms 防抖",
+      "interfaces": [
+        { "name": "WidgetRefresher（装配内部）", "methods": ["start()（订阅+首写）/ dispose()（幂等）"] }
+      ],
+      "dependencies": [{ "task_id": "T-2", "interface": "WidgetSnapshotWriter" }],
+      "acceptance_criteria": ["AC-5 存活期落地秒级刷新", "AC-14 删除反映到组件", "AC-15 收藏变更排序更新"],
+      "acceptance_checklist": [
+        { "id": "AC-T3-1", "criterion": "AC-5：落地触发 → 防抖窗口合并 → 写入+poke", "source": "小组件PRD（2026-12）§5 AC-5", "verification": "flutter test（fake ledger 流 + fake writer 断言调用）", "status": "pending" },
+        { "id": "AC-T3-2", "criterion": "AC-14：removals 流触发刷新，条目消失", "source": "小组件PRD（2026-12）§5 AC-14", "verification": "同上", "status": "pending" },
+        { "id": "AC-T3-3", "criterion": "AC-15：favorites 流触发刷新，收藏前置排序更新", "source": "小组件PRD（2026-12）§5 AC-15", "verification": "同上（端到端秒级以装机清单复核）", "status": "pending" }
+      ],
+      "data_models": [],
+      "principle_check": "SRP: 只做触发接线 | OCP: 不改既有流与用例 | 精准修改: 装配文件唯一交叠点"
+    },
+    {
+      "task_id": "T-4",
+      "task_name": "Kotlin 纯层：快照解析与行编排",
+      "module": "android/.../widget/WidgetSnapshot.kt + WidgetSnapshotMapper.kt + android/app/src/test/...",
+      "responsibility": "解析快照 JSON 并按目标高度编排展示行模型（纯逻辑，JUnit 门控）",
+      "interfaces": [
+        { "name": "WidgetSnapshot.parse(json)", "methods": ["null/空态 on 损坏或 schema 不识别"] },
+        { "name": "WidgetSnapshotMapper", "methods": ["rows(snapshot, heightClass) → 行模型（可见行数/行型/类型记号/状态点语义/空态判定）"] }
+      ],
+      "dependencies": [{ "task_id": "T-1", "interface": "快照 JSON 契约（仅契约，不依赖 Dart 实现）" }],
+      "acceptance_criteria": [],
+      "acceptance_checklist": [
+        { "id": "AC-T4-1", "criterion": "支撑（AC-1/2/9/10 逻辑层）：高度档→行数（W1≤6、W2 上区+≤4）、类型记号映射（image/document/archive/other）、文本/非文本行型", "source": "小组件PRD（2026-12）§3 P0-1/P0-2/P0-5", "verification": "./gradlew testDebugUnitTest（门控先行 RED→GREEN）", "status": "pending" },
+        { "id": "AC-T4-2", "criterion": "支撑（AC-6 逻辑层）：损坏 JSON / schema 不识别 → 空态数据，不抛异常", "source": "小组件PRD（2026-12）§5 AC-6、arch §3.8", "verification": "同上", "status": "pending" }
+      ],
+      "data_models": [],
+      "principle_check": "SRP: 解析与编排各一职 | DIP: 零 android.* import | ISP: 单一 mapper 入口"
+    },
+    {
+      "task_id": "T-5",
+      "task_name": "W1「最近列表」组件壳",
+      "module": "android/.../widget/QCopyListWidgetProvider.kt + WidgetGlyphs.kt + res/xml + layout + values(-night/-zh) + AndroidManifest",
+      "responsibility": "渲染 W1、处理双热区点击（复制+toast / 开 app）与三种状态呈现",
+      "interfaces": [
+        { "name": "QCopyListWidgetProvider", "methods": ["onUpdate（读快照→mapper→RemoteViews 预拼）", "onReceive(ACTION_WIDGET_COPY|ACTION_WIDGET_OPEN)"] }
+      ],
+      "dependencies": [
+        { "task_id": "T-4", "interface": "WidgetSnapshotMapper" },
+        { "task_id": "T-2", "interface": "快照文件与 poke（端到端验证所需）" }
+      ],
+      "acceptance_criteria": ["AC-1", "AC-3", "AC-4", "AC-6", "AC-7", "AC-8", "AC-9", "AC-10", "AC-11", "AC-16", "AC-17"],
+      "acceptance_checklist": [
+        { "id": "AC-T5-1", "criterion": "AC-1 W1 渲染：摘要两行、类型标记、收藏优先顺序", "source": "小组件PRD（2026-12）§5 AC-1", "verification": "装机清单：添加 W1 对照 app 列表顺序", "status": "pending" },
+        { "id": "AC-T5-2", "criterion": "AC-3 引擎外复制：杀进程后点文本行，剪贴板=完整原文，无界面拉起", "source": "小组件PRD（2026-12）§5 AC-3", "verification": "装机清单 + logcat -s qcopy_widget", "status": "pending" },
+        { "id": "AC-T5-3", "criterion": "AC-4 点角标打开 app", "source": "小组件PRD（2026-12）§5 AC-4", "verification": "装机清单", "status": "pending" },
+        { "id": "AC-T5-4", "criterion": "AC-6 杀进程后组件显示最后快照不白屏", "source": "小组件PRD（2026-12）§5 AC-6", "verification": "装机清单（adb shell am kill 后触发渲染）", "status": "pending" },
+        { "id": "AC-T5-5", "criterion": "AC-7 未配对引导文案，点击开 app；AC-8 空库「暂无内容」", "source": "小组件PRD（2026-12）§5 AC-7/AC-8", "verification": "装机清单（清数据/未配对态）", "status": "pending" },
+        { "id": "AC-T5-6", "criterion": "AC-9 图片行标记+点击开 app；AC-10 文件行文件名+点击开 app", "source": "小组件PRD（2026-12）§5 AC-9/AC-10", "verification": "装机清单（同步图片与文件各一条）", "status": "pending" },
+        { "id": "AC-T5-7", "criterion": "AC-11 深浅色跟随系统", "source": "小组件PRD（2026-12）§5 AC-11", "verification": "装机清单（切换系统深色模式）", "status": "pending" },
+        { "id": "AC-T5-8", "criterion": "AC-16 复制后「已复制」toast（含 Android 12 级）", "source": "小组件PRD（2026-12）§5 AC-16", "verification": "装机清单", "status": "pending" },
+        { "id": "AC-T5-9", "criterion": "AC-17 头部三态状态点（含未配对=离线色）", "source": "小组件PRD（2026-12）§5 AC-17", "verification": "装机清单 + values-night 资源核对", "status": "pending" }
+      ],
+      "data_models": [],
+      "principle_check": "SRP: provider 只管渲染与点击 | LoD: 只经 mapper 与快照文件 | OCP: T-6 复用不改"
+    },
+    {
+      "task_id": "T-6",
+      "task_name": "W2「混合」组件壳",
+      "module": "android/.../widget/QCopyHybridWidgetProvider.kt + W2 layout/res",
+      "responsibility": "渲染 W2（上区大字 + 下区小行）并复用点击逻辑",
+      "interfaces": [
+        { "name": "QCopyHybridWidgetProvider", "methods": ["onUpdate / onReceive（共用 T-5 接收逻辑）"] }
+      ],
+      "dependencies": [{ "task_id": "T-5", "interface": "接收逻辑与 glyphs 映射" }],
+      "acceptance_criteria": ["AC-2"],
+      "acceptance_checklist": [
+        { "id": "AC-T6-1", "criterion": "AC-2 W2 渲染：上区最新一条大字三行（复制热区），下区 ≤4 行单行摘要", "source": "小组件PRD（2026-12）§5 AC-2", "verification": "装机清单（上区点击复制、下区双热区）", "status": "pending" }
+      ],
+      "data_models": [],
+      "principle_check": "SRP: 仅 W2 布局差异 | OCP: 新增 provider 不改 W1 类"
+    },
+    {
+      "task_id": "T-7",
+      "task_name": "端到端验收与文案补齐",
+      "module": "l10n（如有 app 内引导文案）+ docs/design/acceptance-widget-2026-12.md + 全量回归",
+      "responsibility": "17 条 AC 全量复核留证、多实例核对、发布构建纪律核对",
+      "interfaces": [],
+      "dependencies": [
+        { "task_id": "T-3", "interface": "刷新链路完整" },
+        { "task_id": "T-6", "interface": "两组件壳完整" }
+      ],
+      "acceptance_criteria": ["AC-12", "AC-1~AC-17 全量复核"],
+      "acceptance_checklist": [
+        { "id": "AC-T7-1", "criterion": "AC-12 两个组件多实例各自独立渲染", "source": "小组件PRD（2026-12）§5 AC-12", "verification": "装机清单（同组件添加两实例）", "status": "pending" },
+        { "id": "AC-T7-2", "criterion": "AC-1~AC-17 全量复核，证据落 acceptance-widget-2026-12.md；flutter test 全绿 + gradlew test 全绿；release 构建纪律核对（--no-tree-shake-icons、fvm default）", "source": "小组件PRD（2026-12）§5 全部、§4 测试", "verification": "全量 flutter test + ./gradlew testDebugUnitTest + 证据文档", "status": "pending" }
+      ],
+      "data_models": [],
+      "principle_check": "SRP: 只做验收与留证"
+    }
+  ],
+  "task_dag": {
+    "T-1": [],
+    "T-2": ["T-1"],
+    "T-3": ["T-2"],
+    "T-4": ["T-1"],
+    "T-5": ["T-4", "T-2"],
+    "T-6": ["T-5"],
+    "T-7": ["T-3", "T-6"]
+  },
+  "del": {
+    "paths": [
+      "apps/qcopy_app/lib/platform/mobile/widget_snapshot.dart",
+      "apps/qcopy_app/lib/platform/mobile/widget_bridge.dart",
+      "apps/qcopy_app/pubspec.yaml（home_widget 钉版）",
+      "apps/qcopy_app/lib/services/widget_snapshot_writer.dart",
+      "apps/qcopy_app/lib/core/di/app_startup.dart（接线）",
+      "apps/qcopy_app/android/app/src/main/kotlin/dev/qcopy/qcopy_app/widget/*",
+      "apps/qcopy_app/android/app/src/main/res/{xml,layout,values,values-night,values-zh,drawable}/*widget*",
+      "apps/qcopy_app/test/platform/mobile/*widget*",
+      "apps/qcopy_app/test/core/di/*widget*",
+      "apps/qcopy_app/android/app/src/test/**"
+    ],
+    "tests": [
+      "apps/qcopy_app/test/platform/mobile/widget_snapshot_test.dart",
+      "apps/qcopy_app/test/platform/mobile/widget_snapshot_writer_test.dart",
+      "apps/qcopy_app/test/core/di/widget_refresher_test.dart",
+      "apps/qcopy_app/android/app/src/test/**/*Test.kt"
+    ]
+  },
+  "open": []
+}
