@@ -8,22 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 
-/// Gate for the per-entry copy button (device acceptance feedback,
-/// 2026-12-07 second round: the self-drawn launcher-icon badges were ugly
-/// and oversized — replace them with the SYSTEM Button control labelled
-/// 「复制」, sized per Material Design 3).
-///
-/// M3 sizing pinned here (m3.material.io/components/buttons/specs):
-///   - container height 40dp
-///   - label 14sp, not all-caps (M3 label = Medium weight; the framework
-///     button renders the weight from the host theme)
-///   - horizontal padding 24dp
-///   - legacy framework buttons carry an 88dp minWidth — overridden to 0
-///     so label + padding size the control (2 CJK chars + 2×24dp ≈ 76dp,
-///     above the 48dp minimum touch target, which the 48/40dp rows supply
-///     vertically).
-/// The visuals (shape, corner, colors) stay whatever the HOST launcher's
-/// theme renders for a framework Button — that is the "系统自带" part.
+/// Gate for the per-entry copy button (device acceptance feedback rounds
+/// 3-4, 2026-12-07: the self-drawn launcher-icon badges were ugly; the
+/// stock-themed system Button then rendered HUGE and purple on the MIUI
+/// host theme). Final contract: the SYSTEM Button control labelled 「复制」,
+/// styled by THIS widget's Neutral Transit theme — a compact quiet pill
+/// (28dp tall, 13sp label, 12dp horizontal padding) with our own background
+/// drawable and text color, legacy elevation off.
 ///
 /// Layout contract pinned here: every text-carrying entry surface carries
 /// the button; body and button are weight siblings in one horizontal row
@@ -35,14 +26,16 @@ class WidgetEntryLayoutTest {
     private companion object {
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
-        /// M3 filled-button container height.
-        const val BUTTON_HEIGHT_DP = 40
+        /// Compact pill height (device feedback round 4: the M3-default
+        /// 40dp system button rendered huge and purple on the host theme —
+        /// the widget now styles the system Button itself).
+        const val BUTTON_HEIGHT_DP = 28
 
-        /// M3 button label size.
-        const val BUTTON_LABEL_SP = 14
+        /// Compact label size.
+        const val BUTTON_LABEL_SP = 13
 
-        /// M3 horizontal padding.
-        const val BUTTON_PADDING_DP = 24
+        /// Compact horizontal padding.
+        const val BUTTON_PADDING_DP = 12
 
         /// The featured zone reserves 64dp (WidgetRowBudget.HYBRID_FIXED_DP):
         /// two 17sp lines fit, three push the sub rows out of the widget.
@@ -113,29 +106,45 @@ class WidgetEntryLayoutTest {
             "@string/widget_copy", button.attr("text"),
         )
         assertEquals(
-            "$file: M3 button container height is 40dp",
+            "$file: compact button height is 28dp",
             "${BUTTON_HEIGHT_DP}dp", button.attr("layout_height"),
         )
         assertEquals(
-            "$file: M3 label is 14sp",
+            "$file: compact label is 13sp",
             "${BUTTON_LABEL_SP}sp", button.attr("textSize"),
         )
         assertEquals(
-            "$file: M3 labels are sentence case, not all-caps",
+            "$file: labels are sentence case, not all-caps",
             "false", button.attr("textAllCaps"),
         )
         assertEquals(
-            "$file: legacy framework minWidth (88dp) must be overridden — M3 sizes by label+padding",
+            "$file: legacy framework minWidth (88dp) must be overridden",
             "0dp", button.attr("minWidth"),
         )
         assertEquals(
-            "$file: M3 horizontal padding is 24dp",
+            "$file: compact horizontal padding is 12dp",
             "${BUTTON_PADDING_DP}dp", button.attr("paddingStart"),
         )
         assertEquals("${BUTTON_PADDING_DP}dp", button.attr("paddingEnd"))
         assertEquals(
             "$file: button must stay on one line",
             "1", button.attr("maxLines"),
+        )
+        // Theme adaptation (feedback round 4): the host theme painted the
+        // button purple with a shadow. The widget styles the system Button
+        // itself — its own quiet pill background, its own text color, and
+        // no legacy elevation.
+        assertEquals(
+            "$file: button background must be the theme pill",
+            "@drawable/widget_copy_bg", button.attr("background"),
+        )
+        assertEquals(
+            "$file: button label must use the theme text color",
+            "@color/widget_text_primary", button.attr("textColor"),
+        )
+        assertEquals(
+            "$file: legacy elevation must be off (no state list animator)",
+            "@null", button.attr("stateListAnimator"),
         )
 
         // Body and button are WEIGHT SIBLINGS in one horizontal row: the

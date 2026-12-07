@@ -59,10 +59,11 @@
         android:orientation="vertical">
 
         <!-- Primary zone: the latest item, big (UI §4.2). The trailing
-             control is the SYSTEM Button labelled 复制, M3-sized (see
-             view_widget_row.xml); body and button are weight siblings.
-             The text stops at two lines — its zone may not outgrow the 64dp
-             the row budget reserves (WidgetEntryLayoutTest). -->
+             control is the SYSTEM copy Button styled as the shared quiet
+             pill (see view_widget_row.xml); body and button are weight
+             siblings. The text stops at two lines — its zone may not
+             outgrow the 64dp the row budget reserves
+             (WidgetEntryLayoutTest). -->
         <LinearLayout
             android:id="@+id/widget_primary_zone"
             android:layout_width="match_parent"
@@ -102,16 +103,19 @@
             <Button
                 android:id="@+id/widget_primary_copy"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="28dp"
                 android:layout_gravity="center_vertical"
+                android:background="@drawable/widget_copy_bg"
                 android:maxLines="1"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
                 android:text="@string/widget_copy"
                 android:textAllCaps="false"
-                android:textSize="14sp" />
+                android:textColor="@color/widget_text_primary"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- Hidden again by the renderer when there are no sub rows. -->

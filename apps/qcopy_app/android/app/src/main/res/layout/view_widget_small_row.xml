@@ -40,13 +40,17 @@
     <Button
         android:id="@+id/widget_row_copy"
         android:layout_width="wrap_content"
-        android:layout_height="40dp"
+        android:layout_height="28dp"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/widget_copy_bg"
         android:maxLines="1"
         android:minWidth="0dp"
         android:minHeight="0dp"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:stateListAnimator="@null"
         android:text="@string/widget_copy"
         android:textAllCaps="false"
-        android:textSize="14sp" />
+        android:textColor="@color/widget_text_primary"
+        android:textSize="13sp" />
 </LinearLayout>

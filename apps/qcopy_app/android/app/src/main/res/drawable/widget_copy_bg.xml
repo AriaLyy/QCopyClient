@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy button pill (device feedback 2026-12-07: the host launcher theme
+     painted the stock system Button purple with a shadow; the widget styles
+     the system Button itself instead). Quiet fill from the Neutral Transit
+     palette (widget_button_bg), full-pill corners for the 28dp height,
+     colors resolve values-night at inflation. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_button_bg" />
+    <corners android:radius="14dp" />
+</shape>
