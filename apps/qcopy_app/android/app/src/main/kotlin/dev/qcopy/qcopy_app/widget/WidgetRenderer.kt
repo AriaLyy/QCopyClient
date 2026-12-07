@@ -32,9 +32,11 @@ object WidgetRenderer {
     const val ACTION_COPY = "dev.qcopy.qcopy_app.widget.ACTION_COPY"
     const val EXTRA_KEY = "widget_key"
 
-    /// Header (32dp) + vertical padding (24dp) before rows start.
-    private const val FIXED_HEIGHT_DP = 56
-    private const val ROW_HEIGHT_DP = 48
+    /// Localized labels the pure entry model needs (resources at bind time).
+    fun labels(context: Context) = WidgetLabels(
+        image = context.getString(R.string.widget_kind_image),
+        oversize = context.getString(R.string.widget_oversize),
+    )
 
     // -- snapshot access ---------------------------------------------------
 
@@ -52,9 +54,7 @@ object WidgetRenderer {
     fun listRowCount(manager: AppWidgetManager, appWidgetId: Int): Int {
         val options = manager.getAppWidgetOptions(appWidgetId)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-        if (height <= 0) return WidgetSnapshotMapper.MAX_LIST_ROWS
-        val rows = (height - FIXED_HEIGHT_DP) / ROW_HEIGHT_DP
-        return rows.coerceIn(1, WidgetSnapshotMapper.MAX_LIST_ROWS)
+        return WidgetRowBudget.listRows(height)
     }
 
     fun renderListWidget(
@@ -123,22 +123,26 @@ object WidgetRenderer {
         return views
     }
 
-    /// Binds one row into [row] (the shared 48dp row layout). Dual hot zone
-    /// (PRD P0-3): the TEXT row body copies the full original; everything
-    /// else (badge, non-text rows, over-budget rows) opens the app (AS-4).
+    /// Binds one entry into [row] — any layout carrying the shared row ids
+    /// (`widget_row_body` / `widget_row_icon` / `widget_row_text` /
+    /// `widget_row_badge_zone`): the W1 48dp row and W2's 40dp sub row.
+    ///
+    /// Dual hot zone (PRD P0-3): the BODY covers the whole row minus the
+    /// badge column and copies TEXT originals; the BADGE always opens the
+    /// app. Rows the pure model marks OPEN (non-text, over-budget) send
+    /// both zones to the app (PRD AS-4).
     fun bindRow(
         context: Context,
         row: RemoteViews,
         item: WidgetSnapshotItem,
         openApp: PendingIntent,
     ) {
-        val isText = item.kind == WidgetItemKind.TEXT
-        val iconVisible = !isText && item.kind != WidgetItemKind.IMAGE
+        val model = WidgetEntryMapper.of(item, labels(context))
         row.setViewVisibility(
             R.id.widget_row_icon,
-            if (iconVisible) android.view.View.VISIBLE else android.view.View.GONE,
+            if (model.showsKindIcon) android.view.View.VISIBLE else android.view.View.GONE,
         )
-        if (iconVisible) {
+        if (model.showsKindIcon) {
             row.setImageViewResource(R.id.widget_row_icon, WidgetGlyphs.kindIcon(item.kind))
             row.setInt(
                 R.id.widget_row_icon,
@@ -146,33 +150,23 @@ object WidgetRenderer {
                 context.getColor(WidgetGlyphs.kindColorRes(item.kind)),
             )
         }
+        row.setTextViewText(R.id.widget_row_text, model.display)
 
-        // Display text: real content (TextView ellipsizes), the localized
-        // kind label for images, or the oversize placeholder (arch §3.2 —
-        // >1MB text ships no text; AC-13 full originals always ride the
-        // snapshot for copy).
-        val display = when {
-            isText && item.text != null -> item.text
-            isText -> context.getString(R.string.widget_oversize)
-            item.kind == WidgetItemKind.IMAGE -> context.getString(R.string.widget_kind_image)
-            else -> item.name ?: context.getString(R.string.widget_kind_image)
-        }
-        row.setTextViewText(R.id.widget_row_text, display)
-
-        val copy = if (isText && item.text != null) {
-            copyPendingIntent(context, item.key)
-        } else {
-            null
-        }
-        if (copy != null) {
-            row.setOnClickPendingIntent(R.id.widget_row_text, copy)
-            row.setOnClickPendingIntent(R.id.widget_row_badge_zone, openApp)
-            row.setContentDescription(
-                R.id.widget_row_text,
-                WidgetGlyphs.kindCopyLabel(item.kind, context),
-            )
-        } else {
-            row.setOnClickPendingIntent(R.id.widget_row, openApp)
+        when (model.tap) {
+            WidgetTap.COPY -> {
+                row.setOnClickPendingIntent(R.id.widget_row_body, copyPendingIntent(context, item.key))
+                row.setOnClickPendingIntent(R.id.widget_row_badge_zone, openApp)
+                // Read-screen: the kind-level label replaces the clip text
+                // (UI §7 — never announce clipboard content).
+                row.setContentDescription(
+                    R.id.widget_row_body,
+                    WidgetGlyphs.kindCopyLabel(item.kind, context),
+                )
+            }
+            WidgetTap.OPEN -> {
+                row.setOnClickPendingIntent(R.id.widget_row_body, openApp)
+                row.setOnClickPendingIntent(R.id.widget_row_badge_zone, openApp)
+            }
         }
     }
 
