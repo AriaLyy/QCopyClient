@@ -110,4 +110,86 @@ void main() {
       expect(await store.loadPopupHotkey(), 'cmd+shift+p');
     });
   });
+
+  group('sync size limit (2026-12 同步大小限制)', () {
+    test('missing / corrupt / non-int values read the default 5 MB (AC-T1-1)',
+        () async {
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 5);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{not json at all');
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 5);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"syncSizeLimitMb": "7"}');
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 5);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"syncSizeLimitMb": 5.5}');
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 5);
+    });
+
+    test('save + load round-trips and survives a fresh instance (AC-T1-2)',
+        () async {
+      final store = prefsOver(temp);
+      await store.saveSyncSizeLimitMb(10);
+
+      expect(await store.loadSyncSizeLimitMb(), 10);
+      // Same file, fresh instance — the choice survives a restart.
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 10);
+    });
+
+    test('out-of-range values clamp on write (E7)', () async {
+      final store = prefsOver(temp);
+      await store.saveSyncSizeLimitMb(0);
+      expect(await store.loadSyncSizeLimitMb(), 1);
+      await store.saveSyncSizeLimitMb(51);
+      expect(await store.loadSyncSizeLimitMb(), 50);
+      await store.saveSyncSizeLimitMb(-3);
+      expect(await store.loadSyncSizeLimitMb(), 1);
+    });
+
+    test('out-of-range values clamp on read too (E7)', () async {
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"syncSizeLimitMb": 0}');
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 1);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"syncSizeLimitMb": 51}');
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 50);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"syncSizeLimitMb": -5}');
+      expect(await prefsOver(temp).loadSyncSizeLimitMb(), 1);
+    });
+
+    test('saving the limit keeps other keys intact', () async {
+      final store = prefsOver(temp);
+      await store.saveSearchHotkey('cmd+shift+g');
+      await store.saveSyncSizeLimitMb(20);
+
+      expect(await store.loadSyncSizeLimitMb(), 20);
+      expect(await store.loadSearchHotkey(), 'cmd+shift+g');
+    });
+  });
+
+  group('capture banner switch (2026-12 同步大小限制)', () {
+    test('missing / corrupt / non-bool values read the default (true)',
+        () async {
+      expect(await prefsOver(temp).loadCaptureBannerEnabled(), isTrue);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{not json at all');
+      expect(await prefsOver(temp).loadCaptureBannerEnabled(), isTrue);
+      File('${temp.path}/window_prefs.json')
+          .writeAsStringSync('{"captureBannerEnabled": "yes"}');
+      expect(await prefsOver(temp).loadCaptureBannerEnabled(), isTrue);
+    });
+
+    test('save + load round-trips; false survives a fresh instance (A-8)',
+        () async {
+      final store = prefsOver(temp);
+      await store.saveCaptureBannerEnabled(false);
+
+      expect(await store.loadCaptureBannerEnabled(), isFalse);
+      expect(await prefsOver(temp).loadCaptureBannerEnabled(), isFalse);
+
+      await store.saveCaptureBannerEnabled(true);
+      expect(await prefsOver(temp).loadCaptureBannerEnabled(), isTrue);
+    });
+  });
 }
