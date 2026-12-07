@@ -96,25 +96,22 @@ class QCopyHybridWidgetProvider : AppWidgetProvider() {
                 )
             }
             views.setTextViewText(R.id.widget_primary_text, model.display)
-            // Same rule as the rows (see WidgetRenderer.bindRow): the SYSTEM
-            // 复制 button and the body both copy text originals; non-text
-            // rows hide the button and the body opens the app.
+            // Same rule as the rows (round-5 decision): the content zone
+            // ALWAYS opens the app; the 复制 button is the only copy
+            // control and only exists for text items.
+            views.setOnClickPendingIntent(R.id.widget_primary_body, openApp)
+            views.setContentDescription(
+                R.id.widget_primary_body,
+                context.getString(R.string.widget_a11y_open),
+            )
             when (model.tap) {
-                WidgetTap.COPY -> {
-                    val copy = WidgetRenderer.copyPendingIntent(context, item.key)
-                    views.setViewVisibility(R.id.widget_primary_copy, android.view.View.VISIBLE)
-                    views.setOnClickPendingIntent(R.id.widget_primary_copy, copy)
-                    views.setOnClickPendingIntent(R.id.widget_primary_body, copy)
-                    // Read-screen: kind-level label, never the clip text (UI §7).
-                    views.setContentDescription(
-                        R.id.widget_primary_body,
-                        WidgetGlyphs.kindCopyLabel(item.kind, context),
+                WidgetTap.COPY ->
+                    views.setOnClickPendingIntent(
+                        R.id.widget_primary_copy,
+                        WidgetRenderer.copyPendingIntent(context, item.key),
                     )
-                }
-                WidgetTap.OPEN -> {
+                WidgetTap.OPEN ->
                     views.setViewVisibility(R.id.widget_primary_copy, android.view.View.GONE)
-                    views.setOnClickPendingIntent(R.id.widget_primary_body, openApp)
-                }
             }
         }
     }

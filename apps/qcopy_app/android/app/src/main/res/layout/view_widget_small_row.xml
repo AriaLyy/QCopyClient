@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- W2 sub row (UI §4.2): 40dp tall, 16dp glyph, 13sp single line. SAME ids
      and SAME structure as view_widget_row so the shared bindRow binds it
-     unchanged — this file is W2's styling, the logic is shared. The trailing
-     system copy Button (40dp, M3-sized — see view_widget_row.xml) exactly
-     fills the 40dp row height. -->
+     unchanged — this file is W2's styling, the logic is shared. The compact
+     copy pill (28dp, see view_widget_row.xml) sits centered; taps: button
+     copies, content opens the app. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="40dp"

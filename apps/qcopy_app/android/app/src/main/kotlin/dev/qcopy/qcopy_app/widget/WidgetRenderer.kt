@@ -128,12 +128,12 @@ object WidgetRenderer {
     /// (`widget_row_body` / `widget_row_icon` / `widget_row_text` /
     /// `widget_row_copy`): the W1 48dp row and W2's 40dp sub row.
     ///
-    /// Tap rules (device feedback 2026-12-07: the trailing control is the
-    /// SYSTEM copy Button, M3-sized — the icon badge is gone): TEXT rows put
-    /// the copy intent on BOTH the body (PRD P0-3 content=copy) and the
-    /// 复制 button; non-text rows have nothing to copy — the button hides
-    /// and the whole body opens the app (PRD AS-4). The header keeps the
-    /// open-app hot zone.
+    /// Tap rules (device feedback 2026-12-07, round 5 — user decision):
+    /// the 复制 button is the ONLY copy control; tapping the item CONTENT
+    /// opens the app, on every row. TEXT rows additionally show the copy
+    /// button; non-text rows have nothing to copy — the button hides and
+    /// the whole row opens the app. (Supersedes PRD P0-3 content=copy /
+    /// AC-4 badge=open; recorded in the acceptance doc.)
     fun bindRow(
         context: Context,
         row: RemoteViews,
@@ -155,23 +155,20 @@ object WidgetRenderer {
         }
         row.setTextViewText(R.id.widget_row_text, model.display)
 
+        // The content zone ALWAYS opens the app (round-5 decision); a11y
+        // announces the destination, never the clipboard content (UI §7).
+        row.setOnClickPendingIntent(R.id.widget_row_body, openApp)
+        row.setContentDescription(
+            R.id.widget_row_body,
+            context.getString(R.string.widget_a11y_open),
+        )
         when (model.tap) {
-            WidgetTap.COPY -> {
-                val copy = copyPendingIntent(context, item.key)
-                row.setViewVisibility(R.id.widget_row_copy, android.view.View.VISIBLE)
-                row.setOnClickPendingIntent(R.id.widget_row_copy, copy)
-                row.setOnClickPendingIntent(R.id.widget_row_body, copy)
-                // Read-screen: the kind-level label replaces the clip text
-                // (UI §7 — never announce clipboard content).
-                row.setContentDescription(
-                    R.id.widget_row_body,
-                    WidgetGlyphs.kindCopyLabel(item.kind, context),
+            WidgetTap.COPY ->
+                row.setOnClickPendingIntent(
+                    R.id.widget_row_copy,
+                    copyPendingIntent(context, item.key),
                 )
-            }
-            WidgetTap.OPEN -> {
-                row.setViewVisibility(R.id.widget_row_copy, android.view.View.GONE)
-                row.setOnClickPendingIntent(R.id.widget_row_body, openApp)
-            }
+            WidgetTap.OPEN -> row.setViewVisibility(R.id.widget_row_copy, android.view.View.GONE)
         }
     }
 
