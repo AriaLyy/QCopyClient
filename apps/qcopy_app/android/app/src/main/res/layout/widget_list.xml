@@ -56,15 +56,15 @@
              binds the intent (WidgetRenderer.render). -->
         <ImageView
             android:id="@+id/widget_refresh"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="21dp"
+            android:layout_height="21dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/widget_copy_bg"
             android:contentDescription="@string/widget_refresh"
-            android:padding="6dp"
+            android:padding="4dp"
             android:scaleType="fitCenter"
             android:src="@drawable/widget_ic_refresh"
-            android:tint="@color/widget_text_secondary" />
+            android:tint="@color/widget_button_text" />
     </LinearLayout>
 
     <LinearLayout

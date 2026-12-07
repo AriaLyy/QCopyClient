@@ -26,16 +26,15 @@ class WidgetEntryLayoutTest {
     private companion object {
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
-        /// Compact pill height (device feedback round 4: the M3-default
-        /// 40dp system button rendered huge and purple on the host theme —
-        /// the widget now styles the system Button itself).
-        const val BUTTON_HEIGHT_DP = 28
+        /// Compact pill height (round 8: option B chosen from the HTML
+        /// comparison page, then shrunk by 1/4 — 28dp → 21dp).
+        const val BUTTON_HEIGHT_DP = 21
 
-        /// Compact label size.
-        const val BUTTON_LABEL_SP = 13
+        /// Round 8: label shrunk by 1/4 — 13sp → 10sp.
+        const val BUTTON_LABEL_SP = 10
 
-        /// Compact horizontal padding.
-        const val BUTTON_PADDING_DP = 12
+        /// Round 8: padding shrunk by 1/4 — 12dp → 9dp.
+        const val BUTTON_PADDING_DP = 9
 
         /// The featured zone reserves 64dp (WidgetRowBudget.HYBRID_FIXED_DP):
         /// two 17sp lines fit, three push the sub rows out of the widget.
@@ -139,8 +138,8 @@ class WidgetEntryLayoutTest {
             "@drawable/widget_copy_bg", button.attr("background"),
         )
         assertEquals(
-            "$file: button label must use the theme text color",
-            "@color/widget_text_primary", button.attr("textColor"),
+            "$file: round-8 option B — button label uses the brand-blue token",
+            "@color/widget_button_text", button.attr("textColor"),
         )
         assertEquals(
             "$file: legacy elevation must be off (no state list animator)",
@@ -186,21 +185,21 @@ class WidgetEntryLayoutTest {
             val button = requireNotNull(root.byid("widget_refresh")) {
                 "$file: no @widget_refresh — the refresh pill is required"
             }
-            // Round 7: icon-only — a 28dp ImageView circle with the refresh
-            // glyph, no text label (the a11y name carries 「刷新」).
+            // Round 7: icon-only — a small circle with the refresh glyph,
+            // no text label (the a11y name carries 「刷新」). Round 8: 21dp.
             assertEquals(
                 "$file: refresh must be an ImageView (icon-only, launcher whitelist)",
                 "ImageView", button.tagName,
             )
-            assertEquals("$file: refresh pill is a 28dp circle", "28dp", button.attr("layout_width"))
-            assertEquals("28dp", button.attr("layout_height"))
+            assertEquals("$file: refresh pill is a 21dp circle", "21dp", button.attr("layout_width"))
+            assertEquals("21dp", button.attr("layout_height"))
             assertEquals(
                 "$file: refresh glyph must be the shared vector",
                 "@drawable/widget_ic_refresh", button.attr("src"),
             )
             assertEquals(
-                "$file: refresh glyph must use the theme text color",
-                "@color/widget_text_secondary", button.attr("tint"),
+                "$file: round-8 option B — refresh glyph uses the brand-blue token",
+                "@color/widget_button_text", button.attr("tint"),
             )
             assertEquals(
                 "$file: same pill family as the copy button",
