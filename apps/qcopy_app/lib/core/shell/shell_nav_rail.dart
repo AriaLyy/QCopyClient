@@ -44,6 +44,8 @@ import 'package:qcopy_app/core/shell/shell_pairing_card.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/features/queue/queue_providers.dart'
+    show transferQueueControllerProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_brand_mark.dart';
@@ -187,6 +189,17 @@ class ShellNavRail extends ConsumerWidget {
                     selectedIcon: Icons.star,
                     onTap: () => _selectTab(ShellTab.favorites),
                   ),
+                  // 2026-12 同步大小限制: 传输队列 tab — oversized captures
+                  // wait for a decision here. The badge is tri-state
+                  // (AC-12): pending>0 → amber count pill; else confirmed>0
+                  // → primary 「N 传」 pill; empty → no badge. The counts
+                  // come from the live controller so the badge updates
+                  // without any route event.
+                  _QueueNavItem(
+                    selected: selected == ShellTab.queue,
+                    collapsed: _collapsed,
+                    onTap: () => _selectTab(ShellTab.queue),
+                  ),
                   const Spacer(),
                   if (!_collapsed) ...[
                     const ShellPairingCard(),
@@ -318,6 +331,7 @@ class _NavItem extends StatelessWidget {
     required this.icon,
     required this.selectedIcon,
     required this.onTap,
+    this.badge,
   });
 
   final ShellTab tab;
@@ -328,10 +342,14 @@ class _NavItem extends StatelessWidget {
   final IconData selectedIcon;
   final VoidCallback onTap;
 
+  /// Optional tri-state badge (传输队列 only): null = no badge.
+  final Widget? badge;
+
   String _label(AppLocalizations l10n) => switch (tab) {
         ShellTab.chat => l10n.shellTabChat,
         ShellTab.files => l10n.shellTabFiles,
         ShellTab.favorites => l10n.shellTabFavorites,
+        ShellTab.queue => l10n.shellTabQueue,
         ShellTab.settings => l10n.shellTabSettings,
       };
 
@@ -343,12 +361,19 @@ class _NavItem extends StatelessWidget {
     final label = _label(l10n);
 
     final content = collapsed
-        ? Center(
-            child: Icon(
-              selected ? selectedIcon : icon,
-              size: QCopyIconSize.md,
-              color: selected ? scheme.primary : scheme.onSurfaceVariant,
-            ),
+        ? Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(
+                selected ? selectedIcon : icon,
+                size: QCopyIconSize.md,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              // The badge overlays the icon's top-right on the collapsed
+              // strip (AC-12 图标态).
+              if (badge != null)
+                Positioned(top: 4, right: 8, child: badge!),
+            ],
           )
         : Padding(
             padding: const EdgeInsets.symmetric(
@@ -372,6 +397,7 @@ class _NavItem extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (badge != null) badge!,
               ],
             ),
           );
@@ -436,6 +462,101 @@ class _NavItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The 传输队列 rail item: a standard fluent [_NavItem] whose badge tracks
+/// the live queue controller (pending > 0 → amber count; else confirmed > 0
+/// → primary 「N 传」; empty → none). Only this item's badge subtree
+/// rebuilds on controller notifications — the rail itself stays static.
+class _QueueNavItem extends ConsumerWidget {
+  const _QueueNavItem({
+    required this.selected,
+    required this.collapsed,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(transferQueueControllerProvider);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _NavItem(
+        tab: ShellTab.queue,
+        selected: selected,
+        collapsed: collapsed,
+        icon: Icons.upload_outlined,
+        selectedIcon: Icons.upload,
+        onTap: onTap,
+        badge: _queueBadge(
+          context,
+          pending: controller.pendingCount,
+          active: controller.activeCount,
+          collapsed: collapsed,
+        ),
+      ),
+    );
+  }
+}
+
+/// The tri-state queue badge (AC-12): amber pending count pill → primary
+/// 「N 传」 pill → none. Amber/primary pairs come from the Neutral Transit
+/// tokens (no ad-hoc colors). On the collapsed strip the pill shrinks to
+/// stay inside the 72px overlay.
+Widget? _queueBadge(
+  BuildContext context, {
+  required int pending,
+  required int active,
+  required bool collapsed,
+}) {
+  if (pending <= 0 && active <= 0) return null;
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  final isLight = theme.brightness == Brightness.light;
+
+  final String text;
+  final Color background;
+  final Color foreground;
+  if (pending > 0) {
+    text = '$pending';
+    // Amber (warning) pair — pending decisions must read as "act on me".
+    background = isLight ? QCopyColors.warningLight : QCopyColors.warningDark;
+    foreground = isLight ? Colors.white : Colors.black;
+  } else {
+    text = AppLocalizations.of(context)!.queueBadgeActive(active);
+    background = scheme.primary;
+    foreground = scheme.onPrimary;
+  }
+
+  return Container(
+    key: const Key('shell_queue_badge'),
+    padding: EdgeInsets.symmetric(
+      horizontal: collapsed ? 3 : 5,
+      vertical: 1,
+    ),
+    constraints: BoxConstraints(
+      minWidth: collapsed ? 14 : 18,
+      minHeight: 15,
+    ),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      text,
+      maxLines: 1,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: foreground,
+        fontSize: collapsed ? 9 : 11,
+        height: 1.1,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }
 
 /// The rail's top search trigger, one widget for both rail widths:

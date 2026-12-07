@@ -57,4 +57,9 @@ abstract final class Routes {
   /// A rail tab of its own — a peer of [files], no longer one of its
   /// sub-items — so it stays reachable on the collapsed icon rail too.
   static const String favorites = '/favorites';
+
+  /// 传输队列 (2026-12 同步大小限制): oversized captures waiting for a user
+  /// decision. A rail tab of its own (between favorites and settings, arch
+  /// §3.5) so the pending decisions stay reachable on every band.
+  static const String transferQueue = '/transfer-queue';
 }
