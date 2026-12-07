@@ -178,4 +178,42 @@ class WidgetEntryLayoutTest {
         // singleLine=true would silently override maxLines back to one line.
         assertEquals("android:singleLine", "false", text.attr("singleLine") ?: "false")
     }
+
+    @Test
+    fun `refresh pill sits top-right in every widget header`() {
+        for (file in listOf("widget_list.xml", "widget_hybrid.xml")) {
+            val root = layout(file)
+            val button = requireNotNull(root.byid("widget_refresh")) {
+                "$file: no @widget_refresh — the refresh pill is required"
+            }
+            assertEquals("$file: refresh must be the SYSTEM Button", "Button", button.tagName)
+            assertEquals("$file: refresh label", "@string/widget_refresh", button.attr("text"))
+            assertEquals("$file: same compact pill as the copy button", "28dp", button.attr("layout_height"))
+            assertEquals("13sp", button.attr("textSize"))
+            assertEquals("@drawable/widget_copy_bg", button.attr("background"))
+            assertEquals("@color/widget_text_primary", button.attr("textColor"))
+            assertEquals("@null", button.attr("stateListAnimator"))
+            assertEquals("0dp", button.attr("minWidth"))
+            assertEquals("12dp", button.attr("paddingStart"))
+
+            // The wordmark flexes so the pill lands on the RIGHT edge.
+            val header = requireNotNull(root.byid("widget_header")) { "$file: no @widget_header" }
+            val nodes = header.getElementsByTagName("*")
+            var titleFlexes = false
+            for (i in 0 until nodes.length) {
+                val el = nodes.item(i) as Element
+                if (el.tagName == "TextView" && el.attr("layout_weight") == "1") titleFlexes = true
+            }
+            assertTrue(
+                "$file: header wordmark must flex (weight 1) to push the refresh pill right",
+                titleFlexes,
+            )
+        }
+    }
+
+    @Test
+    fun `refresh label is 刷新 in Chinese and Refresh in English`() {
+        assertEquals("刷新", strings("values-zh/widget_strings.xml")["widget_refresh"])
+        assertEquals("Refresh", strings("values/widget_strings.xml")["widget_refresh"])
+    }
 }

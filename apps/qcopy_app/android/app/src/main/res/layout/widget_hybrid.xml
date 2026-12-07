@@ -44,12 +44,31 @@
             android:src="@mipmap/ic_launcher" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="@string/widget_title"
             android:textColor="@color/widget_text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
+
+        <!-- Refresh pill (round 6): identical to the copy in widget_list.xml. -->
+        <Button
+            android:id="@+id/widget_refresh"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_copy_bg"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:stateListAnimator="@null"
+            android:text="@string/widget_refresh"
+            android:textAllCaps="false"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
