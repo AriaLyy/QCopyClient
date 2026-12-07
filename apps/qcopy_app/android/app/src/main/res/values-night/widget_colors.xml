@@ -12,6 +12,8 @@
     <color name="widget_kind_document">#FFFBBF24</color>
     <color name="widget_kind_archive">#FFFB923C</color>
     <color name="widget_divider">#1F9DA7B4</color>
-    <!-- Quiet pill behind the copy button (12% of dark-mode secondary). -->
-    <color name="widget_button_bg">#1F9DA7B4</color>
+    <!-- Copy/refresh button, dark-mode pair of the blue tonal pill
+         (14% of #60A5FA / label #93C5FD). -->
+    <color name="widget_button_bg">#2460A5FA</color>
+    <color name="widget_button_text">#FF93C5FD</color>
 </resources>

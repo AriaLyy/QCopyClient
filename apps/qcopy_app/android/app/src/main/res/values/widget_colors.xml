@@ -18,8 +18,10 @@
     <color name="widget_kind_archive">#FFEA580C</color>
     <!-- Hairline between the hybrid widget's zones -->
     <color name="widget_divider">#1F475569</color>
-    <!-- Quiet pill behind the copy button — same slate stop as the divider
-         (12% of text_secondary), so it reads as part of the surface, never
-         as a colored control (device feedback: host-theme purple rejected). -->
-    <color name="widget_button_bg">#1F475569</color>
+    <!-- Copy/refresh button (round-8 option B from the HTML comparison
+         page): brand-blue tonal pill. Mapped 1:1 to the widget_kind_image
+         family — bg = 9% of #2563EB, label = #2563EB; dark mode = 14% of
+         #60A5FA / #93C5FD. Not a new hue. -->
+    <color name="widget_button_bg">#172563EB</color>
+    <color name="widget_button_text">#FF2563EB</color>
 </resources>
