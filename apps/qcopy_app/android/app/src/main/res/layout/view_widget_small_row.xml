@@ -4,7 +4,8 @@
      unchanged — this file is W2's styling, the logic is shared. The badge
      zone is 44dp wide × the row's 40dp; the neighbouring badges in the same
      column perform the same open-app action, so the column reads as one
-     continuous target. -->
+     continuous target. The badge glyph is 28dp (20dp-class glyphs were
+     reported too small on device — WidgetEntryLayoutTest). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="40dp">
@@ -44,8 +45,8 @@
 
         <ImageView
             android:id="@+id/widget_row_badge"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_gravity="center"
             android:contentDescription="@string/widget_a11y_open"
             android:src="@mipmap/ic_launcher" />
