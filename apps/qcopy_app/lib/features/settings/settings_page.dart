@@ -37,6 +37,7 @@ import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'dart:io' show Platform;
 import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
 import 'package:qcopy_app/features/settings/widgets/minimize_to_tray_section.dart';
+import 'package:qcopy_app/features/settings/widgets/sync_limit_section.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
@@ -167,6 +168,9 @@ class SettingsPage extends ConsumerWidget {
                             const AutostartSection(),
                             SizedBox(height: QCopySpacing.space5),
                             const MinimizeToTraySection(),
+                            SizedBox(height: QCopySpacing.space5),
+                            SizedBox(height: QCopySpacing.space5),
+                            const SyncLimitSection(),
                             SizedBox(height: QCopySpacing.space5),
                             const HotkeySection(),
                           ],

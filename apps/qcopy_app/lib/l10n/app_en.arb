@@ -2424,5 +2424,20 @@
   "@queueEmptyHint": {
     "description": "Empty-state hint with the current sync size limit.",
     "placeholders": { "mb": { "type": "int" } }
+  },
+  "settingsSyncLimitSection": "File sync limit",
+  "@settingsSyncLimitSection": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "settingsSyncLimitCustom": "Custom",
+  "@settingsSyncLimitCustom": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "settingsSyncLimitBanner": "Oversized-capture banner",
+  "@settingsSyncLimitBanner": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "settingsSyncLimitRule": "Copies up to {mb} MB sync automatically; larger ones wait in the transfer queue for your confirmation; anything over 50 MB is skipped.",
+  "@settingsSyncLimitRule": {
+    "description": "Three-part rule line under the preset pills ({mb} = current limit).",
+    "placeholders": { "mb": { "type": "int" } }
+  },
+  "settingsSyncLimitBannerSubtitle": "Show a banner in the top-right corner when a copy exceeds the sync limit.",
+  "@settingsSyncLimitBannerSubtitle": {
+    "description": "Banner switch subtitle (PRD A-8)."
   }
 }

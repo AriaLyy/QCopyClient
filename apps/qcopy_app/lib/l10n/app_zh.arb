@@ -1657,5 +1657,20 @@
   "@queueEmptyHint": {
     "description": "Empty-state hint with the current sync size limit.",
     "placeholders": { "mb": { "type": "int" } }
+  },
+  "settingsSyncLimitSection": "文件同步限制",
+  "@settingsSyncLimitSection": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "settingsSyncLimitCustom": "自定义",
+  "@settingsSyncLimitCustom": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "settingsSyncLimitBanner": "超限提醒横幅",
+  "@settingsSyncLimitBanner": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "settingsSyncLimitRule": "不超过 {mb} MB 的文件复制后自动同步；超过的先放入传输队列待你确认；超过 50 MB 的跳过不同步。",
+  "@settingsSyncLimitRule": {
+    "description": "Three-part rule line under the preset pills ({mb} = current limit).",
+    "placeholders": { "mb": { "type": "int" } }
+  },
+  "settingsSyncLimitBannerSubtitle": "复制超过同步上限时，在窗口右上角提醒。",
+  "@settingsSyncLimitBannerSubtitle": {
+    "description": "Banner switch subtitle (PRD A-8)."
   }
 }
