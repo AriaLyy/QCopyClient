@@ -22,6 +22,8 @@ import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -277,6 +279,7 @@ class FakeFingerprintStore implements FingerprintStore {
 class FakeLocalStore implements LocalStore {
   int? cursor;
   final List<int> setCursorCalls = [];
+  final List<RecentItem> upserts = [];
   Object? setCursorError;
 
   @override
@@ -293,7 +296,7 @@ class FakeLocalStore implements LocalStore {
   Future<List<RecentItem>> getRecent(int limit) async => [];
 
   @override
-  Future<void> upsert(RecentItem record) async {}
+  Future<void> upsert(RecentItem record) async => upserts.add(record);
 
   @override
   Future<void> delete(String dedupHash) async {}
@@ -311,6 +314,7 @@ class FakeLocalStore implements LocalStore {
   FakeLocalStore? localStore,
   Heartbeat? heartbeat,
   ReconnectBackoff? backoff,
+  ClipLedger? ledger,
   void Function()? onBacklogDrained,
 }) {
   final hub = behavior ?? (FakeHubBehavior()..standard());
@@ -324,6 +328,7 @@ class FakeLocalStore implements LocalStore {
     port: _port,
     heartbeat: heartbeat,
     backoff: backoff,
+    ledger: ledger,
     onBacklogDrained: onBacklogDrained,
   );
   return (hub, session);
@@ -941,6 +946,98 @@ void main() {
       await _pump();
 
       expect(hub.created.single.sentOfType(MessageType.pushClip), isEmpty);
+      await session.stop();
+    });
+
+    // 2026-12 冷启动系统分享发送记录缺口: on cold start, handleColdStart()
+    // pushes before the connect loop finishes AUTH_OK, so the shared image
+    // parks in OfflineQueue (and ClipSendService deliberately does NOT land a
+    // queuedOffline row to keep phantom-mark immunity). Moments later AUTH_OK
+    // drains the queue straight to the hub, which never echoes back to the
+    // sender (BR-M04) — without recording accepted drains here, the mobile
+    // chat list stays empty until a manual resync.
+    test(
+        'drained clips land in the ledger (store + live feed) with hub '
+        'serverTs', () async {
+      final store = FakeLocalStore();
+      final ledger = ClipLedger(store: store);
+      addTearDown(ledger.dispose);
+      final live = <ClipLanded>[];
+      final sub = ledger.stream.listen(live.add);
+      addTearDown(sub.cancel);
+
+      final (hub, session) = _session(localStore: store, ledger: ledger);
+
+      final imagePayload = PushClipPayload(
+        type: ClipType.fileSmall,
+        body: const ClipBody(
+          filename: 'photo.png',
+          mime: 'image/png',
+          size: 4,
+          dataB64: 'AQIDBA==',
+        ),
+        sourceDevice: _deviceId,
+        sourceApp: 'share',
+        clientTs: 100,
+        dedupHash: 'img-hash-1',
+      );
+      await expectLater(
+        session.push(imagePayload),
+        throwsA(isA<PushClipException>()
+            .having((e) => e.code, 'code', 'OFFLINE')),
+      );
+      expect(store.upserts, isEmpty, reason: 'nothing landed while offline');
+
+      await session.start();
+      await _until(() => session.isOnline);
+      await _until(() => session.pendingQueueLength == 0);
+      await _pump(3);
+
+      expect(store.upserts, hasLength(1));
+      expect(store.upserts.single.dedupHash, 'img-hash-1');
+      expect(store.upserts.single.type, ClipItemType.fileSmall);
+      expect(isImageShapedClip(store.upserts.single), isTrue);
+      expect(store.upserts.single.sourceDevice, _deviceId);
+      expect(store.upserts.single.sourceApp, 'share');
+      expect(store.upserts.single.serverTs, greaterThan(0),
+          reason: 'hub authoritative serverTs from drain ACK');
+      expect(live, hasLength(1),
+          reason: 'open AssistantPage receives the drained clip live');
+
+      await session.stop();
+    });
+
+    test('rejected drain keeps the ledger untouched', () async {
+      final store = FakeLocalStore();
+      final ledger = ClipLedger(store: store);
+      addTearDown(ledger.dispose);
+      final (hub, session) = _session(localStore: store, ledger: ledger);
+      hub.onPushClip = (t, m) => t.emit(_env(
+            MessageType.ack,
+            const AckPayload(
+              serverTs: 1,
+              accepted: false,
+              code: 'QUOTA_EXCEEDED',
+            ),
+            ts: m.ts,
+          ));
+
+      await expectLater(
+        session.push(_textPush(clientTs: 100)),
+        throwsA(isA<PushClipException>()
+            .having((e) => e.code, 'code', 'OFFLINE')),
+      );
+
+      await session.start();
+      await _until(() => session.isOnline);
+      await _until(() =>
+          hub.created.single.sentOfType(MessageType.pushClip).length == 1);
+      await _pump(3);
+
+      expect(store.upserts, isEmpty,
+          reason: 'hub rejected the drain — must not fake a landed record');
+      expect(session.pendingQueueLength, 1);
+
       await session.stop();
     });
   });

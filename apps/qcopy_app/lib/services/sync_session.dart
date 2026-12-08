@@ -23,8 +23,10 @@ library;
 
 import 'dart:async';
 
-import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:qcopy_app/core/di/debug_log.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Creates a fresh one-shot [Transport] per connection attempt.
 ///
@@ -126,6 +128,7 @@ class MobileSyncSession {
     CursorReplay? cursorReplay,
     OfflineQueue? offlineQueue,
     DedupGuard? dedupGuard,
+    ClipLedger? ledger,
     /// Favorites iteration (T-10): called once the offline CONTENT backlog
     /// has drained after AUTH — the outbox flush and reconciliation hang
     /// off it so the order is fixed: clips first, then deletes/favorites.
@@ -151,6 +154,7 @@ class MobileSyncSession {
                   _snapshotCapability(localStore)?.setQueueSnapshot,
             ),
         _dedupGuard = dedupGuard ?? DedupGuard(),
+        _ledger = ledger,
         _onBacklogDrained = onBacklogDrained {
     _machine.stateStream.listen((_) => _emitStatus());
   }
@@ -166,6 +170,7 @@ class MobileSyncSession {
   final ConnectionStateMachine _machine = ConnectionStateMachine();
   final OfflineQueue _offlineQueue;
   final DedupGuard _dedupGuard;
+  final ClipLedger? _ledger;
 
   /// Queue shared with out-of-band senders (desktop clipboard watcher,
   /// T-107) so their sends drain on the same reconnect loop.
@@ -744,14 +749,51 @@ class MobileSyncSession {
   ///
   /// Kernel OfflineQueue semantics keep per-item failures queued for the
   /// next reconnect; drain() isolates them so one bad payload cannot block
-  /// the rest.
+  /// the rest. Every accepted/duplicate drain also lands in [_ledger]
+  /// (2026-12 冷启动分享发送记录缺口: BR-M04 keeps the hub from echoing own
+  /// pushes back, and ClipSendService deliberately does not record while
+  /// queuedOffline to preserve phantom-mark immunity).
   Future<void> _drainQueue() async {
     if (_offlineQueue.isEmpty) return;
     final useCase = _pushUseCase;
     if (useCase == null) return;
     logPipeline('session.queue', 'draining ${_offlineQueue.length} parked item(s)');
-    await _offlineQueue.drain(push: useCase.push);
+    await _offlineQueue.drain(
+      push: (payload) async {
+        final result = await useCase.push(payload);
+        await _recordDrained(payload, result.serverTs);
+        return result;
+      },
+    );
     logPipeline('session.queue', 'drain done, ${_offlineQueue.length} still pending');
+  }
+
+  /// Mirrors an accepted/duplicate drained clip into the local ledger.
+  ///
+  /// Never throws: once the hub accepted the push, a local ledger failure must
+  /// not make [OfflineQueue.drain] treat the push as failed and re-queue it.
+  Future<void> _recordDrained(PushClipPayload payload, int? serverTs) async {
+    final ledger = _ledger;
+    final hash = payload.dedupHash;
+    if (ledger == null || hash == null || hash.isEmpty) return;
+    try {
+      await ledger.record(RecentItem(
+        dedupHash: hash,
+        type: switch (payload.type) {
+          ClipType.text => ClipItemType.text,
+          ClipType.image => ClipItemType.image,
+          ClipType.fileSmall => ClipItemType.fileSmall,
+          ClipType.fileLarge => ClipItemType.fileLarge,
+        },
+        payload: FileMetadata.encodeClipPayload(payload.type, payload.body),
+        serverTs: serverTs ?? payload.clientTs,
+        clientTs: payload.clientTs,
+        sourceDevice: payload.sourceDevice,
+        sourceApp: payload.sourceApp,
+      ));
+    } on Object catch (e, st) {
+      logPipelineError('session.queue.ledger', e, st);
+    }
   }
 
   /// T-F09: loads the persisted backlog into the queue before the connect

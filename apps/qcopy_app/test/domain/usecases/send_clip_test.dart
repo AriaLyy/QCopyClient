@@ -16,7 +16,9 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/outbound_content_cache.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
+import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// Steps the fake wall clock by [ms] between sends (dedup-window tests).
@@ -124,6 +126,7 @@ ClipSendService _buildService(
   int maxBytes = 50 * 1024 * 1024,
   List<int>? fileBytes,
   OutboundContentCache? contentCache,
+  ClipLedger? ledger,
 }) {
   final uploader = FileUploader(
     baseRestUri: Uri.parse('https://hub.local:8443'),
@@ -141,6 +144,7 @@ ClipSendService _buildService(
     contentCache: contentCache,
     readFileBytes: fileBytes == null ? (_) async => throw UnimplementedError() : (_) async => fileBytes,
     fileSizeOf: fileBytes == null ? (_) async => throw UnimplementedError() : (_) async => fileBytes.length,
+    ledger: ledger,
   );
 }
 
@@ -203,6 +207,39 @@ void main() {
       expect(second.status, SendStatus.deduped);
       expect(push.pushed, hasLength(1), reason: 'deduped send must not reach the hub');
       expect(second.dedupHash, isNotNull);
+    });
+
+    // 2026-12 用户报告「手动上传文字失败」: dedup 守卫只认 seen,而
+    // queuedOffline / 广播处理器都会在内容真正落库之前 markSeen ——
+    // 用户重发同文时命中 deduped,UI 静默移除气泡,内容哪都没有。
+    // 门控契约: deduped 必须以 ledger 确认已落库为前提;seen-but-not-landed
+    // 照常发送。
+    test(
+        '2026-12 phantom-mark immunity: seen-but-never-landed content is '
+        'sent instead of silently deduped', () async {
+      final push = _FakeSessionPush();
+      final landed = <String>{};
+      final ledger = ClipLedger(store: _LookupStore(landed));
+      final clock = _FakeClock(DateTime(2026, 1, 1));
+      final service = _buildService(push, http: _FakeHttp(), clock: clock, ledger: ledger);
+
+      // First send parks offline — the session contract marks the hash seen
+      // (queued, replay later), but nothing has landed anywhere yet.
+      push.offline = true;
+      final parked = await service.sendText('phantom content');
+      expect(parked.status, SendStatus.queuedOffline);
+      push.offline = false;
+
+      // The user re-sends the same content within the window: the guard says
+      // seen, the ledger says not-landed — the send must happen for real.
+      final again = await service.sendText('phantom content');
+
+      expect(again.status, SendStatus.sent,
+          reason: '未落库的 seen 不得吞掉手动发送 —— 否则内容在任何设备上'
+              '都不存在,用户看到的就是「发送失败」');
+      expect(push.pushed, hasLength(2));
+
+      await ledger.dispose();
     });
 
     test('re-sends identical content after the 10s window expires', () async {
@@ -456,6 +493,118 @@ void main() {
     });
   });
 
+  group('own-send ledger record (分享链路发送记录, 2026-12)', () {
+    // BR-M04: the hub never echoes a clip back to its source device, so the
+    // chat input path mirrors its own sends in AssistantNotifier._mirrorSend —
+    // but the system-share path (ShareEntryService) reaches THIS funnel
+    // directly and had no mirror at all: the image was delivered while this
+    // device's chat/recent list stayed empty until a manual resync. The funnel
+    // itself must land the record, desktop-watcher parity.
+    test('an accepted text push lands in the ledger', () async {
+      final push = _FakeSessionPush();
+      final store = _LookupStore({});
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        ledger: ClipLedger(store: store),
+      );
+
+      final result = await service.sendText('shared text');
+
+      expect(result.status, SendStatus.sent);
+      expect(store.rows, hasLength(1));
+      final row = store.rows.single;
+      expect(row.dedupHash, result.dedupHash);
+      expect(row.type, ClipItemType.text);
+      expect(row.serverTs, result.serverTs, reason: 'hub ts is authoritative');
+      expect(row.sourceDevice, 'device-1');
+      expect(row.sourceApp, 'share');
+    });
+
+    test('an accepted image push lands a row under the content hash',
+        () async {
+      final push = _FakeSessionPush();
+      final store = _LookupStore({});
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        ledger: ClipLedger(store: store),
+      );
+
+      final result =
+          await service.sendImageBytes(const [1, 2, 3, 4], filename: 'shot.png');
+
+      expect(result.status, SendStatus.sent);
+      expect(store.rows, hasLength(1));
+      // The FileRouter puts byte-shaped content on the wire as file_small /
+      // file_large with the mime in the body — the row records the payload
+      // VERBATIM so it is byte-identical to what the receive side lands; the
+      // chat renders it as a picture through isImageShapedClip.
+      expect(store.rows.single.type, ClipItemType.fileSmall);
+      expect(store.rows.single.dedupHash, result.dedupHash);
+      expect(isImageShapedClip(store.rows.single), isTrue);
+    });
+
+    test('an offline-parked push records NOTHING (phantom-mark immunity)',
+        () async {
+      final push = _FakeSessionPush()..offline = true;
+      final store = _LookupStore({});
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        ledger: ClipLedger(store: store),
+      );
+
+      final result = await service.sendText('offline share');
+
+      expect(result.status, SendStatus.queuedOffline);
+      expect(store.rows, isEmpty,
+          reason: 'the queue replay is the recovery path — landing a parked '
+              'payload would let the dedup guard swallow the manual retry '
+              '(seen + landed ⇒ deduped) for the whole 10s window');
+    });
+
+    test('a DUP_PUSH duplicate lands as well (assistant mirrors duplicates)',
+        () async {
+      final push = _FakeSessionPush();
+      final store = _LookupStore({});
+      final uploader = FileUploader(
+        baseRestUri: Uri.parse('https://hub.local:8443'),
+        signer: RestSigner(deviceId: 'device-1'),
+        keystore: _FakeKeystore(),
+        http: _FakeHttp(),
+      );
+      final service = ClipSendService(
+        push: _DupAnsweringPush(push).call,
+        fileRouter: FileRouter(uploader: uploader),
+        sourceDevice: 'device-1',
+        dedupGuard: DedupGuard(now: () => DateTime(2026, 1, 1)),
+        ledger: ClipLedger(store: store),
+      );
+
+      final result = await service.sendText('dup share');
+
+      expect(result.status, SendStatus.duplicate);
+      expect(store.rows, hasLength(1));
+    });
+
+    test('a failed (retryable) push records nothing', () async {
+      final push = _FakeSessionPush()..rejectWith = 'QUOTA_EXCEEDED';
+      final store = _LookupStore({});
+      final service = _buildService(
+        push,
+        http: _FakeHttp(),
+        ledger: ClipLedger(store: store),
+      );
+
+      final result = await service.sendText('rejected share');
+
+      expect(result.status, SendStatus.failed);
+      expect(store.rows, isEmpty,
+          reason: 'a failed send stays retryable — no record until it lands');
+    });
+  });
+
   group('progress stream', () {
     test('text sends emit hashing → pushing stages', () async {
       final push = _FakeSessionPush();
@@ -577,4 +726,45 @@ class _DupAnsweringPush {
       code: kDupPushCode,
     );
   }
+}
+
+/// Minimal store with a working [RecentLookupStore] capability so the
+/// ledger's hasLanded answers from real rows (a store-less ClipLedger always
+/// answers false, which would make the phantom-immunity gate trip on
+/// everything).
+class _LookupStore implements LocalStore, RecentLookupStore {
+  _LookupStore(this.landed);
+
+  final Set<String> landed;
+
+  /// Full rows captured by [upsert] (own-send ledger record tests read the
+  /// exact RecentItem the pipeline handed the ledger, not just the hash).
+  final rows = <RecentItem>[];
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> delete(String dedupHash) async => landed.remove(dedupHash);
+
+  @override
+  Future<int?> getCursor() async => 0;
+
+  @override
+  Future<List<RecentItem>> getRecent(int limit) async => const [];
+
+  @override
+  Future<void> setCursor(int serverTs) async {}
+
+  @override
+  Future<void> upsert(RecentItem record) async {
+    landed.add(record.dedupHash);
+    rows.add(record);
+  }
+
+  @override
+  Future<bool> hasRecent(String dedupHash) async => landed.contains(dedupHash);
+
+  @override
+  Future<int?> recentClientTs(String dedupHash) async => null;
 }
