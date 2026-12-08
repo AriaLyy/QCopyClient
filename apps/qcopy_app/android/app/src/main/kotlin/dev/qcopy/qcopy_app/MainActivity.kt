@@ -63,8 +63,18 @@ class MainActivity : FlutterActivity() {
      * (requestPinAppWidget, Android 8+). The provider argument is a
      * whitelist key — arbitrary component names are rejected here, so the
      * channel can never pin anything but our own widgets.
+     *
+     * MIUI/HyperOS exception (device-proven 2026-12-08 21:13): the pin
+     * request DOES reach the system and AddItemActivity IS started, but it
+     * self-destroys within ~20ms without drawing (logcat
+     * DestroyActivityItem mFinished=true, six consecutive attempts) — MIUI
+     * only fully opens the pin flow to store-installed release builds, so a
+     * sideloaded debug build gets a silent flash. We skip the pointless
+     * flash and answer false directly; the Dart side then shows the
+     * manual-add guidance instead.
      */
     private fun pinWidget(provider: String?): Boolean {
+        if (isMiuiLikeLauncher()) return false
         val component = when (provider) {
             "dev.qcopy.qcopy_app.widget.QCopyListWidgetProvider" ->
                 ComponentName(applicationContext, QCopyListWidgetProvider::class.java)
@@ -79,6 +89,16 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** MIUI/HyperOS marker — both props exist on HyperOS 4 (V816 / OS4.0). */
+    private fun isMiuiLikeLauncher(): Boolean = try {
+        val get = Class.forName("android.os.SystemProperties")
+            .getMethod("get", String::class.java)
+        (get.invoke(null, "ro.miui.ui.version.name") as? String)?.isNotEmpty() == true ||
+            (get.invoke(null, "ro.mi.os.version.name") as? String)?.isNotEmpty() == true
+    } catch (e: Exception) {
+        false
     }
 
     // --- MulticastLock ------------------------------------------------------
