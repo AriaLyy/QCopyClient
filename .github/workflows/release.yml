@@ -21,6 +21,8 @@
 #
 #   OSS_AK / OSS_SK                     七牛 AK/SK(publish.sh 同名环境变量直接消费)
 #   PORTAL_APP_ID / PORTAL_APP_SECRET   TaiChi 落库(X-App-Id / X-App-Secret)
+#   REG_API_BASE                        TaiChi 落库 API 基址(刻意不入库:仓库公开,
+#                                       端点只经 Secret 注入 publish.sh 同名环境变量)
 #   ── 以上四个为发布必需:缺失时 publish 任务 ::error:: 点名,不发布 ──
 #
 #   ANDROID_KEYSTORE_BASE64             Android keystore(.jks)的 Base64
@@ -350,12 +352,13 @@ jobs:
         env:
           OSS_AK: ${{ secrets.OSS_AK }}
           OSS_SK: ${{ secrets.OSS_SK }}
+          REG_API_BASE: ${{ secrets.REG_API_BASE }}
           PORTAL_APP_ID: ${{ secrets.PORTAL_APP_ID }}
           PORTAL_APP_SECRET: ${{ secrets.PORTAL_APP_SECRET }}
         run: |
           set -euo pipefail
           MISSING=""
-          for name in OSS_AK OSS_SK PORTAL_APP_ID PORTAL_APP_SECRET; do
+          for name in OSS_AK OSS_SK REG_API_BASE PORTAL_APP_ID PORTAL_APP_SECRET; do
             [ -n "${!name}" ] || MISSING="$MISSING $name"
           done
           if [ -n "$MISSING" ]; then
@@ -363,7 +366,7 @@ jobs:
             exit 1
           fi
           # 凭证形状检查(只报形状不回显,对齐 Gitea fnos.yml):UI 粘贴常带进首尾空白
-          for name in OSS_AK OSS_SK PORTAL_APP_ID PORTAL_APP_SECRET; do
+          for name in OSS_AK OSS_SK REG_API_BASE PORTAL_APP_ID PORTAL_APP_SECRET; do
             v="${!name}"
             ws=none
             case "$v" in
@@ -376,6 +379,7 @@ jobs:
         env:
           OSS_AK: ${{ secrets.OSS_AK }}
           OSS_SK: ${{ secrets.OSS_SK }}
+          REG_API_BASE: ${{ secrets.REG_API_BASE }}
           PORTAL_APP_ID: ${{ secrets.PORTAL_APP_ID }}
           PORTAL_APP_SECRET: ${{ secrets.PORTAL_APP_SECRET }}
         run: |

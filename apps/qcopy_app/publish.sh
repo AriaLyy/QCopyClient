@@ -10,7 +10,7 @@
 #   --only <macos|windows|linux|android|ios>  只发布指定平台
 #   --arch <arch>                         覆盖落库 arch(仅单产物时推荐)
 #   --app-id <id>                         覆盖 PORTAL_APP_ID
-#   --api <base>                          落库 API(默认 https://oecho-api.dddo.top)
+#   --api <base>                          覆盖 REG_API_BASE(落库 API 基址)
 #   --skip-upload                         只落库(对象已在 OSS)
 #   --skip-register                       只上传不落库
 #   --dry-run                             只打印计划
@@ -19,6 +19,8 @@
 # 凭证:
 #   OSS_AK / OSS_SK                      七牛 AK/SK;缺省读仓库根 oss.txt
 #                                        (AK:... / SK:... 两行)
+#   REG_API_BASE                         TaiChi 落库 API 基址(刻意不入库不公开;
+#                                        也可写进 oss.txt 的 REG_API_BASE: 行)
 #   PORTAL_APP_ID / PORTAL_APP_SECRET    TaiChi「应用管理」的应用 ID/密钥
 #                                        (落库与门户推送同一套;也可写进 oss.txt
 #                                        的 PORTAL_APP_ID:/PORTAL_APP_SECRET: 行)
@@ -49,7 +51,8 @@ OSS_REGION="as0"
 OSS_BUCKET="oecho-pub"
 OSS_PUBLIC_BASE="https://oecho-assets-pub.dddo.top"
 OSS_PREFIX="pkg/QCopy"
-REG_API_BASE="${REG_API_BASE:-https://oecho-api.dddo.top}"
+# 落库 API 基址不再写默认值:仓库是公开的,TaiChi 端点只经环境变量/oss.txt 提供
+REG_API_BASE="${REG_API_BASE:-}"
 S5CMD_VERSION="2.3.0"
 
 MACOS_ARCH="${MACOS_ARCH:-macos_arm64}"
@@ -90,6 +93,7 @@ if [ -f "$OSS_FILE" ]; then
   [ -n "${OSS_SK:-}" ] || OSS_SK="$(sed -n 's/^SK:[[:space:]]*//p' "$OSS_FILE" | head -1 | tr -d '[:space:]')"
   [ -n "$APP_ID" ] || APP_ID="$(sed -n 's/^PORTAL_APP_ID:[[:space:]]*//p' "$OSS_FILE" | head -1 | tr -d '[:space:]')"
   [ -n "${PORTAL_APP_SECRET:-}" ] || PORTAL_APP_SECRET="$(sed -n 's/^PORTAL_APP_SECRET:[[:space:]]*//p' "$OSS_FILE" | head -1 | tr -d '[:space:]')"
+  [ -n "$REG_API_BASE" ] || REG_API_BASE="$(sed -n 's/^REG_API_BASE:[[:space:]]*//p' "$OSS_FILE" | head -1 | tr -d '[:space:]')"
 fi
 if [ "$DRY_RUN" != 1 ]; then
   [ -n "${OSS_AK:-}" ] && [ -n "${OSS_SK:-}" ] ||
@@ -97,12 +101,16 @@ if [ "$DRY_RUN" != 1 ]; then
 fi
 
 if [ "$SKIP_REGISTER" != 1 ] && [ "$DRY_RUN" != 1 ]; then
+  [ -n "$REG_API_BASE" ] || die "缺 REG_API_BASE(落库 API 基址:环境变量/--api/oss.txt 的 REG_API_BASE: 行;刻意不写死在脚本里)"
   [ -n "$APP_ID" ] || die "缺 PORTAL_APP_ID(或用 --app-id;TaiChi 应用管理里获取)"
   [ -n "${PORTAL_APP_SECRET:-}" ] || die "缺 PORTAL_APP_SECRET(与门户推送同一套密钥)"
 fi
 
-# 三域直连,避免代理改写 SigV4 请求(与 LnZip/QCopy CI 一致)。
-DIRECT_HOSTS="s3.ap-southeast-1.qiniucs.com,oecho-api.dddo.top,oecho-assets-pub.dddo.top"
+# 三域直连,避免代理改写 SigV4 请求(与 LnZip/QCopy CI 一致);
+# 落库域名不写死,从 REG_API_BASE 派生(没配则只有 OSS 两域)。
+DIRECT_HOSTS="s3.ap-southeast-1.qiniucs.com,oecho-assets-pub.dddo.top"
+[ -n "$REG_API_BASE" ] &&
+  DIRECT_HOSTS="$DIRECT_HOSTS,$(printf '%s' "$REG_API_BASE" | sed -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://([^/]+).*#\1#')"
 no_proxy="${no_proxy:+${no_proxy},}${DIRECT_HOSTS}"
 export no_proxy NO_PROXY="$no_proxy"
 
@@ -289,7 +297,7 @@ register_one() { # $1 arch  $2 url  $3 version
   echo "   已落库: arch=$1 version=$3"
 }
 
-echo "=== QCopy 发布: OSS $OSS_BUCKET/$OSS_PREFIX → $REG_API_BASE ==="
+echo "=== QCopy 发布: OSS $OSS_BUCKET/$OSS_PREFIX${REG_API_BASE:+ → 落库 $REG_API_BASE} ==="
 [ -n "$APP_ID" ] && echo "appId: $APP_ID"
 [ -n "$ONLY" ] && echo "仅平台: $ONLY"
 echo
@@ -336,6 +344,6 @@ done
 [ "$COUNT" -gt 0 ] || die "没有匹配到可发布产物"
 echo
 echo "=== 完成: $COUNT 个产物 ==="
-if [ "$SKIP_REGISTER" != 1 ] && [ "$DRY_RUN" != 1 ]; then
+if [ "$SKIP_REGISTER" != 1 ] && [ "$DRY_RUN" != 1 ] && [ -n "$REG_API_BASE" ]; then
   echo "门户查询示例: $REG_API_BASE/api/v1/app-versions/latest?appId=<appId>&arch=macos_universal"
 fi
