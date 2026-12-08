@@ -141,7 +141,8 @@ void main() {
 
     expect(find.byType(Image), findsOneWidget);
     expect(find.byIcon(Icons.image_outlined), findsNothing);
-    expect(find.text('IMG_0001.png'), findsOneWidget);
+    // 2026-12 用户要求「图片不需要展示文件名」: 真图自解释,不再渲染说明。
+    expect(find.text('IMG_0001.png'), findsNothing);
   });
 
   testWidgets(
@@ -164,7 +165,7 @@ void main() {
 
   testWidgets(
       'a file_small image payload with an inline preview renders '
-      'picture + filename', (tester) async {
+      'the picture without the filename (2026-12)', (tester) async {
     await pumpBubble(
       tester,
       directPreview: png1x1,
@@ -179,7 +180,8 @@ void main() {
 
     expect(find.byType(Image), findsOneWidget);
     expect(find.byIcon(Icons.description_outlined), findsNothing);
-    expect(find.text('photo.png'), findsOneWidget);
+    expect(find.text('photo.png'), findsNothing,
+        reason: '图片不展示文件名(2026-12 用户要求)');
   });
 
   testWidgets('a plain file without preview keeps the file card',

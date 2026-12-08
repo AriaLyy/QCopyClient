@@ -240,6 +240,7 @@ class ClipboardWatcher {
           utf8.encode(snapshot.text!),
           now,
           snapshot,
+          textContent: snapshot.text,
           buildPayload: (bytes, hash) async => PushClipPayload(
             type: ClipType.text,
             body: ClipBody(text: snapshot.text!),
@@ -277,6 +278,8 @@ class ClipboardWatcher {
   /// final [PushClipPayload]. For text this builds a text payload directly;
   /// for images it delegates to [FileRouter] (inline vs upload). [preview]
   /// rides along to the ledger so the chat bubble can show the real image.
+  /// [textContent] carries the text kind's exact content so the ledger can
+  /// prove "already landed" by CONTENT — see the note inside.
   Future<void> _processBytes(
     List<int> bytes,
     int clientTs,
@@ -286,6 +289,7 @@ class ClipboardWatcher {
       String hash,
     ) buildPayload,
     List<int>? preview,
+    String? textContent,
   }) async {
     final size = bytes.length;
     if (size > _maxBytes) {
@@ -295,10 +299,38 @@ class ClipboardWatcher {
       return;
     }
 
+    // 2026-12 hub 异 key 落地免疫(19:37 不不不/求e 双气泡实证): hub 端
+    // dedup_hash 是 sha256(device|client_ts|content) 的组合摘要,入站行以
+    // 组合 hash 落库;本端回读剪贴板只能算出 sha256(content) —— hash 路径
+    // 的 shouldSkip+landed 两把锁都开不开,远端每条内容都被回显重推成第二
+    // 行,hub 还会把它当新记录广播回发送端。按内容原文查已落地行: 查到即
+    // 吞 + 抬行(反环,且同文再复制提到最新的契约同时成立)。内容查证是
+    // store 实证,天然满足幻影标记免疫(没有落库行就不拦)。
+    final content = textContent;
+    if (content != null) {
+      final landedRow = await _ledger?.findLandedText(content);
+      if (landedRow != null) {
+        await _ledger?.touch(landedRow.dedupHash, clientTs);
+        logPipeline('clipboard.watch',
+            'dedup skip text by content — row '
+            '${_shortHash(landedRow.dedupHash)} bumped to newest');
+        return;
+      }
+    }
+
     final hash = await _hasher.hashBytes(bytes);
-    if (_dedupGuard.shouldSkip(hash)) {
+    // 2026-12 幻影标记免疫: shouldSkip 只说明「窗口内见过」,而广播处理器
+    // 先 markSeen 后落地 —— 落地一旦失败(writeText 静默失败 / ledger 吞掉
+    // 的 upsert 异常),守卫里留下从未落库的标记,用户复制同文会被静默吞掉,
+    // 内容在任何设备上都不存在(15:07:20 的 21c2c93e:skip + 库里无行 +
+    // 全天无推送日志)。seen 还必须 ledger 确认已落库才允许吞。
+    if (_dedupGuard.shouldSkip(hash) && await _landed(hash)) {
+      // 2026-12 用户要求「同文再复制提到最新」: 库里已有的同文,再复制不
+      // 推送(反广播环)但必须把行抬到列表最新 —— 静默拦截让用户以为
+      // 复制失效(列表里明明有这条,位置却纹丝不动)。
+      await _ledger?.touch(hash, clientTs);
       logPipeline('clipboard.watch',
-          'dedup skip ${_shortHash(hash)} (same content seen recently)');
+          'dedup skip ${_shortHash(hash)} (landed — row bumped to newest)');
       return;
     }
     _dedupGuard.markSeen(hash);
@@ -351,9 +383,12 @@ class ClipboardWatcher {
 
     // Streaming hash so the full file is never buffered just for dedup.
     final hash = await _hashFile(path);
-    if (_dedupGuard.shouldSkip(hash)) {
+    // 2026-12 幻影标记免疫(同 _processBytes):seen 必须已落库才允许吞。
+    if (_dedupGuard.shouldSkip(hash) && await _landed(hash)) {
+      // 2026-12 同文再复制提到最新(同 _processBytes)。
+      await _ledger?.touch(hash, clientTs);
       logPipeline('clipboard.watch',
-          'dedup skip file ${_shortHash(hash)} (seen recently)');
+          'dedup skip file ${_shortHash(hash)} (landed — row bumped to newest)');
       return;
     }
     _dedupGuard.markSeen(hash);
@@ -425,6 +460,12 @@ class ClipboardWatcher {
     'OFFLINE',
     'STREAM_CLOSED',
   ];
+
+  /// Whether [hash] actually landed on this device. No ledger (or no store
+  /// yet) answers true — the pre-2026-12 behaviour, where seen alone was
+  /// trusted, stays the fallback.
+  Future<bool> _landed(String hash) =>
+      _ledger?.hasLanded(hash) ?? Future<bool>.value(true);
 
   /// Mirrors an accepted/parked push into the local cache + live feed.
   ///

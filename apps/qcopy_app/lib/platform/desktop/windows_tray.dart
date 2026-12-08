@@ -20,10 +20,12 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Brightness;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
+import 'package:qcopy_app/platform/desktop/tray_menu_bridge.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -42,15 +44,19 @@ class WindowsTray implements TrayInterface, TrayListener {
   /// a REAL FILE PATH, so each bundled asset is written to disk first
   /// (Flutter asset paths are packed into the exe blob and are not files).
   /// Both are injectable; production passes rootBundle + the app support dir.
+  /// [systemBrightness] feeds the status-dot palette (the native menu follows
+  /// the OS theme); injectable for deterministic menu tests.
   WindowsTray({
     Duration doubleClickWindow = const Duration(milliseconds: 500),
     DateTime Function()? clock,
     AssetBundle? bundle,
     TrayDirResolver? resolveBaseDir,
+    Brightness Function()? systemBrightness,
   })  : _doubleClickWindow = doubleClickWindow,
         _clock = clock ?? DateTime.now,
         _bundle = bundle,
-        _resolveBaseDir = resolveBaseDir;
+        _resolveBaseDir = resolveBaseDir,
+        _systemBrightness = systemBrightness ?? defaultSystemBrightness;
 
   /// Base icon shown before any status overlay (non-template, 32px).
   static const String baseIconPath = 'assets/icons/win/tray_base.ico';
@@ -78,6 +84,7 @@ class WindowsTray implements TrayInterface, TrayListener {
   final DateTime Function() _clock;
   final AssetBundle? _bundle;
   final TrayDirResolver? _resolveBaseDir;
+  final Brightness Function() _systemBrightness;
 
   /// Bundled asset → extracted on-disk path (LoadImage needs a real file).
   final Map<String, String> _extracted = {};
@@ -119,20 +126,11 @@ class WindowsTray implements TrayInterface, TrayListener {
 
   @override
   Future<void> setMenu(List<TrayMenuItem> items) async {
-    final menuItems = <MenuItem>[];
-    for (final item in items) {
-      if (item.isSeparator) {
-        menuItems.add(MenuItem.separator());
-      } else {
-        menuItems.add(MenuItem(
-          key: item.action,
-          label: item.label,
-          disabled: !item.enabled,
-        ));
-      }
-    }
+    // Mapping details (dot color → icon hex, status row un-greyed, glyph
+    // strip) live in the shared bridge — see tray_menu_bridge.dart.
     try {
-      await trayManager.setContextMenu(Menu(items: menuItems));
+      await trayManager
+          .setContextMenu(Menu(items: toNativeMenuItems(items, _systemBrightness)));
     } on PlatformException {
       // Headless / not initialised — ignore.
     }

@@ -18,10 +18,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/mobile/android_notifications.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
+import 'package:qcopy_app/core/di/hub_info_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
+import 'package:qcopy_app/features/settings/widgets/about_section.dart'
+    show kSettingsAppVersion;
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
 import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
@@ -146,6 +149,7 @@ Future<ProviderContainer> _pumpSettings(
   StreamController<SessionEvent>? events,
   String? fingerprint,
   String? hubAddress,
+  String? hubVersion,
   bool disableAnimations = false,
 }) async {
   final backend = _InMemoryBackend();
@@ -169,6 +173,8 @@ Future<ProviderContainer> _pumpSettings(
       mobileNotificationsProvider.overrideWithValue(notifications),
     if (events != null)
       sessionEventsProvider.overrideWith((ref) => events.stream),
+    if (hubVersion != null)
+      hubVersionProvider.overrideWith((ref) async => hubVersion),
   ]);
   addTearDown(container.dispose);
 
@@ -753,6 +759,44 @@ void main() {
       expect(find.byKey(const Key('pairing-route-target')), findsOneWidget);
     },
   );
+
+  // =========================================================================
+  // 关于组: hub version row (设置页显示 hub 版本)
+  // =========================================================================
+
+  group('about section: hub version row', () {
+    testWidgets(
+        'the about group renders the hub version next to the app version',
+        (tester) async {
+      await _pumpSettings(tester, hubVersion: '9.9.9');
+      final l10n = _l10n(tester);
+
+      await _show(tester, find.text(l10n.settingsAboutSection));
+      await _settle(tester);
+
+      expect(find.text(l10n.settingsAboutHubTitle), findsOneWidget,
+          reason: 'the hub row has its own title (「中枢」 is already the hub '
+              'group header — reusing it would render the string twice)');
+      expect(find.text(l10n.settingsAboutVersion('9.9.9')), findsOneWidget,
+          reason: 'the hub version subtitle renders verbatim');
+      expect(find.text(l10n.settingsAboutVersion(kSettingsAppVersion)),
+          findsOneWidget,
+          reason: 'the app version row stays');
+    });
+
+    testWidgets('no version answer (unpaired/offline): the row shows —',
+        (tester) async {
+      // No hubVersion override → the real provider against the kernel
+      // placeholder status stream (offline) answers null and dials nothing.
+      await _pumpSettings(tester);
+      final l10n = _l10n(tester);
+
+      await _show(tester, find.text(l10n.settingsAboutSection));
+      await _settle(tester);
+
+      expect(find.text(l10n.settingsAboutVersion('—')), findsOneWidget);
+    });
+  });
 }
 
 /// Theme segment label, scoped to the appearance section — the theme and

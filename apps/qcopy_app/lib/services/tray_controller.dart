@@ -217,6 +217,7 @@ class TrayController {
         label: _statusLabel(state),
         action: '__status__',
         enabled: false,
+        dotColor: _dotColorFor(state),
       ),
       TrayMenuItem(
         label: _isPaused ? l10n.menuResume : l10n.menuPause,
@@ -259,6 +260,22 @@ class TrayController {
         return l10n.menuStatusPairing;
       case TrayState.paused:
         return l10n.menuStatusPaused;
+    }
+  }
+
+  /// Semantic dot colour for the status row (the "●" glyph). Native menu
+  /// adapters render it in state color; see tray_menu_bridge.dart for why
+  /// pairing/paused reuse the red family (TrayState doc: hollow red dot).
+  TrayDotColor _dotColorFor(TrayState state) {
+    switch (state) {
+      case TrayState.online:
+        return TrayDotColor.online;
+      case TrayState.reconnecting:
+        return TrayDotColor.reconnecting;
+      case TrayState.offline:
+      case TrayState.pairing:
+      case TrayState.paused:
+        return TrayDotColor.offline;
     }
   }
 }

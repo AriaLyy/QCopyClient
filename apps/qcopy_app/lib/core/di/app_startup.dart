@@ -38,6 +38,7 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/widget_providers.dart';
+import 'package:qcopy_app/platform/discovery/local_network_access.dart';
 
 // ---------------------------------------------------------------------------
 // Coordinator composition
@@ -191,6 +192,35 @@ class StartupApplier {
 
   /// Desktop-gate for the resident desktop surfaces (steps 3b-3e).
   final bool _isDesktopHost;
+
+  /// Mobile local-network gate. Android 16+ enforces `ACCESS_LOCAL_NETWORK`,
+  /// and it does so against the DEVICE's rules — field-proven 2026-12-06 on
+  /// an Android 17 device where a targetSdk-35 build had every LAN socket
+  /// dropped while the old targetSdk-keyed seam answered "granted", leaving
+  /// the connect loop spinning on timeouts forever. So: ask the seam; if the
+  /// entitlement is missing, raise the system prompt once — apply() runs at
+  /// app open, a user action, so this is not a background scan — and park
+  /// the connect loop on a refusal instead of dialing into dead sockets.
+  /// Desktop hosts and a failing gate never block the session (fail-open).
+  Future<bool> _lanAccessReady() async {
+    if (_isDesktopHost) return true;
+    try {
+      final access = _read(localNetworkAccessProvider);
+      var status = await access.status();
+      if (status.isGranted) return true;
+      logPipeline('startup.lan',
+          'ACCESS_LOCAL_NETWORK not granted (${status.name}) — asking once');
+      status = await access.request();
+      if (status.isGranted) return true;
+      logPipeline('startup.lan',
+          'connect loop parked — grant LAN access to reach the hub');
+      return false;
+    } on Object catch (e, st) {
+      // The gate must never take the session down with it.
+      logPipelineError('startup.lan', e, st);
+      return true;
+    }
+  }
 
   /// Discovers the hub's real REST endpoint over mDNS and heals a missing
   /// REST record (legacy pairing) — persists it and hot-swaps the loaded
@@ -388,14 +418,20 @@ class StartupApplier {
       unawaited(_healRestEndpoint(credentials));
     }
 
-    // 2. Session connect loop (AUTH + reconnect + queue drain).
-    try {
-      await _read(syncSessionProvider).start();
-      logPipeline('startup.session', 'connect loop started');
-    } on Object catch (e, st) {
-      logPipelineError('startup.session', e, st);
-      // Transport failures are the session's own reconnect business; a
-      // construction failure degrades to the offline placeholder status.
+    // 2. Session connect loop (AUTH + reconnect + queue drain) — parked
+    //    while the host withholds local-network access (Android LNP).
+    if (await _lanAccessReady()) {
+      try {
+        await _read(syncSessionProvider).start();
+        logPipeline('startup.session', 'connect loop started');
+      } on Object catch (e, st) {
+        logPipelineError('startup.session', e, st);
+        // Transport failures are the session's own reconnect business; a
+        // construction failure degrades to the offline placeholder status.
+      }
+    } else {
+      logPipeline('startup.session',
+          'connect loop parked — ACCESS_LOCAL_NETWORK not granted');
     }
 
     // 3. Resident receive pipeline (clipboard writes + notifications).
@@ -604,11 +640,18 @@ class StartupApplier {
 
     // 4. Start the rebuilt session — a fresh instance has a fresh machine, so
     //    the needsPairing park of the OLD instance cannot refuse this start.
-    try {
-      await _read(syncSessionProvider).start();
-      logPipeline('startup.session', 're-paired connect loop started');
-    } on Object catch (e, st) {
-      logPipelineError('startup.session', e, st);
+    //    Same local-network gate as apply() step 2: a re-paired device on an
+    //    enforcing Android must not spin a LAN-dead connect loop either.
+    if (await _lanAccessReady()) {
+      try {
+        await _read(syncSessionProvider).start();
+        logPipeline('startup.session', 're-paired connect loop started');
+      } on Object catch (e, st) {
+        logPipelineError('startup.session', e, st);
+      }
+    } else {
+      logPipeline('startup.session',
+          're-paired connect loop parked — ACCESS_LOCAL_NETWORK not granted');
     }
 
     // 5. Desktop: consumers rebuilt over the new session/status streams hold
@@ -628,6 +671,17 @@ class StartupApplier {
             'desktop broadcast handler restarted (new session)');
       } on Object catch (e, st) {
         logPipelineError('startup.receive.desktop', e, st);
+      }
+      // 2026-12: 配置槽重写让 desktopClipboardWatcherProvider 变脏,但
+      // Riverpod 重建是惰性的 —— 一次显式 read 让新 watcher 带着新坐标
+      // 落地(构造即自复跳,start 幂等)。没有这一刀,旧 watcher 会一直
+      // 持着旧 session 的推送闭包直到进程重启。
+      try {
+        _read(desktopClipboardWatcherProvider).start();
+        logPipeline('startup.outbound',
+            'clipboard watcher rebuilt over the new session');
+      } on Object catch (e, st) {
+        logPipelineError('startup.outbound', e, st);
       }
     }
   }

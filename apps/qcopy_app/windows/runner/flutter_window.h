@@ -2,7 +2,9 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
 
@@ -28,6 +30,12 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // The "com.qcopy.desktop/strip" channel (the Windows arm of the strip
+  // summon seam; macOS speaks the same channel from Swift). Must outlive
+  // the method-call handlers, so it lives as long as the controller.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      strip_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

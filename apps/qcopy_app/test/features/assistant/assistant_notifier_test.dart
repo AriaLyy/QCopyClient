@@ -29,10 +29,12 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 
 // -- Fakes -------------------------------------------------------------------
 
-class FakeLocalStore implements LocalStore {
+class FakeLocalStore
+    implements LocalStore, RecentTouchStore, DeleteOutboxStore {
   FakeLocalStore([List<RecentItem>? seed]) : items = [...?seed];
 
   final List<RecentItem> items;
+  final List<String> pendingDeletes = [];
   bool failGetRecent = false;
   int upsertCalls = 0;
 
@@ -45,7 +47,10 @@ class FakeLocalStore implements LocalStore {
   @override
   Future<List<RecentItem>> getRecent(int limit) async {
     if (failGetRecent) throw StateError('cache corrupted');
-    final sorted = [...items]..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    // Mirrors the real store's 2026-12 recency key (MAX(server_ts, client_ts)).
+    int recency(RecentItem i) =>
+        i.serverTs >= i.clientTs ? i.serverTs : i.clientTs;
+    final sorted = [...items]..sort((a, b) => recency(b).compareTo(recency(a)));
     return sorted.take(limit).toList();
   }
 
@@ -64,6 +69,51 @@ class FakeLocalStore implements LocalStore {
 
   @override
   Future<void> close() async {}
+
+  @override
+  Future<RecentItem?> touchRecent(String dedupHash, int clientTs) async {
+    final index = items.indexWhere((i) => i.dedupHash == dedupHash);
+    if (index < 0) return null;
+    final touched = items[index].copyWith(clientTs: clientTs);
+    items[index] = touched;
+    return touched;
+  }
+
+  // -- DeleteOutboxStore ----------------------------------------------------
+
+  @override
+  Future<void> deleteAndEnqueue(String dedupHash) async {
+    items.removeWhere((i) => i.dedupHash == dedupHash);
+    pendingDeletes.add(dedupHash);
+  }
+
+  @override
+  Future<void> restoreAndDequeue(RecentItem item) async {
+    pendingDeletes.remove(item.dedupHash);
+    await upsert(item);
+  }
+
+  @override
+  Future<bool> removeRemote(String dedupHash) async {
+    final present = items.any((i) => i.dedupHash == dedupHash);
+    items.removeWhere((i) => i.dedupHash == dedupHash);
+    pendingDeletes.remove(dedupHash);
+    return present;
+  }
+
+  @override
+  Future<void> dequeue(String dedupHash) async {
+    pendingDeletes.remove(dedupHash);
+  }
+
+  @override
+  Future<List<String>> getPendingDeletes() async => [...pendingDeletes];
+
+  @override
+  Future<int> getDeletedCursor() async => 0;
+
+  @override
+  Future<void> setDeletedCursor(int value) async {}
 }
 
 class RecordingPinChannel implements PinChannel {
@@ -215,6 +265,7 @@ ProviderContainer _container({
   ClipSendService? sendService,
   Future<CursorReplayResult> Function()? resync,
   ImagePreviewStore? previews,
+  ClipLedger? ledger,
 }) {
   final outbox = _RecordingOutbox();
   return ProviderContainer(overrides: [
@@ -228,6 +279,7 @@ ProviderContainer _container({
       clipSendServiceProvider.overrideWithValue(sendService),
     if (resync != null) assistantResyncProvider.overrideWithValue(resync),
     if (previews != null) imagePreviewStoreProvider.overrideWithValue(previews),
+    if (ledger != null) clipLedgerProvider.overrideWithValue(ledger),
   ]);
 }
 
@@ -281,6 +333,91 @@ void main() {
       expect(state.items.map((i) => i.dedupHash), ['t1', 'i1', 'f1']);
       expect(state.filter, AssistantFilter.all);
       expect(state.activeQuery, isEmpty);
+    });
+
+    // 2026-12 用户报告「提示已经存在,但是消息页面的最新还不是它」: touch
+    // 只抬 client_ts,若页面内存排序仍按纯 server_ts,重排会把行按回老位置
+    // —— 用户视角依旧是「复制被拦截」。
+    test(
+        'a touched re-land floats the row to the newest chat position',
+        () async {
+      final older = const RecentItem(
+        dedupHash: 'old',
+        type: ClipItemType.text,
+        payload: 'http://nas.dddo.top:15000/app/hidav/',
+        serverTs: 1000,
+        clientTs: 1000,
+        sourceDevice: 'win-pc',
+      );
+      final newer = const RecentItem(
+        dedupHash: 'newer',
+        type: ClipItemType.text,
+        payload: 'fresh',
+        serverTs: 2000,
+        clientTs: 2000,
+        sourceDevice: 'win-pc',
+      );
+      final store = FakeLocalStore([newer, older]);
+      final ledger = ClipLedger(store: store);
+      final container = _container(store: store, ledger: ledger);
+      addTearDown(container.dispose);
+
+      final items = (await _loaded(container)).items;
+      expect(items.first.dedupHash, 'newer',
+          reason: 'precondition: the newer row leads');
+
+      // The user re-copies the old content: the watcher's dedup-skip path
+      // touches it (client_ts → now). Broadcast delivery is async — pump a
+      // turn so the ledger listener applies the reorder.
+      await ledger.touch('old', 3000);
+      await Future<void>.delayed(Duration.zero);
+
+      final after = container.read(assistantNotifierProvider).valueOrNull!;
+      expect(after.items.first.dedupHash, 'old',
+          reason: '消息页必须按 touch 重排 —— 否则用户依旧读作复制被拦截');
+    });
+
+    // 2026-12 用户报告「删除完成后,点击撤销,无法进行撤销」: 删除走
+    // removals 事件把气泡摘掉,撤销只写回存储不广播 —— 气泡永远不回来。
+    // 门控契约: 撤销后气泡必须回到聊天列表。
+    test('undoDelete puts the deleted row back into the chat', () async {
+      final doomed = const RecentItem(
+        dedupHash: 'doomed',
+        type: ClipItemType.text,
+        payload: 'delete me',
+        serverTs: 500,
+        clientTs: 500,
+        sourceDevice: 'win-pc',
+      );
+      final store = FakeLocalStore([doomed]);
+      final ledger = ClipLedger(store: store);
+      final container = _container(
+        store: store,
+        ledger: ledger,
+        sendService: _sendService(ScriptedPush()),
+      );
+      addTearDown(container.dispose);
+      await _loaded(container);
+
+      await container
+          .read(assistantNotifierProvider.notifier)
+          .deleteItem(doomed);
+      await Future<void>.delayed(Duration.zero);
+      var state = container.read(assistantNotifierProvider).valueOrNull!;
+      expect(
+        state.items.where((i) => i.dedupHash == 'doomed'),
+        isEmpty,
+        reason: 'precondition: the delete removed the row from the chat',
+      );
+
+      await container.read(assistantNotifierProvider.notifier).undoDelete();
+      await Future<void>.delayed(Duration.zero);
+      state = container.read(assistantNotifierProvider).valueOrNull!;
+      expect(
+        state.items.where((i) => i.dedupHash == 'doomed'),
+        isNotEmpty,
+        reason: '撤销后气泡必须回来 —— undo 只写库不广播,开放面停在已删状态',
+      );
     });
 
     test('a store read failure surfaces as the error state', () async {
@@ -818,7 +955,8 @@ void main() {
       final notifier = container.read(assistantNotifierProvider.notifier);
       AssistantState read() => container.read(assistantNotifierProvider).value!;
 
-      // text chip: recent text items + pinned text items in their section
+      // text chip: non-favorited + favorited text items (probes, not
+      // sections — favorites keep their conversation position)
       notifier.applyFilter(AssistantFilter.text);
       expect(read().visibleRecent.map((i) => i.dedupHash), ['t1']);
       expect(read().visiblePinned.map((i) => i.dedupHash), ['p1']);

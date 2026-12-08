@@ -988,4 +988,7 @@ class _SeedableStore implements LocalStore, RecentLookupStore {
 
   @override
   Future<bool> hasRecent(String dedupHash) async => landed.contains(dedupHash);
+
+  @override
+  Future<int?> recentClientTs(String dedupHash) async => null;
 }

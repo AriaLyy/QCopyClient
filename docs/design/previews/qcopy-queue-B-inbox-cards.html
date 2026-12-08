@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 B · 审核收件箱卡片 + 吸底批量栏 — QCopy 大文件同步限制与传输队列 UI</title>
+<style>
+/* ===== Neutral Transit Tokens (1:1 对齐 qcopy_ui_tokens.dart) ===== */
+#qroot{
+  --sans:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --page:#E4E8EE;
+  --bg:#F5F7FA;
+  --surface:#FFFFFF;
+  --surface2:#F8FAFC;
+  --surface3:#F1F5F9;
+  --surface4:#E9EEF5;
+  --line:#E4E8EE;
+  --line2:#CBD5E1;
+  --ink:#0F172A;
+  --ink2:#475569;
+  --ink3:#5B6B7E;
+  --accent:#2563EB;
+  --accentText:#1D4ED8;
+  --accentSoft:#E7EEFD;
+  --accentWash:rgba(37,99,235,.08);
+  --ok:#15803D; --okBg:rgba(21,128,61,.11); --online:#16A34A;
+  --warn:#B45309; --warnBg:rgba(180,83,9,.11); --warnBorder:rgba(180,83,9,.28);
+  --dgr:#DC2626; --dgrBg:#FEE2E2; --dgrBorder:rgba(220,38,38,.26);
+  --doc:#2563EB; --docW:rgba(37,99,235,.10);
+  --img:#7C3AED; --imgW:rgba(124,58,237,.10);
+  --arc:#EA580C; --arcW:rgba(234,88,12,.10);
+  --vid:#0369A1; --vidW:rgba(3,105,161,.10);
+  --sh1:0 1px 2px rgba(15,23,42,.05);
+  --sh2:0 8px 24px rgba(15,23,42,.11);
+  --sh3:0 22px 56px rgba(15,23,42,.20);
+}
+#qroot.theme-dark{
+  --page:#070A0F;
+  --bg:#0D1117;
+  --surface:#161C24;
+  --surface2:#131922;
+  --surface3:#1A212B;
+  --surface4:#1F2833;
+  --line:#262E38;
+  --line2:#384454;
+  --ink:#E6EBF2;
+  --ink2:#9DA7B4;
+  --ink3:#8792A1;
+  --accent:#2563EB;
+  --accentText:#93C5FD;
+  --accentSoft:#1E2A45;
+  --accentWash:rgba(59,130,246,.14);
+  --ok:#4ADE80; --okBg:rgba(74,222,128,.14); --online:#4ADE80;
+  --warn:#FBBF24; --warnBg:rgba(251,191,36,.14); --warnBorder:rgba(251,191,36,.32);
+  --dgr:#F87171; --dgrBg:#450A0A; --dgrBorder:rgba(248,113,113,.32);
+  --doc:#60A5FA; --docW:rgba(96,165,250,.15);
+  --img:#A78BFA; --imgW:rgba(167,139,250,.15);
+  --arc:#FB923C; --arcW:rgba(251,146,60,.15);
+  --vid:#38BDF8; --vidW:rgba(56,189,248,.15);
+  --sh1:0 1px 2px rgba(0,0,0,.35);
+  --sh2:0 10px 28px rgba(0,0,0,.48);
+  --sh3:0 24px 56px rgba(0,0,0,.64);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);font-family:var(--sans)}
+#qroot{min-height:100vh;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:13.5px;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;padding-bottom:32px}
+#qroot button,#qroot input{font-family:inherit;color:inherit}
+#qroot :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic.sm{width:14px;height:14px}
+.ic.lg{width:20px;height:20px}
+
+/* 顶部评审壳 */
+.pTop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--surface)}
+.pTop h1{margin:0;font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.tag{background:var(--accentSoft);color:var(--accentText);font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+.pTop .sub{margin:3px 0 0;font-size:11.5px;color:var(--ink3)}
+.pNav{display:flex;align-items:center;gap:4px;margin-left:8px}
+.pNav a{text-decoration:none;font-size:12px;font-weight:600;color:var(--ink2);padding:5px 10px;border-radius:7px}
+.pNav a:hover{background:var(--surface3);color:var(--ink)}
+.pNav a.cur{background:var(--accentSoft);color:var(--accentText)}
+.pTr{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+.seg button{border:none;background:transparent;padding:5px 10px;border-radius:7px;font-size:12px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:5px;font-weight:600}
+.seg button:hover{background:var(--surface3);color:var(--ink)}
+.seg button.on{background:var(--accent);color:#fff}
+.simBtn{height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--warnBorder);background:var(--warnBg);color:var(--warn);font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+
+/* 舞台 */
+.stageOuter{padding:18px 20px 10px;display:flex;justify-content:center}
+.stage{width:1240px;height:760px;background:var(--bg);border-radius:12px;overflow:hidden;box-shadow:var(--sh3),0 0 0 1px var(--line);display:flex;position:relative;transition:width .2s ease}
+#qroot.vp-compact .stage{width:920px;height:700px}
+#qroot.vp-narrow .stage{width:640px;height:700px}
+
+/* 左侧 Rail（方案 B 特点：分组标题「内容 / 传输」+ 双态角标） */
+.rail{width:236px;flex:none;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px 12px;transition:width .2s ease}
+#qroot.vp-compact .rail{width:212px}
+#qroot.vp-narrow .rail{width:72px;padding:14px 10px 12px}
+.rBrand{display:flex;align-items:center;gap:9px;padding:0 2px 12px}
+.rBrand .lg{width:26px;height:26px;border-radius:8px;background:linear-gradient(145deg,#4E8BEF,#1D4ED8);color:#fff;display:grid;place-items:center;flex:none}
+.rBrand b{font-size:14px;font-weight:700;flex:1}
+.sDot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--online);box-shadow:0 0 0 3px var(--okBg)}
+.rSearch{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink3);font-size:12.5px;cursor:pointer;width:100%}
+.rSearch kbd{margin-left:auto;font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;background:var(--surface3);border:1px solid var(--line)}
+.rSect{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);padding:13px 6px 5px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.navIt{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border:none;border-radius:8px;background:transparent;color:var(--ink2);font-size:13.5px;font-weight:600;cursor:pointer;position:relative;text-align:left;width:100%}
+.navIt:hover{background:var(--surface2);color:var(--ink)}
+.navIt.on{background:var(--accentSoft);color:var(--accentText)}
+.navIt.on::before{content:'';position:absolute;left:-12px;top:7px;bottom:7px;width:3px;border-radius:0 2px 2px 0;background:var(--accent)}
+.navIt .icWrap{position:relative;display:grid;place-items:center;flex:none}
+.navIt .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dualBadge{display:flex;align-items:center;gap:4px;margin-left:auto}
+.bPill{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;line-height:1.45}
+.bPill.warn{background:var(--warn);color:#fff}
+.bPill.up{background:var(--accentSoft);color:var(--accentText);border:1px solid rgba(37,99,235,.22)}
+.bPill.hidden{display:none}
+.miniDot{display:none;position:absolute;top:-5px;right:-7px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;box-shadow:0 0 0 2px var(--surface)}
+.miniDot.hidden{display:none!important}
+
+.pair{margin-top:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface2);padding:10px 11px}
+.pair .ph{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700}
+.pair .ph .st{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--ok)}
+.pair dl{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 8px;font-size:11px}
+.pair dt{color:var(--ink3)}
+.pair dd{margin:0;color:var(--ink2);font-family:var(--mono);font-size:10.5px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rSet{margin-top:10px}
+.railFoot{padding-top:9px;margin-top:6px;border-top:1px solid var(--line);display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink3)}
+
+#qroot.vp-narrow .rBrand b,#qroot.vp-narrow .rBrand .sDot,#qroot.vp-narrow .rSearch span,#qroot.vp-narrow .rSearch kbd,#qroot.vp-narrow .rSect,#qroot.vp-narrow .navIt .lbl,#qroot.vp-narrow .dualBadge,#qroot.vp-narrow .pair,#qroot.vp-narrow .railFoot{display:none}
+#qroot.vp-narrow .rBrand,#qroot.vp-narrow .rSearch,#qroot.vp-narrow .navIt{justify-content:center;padding:0}
+#qroot.vp-narrow .navIt.on::before{left:-10px}
+#qroot.vp-narrow .miniDot{display:block}
+
+/* 主区 */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.page{flex:1;min-height:0;display:none;flex-direction:column}
+.page.active{display:flex}
+
+.pHead{flex:none;display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--surface)}
+.pHead h2{margin:0;font-size:16px;font-weight:700}
+.pHead .hSub{font-size:12px;color:var(--ink3);margin-top:2px}
+.pHead .sp{margin-left:auto}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--surface3)}
+.btn.pri{background:var(--accent);border-color:transparent;color:#fff}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.btn.ghost:hover{background:var(--surface3);color:var(--ink)}
+.btn.dgr{color:var(--dgr)}
+.btn.sm{height:28px;padding:0 10px;font-size:12px}
+
+/* KPI 摘要条 */
+.kpiStrip{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px 22px 0}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:11px;box-shadow:var(--sh1)}
+.kpiIco{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none}
+.kpiIco.warn{background:var(--warnBg);color:var(--warn)}
+.kpiIco.up{background:var(--accentSoft);color:var(--accentText)}
+.kpiIco.lim{background:var(--surface3);color:var(--ink2)}
+.kpi b{display:block;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.kpi span{display:block;font-size:11.5px;color:var(--ink3);margin-top:1px}
+.kpi .editLnk{margin-left:auto;border:none;background:none;color:var(--accentText);font-size:12px;font-weight:700;cursor:pointer;padding:4px 6px;border-radius:6px}
+.kpi .editLnk:hover{background:var(--accentSoft)}
+
+/* 滚动区 */
+.inboxScroll{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 86px;display:flex;flex-direction:column;gap:20px}
+.secBar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.secBar h3{margin:0;font-size:13px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:7px}
+.secBar .sTag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--warnBg);color:var(--warn)}
+.secBar .sTag.up{background:var(--accentSoft);color:var(--accentText)}
+.secBar .sp{margin-left:auto}
+.selAll{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);font-weight:600;cursor:pointer;border:none;background:none}
+
+/* 待确认审批卡片网格 */
+.cardGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.cCard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:11px;box-shadow:var(--sh1);transition:border-color .15s,box-shadow .15s}
+.cCard:hover{border-color:var(--line2);box-shadow:var(--sh2)}
+.cCard.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--sh1)}
+.cTop{display:flex;align-items:flex-start;gap:10px}
+.chk{width:17px;height:17px;margin-top:2px;accent-color:var(--accent);cursor:pointer;flex:none}
+.fIco{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none;font-size:10px;font-weight:800}
+.fIco.doc{background:var(--docW);color:var(--doc)}
+.fIco.img{background:var(--imgW);color:var(--img)}
+.fIco.arc{background:var(--arcW);color:var(--arc)}
+.fIco.vid{background:var(--vidW);color:var(--vid)}
+.cInfo{flex:1;min-width:0}
+.cInfo b{display:block;font-size:13.5px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cInfo .cPath{display:block;font-family:var(--mono);font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+
+/* 大小对比条（核心差异可视化：标出 5 MB 限制线 vs 实际大小） */
+.sizeMeter{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.smHead{display:flex;align-items:baseline;justify-content:space-between;font-size:11.5px;margin-bottom:6px}
+.smHead b{font-family:var(--mono);font-size:13px;color:var(--ink)}
+.smHead span{color:var(--warn);font-weight:700;font-size:11px}
+.smBar{height:6px;border-radius:999px;background:var(--surface4);position:relative;overflow:hidden}
+.smFill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent) 0%,var(--warn) 100%)}
+.smMark{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.65}
+.smFoot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink3);margin-top:4px}
+
+.cFoot{display:flex;align-items:center;gap:8px;padding-top:2px}
+.cFoot .tm{font-size:11px;color:var(--ink3);margin-right:auto}
+
+/* 进行中/队列精炼轨道 */
+.trackList{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh1)}
+.tRow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.tRow:last-child{border-bottom:none}
+.tOrd{width:24px;height:24px;border-radius:7px;background:var(--surface3);color:var(--ink2);font-family:var(--mono);font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}
+.tOrd.up{background:var(--accentSoft);color:var(--accentText)}
+.tOrd.err{background:var(--dgrBg);color:var(--dgr)}
+.tMid{flex:1;min-width:0}
+.tTop{display:flex;align-items:center;gap:8px}
+.tTop b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tTop span{font-family:var(--mono);font-size:11.5px;color:var(--ink3);flex:none}
+.tBarWrap{display:flex;align-items:center;gap:10px;margin-top:6px}
+.tBar{flex:1;height:5px;border-radius:999px;background:var(--surface3);overflow:hidden}
+.tBar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s linear}
+.tStat{font-size:11.5px;color:var(--ink3);flex:none;font-family:var(--mono)}
+.tErr{font-size:11.5px;color:var(--dgr);font-weight:600;margin-top:3px}
+
+/* 吸底批量操作栏 */
+.dockBar{position:absolute;left:22px;right:22px;bottom:14px;z-index:30;background:var(--surface);border:1px solid var(--accent);border-radius:12px;box-shadow:var(--sh2);padding:10px 14px;display:flex;align-items:center;gap:12px;transition:transform .2s,opacity .2s}
+.dockBar.hide{transform:translateY(90px);opacity:0;pointer-events:none}
+.dockInfo b{font-size:13px;color:var(--ink)}
+.dockInfo span{font-size:12px;color:var(--ink3);margin-left:8px;font-family:var(--mono)}
+.dockActs{margin-left:auto;display:flex;gap:8px}
+
+/* 跨页浮条 */
+.banner{position:absolute;top:64px;right:18px;z-index:40;max-width:380px;background:var(--surface);border:1px solid var(--warnBorder);border-left:4px solid var(--warn);border-radius:10px;box-shadow:var(--sh2);padding:11px 13px;display:none;gap:10px}
+.banner.show{display:flex}
+.banner .bTxt b{display:block;font-size:12.5px}
+.banner .bTxt span{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px;line-height:1.45}
+.banner .bBtns{display:flex;gap:6px;margin-top:8px}
+
+/* 设置页（方案 B 控件：滑块 + 数字输入框联动） */
+.setScroll{flex:1;min-height:0;overflow-y:auto;padding:20px 24px 32px}
+.setCol{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.sGrpHead{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:8px}
+.sCard{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh1)}
+.sTile{padding:14px 16px;border-bottom:1px solid var(--line)}
+.sTile:last-child{border-bottom:none}
+.sRowTop{display:flex;align-items:center;gap:14px}
+.sTxt{flex:1}
+.sTxt b{display:block;font-size:13.5px;font-weight:600}
+.sTxt small{display:block;font-size:12px;color:var(--ink3);margin-top:2px;line-height:1.45}
+.numWrap{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:8px;padding:0 10px;height:34px;background:var(--surface2)}
+.numWrap input{width:46px;border:none;background:transparent;font-family:var(--mono);font-size:14px;font-weight:700;text-align:right;outline:none;color:var(--accentText)}
+.numWrap span{font-size:12px;font-weight:700;color:var(--ink3)}
+
+.sliderArea{padding:14px 2px 4px 34px}
+.sliderArea input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;height:6px}
+.ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--ink3);margin-top:6px}
+.ticks .defTick{color:var(--accentText);font-weight:700;cursor:pointer}
+.sRule{margin-top:10px;margin-left:34px;padding:9px 12px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:8px}
+
+.emptyBox{padding:36px 20px;text-align:center;color:var(--ink3);background:var(--surface);border:1px dashed var(--line2);border-radius:12px}
+.stubWrap{flex:1;padding:22px;display:flex;flex-direction:column;gap:10px}
+.stubCard{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+
+.notes{max-width:1240px;margin:14px auto 0;padding:0 20px}
+.nCard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:18px;box-shadow:var(--sh1)}
+.nCard h3{margin:0 0 6px;font-size:12px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em}
+.nCard p,.nCard li{font-size:12.5px;line-height:1.7;color:var(--ink2);margin:0}
+.nCard ul{margin:0;padding-left:16px}
+@media (max-width:960px){.nCard{grid-template-columns:1fr}.kpiStrip{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="qroot" class="theme-light vp-desktop">
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2.5"/><path d="M4.5 16.5A2.5 2.5 0 0 1 2 14V4.5A2.5 2.5 0 0 1 4.5 2H14a2.5 2.5 0 0 1 2.5 2.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.5-4.1A8.4 8.4 0 0 1 3.6 11.5 8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 17h16"/><path d="M4 21h10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+</svg>
+
+<header class="pTop">
+  <div>
+    <h1>QCopy 传输队列与同步限制 <span class="tag">方案 B · 审核收件箱卡片</span></h1>
+    <p class="sub">多选审批卡片 + 大小对比条 + 吸底批量操作栏 · 左侧独立「传输」分组 · 设置页滑块联动</p>
+  </div>
+  <nav class="pNav">
+    <a href="qcopy-queue-index.html">总览</a>
+    <a href="qcopy-queue-A-grouped-list.html">方案 A</a>
+    <a href="qcopy-queue-B-inbox-cards.html" class="cur">方案 B</a>
+    <a href="qcopy-queue-C-split-inspector.html">方案 C</a>
+  </nav>
+  <div class="pTr">
+    <button class="simBtn" id="simBtn"><svg class="ic sm"><use href="#i-plus"/></svg>模拟复制 14.8 MB 文件</button>
+    <div class="seg">
+      <button data-vp="desktop" class="on">宽栏 236</button>
+      <button data-vp="compact">中栏 212</button>
+      <button data-vp="narrow">图标栏 72</button>
+    </div>
+    <div class="seg">
+      <button data-th="light" class="on"><svg class="ic sm"><use href="#i-sun"/></svg>浅色</button>
+      <button data-th="dark"><svg class="ic sm"><use href="#i-moon"/></svg>深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="stageOuter">
+  <div class="stage">
+    <!-- 左侧 Rail -->
+    <aside class="rail">
+      <div class="rBrand">
+        <span class="lg"><svg class="ic sm"><use href="#i-copy"/></svg></span>
+        <b>QCopy</b>
+        <i class="sDot"></i>
+      </div>
+      <button class="rSearch" type="button">
+        <svg class="ic sm"><use href="#i-search"/></svg>
+        <span>搜索历史</span><kbd>Ctrl K</kbd>
+      </button>
+
+      <div class="rSect">内容</div>
+      <nav class="nav">
+        <button class="navIt" data-page="chat"><span class="icWrap"><svg class="ic"><use href="#i-chat"/></svg></span><span class="lbl">聊天</span></button>
+        <button class="navIt" data-page="files"><span class="icWrap"><svg class="ic"><use href="#i-folder"/></svg></span><span class="lbl">文件</span></button>
+        <button class="navIt" data-page="favorites"><span class="icWrap"><svg class="ic"><use href="#i-star"/></svg></span><span class="lbl">已收藏</span></button>
+      </nav>
+
+      <div class="rSect">传输</div>
+      <nav class="nav">
+        <button class="navIt on" data-page="queue" title="传输队列">
+          <span class="icWrap">
+            <svg class="ic"><use href="#i-queue"/></svg>
+            <i class="miniDot" id="miniDot">3</i>
+          </span>
+          <span class="lbl">传输队列</span>
+          <span class="dualBadge">
+            <span class="bPill warn" id="bWarn">3</span>
+            <span class="bPill up" id="bUp">2传</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="pair">
+        <div class="ph"><svg class="ic sm"><use href="#i-shield"/></svg>当前配对<span class="st">已连接</span></div>
+        <dl>
+          <dt>中枢</dt><dd>192.168.1.12:8787</dd>
+          <dt>设备</dt><dd>a8f31c09</dd>
+          <dt>指纹</dt><dd>4E9B·71AC·0F22·9C18</dd>
+        </dl>
+      </div>
+
+      <div class="rSet">
+        <button class="navIt" data-page="settings"><span class="icWrap"><svg class="ic"><use href="#i-gear"/></svg></span><span class="lbl">设置</span></button>
+      </div>
+      <div class="railFoot"><i class="sDot"></i><span id="railFoot">自动上限 5 MB · 已连接</span></div>
+    </aside>
+
+    <!-- 主内容 -->
+    <main class="main">
+      <div class="banner" id="banner">
+        <svg class="ic lg" style="color:var(--warn)"><use href="#i-alert"/></svg>
+        <div class="bTxt">
+          <b>发现超大文件，等待确认</b>
+          <span id="bannerMsg"></span>
+          <div class="bBtns">
+            <button class="btn pri sm" id="bannerGo">查看队列</button>
+            <button class="btn ghost sm" id="bannerClose">知道了</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 队列页 -->
+      <section class="page active" id="pg-queue">
+        <div class="pHead">
+          <div>
+            <h2>传输队列</h2>
+            <div class="hSub">先审后传：勾选需要同步的大文件，一次确认即可顺序上传</div>
+          </div>
+          <div class="sp"></div>
+          <button class="btn ghost" id="resetBtn"><svg class="ic sm"><use href="#i-refresh"/></svg>重置演示</button>
+        </div>
+
+        <!-- 顶部三格摘要 -->
+        <div class="kpiStrip">
+          <div class="kpi">
+            <div class="kpiIco warn"><svg class="ic lg"><use href="#i-alert"/></svg></div>
+            <div><b id="kpiWait">3 项待确认</b><span id="kpiWaitSize">合计 70.2 MB</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpiIco up"><svg class="ic lg"><use href="#i-upload"/></svg></div>
+            <div><b id="kpiActive">2 项传输中</b><span id="kpiSpeed">8.4 MB/s · 顺次上传</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpiIco lim"><svg class="ic lg"><use href="#i-sliders"/></svg></div>
+            <div><b id="kpiLimit">5 MB 上限</b><span>超出需人工确认</span></div>
+            <button class="editLnk" id="goLimit">调整</button>
+          </div>
+        </div>
+
+        <div class="inboxScroll">
+          <!-- 上半段：待确认卡片区 -->
+          <div>
+            <div class="secBar">
+              <h3>等待确认 <span class="sTag" id="secConfirmCnt">3</span></h3>
+              <div class="sp"></div>
+              <button class="selAll" id="selAllBtn">全选 / 取消全选</button>
+            </div>
+            <div id="confirmGrid" class="cardGrid"></div>
+          </div>
+
+          <!-- 下半段：传输轨道 -->
+          <div>
+            <div class="secBar">
+              <h3>上传队列与异常 <span class="sTag up" id="secTrackCnt">3</span></h3>
+            </div>
+            <div id="trackWrap"></div>
+          </div>
+        </div>
+
+        <!-- 吸底批量操作栏 -->
+        <div class="dockBar" id="dockBar">
+          <div class="dockInfo">
+            <b id="dockSel">已选 3 项</b>
+            <span id="dockSize">共 70.2 MB</span>
+          </div>
+          <div class="dockActs">
+            <button class="btn ghost dgr" id="dockIgnore">忽略所选</button>
+            <button class="btn pri" id="dockApprove"><svg class="ic sm"><use href="#i-upload"/></svg>确认上传所选</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 设置页（滑块 + 输入联动） -->
+      <section class="page" id="pg-settings">
+        <div class="pHead">
+          <div>
+            <h2>设置</h2>
+            <div class="hSub">调整自动同步大小限制（默认 5 MB）</div>
+          </div>
+        </div>
+        <div class="setScroll">
+          <div class="setCol">
+            <div>
+              <div class="sGrpHead"><svg class="ic sm"><use href="#i-sliders"/></svg>文件同步限制</div>
+              <div class="sCard">
+                <div class="sTile">
+                  <div class="sRowTop">
+                    <svg class="ic lg" style="color:var(--ink2)"><use href="#i-upload"/></svg>
+                    <div class="sTxt">
+                      <b>自动同步大小上限</b>
+                      <small>拖动滑块或直接输入 MB 数值；超过该大小的文件复制后将暂停并等待确认</small>
+                    </div>
+                    <div class="numWrap">
+                      <input type="number" id="numInput" min="1" max="50" value="5">
+                      <span>MB</span>
+                    </div>
+                  </div>
+                  <div class="sliderArea">
+                    <input type="range" id="rangeInput" min="1" max="50" step="1" value="5">
+                    <div class="ticks">
+                      <span>1 MB</span>
+                      <span class="defTick" id="snapDef" title="点击恢复默认 5 MB">5 MB（默认）</span>
+                      <span>15 MB</span>
+                      <span>30 MB</span>
+                      <span>50 MB（硬上限）</span>
+                    </div>
+                  </div>
+                  <div class="sRule">
+                    <svg class="ic sm" style="color:var(--accent)"><use href="#i-shield"/></svg>
+                    <span id="ruleText">≤ 5 MB 自动同步；5 MB ~ 50 MB 进入「传输队列」待确认；&gt; 50 MB 拒绝同步</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 占位页 -->
+      <section class="page" id="pg-stub">
+        <div class="pHead"><div><h2 id="stubTitle">聊天</h2><div class="hSub">点击右上角「模拟复制 14.8 MB 文件」测试跨页提醒与左侧双角标</div></div></div>
+        <div class="stubWrap">
+          <div class="stubCard"><div class="fIco doc">PDF</div><div><b>产品文档_v2.pdf</b><div style="font-size:12px;color:var(--ink3);margin-top:2px">2.1 MB · 已自动同步</div></div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<section class="notes">
+  <div class="nCard">
+    <div>
+      <h3>设计思路</h3>
+      <p>将「等待确认」做成高辨识的卡片收件箱：每张卡内置一条<strong>大小对比条</strong>，直观标出「5 MB 限制线」在文件总大小里的位置；支持逐卡勾选 + 底部悬浮批量操作栏，把「待审」与「正在上传」完全视觉分层。</p>
+    </div>
+    <div>
+      <h3>优点</h3>
+      <ul>
+        <li>一次在资源管理器里复制多个大文件时，可自由勾选其中几个「一起传」，把不需要的批量忽略。</li>
+        <li>左侧 Rail 独立拆出「传输」小节，双角标同时呈现「待确认数」与「上传中数」。</li>
+        <li>设置页滑块直觉性强，下方同步渲染三段分段规则说明（自动 / 待确认 / 拒收）。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>权衡</h3>
+      <ul>
+        <li>卡片占地比列表行大，单屏大约显示 4–6 张待确认卡，条目超过 10 条需要滚动。</li>
+        <li>相比列表行需要新增一套审批卡片组件与吸底栏，开发量略高于方案 A。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<script>
+const root = document.getElementById('qroot');
+let limitMb = 5;
+let currentPage = 'queue';
+let nextId = 200;
+
+const seed = () => [
+  { id: 1, name: '产品年度发布会_终版.pptx', ext: 'PPT', kind: 'doc', mb: 18.4, path: 'D:\\Projects\\Deck\\2026\\产品年度发布会_终版.pptx', time: '刚刚捕获', status: 'confirm', selected: true },
+  { id: 2, name: 'release-v1.5-symbols.zip', ext: 'ZIP', kind: 'arc', mb: 42.6, path: 'D:\\Builds\\QCopy\\release-v1.5-symbols.zip', time: '2 分钟前', status: 'confirm', selected: true },
+  { id: 3, name: '首页高保真视觉稿_4K.png', ext: 'PNG', kind: 'img', mb: 9.2, path: 'C:\\Users\\AriaL\\Pictures\\首页高保真视觉稿_4K.png', time: '5 分钟前', status: 'confirm', selected: true },
+  { id: 4, name: '桌面端交互录屏_01.mp4', ext: 'MP4', kind: 'vid', mb: 24.1, path: 'C:\\Users\\AriaL\\Videos\\桌面端交互录屏_01.mp4', status: 'uploading', progress: 64, speed: '8.4 MB/s' },
+  { id: 5, name: '中枢同步架构白皮书.pdf', ext: 'PDF', kind: 'doc', mb: 11.3, path: 'D:\\Docs\\中枢同步架构白皮书.pdf', status: 'queued', progress: 0, speed: '队列 #2' },
+  { id: 6, name: 'db_snapshot_1207.tar.gz', ext: 'TGZ', kind: 'arc', mb: 31.0, path: 'D:\\Backup\\db_snapshot_1207.tar.gz', status: 'failed', err: '连接超时（原文件仍在本地）' },
+];
+let items = seed();
+
+setInterval(() => {
+  let dirty = false;
+  const up = items.find(i => i.status === 'uploading');
+  if (up) {
+    up.progress = Math.min(100, up.progress + 5);
+    dirty = true;
+    if (up.progress >= 100) {
+      items = items.filter(i => i.id !== up.id);
+      const q = items.find(i => i.status === 'queued');
+      if (q) { q.status = 'uploading'; q.progress = 8; q.speed = '7.9 MB/s'; }
+    }
+  } else {
+    const q = items.find(i => i.status === 'queued');
+    if (q) { q.status = 'uploading'; q.progress = 6; q.speed = '9.2 MB/s'; dirty = true; }
+  }
+  if (dirty) render();
+}, 900);
+
+function render() {
+  const confirms = items.filter(i => i.status === 'confirm');
+  const tracks = items.filter(i => i.status !== 'confirm');
+  const actives = items.filter(i => i.status === 'uploading' || i.status === 'queued');
+  const selected = confirms.filter(i => i.selected);
+
+  // Rail 双角标
+  const bw = document.getElementById('bWarn');
+  const bu = document.getElementById('bUp');
+  const md = document.getElementById('miniDot');
+  bw.textContent = confirms.length; bw.classList.toggle('hidden', confirms.length === 0);
+  bu.textContent = actives.length + '传'; bu.classList.toggle('hidden', actives.length === 0);
+  md.textContent = confirms.length || actives.length;
+  md.classList.toggle('hidden', confirms.length + actives.length === 0);
+
+  // KPI
+  const waitMb = confirms.reduce((s, i) => s + i.mb, 0).toFixed(1);
+  document.getElementById('kpiWait').textContent = `${confirms.length} 项待确认`;
+  document.getElementById('kpiWaitSize').textContent = confirms.length ? `合计 ${waitMb} MB` : '暂无需要确认的文件';
+  const curUp = items.find(i => i.status === 'uploading');
+  document.getElementById('kpiActive').textContent = `${actives.length} 项传输中`;
+  document.getElementById('kpiSpeed').textContent = curUp ? `${curUp.speed} · 当前 ${curUp.progress}%` : '当前空闲';
+  document.getElementById('kpiLimit').textContent = `${limitMb} MB 上限`;
+  document.getElementById('railFoot').textContent = `自动上限 ${limitMb} MB · 已连接`;
+  document.getElementById('ruleText').textContent = `≤ ${limitMb} MB 自动同步；${limitMb} MB ~ 50 MB 进入「传输队列」待确认；> 50 MB 拒绝同步`;
+  document.getElementById('secConfirmCnt').textContent = confirms.length;
+  document.getElementById('secTrackCnt').textContent = tracks.length;
+
+  // 渲染待确认卡片
+  const grid = document.getElementById('confirmGrid');
+  if (confirms.length === 0) {
+    grid.innerHTML = `<div class="emptyBox" style="grid-column:1/-1">没有等待确认的大文件。复制大于 ${limitMb} MB 的文件时会出现在此处。</div>`;
+  } else {
+    grid.innerHTML = confirms.map(it => {
+      const fillPct = Math.min(100, (it.mb / 50) * 100);
+      const markPct = Math.min(96, (limitMb / 50) * 100);
+      const overLabel = it.mb > limitMb ? `超出上限 ${(it.mb - limitMb).toFixed(1)} MB` : `已低于新上限`;
+      return `
+        <article class="cCard ${it.selected ? 'sel' : ''}">
+          <div class="cTop">
+            <input type="checkbox" class="chk" ${it.selected ? 'checked' : ''} onchange="toggleSel(${it.id})">
+            <div class="fIco ${it.kind}">${it.ext}</div>
+            <div class="cInfo">
+              <b title="${it.name}">${it.name}</b>
+              <span class="cPath" title="${it.path}">${it.path}</span>
+            </div>
+          </div>
+          <div class="sizeMeter">
+            <div class="smHead"><b>${it.mb.toFixed(1)} MB</b><span>${overLabel}</span></div>
+            <div class="smBar">
+              <div class="smFill" style="width:${fillPct}%"></div>
+              <i class="smMark" style="left:${markPct}%" title="自动上限 ${limitMb} MB"></i>
+            </div>
+            <div class="smFoot"><span>0</span><span>上限 ${limitMb} MB</span><span>50 MB</span></div>
+          </div>
+          <div class="cFoot">
+            <span class="tm">${it.time}</span>
+            <button class="btn ghost sm" onclick="ignoreItem(${it.id})">忽略</button>
+            <button class="btn pri sm" onclick="approveItem(${it.id})">确认上传</button>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  // 渲染上传轨道
+  const tw = document.getElementById('trackWrap');
+  if (tracks.length === 0) {
+    tw.innerHTML = `<div class="emptyBox">当前没有正在上传或异常的任务</div>`;
+  } else {
+    let idx = 0;
+    tw.innerHTML = `<div class="trackList">` + tracks.map(it => {
+      if (it.status === 'failed') {
+        return `
+          <div class="tRow">
+            <span class="tOrd err">!</span>
+            <div class="tMid">
+              <div class="tTop"><b>${it.name}</b><span>${it.mb.toFixed(1)} MB</span></div>
+              <div class="tErr">${it.err}</div>
+            </div>
+            <button class="btn ghost sm" onclick="ignoreItem(${it.id})">移除</button>
+            <button class="btn sm" onclick="approveItem(${it.id})">重试</button>
+          </div>`;
+      }
+      idx++;
+      const isUp = it.status === 'uploading';
+      return `
+        <div class="tRow">
+          <span class="tOrd ${isUp ? 'up' : ''}">#${idx}</span>
+          <div class="tMid">
+            <div class="tTop"><b>${it.name}</b><span>${it.mb.toFixed(1)} MB</span></div>
+            <div class="tBarWrap">
+              <div class="tBar"><i style="width:${isUp ? it.progress : 0}%"></i></div>
+              <span class="tStat">${isUp ? `${it.progress}% · ${it.speed}` : '排队等待中'}</span>
+            </div>
+          </div>
+          <button class="btn ghost sm" onclick="ignoreItem(${it.id})">取消</button>
+        </div>`;
+    }).join('') + `</div>`;
+  }
+
+  // 吸底批量操作栏
+  const dock = document.getElementById('dockBar');
+  dock.classList.toggle('hide', selected.length === 0);
+  if (selected.length > 0) {
+    const selMb = selected.reduce((s, i) => s + i.mb, 0).toFixed(1);
+    document.getElementById('dockSel').textContent = `已勾选 ${selected.length} 项`;
+    document.getElementById('dockSize').textContent = `预计上传 ${selMb} MB`;
+  }
+}
+
+window.toggleSel = (id) => { const it = items.find(i => i.id === id); if (it) { it.selected = !it.selected; render(); } };
+window.approveItem = (id) => {
+  const it = items.find(i => i.id === id);
+  if (!it) return;
+  const busy = items.some(i => i.status === 'uploading');
+  it.status = busy ? 'queued' : 'uploading';
+  it.progress = busy ? 0 : 8;
+  it.speed = busy ? '排队等待' : '8.8 MB/s';
+  it.selected = false;
+  render();
+};
+window.ignoreItem = (id) => { items = items.filter(i => i.id !== id); render(); };
+
+document.getElementById('selAllBtn').addEventListener('click', () => {
+  const cs = items.filter(i => i.status === 'confirm');
+  const allOn = cs.every(i => i.selected);
+  cs.forEach(i => i.selected = !allOn);
+  render();
+});
+document.getElementById('dockApprove').addEventListener('click', () => {
+  items.filter(i => i.status === 'confirm' && i.selected).forEach(i => approveItem(i.id));
+});
+document.getElementById('dockIgnore').addEventListener('click', () => {
+  items = items.filter(i => !(i.status === 'confirm' && i.selected));
+  render();
+});
+
+const samples = [
+  { name: '客户访谈录音_1207.wav', ext: 'WAV', kind: 'vid', mb: 14.8, path: 'D:\\Recordings\\客户访谈录音_1207.wav' },
+  { name: '安装包构建产物.zip', ext: 'ZIP', kind: 'arc', mb: 29.5, path: 'D:\\Dist\\安装包构建产物.zip' }
+];
+let si = 0;
+document.getElementById('simBtn').addEventListener('click', () => {
+  const s = samples[si++ % samples.length];
+  items.unshift({ id: ++nextId, ...s, time: '刚刚捕获', status: 'confirm', selected: true });
+  render();
+  if (currentPage !== 'queue') {
+    document.getElementById('bannerMsg').textContent = `${s.name} (${s.mb} MB) 超出 ${limitMb} MB 上限，已进入待确认收件箱。`;
+    document.getElementById('banner').classList.add('show');
+  }
+});
+
+function switchPage(pg) {
+  currentPage = pg;
+  document.querySelectorAll('.navIt').forEach(b => b.classList.toggle('on', b.dataset.page === pg));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  if (pg === 'queue') { document.getElementById('pg-queue').classList.add('active'); document.getElementById('banner').classList.remove('show'); }
+  else if (pg === 'settings') document.getElementById('pg-settings').classList.add('active');
+  else {
+    document.getElementById('stubTitle').textContent = { chat: '聊天', files: '文件', favorites: '已收藏' }[pg] || pg;
+    document.getElementById('pg-stub').classList.add('active');
+  }
+}
+document.querySelectorAll('.navIt').forEach(b => b.addEventListener('click', () => switchPage(b.dataset.page)));
+document.getElementById('goLimit').addEventListener('click', () => switchPage('settings'));
+document.getElementById('bannerGo').addEventListener('click', () => switchPage('queue'));
+document.getElementById('bannerClose').addEventListener('click', () => document.getElementById('banner').classList.remove('show'));
+document.getElementById('resetBtn').addEventListener('click', () => { items = seed(); render(); });
+
+// 滑块 + 输入联动
+const rIn = document.getElementById('rangeInput');
+const nIn = document.getElementById('numInput');
+function setLimit(v) {
+  limitMb = Math.max(1, Math.min(50, Math.round(Number(v) || 5)));
+  rIn.value = limitMb; nIn.value = limitMb;
+  render();
+}
+rIn.addEventListener('input', e => setLimit(e.target.value));
+nIn.addEventListener('input', e => setLimit(e.target.value));
+document.getElementById('snapDef').addEventListener('click', () => setLimit(5));
+
+document.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => {
+  root.classList.remove('vp-desktop', 'vp-compact', 'vp-narrow');
+  root.classList.add('vp-' + b.dataset.vp);
+  document.querySelectorAll('[data-vp]').forEach(x => x.classList.toggle('on', x === b));
+}));
+document.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => {
+  root.classList.remove('theme-light', 'theme-dark');
+  root.classList.add('theme-' + b.dataset.th);
+  document.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b));
+}));
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key.toLowerCase() === 'd') document.querySelector(`[data-th="${root.classList.contains('theme-dark') ? 'light' : 'dark'}"]`).click();
+});
+render();
+</script>
+</div>
+</body>
+</html>

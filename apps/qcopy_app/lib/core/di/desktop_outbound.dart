@@ -91,5 +91,11 @@ final desktopClipboardWatcherProvider = Provider<ClipboardWatcher>((ref) {
   // the OLD watcher must stop listening, or both instances capture every
   // change and the transcript doubles.
   ref.onDispose(watcher.stop);
+  // 2026-12 用户报告「无法监听剪切板」: 本 provider watch 配置槽 ——
+  // apply 的 REST 自愈热替换、rearm 重配都会重建这里,而 .start() 只在
+  // 启动时调过一次,重建出的新实例没人 start,剪贴板监听静默死亡(rearm
+  // 的第 5 步只重启托盘和广播处理器)。构造即自复跳(start 幂等),启动
+  // 路径的显式 start 成为无害的二次确认。
+  watcher.start();
   return watcher;
 });

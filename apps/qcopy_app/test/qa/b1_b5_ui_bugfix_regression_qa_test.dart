@@ -30,6 +30,7 @@ import 'dart:io' show File;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/app_startup.dart' show startupAppliedProvider;
 import 'package:qcopy_app/core/di/instant_read_providers.dart';
@@ -37,6 +38,7 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart' show ShellNavRail;
 import 'package:qcopy_app/core/shell/shell_pairing_card.dart';
@@ -265,6 +267,12 @@ AppLocalizations? _capturedL10n;
 
 Widget _l10nHost({required Widget child, void Function(BuildContext)? onBind}) {
   return MaterialApp(
+    // The production shell theme — without it every Text falls back to the
+    // Roboto family, which the test runner substitutes with a ~1em-per-glyph
+    // test font and rail-band layout checks (B3 composite overflow census,
+    // B4 pairing card) overflow regardless of production truth. The bundled
+    // Inter/JetBrains Mono loaded in setUpAll then carry REAL metrics.
+    theme: QCopyTheme.desktopLightTheme,
     localizationsDelegates: const [
       AppLocalizations.delegate,
       GlobalMaterialLocalizations.delegate,
@@ -307,7 +315,33 @@ int _statusDotCount(WidgetTester tester) {
   return count;
 }
 
+/// Load the bundled Inter + JetBrains Mono so rail-band layout checks (the
+/// B3 composite's overflow census at 72/212/236) run on the metrics the
+/// desktop shell actually ships. The default widget-test font draws every
+/// glyph ~1em wide, under which intrinsic-width UI (the pairing card's
+/// verify chip, the 16-hex fingerprint) overflows any narrow band
+/// regardless of production truth.
+Future<void> _loadFont(String family, List<String> assets) async {
+  final loader = FontLoader(family);
+  for (final asset in assets) {
+    loader.addFont(rootBundle.load(asset));
+  }
+  await loader.load();
+}
+
 void main() {
+  setUpAll(() async {
+    await _loadFont('Inter', [
+      'assets/fonts/Inter-Regular.ttf',
+      'assets/fonts/Inter-Medium.ttf',
+      'assets/fonts/Inter-SemiBold.ttf',
+    ]);
+    await _loadFont('JetBrains Mono', [
+      'assets/fonts/JetBrainsMono-Regular.ttf',
+      'assets/fonts/JetBrainsMono-Medium.ttf',
+    ]);
+  });
+
   // =========================================================================
   // B1 — fileListStoreReadyProvider timing matrix + count semantics
   // =========================================================================
@@ -795,13 +829,19 @@ void main() {
       expect(find.text('192.168.1.10'), findsNothing,
           reason: 'B4: the old 中枢名 row repeated the host — it must be '
               'gone (a second bare-host Text would render here)');
-      expect(find.text('aabbccdd00112233'), findsOneWidget,
-          reason: 'B4: the trusted fingerprint (first 8 bytes) stays');
+      expect(find.text('aabbccdd'), findsOneWidget,
+          reason: 'B4: the trusted fingerprint stays as its leading 8-hex '
+              'slice (2026-12 scheme B feedback: rail card shows the short '
+              'form, full value lives in settings)');
       expect(find.text(_capturedL10n!.shellPairingVerified), findsOneWidget,
           reason: 'B4: the verify chip stays');
-      expect(find.text(_capturedL10n!.shellPairingTerminals('—')),
+      expect(find.text(_capturedL10n!.shellPairingTerminalsLabel),
           findsOneWidget,
-          reason: 'B4: the terminal-count line stays');
+          reason: 'B4: the terminal-count row stays (scheme B kv label)');
+      expect(find.text(_capturedL10n!.shellPairingTerminalCount('—')),
+          findsWidgets,
+          reason: 'B4: the terminal-count value stays (scheme B kv value; '
+              'the version value is also — here, so plural)');
       expect(find.byKey(const Key('connection_dot_button')), findsNothing,
           reason: 'B4: the card no longer duplicates the brand-row state dot');
       expect(find.byKey(const Key('shell_pairing_card')), findsOneWidget);

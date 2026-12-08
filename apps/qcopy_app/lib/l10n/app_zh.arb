@@ -202,6 +202,10 @@
       }
     }
   },
+  "settingsAboutHubTitle": "中枢版本",
+  "@settingsAboutHubTitle": {
+    "description": "About-section row title for the paired hub's software version. Deliberately not 「中枢」: that string is the hub group header on the same page."
+  },
   "settingsFingerprintWarning": "检测到中枢指纹变化，可能是迁移或劫持，连接已被拒绝。",
   "@settingsFingerprintWarning": {
     "description": "Top warning banner when the hub fingerprint mismatches (T-36)."
@@ -1268,9 +1272,21 @@
   "@shellPairingUnverified": {
     "description": "Pairing card verify-result chip: no fingerprint anchor stored yet."
   },
-  "shellPairingTerminals": "{count} 台终端",
-  "@shellPairingTerminals": {
-    "description": "Pairing card row: number of paired terminals (— when the hub protocol does not report it).",
+  "shellPairingFingerprintLabel": "信任指纹",
+  "@shellPairingFingerprintLabel": {
+    "description": "Pairing card section row label: the trusted fingerprint."
+  },
+  "shellPairingVersionLabel": "版本",
+  "@shellPairingVersionLabel": {
+    "description": "Pairing card key-value row label: the paired hub's software version."
+  },
+  "shellPairingTerminalsLabel": "终端",
+  "@shellPairingTerminalsLabel": {
+    "description": "Pairing card key-value row label: number of paired terminals."
+  },
+  "shellPairingTerminalCount": "{count} 台",
+  "@shellPairingTerminalCount": {
+    "description": "Pairing card key-value row value: terminal count (— when the hub protocol does not report it).",
     "placeholders": {
       "count": {
         "type": "String",

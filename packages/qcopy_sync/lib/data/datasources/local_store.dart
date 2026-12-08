@@ -222,6 +222,47 @@ abstract class QueueSnapshotStore {
 abstract class RecentLookupStore {
   /// Whether a recent item keyed [dedupHash] is already persisted.
   Future<bool> hasRecent(String dedupHash);
+
+  /// The `client_ts` of the landed row keyed [dedupHash], or null when
+  /// absent. 2026-12: lets the receive pipelines tell a live re-send
+  /// (payload clientTs newer than the landed row → a new message that must
+  /// re-materialize) from a §2.6 catch-up replay (same clientTs → silent).
+  Future<int?> recentClientTs(String dedupHash);
+}
+
+/// Optional capability of a [LocalStore]: bump a row's `client_ts` (2026-12
+/// 用户要求「同文再复制提到最新」— re-copying content that is already in the
+/// history must float that row to the newest position instead of being
+/// silently intercepted). `server_ts` stays hub-authoritative; only the
+/// local recency moves.
+///
+/// A separate capability interface, same rationale as [RecentLookupStore]:
+/// callers capability-detect (`store is RecentTouchStore`) so existing fakes
+/// stay source-compatible.
+abstract class RecentTouchStore {
+  /// Sets `client_ts = [clientTs]` on the row keyed [dedupHash] and returns
+  /// the updated row, or null when the hash is absent.
+  Future<RecentItem?> touchRecent(String dedupHash, int clientTs);
+}
+
+/// Optional capability of a [LocalStore]: point lookup of a landed TEXT row
+/// by its exact payload content (2026-12 hub 异 key 落地免疫).
+///
+/// hub 端 `dedup_hash` 是组合摘要 `sha256(device|client_ts|content)`
+/// (crates/service/src/sync.rs handle_push),与客户端内容 hash
+/// `sha256(content)` 是两个命名空间: 入站内容落地后,捕获管线按内容 hash
+/// 点查永远落空,反环守卫必然漏 —— 远端每条内容都会被剪贴板回显重推成
+/// 第二行(2026-12-06 19:37 双气泡实证: 入站 0f736a79… vs 回显 70d26d19…)。
+/// 内容原文是唯一跨 hash 命名空间稳定的落地证据。
+///
+/// A separate capability interface, same rationale as [RecentLookupStore]:
+/// callers capability-detect (`store is RecentTextLookupStore`) so existing
+/// fakes stay source-compatible.
+abstract class RecentTextLookupStore {
+  /// The newest TEXT row whose payload equals [text] (same
+  /// MAX(server_ts, client_ts) ordering the history list displays), or null
+  /// when no landed row carries that content.
+  Future<RecentItem?> findRecentByText(String text);
 }
 
 /// How many favorites a screen loads at most; the rest stays stored and
@@ -305,6 +346,8 @@ class SqfliteLocalStore
         LocalStore,
         QueueSnapshotStore,
         RecentLookupStore,
+        RecentTouchStore,
+        RecentTextLookupStore,
         FavoriteStore,
         DeleteOutboxStore {
   SqfliteLocalStore._(this._db);
@@ -480,7 +523,11 @@ class SqfliteLocalStore
   Future<List<RecentItem>> getRecent(int limit) async {
     final rows = await _db.query(
       _tableRecent,
-      orderBy: 'server_ts DESC',
+      // 2026-12 同文再复制提到最新: MAX(server_ts, client_ts) — a re-copied
+      // row (client_ts touched to now) floats above its old server_ts slot;
+      // untouched rows keep the plain server_ts order (client_ts <= server_ts
+      // for every row the hub authored or the watcher recorded).
+      orderBy: 'MAX(server_ts, client_ts) DESC',
       limit: limit,
     );
     return rows.map(_rowToItem).toList(growable: false);
@@ -514,6 +561,52 @@ class SqfliteLocalStore
       limit: 1,
     );
     return rows.isNotEmpty;
+  }
+
+  @override
+  Future<int?> recentClientTs(String dedupHash) async {
+    final rows = await _db.query(
+      _tableRecent,
+      columns: ['client_ts'],
+      where: 'dedup_hash = ?',
+      whereArgs: [dedupHash],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['client_ts'] as int?;
+  }
+
+  @override
+  Future<RecentItem?> touchRecent(String dedupHash, int clientTs) async {
+    final updated = await _db.update(
+      _tableRecent,
+      {'client_ts': clientTs},
+      where: 'dedup_hash = ?',
+      whereArgs: [dedupHash],
+    );
+    if (updated == 0) return null;
+    final rows = await _db.query(
+      _tableRecent,
+      where: 'dedup_hash = ?',
+      whereArgs: [dedupHash],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _rowToItem(rows.first);
+  }
+
+  @override
+  Future<RecentItem?> findRecentByText(String text) async {
+    // Same ordering the history list displays (getRecent uses
+    // MAX(server_ts, client_ts) DESC): the row found here IS the row the
+    // user sees on top, so a touch afterwards keeps exactly one visible row.
+    final rows = await _db.query(
+      _tableRecent,
+      where: 'type = ? AND payload = ?',
+      whereArgs: [ClipItemType.text.columnValue, text],
+      orderBy: 'MAX(server_ts, client_ts) DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _rowToItem(rows.first);
   }
 
   @override

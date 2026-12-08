@@ -22,6 +22,7 @@ import 'dart:ui' show SemanticsFlag;
 // `ConnectionState` names two different types (Flutter's async wrapper vs the
 // kernel's connection lifecycle); the rail speaks the kernel one.
 import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -115,6 +116,9 @@ Future<void> _pumpRail(
         ...overrides,
       ],
       child: MaterialApp(
+        // Production shell theme — bare MaterialApp falls back to the Roboto
+        // family, which the test runner substitutes with ~1em-wide glyphs.
+        theme: QCopyTheme.desktopLightTheme,
         locale: const Locale('en'),
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -149,6 +153,31 @@ AppLocalizations _l10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(ShellNavRail)))!;
 
 void main() {
+  // The rail carries metric-sensitive intrinsic widgets (the pairing card's
+  // verify chip + 16-hex fingerprint). The default widget-test font draws
+  // every glyph ~1em wide, which overflows any narrow band regardless of
+  // production truth — load the bundled Inter/JetBrains Mono so layout
+  // checks run on the metrics the desktop shell actually ships.
+  setUpAll(() async {
+    Future<void> load(String family, List<String> assets) async {
+      final loader = FontLoader(family);
+      for (final asset in assets) {
+        loader.addFont(rootBundle.load(asset));
+      }
+      await loader.load();
+    }
+
+    await load('Inter', [
+      'assets/fonts/Inter-Regular.ttf',
+      'assets/fonts/Inter-Medium.ttf',
+      'assets/fonts/Inter-SemiBold.ttf',
+    ]);
+    await load('JetBrains Mono', [
+      'assets/fonts/JetBrainsMono-Regular.ttf',
+      'assets/fonts/JetBrainsMono-Medium.ttf',
+    ]);
+  });
+
   group('collapsed icon rail keeps every capability the AppBar lost', () {
     testWidgets('search: the field degrades to a keyed icon button that '
         'carries the tooltip + Semantics contract', (tester) async {

@@ -644,7 +644,25 @@ void main() {
 
       expect(find.byType(Image), findsOneWidget);
       expect(find.byIcon(Icons.image_outlined), findsNothing);
-      expect(find.text('IMG_0001.png'), findsOneWidget);
+      // 2026-12 用户要求「图片不需要展示文件名」: 真图自解释,文件名说明
+      // 不再渲染。
+      expect(find.text('IMG_0001.png'), findsNothing);
+    });
+
+    testWidgets(
+        'the no-preview placeholder keeps the filename as the only '
+        'identification', (tester) async {
+      // A fresh store without bytes for i1 — the honest degradation path.
+      final previews = ImagePreviewStore(
+        resolveBaseDir: () async =>
+            throw StateError('memory-only store in widget tests'),
+      );
+      await _pump(tester, items: const [imageItem], previews: previews);
+
+      expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.text('IMG_0001.png'), findsOneWidget,
+          reason: '占位块没有图片内容,文件名是唯一辨识,保留');
     });
 
     testWidgets(
@@ -712,6 +730,28 @@ void main() {
       expect(
         tester.getTopLeft(find.byKey(const Key('bubble_t2'))).dy,
         greaterThan(tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy),
+      );
+    });
+
+    testWidgets(
+        'chat order: a favorited item keeps its conversation position '
+        '(2026-12-07 用户决定:收藏的条目不要置顶)', (tester) async {
+      // p1 is the OLDEST row and the only favorited one. The transcript
+      // must not pull it out of chronological order: oldest at the top,
+      // newest at the bottom, favorite or not.
+      await _pump(
+        tester,
+        items: const [pinnedItem, textItem, newerTextItem],
+      );
+
+      expect(
+        tester.getTopLeft(find.byKey(const Key('bubble_p1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy),
+        reason: 'favorited p1 (oldest) stays above t1, not at the latest end',
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('bubble_t2'))).dy),
       );
     });
   });
@@ -853,7 +893,8 @@ void main() {
         openClip: opener,
       );
 
-      await tester.tap(find.text('IMG_0001.png'));
+      // The caption is gone (2026-12: 图片不展示文件名) — tap the picture.
+      await tester.tap(find.byType(Image));
       await tester.pump();
       await tester.pump();
 
@@ -921,7 +962,8 @@ void main() {
       );
 
       // The viewer animates on open (photo_view) — pump frames, don't settle.
-      await tester.tap(find.text('clipboard-image.png'));
+      // 2026-12: the caption is gone; tap the picture itself.
+      await tester.tap(find.byType(Image));
       await tester.pump();
       await tester.pump();
 
@@ -1061,9 +1103,18 @@ void main() {
     });
 
     testWidgets(
-        'long-press opens the context menu; pin moves the item to '
-        'the pinned section', (tester) async {
-      final harness = await _pump(tester, items: const [textItem]);
+        'long-press opens the context menu; favoriting keeps the bubble '
+        'at its conversation position (2026-12-07 用户决定:收藏不置顶)',
+        (tester) async {
+      final harness = await _pump(
+        tester,
+        items: const [textItem, newerTextItem],
+      );
+      // t1 (older) sits above t2 before the toggle.
+      expect(
+        tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('bubble_t2'))).dy),
+      );
 
       await tester.longPress(find.byKey(const Key('bubble_meta_t1')));
       await tester.pumpAndSettle();
@@ -1082,10 +1133,14 @@ void main() {
       expect(row.pinned, isTrue);
       expect(row.pinSync, PinSync.pending);
 
-      // Pinned items render before the unpinned ones in the merged chat
-      // stream (pinned first in the merged list → bottom in the reversed
-      // viewport), and the PIN chip count would reflect them.
+      // Favoriting is a marker, not a move: the bubble stays where the
+      // conversation put it (the old pinned-first merge made it jump to
+      // the latest end of the transcript).
       expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('bubble_t1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('bubble_t2'))).dy),
+      );
     });
 
     testWidgets(
@@ -1346,6 +1401,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Retry'), findsNothing);
       expect(harness.push.payloads, hasLength(2));
+    });
+
+    // 2026-12 用户报告「右键托盘打开文件助手就无法发送了」: 刚复制过的文字
+    // (watcher 已自动推送)在窗口内手动重发会命中 deduped,气泡被移除且
+    // 无任何反馈 —— 用户读作「发送失败」。门控契约: deduped 必须明说。
+    testWidgets('a deduped send tells the user instead of vanishing',
+        (tester) async {
+      final harness = await _pump(tester, desktopHost: true);
+
+      // First send goes out (and marks the dedup guard).
+      await tester.enterText(
+          find.byKey(const Key('assistant_input_field')), 'same text');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('assistant_upload_button')));
+      await tester.pumpAndSettle();
+      expect(harness.push.payloads, hasLength(1));
+
+      // The same text again inside the dedup window: the entry is removed
+      // (correct — the content is already in the chat) — and the reason
+      // must be visible, not silent.
+      await tester.enterText(
+          find.byKey(const Key('assistant_input_field')), 'same text');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('assistant_upload_button')));
+      await tester.pumpAndSettle();
+
+      expect(harness.push.payloads, hasLength(1),
+          reason: '窗口内重发不重复推送(反广播环契约不回退)');
+      expect(find.text('Unchanged, skipped'), findsOneWidget,
+          reason: 'deduped 必须给出可见反馈,不能静默消失读作发送失败');
     });
 
     testWidgets('an offline send parks in the queue with feedback',

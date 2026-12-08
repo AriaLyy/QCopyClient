@@ -202,6 +202,10 @@
       }
     }
   },
+  "settingsAboutHubTitle": "Hub version",
+  "@settingsAboutHubTitle": {
+    "description": "About-section row title for the paired hub's software version."
+  },
   "settingsFingerprintWarning": "The hub fingerprint changed — possibly a migration or an interception. The connection was refused.",
   "@settingsFingerprintWarning": {
     "description": "Top warning banner when the hub fingerprint mismatches (T-36)."
@@ -2014,9 +2018,21 @@
   "@shellPairingUnverified": {
     "description": "Pairing card verify-result chip: no fingerprint anchor stored yet."
   },
-  "shellPairingTerminals": "{count} terminal(s)",
-  "@shellPairingTerminals": {
-    "description": "Pairing card row: number of paired terminals (— when the hub protocol does not report it).",
+  "shellPairingFingerprintLabel": "Fingerprint",
+  "@shellPairingFingerprintLabel": {
+    "description": "Pairing card section row label: the trusted fingerprint."
+  },
+  "shellPairingVersionLabel": "Version",
+  "@shellPairingVersionLabel": {
+    "description": "Pairing card key-value row label: the paired hub's software version."
+  },
+  "shellPairingTerminalsLabel": "Terminals",
+  "@shellPairingTerminalsLabel": {
+    "description": "Pairing card key-value row label: number of paired terminals."
+  },
+  "shellPairingTerminalCount": "{count}",
+  "@shellPairingTerminalCount": {
+    "description": "Pairing card key-value row value: terminal count (— when the hub protocol does not report it).",
     "placeholders": {
       "count": {
         "type": "String",

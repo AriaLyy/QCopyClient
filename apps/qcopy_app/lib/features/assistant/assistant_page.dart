@@ -339,8 +339,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     // Entrance fade: bubbles that arrived after the initial stream load
     // (send echo / receive) fade in; the primed population never re-animates.
     final liveHashes = <String>{
-      for (final item in state.visiblePinned) item.dedupHash,
-      for (final item in state.visibleRecent) item.dedupHash,
+      for (final item in state.visibleItems) item.dedupHash,
     };
     if (!_streamPrimed) {
       _streamPrimed = true;
@@ -354,14 +353,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     // Focus bubbles live as long as their items do (GlobalKey hygiene).
     _rowKeys.removeWhere((hash, _) => !liveHashes.contains(hash));
 
-    // Chat order: pinned items keep their conversation position; merged
-    // newest-first (state order) rendered in a REVERSE list so index 0 is
-    // the bottom — the stream opens scrolled to the latest message, exactly
-    // like a chat transcript.
-    final merged = <RecentItem>[
-      ...state.visiblePinned,
-      ...state.visibleRecent,
-    ];
+    // Chat order: favorites keep their conversation position (2026-12-07
+    // 用户决定「收藏的条目不要置顶」— the old pinned-first merge dragged every
+    // favorited row to the latest end of the transcript). Newest-first
+    // state order rendered in a REVERSE list so index 0 is the bottom —
+    // the stream opens scrolled to the latest message, exactly like a
+    // chat transcript.
+    final merged = state.visibleItems;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -907,6 +905,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     if (result.status == SendStatus.queuedOffline) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.sendQueuedSnackbar)),
+      );
+    } else if (result.status == SendStatus.deduped) {
+      // 2026-12: deduped = 这条内容刚被剪贴板监听自动同步过、已在聊天里,
+      // 气泡被移除是正确语义 —— 但静默等于「发送失败」。明说。
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.shareDeduped)),
       );
     }
   }

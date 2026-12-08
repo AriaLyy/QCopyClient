@@ -29,7 +29,12 @@ dependencies:
 
   # --- desktop platform arms (Windows / macOS) ---
   window_manager: ^0.4.3
-  tray_manager: ^0.5.3
+  # Vendored fork of tray_manager 0.5.3 — native tray menus cannot color a
+  # menu item's text/glyph upstream; the fork adds a colored status-dot
+  # (MIIM_BITMAP on Windows / attributedTitle on macOS). See
+  # third_party/tray_manager/README-QCOPY.md before bumping.
+  tray_manager:
+    path: ../../third_party/tray_manager
   hotkey_manager: ^0.2.3
   local_notifier: ^0.1.6
   win32: ^5.10.1

@@ -126,6 +126,65 @@ class ClipLedger {
     }
   }
 
+  /// The `client_ts` of the landed row keyed [dedupHash], or null when
+  /// absent / the store lacks the point lookup. 2026-12: the receive
+  /// pipelines compare it against a broadcast's payload clientTs to tell a
+  /// LIVE re-send (fresh → a new message that must re-materialize) from a
+  /// §2.6 catch-up replay (same timestamp → stays silent).
+  Future<int?> landedClientTs(String dedupHash) async {
+    final lookup =
+        _store is RecentLookupStore ? _store as RecentLookupStore : null;
+    if (lookup == null) return null;
+    try {
+      return await lookup.recentClientTs(dedupHash);
+    } on Object {
+      // A failed lookup must not block the receive loop — no timestamp means
+      // the caller keeps the conservative (silent) behaviour.
+      return null;
+    }
+  }
+
+  /// The landed TEXT row carrying exactly [text], or null.
+  ///
+  /// 2026-12 hub 异 key 落地免疫: hub 的 dedup_hash 是组合摘要
+  /// sha256(device|client_ts|content),与客户端内容 hash sha256(content)
+  /// 不同命名空间 —— 入站行落地后,捕获管线按内容 hash 的 hasLanded 点查
+  /// 永远落空,剪贴板回显被当作新复制重推(2026-12-06 19:37 双气泡实证)。
+  /// 内容原文是唯一跨命名空间稳定的落地证据。Null when the store is absent
+  /// or lacks the capability; the caller then keeps its hash-path behaviour.
+  Future<RecentItem?> findLandedText(String text) async {
+    final lookup = _store is RecentTextLookupStore
+        ? _store as RecentTextLookupStore
+        : null;
+    if (lookup == null) return null;
+    try {
+      return await lookup.findRecentByText(text);
+    } on Object {
+      // A failed lookup must not break the capture loop — fall through to
+      // the hash-path checks (pre-2026-12 behaviour).
+      return null;
+    }
+  }
+
+  /// 2026-12 同文再复制提到最新: bumps the row's `client_ts` (server_ts
+  /// stays hub-authoritative) and re-emits the fresh row so open surfaces
+  /// reorder live. No-op when the store is absent or lacks the touch
+  /// capability (store-less ledgers / older fakes).
+  Future<void> touch(String dedupHash, int clientTs) async {
+    // RecentTouchStore is a sibling interface, not a subtype — the capability
+    // probe needs an explicit cast (same as hasLanded below).
+    final touch =
+        _store is RecentTouchStore ? _store as RecentTouchStore : null;
+    if (touch == null) return;
+    try {
+      final row = await touch.touchRecent(dedupHash, clientTs);
+      if (row != null && !_feed.isClosed) _feed.add(ClipLanded(item: row));
+    } on Object {
+      // A failed touch must not break the capture loop — the row simply
+      // keeps its old position (pre-2026-12 behaviour).
+    }
+  }
+
   /// Releases the feed and the change streams.
   Future<void> dispose() async {
     await _feed.close();

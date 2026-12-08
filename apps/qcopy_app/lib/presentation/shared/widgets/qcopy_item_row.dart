@@ -1132,8 +1132,8 @@ class _RowProgress extends StatelessWidget {
 
 /// The bubble's content body by record type: text → selectable text;
 /// image (and image-previewing file) clips → the real picture when the bytes
-/// landed, the grey glyph block as the honest degradation otherwise, plus the
-/// filename caption.
+/// landed (2026-12: no filename caption — the picture is self-explanatory),
+/// the grey glyph block with the filename as the honest degradation otherwise.
 class _BubbleContentCell extends StatelessWidget {
   const _BubbleContentCell({
     required this.data,
@@ -1187,7 +1187,11 @@ class _BubbleContentCell extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-        if (data.imageLabel != null && data.imageLabel!.isNotEmpty) ...[
+        // 2026-12 用户要求「图片不需要展示文件名」: 真图自解释,不再渲染
+        // 文件名说明;只在占位块(字节未落地,唯一辨识就是文件名)保留。
+        if (!data.hasPreview &&
+            data.imageLabel != null &&
+            data.imageLabel!.isNotEmpty) ...[
           SizedBox(height: QCopySpacing.space1),
           Text(
             data.imageLabel!,
@@ -1289,6 +1293,17 @@ class _SelectableBubbleTextState extends State<_SelectableBubbleText> {
     );
     if (widget.onContextMenu == null) {
       return SelectionArea(child: text);
+    }
+    // Touch platforms route the long-press to the bubble's QCopy context
+    // menu: SelectionArea's selection recognizer would win the gesture arena
+    // over the outer InkWell's onLongPress and pop the system copy toolbar
+    // instead (field report 2026-12-06, Android 17). Selection is
+    // consciously not mounted here — whole-bubble tap already copies the
+    // full text, and the full-text viewer (clip_text_viewer) keeps
+    // drag-selection for partial copy.
+    final platform = Theme.of(context).platform;
+    if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
+      return text;
     }
     return Listener(
       behavior: HitTestBehavior.translucent,

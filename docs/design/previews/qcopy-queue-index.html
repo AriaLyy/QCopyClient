@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 文件同步大小限制与传输队列 · UI 方案选型目录</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0D1117;color:#E6EBF2;font-family:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;padding:42px 36px;line-height:1.6}
+.wrap{max-width:1040px;margin:0 auto}
+.kicker{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#93C5FD;background:#1E2A45;padding:3px 10px;border-radius:999px;margin-bottom:10px}
+h1{margin:0 0 8px;font-size:24px;font-weight:700;letter-spacing:-.02em}
+p.lead{margin:0 0 26px;font-size:13.5px;color:#9DA7B4;max-width:78ch}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px}
+@media (max-width:860px){.cards{grid-template-columns:1fr}}
+a.card{display:flex;flex-direction:column;padding:18px 20px;border:1px solid #262E38;border-radius:14px;background:#161C24;text-decoration:none;color:inherit;transition:.16s}
+a.card:hover{border-color:#2563EB;background:#1A2230;transform:translateY(-2px)}
+a.card.rec{border-color:#2563EB;box-shadow:0 0 0 1px rgba(37,99,235,.35)}
+.cHead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cHead b{font-size:15px}
+.badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1E2A45;color:#93C5FD}
+.badge.rec{background:#2563EB;color:#fff}
+.card p{margin:0 0 12px;font-size:12.5px;color:#9DA7B4;flex:1}
+.card .meta{font-size:11.5px;color:#8792A1;border-top:1px solid #262E38;padding-top:10px;display:flex;justify-content:space-between}
+.card .go{color:#93C5FD;font-weight:700}
+
+table{width:100%;border-collapse:collapse;background:#161C24;border:1px solid #262E38;border-radius:12px;overflow:hidden;font-size:12.5px}
+th,td{padding:11px 14px;border-bottom:1px solid #262E38;text-align:left;vertical-align:top}
+th{background:#131922;color:#8792A1;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+tr:last-child td{border-bottom:none}
+td.dim{color:#9DA7B4;font-weight:600;width:130px}
+code{font-family:'JetBrains Mono',Consolas,monospace;font-size:11.5px;background:#1F2833;padding:1px 5px;border-radius:4px;color:#C9DCFF}
+.tips{margin-top:20px;padding:14px 16px;border-radius:10px;border:1px solid #262E38;background:#131922;font-size:12px;color:#9DA7B4}
+.tips b{color:#E6EBF2}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="kicker">UI Prototype · Neutral Transit</span>
+  <h1>文件复制大小限制（默认 5 MB）与桌面端传输队列</h1>
+  <p class="lead">所有版本均严格按 QCopy 现有视觉 token（<code>qcopy_ui_tokens.dart</code>）与左侧 <code>ShellNavRail</code> 绘制，零外网依赖、开箱可交互。每版均包含：<b>左侧菜单新入口（含宽栏 236 / 中栏 212 / 图标栏 72 三态）</b>、<b>等待确认 / 上传中 / 排队 / 失败 / 空态全流程</b>、以及<b>设置页「同步大小限制」控件</b>。</p>
+
+  <div class="cards">
+    <a class="card rec" href="qcopy-queue-A-grouped-list.html">
+      <div class="cHead"><b>方案 A · 分态紧凑列表</b><span class="badge rec">贴合现网</span></div>
+      <p>沿用现有 <code>QCopyItemRow</code> 列表基因：60px 紧凑行 + 左侧 3px 状态色条 + 底边进度条，按「待确认 / 上传中与排队 / 失败」自然分组。</p>
+      <div class="meta"><span>设置：分段快捷档位 + 自定义</span><span class="go">打开预览 →</span></div>
+    </a>
+    <a class="card" href="qcopy-queue-B-inbox-cards.html">
+      <div class="cHead"><b>方案 B · 审核收件箱卡片</b><span class="badge">批量审批</span></div>
+      <p>待确认项用带多选框和「大小限制对比条」的大卡片陈列，配合吸底批量操作栏；下方单独放上传队列轨道。</p>
+      <div class="meta"><span>设置：滑块 + 数值输入联动</span><span class="go">打开预览 →</span></div>
+    </a>
+    <a class="card" href="qcopy-queue-C-split-inspector.html">
+      <div class="cHead"><b>方案 C · 精简队列 + 详情检查器</b><span class="badge">强核验</span></div>
+      <p>左栏精简扫描（悬停快捷勾/叉），右栏固定检查器完整呈现绝对路径、来源应用与本地源文件状态；左侧菜单底边内嵌 2px 进度条。</p>
+      <div class="meta"><span>设置：步进器 + 超限策略</span><span class="go">打开预览 →</span></div>
+    </a>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>对比维度</th>
+        <th>方案 A · 分态紧凑列表</th>
+        <th>方案 B · 审核收件箱卡片</th>
+        <th>方案 C · 精简流 + 详情检查器</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="dim">左侧菜单形态</td>
+        <td>同导航组新增「传输队列」+ 单一琥珀数字角标</td>
+        <td>独立拆出「传输」分组标题 + 待确认/上传中双角标</td>
+        <td>同导航组 + 数字角标 + 导航项底部 2px 实时上传细进度条</td>
+      </tr>
+      <tr>
+        <td class="dim">队列主体布局</td>
+        <td>单列分组列表（高密度，一屏 6–10 项）</td>
+        <td>顶部 KPI 条 + 上半待确认卡片网格 + 下半上传轨道</td>
+        <td>左列 Tab 精简列表 + 右列 356px 详情检查器</td>
+      </tr>
+      <tr>
+        <td class="dim">批量操作能力</td>
+        <td>顶栏一键「全部确认上传」/「忽略全部」</td>
+        <td>逐卡多选 + 吸底悬浮栏「确认/忽略所选（含总 MB）」</td>
+        <td>左栏 Tab 顶「全部放行」+ 悬停快捷放行</td>
+      </tr>
+      <tr>
+        <td class="dim">路径与防误传</td>
+        <td>副行单行截断，悬停看完整路径</td>
+        <td>卡内单行路径 + 5 MB 限制线可视化对比条</td>
+        <td>右侧完整展示绝对路径、来源应用与本地文件存活检测</td>
+      </tr>
+      <tr>
+        <td class="dim">设置页阈值控件</td>
+        <td>快捷档位（2/5/10/20 MB）+ 自定义输入框</td>
+        <td>1–50 MB 滑块 + 右侧输入框 + 三段规则条</td>
+        <td>−/+ 步进器 + 预设胶囊 + 超限处理策略单选</td>
+      </tr>
+      <tr>
+        <td class="dim">Flutter 改造成本</td>
+        <td>最低（直接复用 <code>QCopyItemRow</code> 样式体系）</td>
+        <td>中等（新增审批卡 + 吸底 DockBar）</td>
+        <td>中高（新增桌面两栏拆分 + 窄屏退化抽屉）</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="tips">
+    <b>预览技巧：</b>每页右上角可点 <b>「+ 模拟复制 14.8 MB 文件」</b> 观察跨页拦截横幅与左侧角标变化；可切换 <b>宽栏 236 / 中栏 212 / 图标栏 72</b> 与 <b>浅/深色</b>（按 <code>D</code> 键快速切换）；点左侧「设置」可调整阈值并实时联动队列页文案。也支持混搭（例如选方案 A 的列表 + 方案 C 的菜单 2px 进度条 + 方案 B 的设置滑块）。
+  </div>
+</div>
+</body>
+</html>

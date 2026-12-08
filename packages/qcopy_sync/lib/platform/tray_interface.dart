@@ -41,6 +41,27 @@ enum TrayState {
   paused,
 }
 
+/// Semantic dot color for the tray context menu's status row.
+///
+/// Native menus (Win32 AppendMenuW / NSMenuItem title) cannot color their
+/// text or a glyph, so adapters render the dot themselves (bitmap /
+/// attributed title). This enum stays host-framework-free; concrete adapters
+/// resolve it against their platform palette app-side (mirroring the
+/// QCopyColors status* tokens):
+///   - [online]       — green
+///   - [reconnecting] — amber
+///   - [offline]      — red (pairing and paused reuse this family)
+enum TrayDotColor {
+  /// Online — green.
+  online,
+
+  /// Reconnecting — amber.
+  reconnecting,
+
+  /// Offline (and pairing / paused) — red.
+  offline,
+}
+
 /// A single system-tray context-menu entry (UI design §4.1).
 ///
 /// Regular items carry a human-readable [label] and a stable [action] string
@@ -54,13 +75,15 @@ class TrayMenuItem {
     required this.label,
     required this.action,
     this.enabled = true,
+    this.dotColor,
   });
 
   /// Creates a separator (divider) menu item.
   const TrayMenuItem.separator()
       : label = '',
         action = _separatorAction,
-        enabled = false;
+        enabled = false,
+        dotColor = null;
 
   /// Human-readable label shown to the user.
   final String label;
@@ -71,6 +94,12 @@ class TrayMenuItem {
 
   /// Whether the item is selectable. Disabled items are visually greyed.
   final bool enabled;
+
+  /// Semantic color for the item's status dot, or null for regular items.
+  ///
+  /// When set, adapters render the dot in state color (replacing the "●"
+  /// glyph) instead of relying on the system's disabled-grey text.
+  final TrayDotColor? dotColor;
 
   /// Whether this entry is a separator divider.
   bool get isSeparator => action == _separatorAction;

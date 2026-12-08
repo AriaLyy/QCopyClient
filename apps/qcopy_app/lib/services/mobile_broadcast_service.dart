@@ -491,16 +491,29 @@ class MobileBroadcastService {
       }
       // Contract §2.6 掉线补推: the hub replays offline-period records as
       // plain BROADCAST_CLIP frames (at-least-once). A record already landed
-      // here must stay fully silent — no clipboard write, toast, notification
-      // or image fetch. Both keys are consulted: a receipt stored under the
-      // content-hash fallback must still match a replay carrying the hint.
-      var alreadyLanded = await _ledger?.hasLanded(hash) ?? false;
-      if (!alreadyLanded && contentHash != hash) {
-        alreadyLanded = await _ledger?.hasLanded(contentHash) ?? false;
+      // here stays fully silent for an AS-IS replay (clientTs equal to the
+      // landed row) — no clipboard write, toast, notification or image
+      // fetch; otherwise a reconnect replay would spam. Both keys are
+      // consulted: a receipt stored under the content-hash fallback must
+      // still match a replay carrying the hint.
+      // 2026-12 用户报告「本地存在 001,远端重新发送 001,左侧看不到」:
+      // a payload whose clientTs is NEWER than the landed row is a live
+      // re-send — a new message that must re-materialize (write + bump).
+      var landedKey = (await _ledger?.hasLanded(hash) ?? false) ? hash : null;
+      if (landedKey == null && contentHash != hash) {
+        if (await _ledger?.hasLanded(contentHash) ?? false) {
+          landedKey = contentHash;
+        }
       }
-      if (alreadyLanded) {
-        _emit(BroadcastSkipped(hash: hash));
-        return;
+      if (landedKey != null) {
+        final recordedAt = await _ledger?.landedClientTs(landedKey);
+        final freshResend = recordedAt != null && payload.clientTs > recordedAt;
+        if (!freshResend) {
+          _emit(BroadcastSkipped(hash: hash));
+          return;
+        }
+        // Fall through: the fresh re-send re-lands under the LANDED key —
+        // landing under the wire hint would duplicate the row (异 key 两条).
       }
       // Breaks the loop both ways: a repeated hub broadcast is suppressed,
       // and the instant-read watcher (T-30) will not re-push this content.
@@ -519,7 +532,9 @@ class MobileBroadcastService {
           _enqueueFile(payload, hash);
           landed = true;
       }
-      if (landed) await _recordLedger(payload, hash);
+      // A fresh re-send of landed content re-lands under the LANDED key —
+      // the wire hint would duplicate the row (异 key 两条).
+      if (landed) await _recordLedger(payload, landedKey ?? hash);
     } on Object catch (e) {
       _emit(BroadcastFailed(hash: '', error: e));
     }

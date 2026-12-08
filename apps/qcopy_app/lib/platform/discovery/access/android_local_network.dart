@@ -1,11 +1,14 @@
 /// Android local-network entitlement over the [MainActivity] method channel.
 ///
-/// Local network protection is keyed to the app's **target** SDK, not the
-/// device's: below 37 the OS grants LAN access implicitly through `INTERNET`,
-/// and `requestPermissions` for `ACCESS_LOCAL_NETWORK` comes back denied
-/// without ever showing a dialog. So this arm reports granted while
-/// `targetSdk < 37` and starts prompting the moment the target reaches 37 —
-/// nothing else has to change then.
+/// Local network protection is keyed to the **device**, not the app's target
+/// SDK: whether `ACCESS_LOCAL_NETWORK` gates LAN sockets is decided by what
+/// the running OS enforces. The old targetSdk-keyed rule (granted below
+/// target 37) was falsified in the field on 2026-12-06 — a MIUI aurora /
+/// Android 17 (SDK 37) device blocked every LAN socket of a targetSdk-35
+/// build, leaving the session spinning on connect timeouts. So this arm
+/// trusts the Kotlin answer's actual grant state whenever the reporting
+/// device enforces (SDK 36+), and stays granted below it, where the OS does
+/// not enforce and a prompt would be pure noise.
 ///
 /// A missing channel (unit tests, a build without the Kotlin handler) is
 /// reported as granted: discovery must not be blocked by the absence of a gate
@@ -22,8 +25,9 @@ class AndroidLocalNetworkAccess implements LocalNetworkAccess {
       MethodChannel('dev.qcopy.qcopy_app/local_network');
   static const String _tag = 'mdns.access';
 
-  /// First target SDK where `ACCESS_LOCAL_NETWORK` is a runtime permission.
-  static const int enforcedFromTargetSdk = 37;
+  /// First device SDK where the OS enforces local-network protection
+  /// (Android 16). Field-observed active on Android 17 / MIUI.
+  static const int enforcedFromDeviceSdk = 36;
 
   const AndroidLocalNetworkAccess();
 
@@ -36,14 +40,18 @@ class AndroidLocalNetworkAccess implements LocalNetworkAccess {
     if (status == null) return LanAccess.granted;
     if (!_enforced(status)) return LanAccess.granted;
     if (status['granted'] == true) return LanAccess.granted;
-    return _rationale(status) ? LanAccess.denied : LanAccess.permanentlyDenied;
+    // NOT permanentlyDenied here: rationale=false is Android's INITIAL state
+    // before any request happens (field-proven 2026-12-06 — a first-run
+    // Android 17 device reported rationale=false, and mapping that to
+    // "won't ask again" skipped the dialog entirely and dead-ended pairing).
+    // Only a rejected request may upgrade to permanentlyDenied (request()).
+    return LanAccess.denied;
   }
 
   @override
   Future<LanAccess> request() async {
     final before = await status();
     if (before.isGranted) return before;
-    if (before == LanAccess.permanentlyDenied) return before;
 
     logPipeline(_tag, 'requesting ACCESS_LOCAL_NETWORK');
     bool? granted;
@@ -53,12 +61,17 @@ class AndroidLocalNetworkAccess implements LocalNetworkAccess {
       logPipeline(_tag, 'request errored: ${e.code} ${e.message}');
     }
     if (granted == true) return LanAccess.granted;
-    return await status();
+    final after = await _status();
+    if (after == null) return LanAccess.denied;
+    if (!_enforced(after)) return LanAccess.granted;
+    if (after['granted'] == true) return LanAccess.granted;
+    return _rationale(after) ? LanAccess.denied : LanAccess.permanentlyDenied;
   }
 
   static bool _enforced(Map<Object?, Object?> status) {
-    final targetSdk = (status['targetSdk'] as num?)?.toInt() ?? 0;
-    return targetSdk >= enforcedFromTargetSdk;
+    // Missing deviceSdk (older native side): cannot know — fail open.
+    final deviceSdk = (status['deviceSdk'] as num?)?.toInt() ?? 0;
+    return deviceSdk >= enforcedFromDeviceSdk;
   }
 
   static bool _rationale(Map<Object?, Object?> status) =>

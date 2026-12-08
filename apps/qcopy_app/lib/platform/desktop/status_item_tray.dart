@@ -17,16 +17,24 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show Brightness;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:qcopy_app/platform/desktop/tray_menu_bridge.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 /// macOS implementation of [TrayInterface] backed by [trayManager].
 class StatusItemTray implements TrayInterface, TrayListener {
   /// Creates the tray adapter.
-  StatusItemTray();
+  ///
+  /// [systemBrightness] feeds the status-dot palette (the native menu
+  /// follows the OS appearance); injectable for deterministic menu tests.
+  StatusItemTray({Brightness Function()? systemBrightness})
+      : _systemBrightness = systemBrightness ?? defaultSystemBrightness;
+
+  final Brightness Function() _systemBrightness;
 
   /// Base template icon shown before any status overlay (spec §7.7).
   static const String baseIconPath = 'assets/icons/app_icon_template.png';
@@ -83,20 +91,11 @@ class StatusItemTray implements TrayInterface, TrayListener {
 
   @override
   Future<void> setMenu(List<TrayMenuItem> items) async {
-    final menuItems = <MenuItem>[];
-    for (final item in items) {
-      if (item.isSeparator) {
-        menuItems.add(MenuItem.separator());
-      } else {
-        menuItems.add(MenuItem(
-          key: item.action,
-          label: item.label,
-          disabled: !item.enabled,
-        ));
-      }
-    }
+    // Mapping details (dot color → icon hex, status row un-greyed, glyph
+    // strip) live in the shared bridge — see tray_menu_bridge.dart.
     try {
-      await trayManager.setContextMenu(Menu(items: menuItems));
+      await trayManager.setContextMenu(
+          Menu(items: toNativeMenuItems(items, _systemBrightness)));
     } on PlatformException {
       // Headless / not initialised — ignore.
     }

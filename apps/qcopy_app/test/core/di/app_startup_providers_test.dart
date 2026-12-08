@@ -21,6 +21,7 @@ import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
@@ -30,6 +31,7 @@ import 'package:qcopy_app/core/di/desktop_providers.dart' as desktop_di;
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/platform/discovery/local_network_access.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/domain/seams/share_progress_feedback.dart';
 import 'package:qcopy_app/domain/seams/share_receiver.dart';
@@ -331,6 +333,7 @@ ProviderContainer _wiredContainer({
   SearchHotkeyController? searchHotkey,
   _DesktopReceipts? desktopReceipts,
   Future<LocalStore> Function()? openLocalStore,
+  LocalNetworkAccess? lanAccess,
 }) {
   final desktopSurfaces = desktopReceipts ?? _DesktopReceipts();
   return ProviderContainer(overrides: [
@@ -368,7 +371,42 @@ ProviderContainer _wiredContainer({
       return handler;
     }),
     if (backend != null) secureStorageBackendProvider.overrideWithValue(backend),
+    if (lanAccess != null) localNetworkAccessProvider.overrideWithValue(lanAccess),
   ]);
+}
+
+/// Scriptable [LocalNetworkAccess] for the startup LAN gate tests.
+///
+/// [statuses] is the queue [status] answers from (last one repeats);
+/// [requestGrants] decides what a [request] call grants afterwards.
+class _ScriptedLanAccess implements LocalNetworkAccess {
+  _ScriptedLanAccess(List<LanAccess> statuses, {this.requestGrants = false})
+      : _statuses = statuses;
+
+  final List<LanAccess> _statuses;
+  bool requestGrants;
+  bool requested = false;
+
+  @override
+  String get id => 'scripted';
+
+  @override
+  Future<LanAccess> status() async {
+    if (_statuses.length > 1) return _statuses.removeAt(0);
+    return _statuses.single;
+  }
+
+  @override
+  Future<LanAccess> request() async {
+    requested = true;
+    if (requestGrants) {
+      _statuses
+        ..clear()
+        ..add(LanAccess.granted);
+      return LanAccess.granted;
+    }
+    return _statuses.single;
+  }
 }
 
 /// A coordinator stub returning the given result without touching storage.
@@ -476,6 +514,77 @@ void main() {
           container.read(desktop_di.desktopBroadcastHandlerProvider).isRunning,
           isFalse,
           reason: 'desktop receipts must stay unarmed unpaired');
+    });
+
+    test('mobile apply parks the session on ACCESS_LOCAL_NETWORK (2026-12-06 '
+        'Android 17 field case)', () async {
+      // Field case: an enforcing device reports the permission NOT granted
+      // while the app believed itself allowed — the old code started the
+      // connect loop anyway and it spun on connect timeouts forever. The
+      // gate must ask once and only start the loop on a grant; a refusal
+      // leaves the transport idle (nothing to reconnect against).
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final hub = _HubTransport();
+      final lan = _ScriptedLanAccess([LanAccess.denied]);
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        lanAccess: lan,
+      );
+      addTearDown(container.dispose);
+
+      final applier = StartupApplier(read: container.read, isDesktopHost: false);
+      await applier.apply(_pairedResult);
+      await _pump();
+
+      expect(lan.requested, isTrue, reason: 'a denied-but-askable gate asks');
+      expect(hub.status, TransportStatus.idle,
+          reason: 'no LAN permission — the connect loop must not dial');
+      expect(container.read(syncSessionProvider).isOnline, isFalse);
+    });
+
+    test('mobile apply recovers in-place when the LAN prompt is granted',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final hub = _HubTransport();
+      final lan = _ScriptedLanAccess([LanAccess.denied], requestGrants: true);
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        lanAccess: lan,
+      );
+      addTearDown(container.dispose);
+
+      final applier = StartupApplier(read: container.read, isDesktopHost: false);
+      await applier.apply(_pairedResult);
+
+      await _until(() => container.read(syncSessionProvider).isOnline);
+      expect(lan.requested, isTrue);
+    });
+
+    test('a granted LAN arm starts the loop without prompting', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final hub = _HubTransport();
+      final lan = _ScriptedLanAccess([LanAccess.granted]);
+      final container = _wiredContainer(
+        hub: hub,
+        receiver: _FakeReceiver(),
+        clipboard: _RecordingClipboard(),
+        lanAccess: lan,
+      );
+      addTearDown(container.dispose);
+
+      final applier = StartupApplier(read: container.read, isDesktopHost: false);
+      await applier.apply(_pairedResult);
+
+      await _until(() => container.read(syncSessionProvider).isOnline);
+      expect(lan.requested, isFalse,
+          reason: 'status granted — request() must never fire');
     });
 
     test('a paired bootstrap activates the full resident chain', () async {

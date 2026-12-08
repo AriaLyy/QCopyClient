@@ -681,7 +681,205 @@ void main() {
       expect(pushFn.calls, hasLength(1));
       watcher.stop();
     });
+
+    // ------------------------------------------------------------------
+    // 2026-12 用户报告「无法监听剪切板」: 广播处理器 markSeen 先于自身落地
+    // 执行,落地一旦失败(writeText 静默失败 / ledger 吞掉的 upsert 异常),
+    // 守卫里留下 10 秒幻影标记 —— 用户复制同文,watcher 以 seen recently
+    // 为由静默吞掉,这条内容在任何设备上都不存在(15:07:20 的 21c2c93e:
+    // skip + 库里无行 + 全天无推送日志)。
+    //
+    // 门控契约: shouldSkip 命中还不够 —— 必须 ledger 确认已落库才允许吞;
+    // seen-but-not-landed 一律重新推送。
+    // ------------------------------------------------------------------
+
+    test(
+        '2026-12 phantom-mark immunity: a hash marked seen but never landed '
+        'is re-pushed', () async {
+      final landed = <String>{};
+      final ledger = ClipLedger(store: _LookupStore(landed));
+      final watcher = buildWatcher(ledger: ledger);
+
+      // The broadcast handler marked the hash before its own landing failed;
+      // the user now copies the same content from the source app.
+      dedupGuard.markSeen(await hasher.hashBytes(utf8.encode('ghost content')));
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'ghost content'));
+      await watcherIdle();
+
+      expect(pushFn.calls, hasLength(1),
+          reason: 'seen-but-not-landed 必须重新推送 —— 否则这条内容在任何'
+              '设备上都不存在,表现为「剪贴板监听失效」');
+
+      watcher.stop();
+      await ledger.dispose();
+    });
+
+    test(
+        '2026-12: seen AND landed content within the window is still '
+        'suppressed', () async {
+      final landed = <String>{};
+      final ledger = ClipLedger(store: _LookupStore(landed));
+      final watcher = buildWatcher(ledger: ledger);
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'landed duplicate'));
+      await watcherIdle();
+      expect(pushFn.calls, hasLength(1));
+      expect(landed, isNotEmpty,
+          reason: 'precondition: the first push landed via the ledger');
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'landed duplicate'));
+      await watcherIdle();
+      expect(pushFn.calls, hasLength(1),
+          reason: '已落库内容的窗口内重复制仍然去重(反广播环不回退)');
+
+      watcher.stop();
+      await ledger.dispose();
+    });
+
+    test(
+        '2026-12: a seen+landed re-copy bumps the row instead of vanishing '
+        'silently', () async {
+      final landed = <String>{};
+      final touchLog = <String, int>{};
+      final ledger = ClipLedger(store: _LookupStore(landed, touchLog));
+      final watcher = buildWatcher(ledger: ledger);
+
+      // The content already lives in the history (the list shows it) — the
+      // user re-copies it from the source app.
+      final contentHash = await hasher.hashBytes(utf8.encode('already-there'));
+      landed.add(contentHash);
+      dedupGuard.markSeen(contentHash);
+      watcher.start();
+
+      clipboard.emitChange(ClipboardSnapshot(text: 'already-there'));
+      await watcherIdle();
+
+      expect(pushFn.calls, isEmpty,
+          reason: '已落库同文不重复推送(反广播环契约不回退)');
+      expect(touchLog[contentHash], isNotNull,
+          reason: '但行必须抬到列表最新 —— 静默拦截让用户以为复制失效');
+
+      watcher.stop();
+      await ledger.dispose();
+    });
+
+    test(
+        '2026-12 hub 组合 hash:同文以异于内容 hash 的 key 落库时,剪贴板回显'
+        '不重推、原行抬到最新', () async {
+      // 2026-12-06 19:37 实证(不不不/求e 双气泡): hub 端 dedup_hash 是
+      // sha256(device|client_ts|content) 的组合摘要,入站行以组合 hash 落库;
+      // watcher 回读剪贴板只能算出 sha256(content) —— hash 路径的
+      // shouldSkip+landed 两把锁都开不开,远端每条内容都被回显重推成第二行
+      // (本地 mine=true echo 行 + hub 再广播回发送端)。
+      final touchLog = <String, int>{};
+      final store = _LookupStore(<String>{}, touchLog);
+      const foreignKey =
+          '0f736a7969a37bbc83c82882ccfe342bb105bc1ef6f5c04b1ab07b2829dbc39c';
+      store.seedText(foreignKey, '不不不');
+      final ledger = ClipLedger(store: store);
+      final watcher = buildWatcher(ledger: ledger);
+
+      // The broadcast handler just wrote the inbound text to the clipboard;
+      // the watcher now sees it as a "new" local copy.
+      watcher.start();
+      clipboard.emitChange(ClipboardSnapshot(text: '不不不'));
+      await watcherIdle();
+
+      expect(pushFn.calls, isEmpty,
+          reason: '同文已落库(哪怕 key 是 hub 的组合 hash)必须拦下回显 —— '
+              '否则远端发一条,本地多一行、hub 还会广播回发送端');
+      expect(touchLog[foreignKey], isNotNull,
+          reason: '且把入站行抬到最新,而不是静默拦截');
+
+      watcher.stop();
+      await ledger.dispose();
+    });
   });
+}
+
+/// Minimal store with working [RecentLookupStore] / [RecentTouchStore]
+/// capabilities so the ledger's hasLanded answers from real rows (the bare
+/// ClipLedger() used by the offline tests has no store and always answers
+/// false).
+class _LookupStore
+    implements
+        LocalStore,
+        RecentLookupStore,
+        RecentTouchStore,
+        RecentTextLookupStore {
+  _LookupStore(this.landed, [Map<String, int>? touchLog])
+      : touchLog = touchLog ?? {};
+
+  final Set<String> landed;
+  final Map<String, int> touchLog;
+
+  /// Text rows keyed by dedup_hash — mirrors the store's payload column for
+  /// text clips so [RecentTextLookupStore] can answer from "real" rows.
+  final Map<String, String> _textRows = {};
+
+  /// Seeds a text row under an arbitrary (e.g. hub-composite) key.
+  void seedText(String dedupHash, String text) => _textRows[dedupHash] = text;
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> delete(String dedupHash) async {
+    landed.remove(dedupHash);
+    _textRows.remove(dedupHash);
+  }
+
+  @override
+  Future<int?> getCursor() async => 0;
+
+  @override
+  Future<List<RecentItem>> getRecent(int limit) async => const [];
+
+  @override
+  Future<void> setCursor(int serverTs) async {}
+
+  @override
+  Future<void> upsert(RecentItem record) async {
+    landed.add(record.dedupHash);
+    final payload = record.payload;
+    if (record.type == ClipItemType.text &&
+        payload != null &&
+        payload.isNotEmpty) {
+      _textRows[record.dedupHash] = payload;
+    }
+  }
+
+  @override
+  Future<bool> hasRecent(String dedupHash) async => landed.contains(dedupHash);
+
+  @override
+  Future<int?> recentClientTs(String dedupHash) async => touchLog[dedupHash];
+
+  @override
+  Future<RecentItem?> findRecentByText(String text) async {
+    // Newest seeded wins (insertion order = recency in this fake).
+    String? hash;
+    for (final entry in _textRows.entries) {
+      if (entry.value == text) hash = entry.key;
+    }
+    if (hash == null) return null;
+    return RecentItem(
+      dedupHash: hash,
+      type: ClipItemType.text,
+      payload: text,
+      serverTs: 0,
+      clientTs: 0,
+    );
+  }
+
+  @override
+  Future<RecentItem?> touchRecent(String dedupHash, int clientTs) async {
+    touchLog[dedupHash] = clientTs;
+    return null;
+  }
 }
 
 // ----------------------------------------------------------------------

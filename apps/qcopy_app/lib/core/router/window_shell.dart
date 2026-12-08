@@ -73,9 +73,14 @@ class PanelWindowSession {
   /// summon is still being assembled.
   bool get summoning => _summoning;
 
-  /// Listenable mirror of [_staged]: the desktop shell reads it to hide the
-  /// nav rail while the strip owns the window (the rail inside a bottom strip
-  /// would read as a foreign column).
+  /// Listenable mirror of 「rail 必须缺席」: true from the moment staging
+  /// begins until the frame is BACK to the main window's shape. The flip-back
+  /// deliberately rides [restyleMain], not [restore] — a close keeps the
+  /// strip-shaped frame while hidden (deferred restore, anti-flash), and
+  /// flipping the shell back there relaid the 236px rail out inside the
+  /// 320px-tall strip frame: the 2026-12 Esc RenderFlex overflow (w=236,
+  /// h≤311). [restyleMain] restores the bounds first, still hidden, so the
+  /// rail rebuilds with correct constraints before any show.
   final ValueNotifier<bool> stagedNotifier = ValueNotifier<bool>(false);
 
   /// Whether the strip frame is currently staged.
@@ -110,6 +115,12 @@ class PanelWindowSession {
       // 前台应用的记忆在藏后补记 —— 藏掉自己若令前台易主，那个新前台本就
       // 是召唤者注意力的去向（MacosStripChannel doc）。
       _wasVisible = await _strip.hideAndSnapshot();
+      // 最小化态必须在任何几何之前摘掉（仍隐藏、不可见）：否则条形
+      // setBounds 落在图标态窗口上不生效，show() 走 SW_RESTORE 把窗口
+      // 按旧的主窗位置弹回 —— 热键召唤变成居中主窗（2026-12 用户报告）。
+      // getBounds 的快照也必须等它：图标态 getBounds 拿到的是 -32000
+      // 的图标坐标，会把 _savedBounds 污染掉。
+      await _strip.clearMinimizedWhileHidden();
       await _autoPaste.saveFrontmost();
       if (!_staged) {
         // Capture the main bounds ONCE per strip-shape cycle: while the
@@ -165,8 +176,8 @@ class PanelWindowSession {
   }
 
   /// Dismisses the strip with ONE platform call: the hide. 常驻态下条收起后
-  /// 窗口一律回到隐藏（无论召唤前是否可见）—— 回到主页面只有一条路：托盘/
-  /// Dock 明确唤起（走 [restyleMain]）。
+  /// 窗口一律回到隐藏(无论召唤前是否可见)—— 回到主页面只有一条路:托盘/
+  /// Dock 明确唤起(走 [restyleMain])。
   ///
   /// The frame (taskbar / topmost / title bar / bounds) stays strip-shaped
   /// while hidden ON PURPOSE (2026-11 「收起后闪一下主窗口」×3): every earlier
@@ -175,10 +186,18 @@ class PanelWindowSession {
   /// the hide as the ONLY call, there is nothing left to flash by
   /// construction. [restyleMain] puts the frame back before the next reveal,
   /// still behind the curtain of a hidden window.
+  ///
+  /// [stagedNotifier] follows the frame, not [_staged]: while the frame is
+  /// (still) strip-shaped the rail must stay out — bringing it back here laid
+  /// it out inside the 320px strip (2026-12 Esc overflow). Only a dismissal
+  /// whose frame never became strip-shaped (a staging that failed mid-flight)
+  /// flips the shell back immediately: the window is main-shaped, and leaving
+  /// the notifier up would hide the rail for the rest of the session.
   Future<void> restore() async {
+    var unstaged = false;
     if (_staged) {
       _staged = false;
-      stagedNotifier.value = false;
+      unstaged = true;
       // Only Windows ever raises stripVisible; on macOS this stays a no-op
       // write (ValueNotifier does not notify on an equal value).
       stripVisible.value = false;
@@ -188,6 +207,7 @@ class PanelWindowSession {
     } catch (_) {
       // Headless / unsupported.
     }
+    if (unstaged && !_frameIsStrip) stagedNotifier.value = false;
   }
 
   /// Puts the main-window frame back (taskbar / topmost / title bar /
@@ -195,6 +215,11 @@ class PanelWindowSession {
   /// window again (the reveal path), while it is still hidden, so the
   /// restore itself can never flash. A no-op when the frame was never
   /// strip-shaped.
+  ///
+  /// This is also where the nav rail comes back ([stagedNotifier]): the
+  /// bounds are main-shaped again at that point, and the rebuild happens
+  /// before any show() — restoring earlier (at close time, in [restore]) put
+  /// the rail inside the strip-shaped frame instead (2026-12 Esc overflow).
   Future<void> restyleMain() async {
     if (!_frameIsStrip) return;
     _frameIsStrip = false;
@@ -208,6 +233,7 @@ class PanelWindowSession {
     } catch (_) {
       // Headless / unsupported — nothing to restore into.
     }
+    stagedNotifier.value = false;
   }
 
   /// The blur→hide residency path (main.dart, D-F03): the panel slides out

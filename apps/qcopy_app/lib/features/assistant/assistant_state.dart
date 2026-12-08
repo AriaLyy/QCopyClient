@@ -144,18 +144,25 @@ class AssistantState {
   /// How many items are pinned (context-menu state, no chip badge any more).
   int get pinnedCount => items.where((i) => i.pinned).length;
 
-  /// Items shown in the pinned section under the current query + filter.
+  /// Everything the transcript shows — items passing BOTH the content query
+  /// and the type filter, in state order (newest first). Favorites keep
+  /// their conversation position in this list (2026-12-07 用户决定「收藏的
+  /// 条目不要置顶」): the star mark expresses the state, the order is not
+  /// touched.
+  List<RecentItem> get visibleItems => _matching.toList(growable: false);
+
+  /// Favorited subset of [visibleItems] — a probe for the favorites
+  /// pipeline, NOT a UI section (the transcript has no pinned section).
   List<RecentItem> get visiblePinned =>
       _matching.where((i) => i.pinned).toList(growable: false);
 
-  /// Items shown in the recent section.
+  /// Non-favorited subset of [visibleItems].
   List<RecentItem> get visibleRecent =>
       _matching.where((i) => !i.pinned).toList(growable: false);
 
   /// Whether anything survives the current query + filter (drives the
   /// empty / no-results placeholders).
-  bool get hasVisibleItems =>
-      visiblePinned.isNotEmpty || visibleRecent.isNotEmpty;
+  bool get hasVisibleItems => visibleItems.isNotEmpty;
 
   /// Items passing BOTH the content query and the type filter (the chips
   /// AND-stack with the search, UI design §4).

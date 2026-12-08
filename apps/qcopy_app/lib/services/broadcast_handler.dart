@@ -179,40 +179,66 @@ class BroadcastHandler {
 
     // Contract §2.6 掉线补推: the hub replays offline-period records as
     // plain BROADCAST_CLIP frames (at-least-once). A record already landed
-    // here must stay fully silent — no clipboard rewrite, toast, notification
+    // here must stay fully silent — no clipboard write, toast, notification
     // or image fetch. Text also checks the content hash so a receipt stored
     // under the fallback key still matches a replay carrying the wire hint.
-    var landed = await _ledger?.hasLanded(hash) ?? false;
-    if (!landed && payload.type == ClipType.text) {
-      final contentHash =
-          await _hasher.hashBytes(utf8.encode(payload.body.text ?? ''));
-      if (contentHash != hash) {
-        landed = await _ledger?.hasLanded(contentHash) ?? false;
+    final contentHashForLanded = payload.type == ClipType.text
+        ? await _hasher.hashBytes(utf8.encode(payload.body.text ?? ''))
+        : null;
+    var landedKey = (await _ledger?.hasLanded(hash) ?? false) ? hash : null;
+    if (landedKey == null &&
+        payload.type == ClipType.text &&
+        contentHashForLanded != null &&
+        contentHashForLanded != hash) {
+      if (await _ledger?.hasLanded(contentHashForLanded) ?? false) {
+        landedKey = contentHashForLanded;
       }
     }
-    if (landed) {
-      lastResult = BroadcastResult.skipped;
-      return BroadcastResult.skipped;
+    if (landedKey != null) {
+      // 2026-12 用户报告「本地存在 001,远端重新发送 001,左侧看不到」:
+      // 已落库内容也可能是对端的实时重发 —— payload.clientTs 比已落库行
+      // 新,就是一条新消息,必须重新落地(写剪贴板 + 抬行喂页面)。原样
+      // 重放(掉线补推,clientTs 与行相同)仍保持静默,否则重连回放会
+      // 刷屏改剪贴板。时间戳缺读不出 → 保守静默(旧行为)。
+      final recordedAt = await _ledger?.landedClientTs(landedKey);
+      final freshResend = recordedAt != null && payload.clientTs > recordedAt;
+      if (!freshResend) {
+        lastResult = BroadcastResult.skipped;
+        return BroadcastResult.skipped;
+      }
+      // Fall through: the fresh re-send materializes like any new message —
+      // but re-lands under the LANDED key (markSeen below keeps the watcher
+      // from re-pushing what we write; landing under the wire hint instead
+      // would duplicate the row — the 异 key 两条 trap).
     }
 
     // Mark seen so the ClipboardWatcher detecting the new clipboard content
-    // does not re-push it (breaks the broadcast loop).
+    // does not re-push it (breaks the broadcast loop). Both keys: the
+    // watcher hashes the CONTENT, the wire hint may differ — an unmarked
+    // content key would let the watcher re-push what we just wrote.
     _dedupGuard.markSeen(hash);
+    if (contentHashForLanded != null && contentHashForLanded != hash) {
+      _dedupGuard.markSeen(contentHashForLanded);
+    }
+    // A fresh re-send of landed content re-lands under the LANDED key, so
+    // the row updates in place (bumped) instead of duplicating under the
+    // wire hint (the 异 key 两条 trap).
+    final recordHash = landedKey ?? hash;
 
     switch (payload.type) {
       case ClipType.text:
         final result = await _handleText(payload);
-        await _ledgerRecord(payload, hash, result);
+        await _ledgerRecord(payload, recordHash, result);
         return result;
       case ClipType.image:
         final result = await _handleImage(payload);
-        await _ledgerRecord(payload, hash, result);
+        await _ledgerRecord(payload, recordHash, result);
         return result;
       case ClipType.fileSmall:
       case ClipType.fileLarge:
         _enqueueFileNotification(payload);
         lastResult = BroadcastResult.notified;
-        await _ledgerRecord(payload, hash, BroadcastResult.notified);
+        await _ledgerRecord(payload, recordHash, BroadcastResult.notified);
         return BroadcastResult.notified;
     }
   }

@@ -1,0 +1,316 @@
+{
+  "proto": "flutter_tdd_a2a/v2",
+  "from": "arch",
+  "to": "eng",
+  "hid": "60715454-06e1-4c52-8400-4c6a002397b2",
+  "ts": "2026-12-07T00:00:00.000Z",
+  "tech": {
+    "title": "同步大小限制与传输队列 · 客户端技术方案（2026-12）",
+    "prd_sum": "桌面端文件复制监听加可配置软限制（默认 5MB，1–50 持久化，window_prefs）：≤ 阈值照旧自动同步；阈值 < size ≤ 50MB 硬顶 → 不静默丢弃，进持久化「传输队列」待确认（path+size 合并去重）；> 50MB 维持现状跳过。队列页 = 方案 A 分态紧凑列表（待确认/上传中与排队/失败 三组 + chips 过滤 + 行内 确认/忽略/重试 + 全部确认/全部忽略 + 空态）；导航栏新增「传输队列」顶层项（已收藏之后、设置贴底），角标 pending>0 琥珀数字 / 否则 active>0 主色「N 传」/ 72px 图标态叠图标；非队列页复制超限弹右上轻量横幅（默认开可关持久化）。确认走 ClipSendService.sendFile 既有管道（离线自动 queuedOffline 补发）；重启 pending 保留、confirmed 自动重提（A-6）、failed 原样保留（ARCH-A-1）；调大阈值自动放行现存 pending ≤ 新阈值（A-5）。移动端、多选、断点续传、真百分比进度为非目标。20 条验收标准 AC-1~AC-20 见 PRD §5。",
+    "ui_sum": "Neutral Transit 令牌全复用（qcopy_ui_tokens.dart，不自创色值）：队列行沿用 QCopyItemRow fluent 家族基因——60px 信息密度行、左侧 3px 状态色条（待确认=warning #B45309/#FBBF24、上传中=brand #2563EB、排队=borderStrong、失败=danger #DC2626/#F87171）、底边 3px 进度条（阶段不确定态动画，非百分比）、38px 文件类型色 chip（doc #2563EB/img #7C3AED/arc #EA580C）。分组头 11.5px 小字 + 状态圆点；过滤 chips 28px（选中 accentSoft #E7EEFD）；按钮 30px（primary 同步/ghost 忽略）。rail 项 upload 图标 16px + 36px 行高 + 3px 选中条 + accentSoft 选中底，角标琥珀 pill（pending）或主色「N 传」，72px 图标态角标叠图标右上（16px 圆）。设置分区 = SettingsGroup 家族：预设档位胶囊（2/5/10/20MB，选中主色填充）+ 自定义输入（1–50 钳制）+ 三段规则副文案 + 横幅开关（Switch）。横幅 = 右上 390px 卡（warnBorder 边 + 4px 左条 + 前往确认/稍后）。空态 = 对勾圆图标 + 「队列已全部处理完毕」+ 阈值说明。浅深双色全支持。",
+    "api": {
+      "transport": "无网络端点（hub/协议零改动，PRD A-9）。契约面 = ①transfer_queue.json（数据根目录）②window_prefs.json 新增两 key ③进程内接口 ClipboardWatcher.onNeedsConfirmation 与 ClipSendService.sendFile/SendProgress/SendProgress。存储位置与读写惯例以 window_preferences.dart 既有实现为准（防御式：损坏→默认/空，写失败→保内存+日志）。",
+      "protocol_path": "docs/design/arch-client-size-limit-queue-2026-12.md §3.2–§3.4",
+      "envelope": {
+        "schema": "int ● =1；不识别 → 视为空队列不迁移",
+        "rows": "array ● 非持久化态 uploading/queued 是 confirmed 的运行时细化不落盘"
+      },
+      "endpoints": [
+        {
+          "method": "ClipboardWatcher({softLimitBytesOf, onNeedsConfirmation})",
+          "path": "lib/services/clipboard_watcher.dart（_processFile，size 探测后 hash 前）",
+          "direction": "watcher → TransferQueueSink（经 DI 注入回调）",
+          "summary": "软限分流：softLimitBytesOf() 启用时 size > softLimit 且 ≤50MB → 构造 QueuedTransfer 恰一次回调后 return（零内容读取、零 hash）；>50MB → 现状 onOversized；≤ 软限或未启用 → 现有路径一字不动（AC-1/AC-20 回归）",
+          "request": { "softLimitBytesOf": "int Function()? ● null=不启用（移动端/旧测试零感知）", "onNeedsConfirmation": "void Function(QueuedTransfer)? ○" },
+          "response": { "kind": "void；回调异常被 sink 侧 try-catch 隔离，不拖垮 watcher 捕获循环" }
+        },
+        {
+          "method": "transfer_queue.json",
+          "path": "数据根目录（同 window_prefs.json；TransferQueueStore 经 TransferQueueRepository 接口实现）",
+          "direction": "controller 写 → 启动/运行读",
+          "summary": "队列持久化；写序=先落盘再通知/UI（PRD 非功能）；合并键 path+sizeBytes（E2 刷新 capturedAtMs 不增行）；每次变更全量重写 flush",
+          "request": {
+            "schema": "int ● =1",
+            "rows[]": "array ● { id:string●uuid, path:string●, name:string●, sizeBytes:int●, capturedAtMs:int●, status:string● pending|confirmed|failed, failCode:string○ 仅 failed }"
+          },
+          "response": { "kind": "损坏 JSON/坏行/schema 不识别 → 逐行校验丢弃/空队列 + 日志，不崩溃不迁移（E9）" }
+        },
+        {
+          "method": "window_prefs.json 扩展",
+          "path": "lib/services/window_preferences.dart（同文件追加两 key，camelCase 惯例）",
+          "direction": "设置分区写 → watcher thunk/controller/横幅读",
+          "summary": "阈值与横幅开关持久化；watcher 经 int Function() thunk 实时读阈值（不重建 watcher）",
+          "request": { "syncSizeLimitMb": "int ● 默认 5，读写双侧钳 1–50（E7）", "captureBannerEnabled": "bool ● 默认 true（A-8/ARCH-A-4）" },
+          "response": { "kind": "缺文件/损坏/类型不符 → 默认值（5 / true），同 WindowPreferences 既有防御语义" }
+        },
+        {
+          "method": "ClipSendService.sendFile(PickedFile)",
+          "path": "lib/domain/usecases/send_clip.dart（既有公开管道，确认/重试共用）",
+          "direction": "controller → 发送管道 → 回填",
+          "summary": "确认上传完全复用：50MB 守卫 → 读字节 → sha256 → dedup（ledger 幻影免疫）→ 512KB 分流 → push → 离线入队；进度经 progress 广播流（串行发送下「最近一次 confirmed 行」即进度行，ARCH-A-5）",
+          "request": { "PickedFile": "{ path:string●, name:string○(=row.name), size:int○(=row.sizeBytes，免二次 stat) }" },
+          "response": { "kind": "SendResult{status: sent|duplicate|deduped|queuedOffline|failed, code?}；sent/duplicate/deduped→删行（E10 判重算成功）；queuedOffline→行态排队；failed→failed+failCode 落盘；进度 SendProgress{stage:hashing|uploading|pushing, fraction:恒 null（ARCH-A-2 阶段态展示）}" }
+        }
+      ]
+    },
+    "arch": {
+      "domain": "lib/domain/usecases/transfer_queue.dart：QueuedTransfer（id/path/name/sizeBytes/capturedAtMs/status/failCode?，纯 Dart 零 flutter import）+ TransferQueueRepository 接口（load/save 两方法，ISP）+ TransferQueueSink 接口（capture 单方法，watcher 依赖它而非 controller，DIP 断环）+ SyncSizeLimit 常量（defaultMb=5、minMb=1、maxMb=50、hardCapBytes 复用 kClipboardMaxBytes）。",
+      "data": "lib/services/transfer_queue_store.dart：TransferQueueStore 实现 Repository（transfer_queue.json 读写，全量重写 flush，逐行 schema 校验，防御式兜底）；lib/services/window_preferences.dart 追加 syncSizeLimitMb/captureBannerEnabled 两对 load/save（沿用既有 _loadKey/_saveKey 防御模式）。生产依赖零新增。",
+      "presentation": "lib/features/queue/queue_providers.dart：TransferQueueController（Riverpod Notifier，实现 TransferQueueSink）——capture 合并入库（先落盘）、confirm/ignore/retry/confirmAllPending/ignoreAllPending、progress 订阅回填阶段态、SendResult 回填、启动 restore（confirmed→自动重提/failed 原样/pending 等待）、监听阈值变更自动放行（仅调大方向）；pendingCount/activeCount 给 rail 角标，capture 事件流给横幅。lib/features/queue/queue_page.dart + widgets：方案 A 分态列表页。lib/features/settings/widgets/sync_limit_section.dart：设置分区。lib/core/shell/capture_banner.dart：跨页横幅。壳层五处：shell_mode.dart（ShellTab.queue + 两 switch）、routes.dart、app.dart、shell_nav_rail.dart（_NavItem+_label+角标）、两份 arb（shellTabQueue 等全量文案）。"
+    },
+    "err": "store 读损坏→空队列+日志不阻塞；写失败→内存态照常+日志下次重写；确认时源文件缺失→sendFile failed→行 failed（P1-2 置灰+可忽略）；sendFile 同步抛异常→catch→行 failed 不入离线队列（parked 语义在 send 服务内部）；横幅/rail provider 异常→静默+日志不拖垮 watcher；capture 回调 try-catch 隔离（watcher 捕获循环永不中断）；全链路 logPipeline tag=queue（capture/confirm/ignore/retry/send-result/auto-release/restore），不落文件内容。",
+    "diagrams": "@startuml\ntitle 同步大小限制与传输队列 · 组件图（Presentation → Domain ← Data）\npackage \"presentation\" {\n  [QueuePage 方案A分组列表] as QP\n  [SyncLimitSection 设置分区] as SL\n  [ShellNavRail + 角标] as Rail\n  [CaptureBanner 跨页横幅] as CB\n}\npackage \"features/queue(编排)\" {\n  [TransferQueueController\\n(Riverpod, 实现 TransferQueueSink)] as TC\n}\npackage \"domain\" {\n  [QueuedTransfer / TransferQueueRepository\\n/ TransferQueueSink / SyncSizeLimit] as DM\n}\npackage \"services\" {\n  [ClipboardWatcher\\n(软限分流点)] as CW\n  [ClipSendService.sendFile\\n(既有管道+进度流)] as CS\n  [TransferQueueStore\\ntransfer_queue.json] as TS\n  [WindowPreferences\\nsyncSizeLimitMb 等两 key] as WP\n}\nCW --> DM : onNeedsConfirmation(QueuedTransfer)\nCW --> WP : softLimitBytesOf()\nTC ..|> DM : TransferQueueSink\nTC --> DM : 读写行/决策\nTC --> TS : 持久化(先落盘后通知)\nTC --> CS : confirm→sendFile\nCS --> TC : SendProgress / SendResult\nTC --> QP : 状态流\nTC --> Rail : pending/active 计数\nTC --> CB : capture 事件\nQP --> TC : confirm/ignore/retry/批量\nSL --> WP : 读改阈值+开关\nSL --> TC : 阈值变更(自动放行 A-5)\n@enduml（时序图与全图见 docs/design/arch-client-size-limit-queue-2026-12.md §4）"
+  },
+  "scope": {
+    "platform": "flutter",
+    "features": [
+      "watcher 软限分流：size 探测后 hash 前拦截，≤阈值自动同步零回归，>50MB 现状不变",
+      "传输队列持久化（transfer_queue.json，path+size 合并，pending/confirmed/failed 三态）",
+      "队列控制器：确认/忽略/重试/全批 + SendResult 回填 + 进度阶段回填 + 重启重提（A-6）+ 阈值调大自动放行（A-5）",
+      "队列页方案 A：三组分态紧凑列表 + chips 过滤 + 行内操作 + 批量 + 阶段进度条 + 空态",
+      "导航栏「传输队列」顶层项 + 双态角标 + 72px 图标态（shellTabQueue 中英文）",
+      "设置分区「文件同步限制」：预设档位 + 自定义钳制 + 横幅开关（持久化）",
+      "跨页提醒横幅（队列页内不弹、可关）",
+      "门控测试：store/watcher/controller/页面/设置分区/导航栏 全覆盖（AC-1~AC-20）"
+    ],
+    "non_goals": [
+      "移动端任何对应 UI 与行为变更",
+      "多选勾选批量、队列搜索、按类型/日期分组",
+      "hub / kernel / 协议改动；断点续传；>50MB 支持入队展示（P2-1 另评估）",
+      "真百分比上传进度（需 kernel FileUploader 改动，ARCH-A-2）",
+      "文本/图片字节路径软限制（PRD A-1）",
+      "旧版本与存量数据兼容、数据迁移"
+    ]
+  },
+  "constraints": [
+    "TDD：先门控测试再实现（RED→GREEN 实证），app 层 flutter test",
+    "Clean Architecture 分层 + Riverpod；domain 纯层零 flutter import",
+    "watcher 新参全可选（旧调用点零改动，OCP）；rail 三硬约束沿用（禁 Tooltip/测试宿主 QCopyTheme+FontLoader 真字体/固有宽限宽）",
+    "令牌全复用 Neutral Transit（qcopy_ui_tokens.dart），禁止自创色值/字号/间距",
+    "生产依赖零新增；window_prefs/transfer_queue 沿用防御式 JSON 惯例",
+    "写序纪律：先落盘再通知/UI；日志不含文件内容",
+    "确认发送只走 ClipSendService.sendFile，禁止第三条管道（SRP）",
+    "代码注释英文；worktree 从 master 建、PR 基 releases/20261206/1.5",
+    "开工时机（2026-12-07 用户决定）：等小组件迭代收尾提交合并后开工——clipboard_watcher/send_clip/shell_nav_rail/app_startup/desktop_outbound 在 releases 工作树有小组件未提交改动，T-2/T-3/T-4 与其热文件重叠，PR 合并回 releases 时以 releases 侧为准人工合流",
+    "ARCH 假设（2026-12-07 架构门全部批准）：ARCH-A-1 failed 行持久化保留；ARCH-A-2 AC-14 用阶段态（哈希中/上传中/推送中+不确定态动画）而非百分比，SendProgress.fraction 恒 null 不编造进度；ARCH-A-3 队列行不显示来源应用；ARCH-A-4 横幅开关持久化；ARCH-A-5 串行确认下进度行归属=最近一次确认的行"
+  ],
+  "tests": {
+    "accept": [
+      "AC-1 ≤阈值小文件自动同步不回归",
+      "AC-2 超限入队（拦截+角标+横幅）",
+      "AC-3 确认上传成功移出",
+      "AC-4 确认时离线排队补发",
+      "AC-5 忽略单条/全部",
+      "AC-6 默认 5MB",
+      "AC-7 阈值持久化",
+      "AC-8 调大阈值自动放行",
+      "AC-9 调小阈值不动作",
+      "AC-10 重启保留",
+      "AC-11 50MB 硬顶不变",
+      "AC-12 导航栏三态",
+      "AC-13 分组与过滤",
+      "AC-14 进度（阶段态，ARCH-A-2 细化）",
+      "AC-15 失败重试",
+      "AC-16 源文件缺失置灰",
+      "AC-17 中英文",
+      "AC-18 横幅开关",
+      "AC-19 空态",
+      "AC-20 恰等于阈值归自动"
+    ],
+    "scenarios": [
+      "T-1 flutter test：store 写读回环/损坏兜底/合并键 E2/阈值钳制 E7/默认值 AC-6",
+      "T-2 flutter test：watcher 软限拦截恰一次回调零读零推/=阈值边界/null 软限零变化/50MB 现状",
+      "T-3 flutter test：controller sent/queuedOffline/failed 回填、retry、批量、stage 进度、restore（confirmed 重提 failed 保留）、阈值变更自动放行、capture 异常隔离",
+      "T-4 flutter test：shell_nav_rail 三宽度角标 + routes smoke",
+      "T-5 flutter test：queue_page 三组过滤/阶段进度条/空态/按钮回调/置灰",
+      "T-6 flutter test：sync_limit_section 默认档/改档持久化/钳制/开关往返/AC-8 集成",
+      "T-7 flutter test + 真机走查：横幅出现与跳转/E11 队列页不弹/l10n 全量/AC-3/4/10 手工端到端"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "T-1",
+      "task_name": "队列域模型与持久化",
+      "module": "lib/domain/usecases/transfer_queue.dart + lib/services/transfer_queue_store.dart + lib/services/window_preferences.dart(扩展)",
+      "responsibility": "定义队列实体/仓库接口与 JSON 落盘、阈值与开关持久化",
+      "interfaces": [
+        { "name": "QueuedTransfer", "methods": ["id/path/name/sizeBytes/capturedAtMs/status/failCode?", "合并键 path+sizeBytes"] },
+        { "name": "TransferQueueRepository", "methods": ["load() → List<QueuedTransfer>", "save(rows)"] },
+        { "name": "WindowPreferences(扩展)", "methods": ["loadSyncSizeLimitMb/saveSyncSizeLimitMb（默认5钳1-50）", "loadCaptureBannerEnabled/saveCaptureBannerEnabled（默认true）"] }
+      ],
+      "dependencies": [],
+      "acceptance_criteria": ["AC-6", "AC-7", "AC-10"],
+      "acceptance_checklist": [
+        { "id": "AC-T1-1", "criterion": "AC-6 全新安装默认值：无配置 loadSyncSizeLimitMb()=5", "source": "同步大小限制与传输队列PRD（2026-12）§5 AC-6", "verification": "flutter test test/services/window_preferences_test.dart（缺文件/损坏→5）", "status": "pending" },
+        { "id": "AC-T1-2", "criterion": "AC-7 阈值持久化 save(10)→load()=10；越界读写双侧钳 1–50（E7）", "source": "同上 §5 AC-7、§8 E7", "verification": "flutter test test/services/window_preferences_test.dart（往返+0/51/-3 钳制）", "status": "pending" },
+        { "id": "AC-T1-3", "criterion": "AC-10 重启保留：3 行 pending 落盘→新实例 load() 原样恢复", "source": "同上 §5 AC-10", "verification": "flutter test test/services/transfer_queue_store_test.dart（写→新实例读回环）", "status": "pending" },
+        { "id": "AC-T1-4", "criterion": "支撑：损坏/坏行/schema 不识别→丢弃或空不崩溃（E9）；path+sizeBytes 合并刷新时间戳不增行（E2）", "source": "同上 §8 E2/E9 + arch §3.2", "verification": "flutter test test/services/transfer_queue_store_test.dart", "status": "pending" }
+      ],
+      "data_models": [
+        { "name": "QueuedTransfer", "fields": ["id", "path", "name", "sizeBytes", "capturedAtMs", "status(pending|confirmed|failed)", "failCode?"] },
+        { "name": "transfer_queue.json", "fields": ["schema=1", "rows[]"] }
+      ],
+      "principle_check": "SRP: store 只管落盘 | DIP: domain 接口零 io/flutter import | ISP: 仓库仅 load/save"
+    },
+    {
+      "task_id": "T-2",
+      "task_name": "watcher 软限制分流",
+      "module": "lib/services/clipboard_watcher.dart + watcher 门控测试",
+      "responsibility": "size 探测后 hash 前按软限分流超限文件复制到确认回调",
+      "interfaces": [
+        { "name": "ClipboardWatcher(新可选参数)", "methods": ["softLimitBytesOf: int Function()?", "onNeedsConfirmation: void Function(QueuedTransfer)?"] }
+      ],
+      "dependencies": [{ "task_id": "T-1", "interface": "QueuedTransfer" }],
+      "acceptance_criteria": ["AC-1", "AC-2", "AC-11", "AC-20"],
+      "acceptance_checklist": [
+        { "id": "AC-T2-1", "criterion": "AC-2 拦截侧：软限 5MB 复制 18.4MB → onNeedsConfirmation 恰一次（元数据齐），hash/push 零调用", "source": "同上 §5 AC-2", "verification": "flutter test watcher 门控测试（mock fileSizeOf/push 断言零调用）", "status": "pending" },
+        { "id": "AC-T2-2", "criterion": "AC-11 硬顶不变：60MB → onOversized、onNeedsConfirmation 不触发", "source": "同上 §5 AC-11", "verification": "flutter test watcher 门控测试", "status": "pending" },
+        { "id": "AC-T2-3", "criterion": "AC-20 边界：恰等于软限走自动路径；软限 null 行为零变化", "source": "同上 §5 AC-20", "verification": "flutter test watcher 门控测试（=阈值/null 用例）", "status": "pending" },
+        { "id": "AC-T2-4", "criterion": "AC-1 回归保护：≤ 软限照旧自动同步、零 capture 回调", "source": "同上 §5 AC-1", "verification": "flutter test watcher 门控测试", "status": "pending" }
+      ],
+      "principle_check": "OCP: 新参可选项旧调用点零改动 | SRP: watcher 只分流 | DIP: 回调参数为 domain 实体"
+    },
+    {
+      "task_id": "T-3",
+      "task_name": "队列控制器与确认发送桥",
+      "module": "lib/features/queue/queue_providers.dart + core/di 接线 + controller 门控测试",
+      "responsibility": "编排入库/确认/忽略/重试/批量/进度回填/重启重提/自动放行",
+      "interfaces": [
+        { "name": "TransferQueueController", "methods": ["capture(QueuedTransfer)", "confirm(id)", "ignore(id)", "confirmAllPending()", "ignoreAllPending()", "retry(id)", "rows/pendingCount/activeCount/captureEvents 状态与事件流"] },
+        { "name": "TransferQueueSink(实现)", "methods": ["capture()（try-catch 隔离）"] }
+      ],
+      "dependencies": [
+        { "task_id": "T-1", "interface": "TransferQueueRepository" },
+        { "task_id": "T-2", "interface": "onNeedsConfirmation" }
+      ],
+      "acceptance_criteria": ["AC-3", "AC-4", "AC-5", "AC-8", "AC-9", "AC-14", "AC-15"],
+      "acceptance_checklist": [
+        { "id": "AC-T3-1", "criterion": "AC-3 确认上传成功：sendFile 调用、sent 后行移出、计数减", "source": "同上 §5 AC-3", "verification": "flutter test test/features/queue/queue_controller_test.dart（mock send sent）", "status": "pending" },
+        { "id": "AC-T3-2", "criterion": "AC-4 离线确认：queuedOffline → 行态排队无错误弹窗", "source": "同上 §5 AC-4", "verification": "flutter test queue_controller_test（queuedOffline 用例）", "status": "pending" },
+        { "id": "AC-T3-3", "criterion": "AC-5 忽略：单条/全部删行落盘计数减；confirmAllPending 批量提交", "source": "同上 §5 AC-5", "verification": "flutter test queue_controller_test", "status": "pending" },
+        { "id": "AC-T3-4", "criterion": "AC-8 阈值 5→10：8MB pending 自动进入 confirm 链（A-5）", "source": "同上 §5 AC-8", "verification": "flutter test queue_controller_test（阈值变更注入）", "status": "pending" },
+        { "id": "AC-T3-5", "criterion": "AC-9 阈值 10→5：pending 行原样保留", "source": "同上 §5 AC-9", "verification": "flutter test queue_controller_test", "status": "pending" },
+        { "id": "AC-T3-6", "criterion": "AC-14 进度回填：stage tick→行阶段态；sent/duplicate/deduped 三成功态均删行（E10）", "source": "同上 §5 AC-14、§8 E10 + arch §3.4（ARCH-A-2 阶段态细化）", "verification": "flutter test queue_controller_test（stage 序列+三成功态）", "status": "pending" },
+        { "id": "AC-T3-7", "criterion": "AC-15 失败重试：failed+failCode 落盘、retry 重入；restore：confirmed 自动重提（A-6/E5）、failed 原样（ARCH-A-1）", "source": "同上 §5 AC-15、§8 E5 + PRD A-6", "verification": "flutter test queue_controller_test（restore 用例）", "status": "pending" },
+        { "id": "AC-T3-8", "criterion": "支撑：重复 capture 合并不增行（E2）；capture 回调异常不拖垮 watcher", "source": "同上 §8 E2 + arch §3.7", "verification": "flutter test queue_controller_test（重复 capture/sink 抛异常）", "status": "pending" }
+      ],
+      "principle_check": "SRP: 控制器只编排 | DIP: Repository/SendService 抽象可 mock | LoD: UI 只见状态流+方法"
+    },
+    {
+      "task_id": "T-4",
+      "task_name": "导航栏入口与角标三态",
+      "module": "lib/core/shell/shell_mode.dart + lib/core/router/routes.dart + lib/core/router/app.dart + lib/core/shell/shell_nav_rail.dart + app_zh.arb/app_en.arb",
+      "responsibility": "ShellTab.queue 顶层项、路由注册与三态角标",
+      "interfaces": [
+        { "name": "ShellTab.queue / Routes.transferQueue", "methods": ["shellTabForRoute/routeForShellTab 扩展", "_NavItem(upload 图标)+_label(shellTabQueue)+角标"] }
+      ],
+      "dependencies": [{ "task_id": "T-3", "interface": "pendingCount/activeCount" }],
+      "acceptance_criteria": ["AC-12"],
+      "acceptance_checklist": [
+        { "id": "AC-T4-1", "criterion": "AC-12 三态导航栏：236/212 带文字+角标；72 图标态可见可点、角标叠图标右上", "source": "同上 §5 AC-12", "verification": "flutter test test/core/shell/shell_nav_rail_test.dart + test/presentation/routes_smoke_test.dart", "status": "pending" },
+        { "id": "AC-T4-2", "criterion": "支撑：pending>0 琥珀数字；否则 active>0 主色「N 传」；全零无角标", "source": "arch §3.5 + 方案 A mockup", "verification": "flutter test shell_nav_rail_test（三态计数）", "status": "pending" }
+      ],
+      "principle_check": "SRP: 壳层只导航 | OCP: 新枚举不改既有 tab | rail 三硬约束沿用"
+    },
+    {
+      "task_id": "T-5",
+      "task_name": "传输队列页（方案 A）",
+      "module": "lib/features/queue/queue_page.dart + widgets + 页面门控测试",
+      "responsibility": "渲染分态紧凑列表、过滤、行内与批量操作、阶段进度条、空态",
+      "interfaces": [
+        { "name": "QueuePage", "methods": ["三组+chips 过滤", "行内 忽略/确认/重试", "顶栏批量", "底边阶段进度条", "空态"] }
+      ],
+      "dependencies": [{ "task_id": "T-3", "interface": "TransferQueueController 状态流" }],
+      "acceptance_criteria": ["AC-5", "AC-13", "AC-14", "AC-16", "AC-19"],
+      "acceptance_checklist": [
+        { "id": "AC-T5-1", "criterion": "AC-13 分组与过滤：三组 + chips 计数过滤一致", "source": "同上 §5 AC-13", "verification": "flutter test test/features/queue/queue_page_test.dart", "status": "pending" },
+        { "id": "AC-T5-2", "criterion": "AC-14 展示侧：上传中行阶段文案+底边进度条；完成后行消失（ARCH-A-2 阶段态）", "source": "同上 §5 AC-14", "verification": "flutter test queue_page_test（stage 注入）", "status": "pending" },
+        { "id": "AC-T5-3", "criterion": "AC-19 空态：全清后空态+阈值说明、无残留分组头、角标消失", "source": "同上 §5 AC-19", "verification": "flutter test queue_page_test（空态）", "status": "pending" },
+        { "id": "AC-T5-4", "criterion": "AC-5 行内入口：忽略/确认上传按钮触发控制器对应方法；failed 行重试/移除按钮", "source": "同上 §5 AC-5", "verification": "flutter test queue_page_test（按钮回调断言）", "status": "pending" },
+        { "id": "AC-T5-5", "criterion": "AC-16 源文件缺失：缺失态行确认按钮置灰并提示，忽略仍可用", "source": "同上 §5 AC-16", "verification": "flutter test queue_page_test（缺失态注入置灰断言）", "status": "pending" }
+      ],
+      "principle_check": "LoD: 只依赖控制器 | SRP: 只渲染与转发意图 | 令牌全复用不自创"
+    },
+    {
+      "task_id": "T-6",
+      "task_name": "设置分区「文件同步限制」",
+      "module": "lib/features/settings/widgets/sync_limit_section.dart + settings_page.dart(挂载) + settings providers + 分区门控测试",
+      "responsibility": "阈值预设/自定义钳制/横幅开关的设置 UI 与持久化",
+      "interfaces": [
+        { "name": "SyncLimitSection", "methods": ["预设 2/5/10/20MB + 自定义 1–50 钳制", "captureBannerEnabled 开关", "三段规则副文案联动"] }
+      ],
+      "dependencies": [
+        { "task_id": "T-1", "interface": "WindowPreferences 扩展" },
+        { "task_id": "T-3", "interface": "阈值变更传播（AC-8 联动）" }
+      ],
+      "acceptance_criteria": ["AC-6", "AC-7", "AC-8", "AC-18"],
+      "acceptance_checklist": [
+        { "id": "AC-T6-1", "criterion": "AC-6 设置显示默认 5 MB（默认档高亮）", "source": "同上 §5 AC-6", "verification": "flutter test settings 分区测试（无配置宿主）", "status": "pending" },
+        { "id": "AC-T6-2", "criterion": "AC-7 改 10MB 持久化+副文案联动；自定义 0/51 钳制（E7）", "source": "同上 §5 AC-7、§8 E7", "verification": "flutter test 分区测试（改档+非法输入）", "status": "pending" },
+        { "id": "AC-T6-3", "criterion": "AC-8 联动：改大阈值触发控制器自动放行（集成用例）", "source": "同上 §5 AC-8", "verification": "flutter test 分区测试 + queue_controller_test 集成", "status": "pending" },
+        { "id": "AC-T6-4", "criterion": "AC-18 横幅开关：关闭后不弹横幅、状态持久化默认 true", "source": "同上 §5 AC-18", "verification": "flutter test 分区测试（开关往返）+ T-7 端到端", "status": "pending" }
+      ],
+      "principle_check": "SRP: 分区只管设置交互 | DIP: 经 provider 读 WindowPreferences | OCP: settings_page 仅插一节"
+    },
+    {
+      "task_id": "T-7",
+      "task_name": "跨页横幅与端到端验收",
+      "module": "lib/core/shell/capture_banner.dart + window_shell/shell_scaffold 挂载 + 全量 AC 回归",
+      "responsibility": "拦截提醒横幅与全量验收清单核验",
+      "interfaces": [
+        { "name": "CaptureBanner", "methods": ["监听 capture 事件流", "队列页内不弹（E11）", "前往确认→push 队列路由", "开关 false 不构建"] }
+      ],
+      "dependencies": [
+        { "task_id": "T-3", "interface": "capture 事件流" },
+        { "task_id": "T-4", "interface": "Routes.transferQueue" },
+        { "task_id": "T-5", "interface": "队列页" },
+        { "task_id": "T-6", "interface": "横幅开关" }
+      ],
+      "acceptance_criteria": ["AC-1", "AC-2", "AC-3", "AC-4", "AC-10", "AC-17", "AC-20"],
+      "acceptance_checklist": [
+        { "id": "AC-T7-1", "criterion": "AC-2 横幅：非队列页复制 14.8MB → 横幅含名称/大小/前往确认；点击进队列页", "source": "同上 §5 AC-2、§8 E11", "verification": "flutter test shell 宿主横幅用例 + 真机手工走查", "status": "pending" },
+        { "id": "AC-T7-2", "criterion": "AC-17 中英文全量走查：导航/队列页/设置/横幅/空态 arb 无硬编码", "source": "同上 §5 AC-17", "verification": "flutter test 全量 + flutter gen-l10n 通过", "status": "pending" },
+        { "id": "AC-T7-3", "criterion": "AC-1/AC-20 全量回归：小文件自动同步与边界语义不回归", "source": "同上 §5 AC-1、AC-20", "verification": "全量 flutter test 不新增失败（基线既有失败对齐 2026-12-07 清单）", "status": "pending" },
+        { "id": "AC-T7-4", "criterion": "AC-3/AC-4/AC-10 手工端到端：真机确认→对端收到；离线确认→重连补发；重启保留", "source": "同上 §5 AC-3/AC-4/AC-10", "verification": "桌面真机走查记录写回 checklist", "status": "pending" }
+      ],
+      "principle_check": "SRP: 横幅独立小组件 | LoD: 只消费事件流与路由 | 简洁优先: 不为回归单建工程"
+    }
+  ],
+  "task_dag": {
+    "T-1": [],
+    "T-2": ["T-1"],
+    "T-3": ["T-1", "T-2"],
+    "T-4": ["T-3"],
+    "T-5": ["T-3"],
+    "T-6": ["T-1", "T-3"],
+    "T-7": ["T-4", "T-5", "T-6"]
+  },
+  "del": {
+    "paths": [
+      "apps/qcopy_app/lib/domain/usecases/transfer_queue.dart",
+      "apps/qcopy_app/lib/services/transfer_queue_store.dart",
+      "apps/qcopy_app/lib/services/window_preferences.dart（追加两 key）",
+      "apps/qcopy_app/lib/services/clipboard_watcher.dart（软限分流）",
+      "apps/qcopy_app/lib/features/queue/queue_providers.dart",
+      "apps/qcopy_app/lib/features/queue/queue_page.dart + widgets",
+      "apps/qcopy_app/lib/features/settings/widgets/sync_limit_section.dart",
+      "apps/qcopy_app/lib/features/settings/settings_page.dart（挂载）",
+      "apps/qcopy_app/lib/core/shell/capture_banner.dart + window_shell/shell_scaffold（挂载）",
+      "apps/qcopy_app/lib/core/shell/shell_mode.dart + shell_nav_rail.dart",
+      "apps/qcopy_app/lib/core/router/routes.dart + app.dart",
+      "apps/qcopy_app/lib/core/di/*（watcher 接线）",
+      "apps/qcopy_app/lib/l10n/app_zh.arb + app_en.arb"
+    ],
+    "tests": [
+      "apps/qcopy_app/test/services/transfer_queue_store_test.dart",
+      "apps/qcopy_app/test/services/window_preferences_test.dart（扩展）",
+      "apps/qcopy_app/test/services/clipboard_watcher_test.dart（扩展软限用例）",
+      "apps/qcopy_app/test/features/queue/queue_controller_test.dart",
+      "apps/qcopy_app/test/features/queue/queue_page_test.dart",
+      "apps/qcopy_app/test/features/settings/sync_limit_section_test.dart",
+      "apps/qcopy_app/test/core/shell/shell_nav_rail_test.dart（扩展）",
+      "apps/qcopy_app/test/presentation/routes_smoke_test.dart（扩展）"
+    ]
+  },
+  "open": []
+}

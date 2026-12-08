@@ -811,8 +811,14 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   // -- Helpers ------------------------------------------------------------------
 
   List<RecentItem> _sorted(List<RecentItem> items) {
-    final sorted = [...items]
-      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    // 2026-12 同文再复制提到最新: the store orders by
+    // MAX(server_ts, client_ts) (a touched re-copy floats via client_ts) —
+    // the in-memory mirror MUST use the same key, or every live update
+    // re-sorts the touched row back to its old slot (用户报告「提示已经
+    // 存在,但是消息页面的最新还不是它」).
+    int recency(RecentItem i) =>
+        i.serverTs >= i.clientTs ? i.serverTs : i.clientTs;
+    final sorted = [...items]..sort((a, b) => recency(b).compareTo(recency(a)));
     return sorted;
   }
 

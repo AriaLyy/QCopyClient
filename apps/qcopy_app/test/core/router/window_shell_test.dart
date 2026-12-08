@@ -8,12 +8,22 @@
 // and ignore unknown routes.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart'
+    show isDesktopHostProvider;
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show syncLocalStoreProvider;
 import 'package:qcopy_app/core/router/app.dart' show dismissHistorySurface;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/router/window_shell.dart';
+import 'package:qcopy_app/core/shell/shell_scaffold.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/desktop/login_launch.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
 
 class _PushObserver extends NavigatorObserver {
   final pushed = <String?>[];
@@ -37,6 +47,29 @@ class _PushObserver extends NavigatorObserver {
       _stack.remove(route);
 }
 
+/// The rail's pairing card / search panel read the local cache; these tests
+/// never exercise data, so an empty store is enough (same double as the rail
+/// band tests).
+class _EmptyLocalStore implements LocalStore {
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> delete(String dedupHash) async {}
+
+  @override
+  Future<int?> getCursor() async => 0;
+
+  @override
+  Future<List<RecentItem>> getRecent(int limit) async => const [];
+
+  @override
+  Future<void> setCursor(int serverTs) async {}
+
+  @override
+  Future<void> upsert(RecentItem record) async {}
+}
+
 /// The shell awaits window_manager before pushing; unmocked platform channels
 /// never complete under the test binding, so answer them with nulls.
 const MethodChannel _windowManagerChannel = MethodChannel('window_manager');
@@ -49,6 +82,13 @@ const MethodChannel _screenRetrieverChannel =
 
 /// window_manager method calls in order — the un-staging order test reads it.
 final wmCalls = <String>[];
+
+/// Strip-channel method calls in order — the minimized-staging gate reads it.
+final stripCalls = <String>[];
+
+/// What the window_manager mock answers for `isMinimized` (the minimized-
+/// summon tests flip this; setUp resets it).
+bool wmMinimized = false;
 
 void _mockChannels() {
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -67,11 +107,12 @@ void _mockChannels() {
       if (call.method == 'isVisible') return true;
       // window_manager's show() probes isMinimized first; a null answer
       // throws inside show() and the reveal silently skips show/focus.
-      if (call.method == 'isMinimized') return false;
+      if (call.method == 'isMinimized') return wmMinimized;
       return null;
     })
     ..setMockMethodCallHandler(_dockChannel, (call) async => null)
     ..setMockMethodCallHandler(_stripChannel, (call) async {
+      stripCalls.add(call.method);
       if (call.method == 'hideAndSnapshot') {
         return <String, bool>{'wasVisible': false};
       }
@@ -117,8 +158,35 @@ Widget _host(GlobalKey<NavigatorState> key, _PushObserver observer,
 }
 
 void main() {
+  // The rail carries metric-sensitive intrinsic widgets (the pairing card's
+  // verify chip). The default widget-test font draws every glyph ~1em wide,
+  // which overflowed the transient strip-frame rebuilds regardless of
+  // production truth — load the bundled Inter/JetBrains Mono so the overflow
+  // census runs on the metrics the desktop shell actually ships.
+  setUpAll(() async {
+    Future<void> load(String family, List<String> assets) async {
+      final loader = FontLoader(family);
+      for (final asset in assets) {
+        loader.addFont(rootBundle.load(asset));
+      }
+      await loader.load();
+    }
+
+    await load('Inter', [
+      'assets/fonts/Inter-Regular.ttf',
+      'assets/fonts/Inter-Medium.ttf',
+      'assets/fonts/Inter-SemiBold.ttf',
+    ]);
+    await load('JetBrains Mono', [
+      'assets/fonts/JetBrainsMono-Regular.ttf',
+      'assets/fonts/JetBrainsMono-Medium.ttf',
+    ]);
+  });
+
   setUp(() {
     wmCalls.clear();
+    stripCalls.clear();
+    wmMinimized = false;
     _mockChannels();
   });
 
@@ -457,4 +525,186 @@ void main() {
       expect(observer.pushed.last, Routes.pairingGuide);
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // 2026-12 用户报告「从历史弹窗点击 esc」→ RenderFlex OVERFLOWING
+  // w=236.0, 0.0<=h<=311.0 —— ShellNavRail 的 Column 在条形窗口框架
+  // (historyStripHeight=320) 里被重建。旧代码在 restore() 里翻回
+  // stagedNotifier,而那一刻框架还原(restyleMain)被 2026-11 的防闪设计
+  // 刻意推迟 —— rail 带着不滚动的高度内容被塞进 320 高的条里,溢出。
+  //
+  // 门控契约: rail 的回归只能骑在框架还原上。restyleMain 在窗口仍隐藏时
+  // 把框架恢复成主窗尺寸,rail 在那之后、show() 之前重建 —— 约束正确,
+  // 对用户不可见。
+  // ---------------------------------------------------------------------------
+  group('收起后 rail 不得在条形框架里重建 (2026-12 Esc overflow)', () {
+    test('restore() 把 stagedNotifier 的翻转推迟到框架真正还原', () async {
+      await panelWindowSession.stageBottomStrip();
+      expect(panelWindowSession.stagedNotifier.value, isTrue);
+
+      await panelWindowSession.restore();
+
+      expect(panelWindowSession.staged, isFalse);
+      expect(panelWindowSession.stagedNotifier.value, isTrue,
+          reason: '此刻框架仍是条形(320 高)—— 翻回 false 就是把 rail '
+              '塞进 w=236 h<=311 的约束里,正是用户报告的溢出');
+
+      await panelWindowSession.restyleMain();
+
+      expect(panelWindowSession.stagedNotifier.value, isFalse,
+          reason: '框架已回主窗尺寸才放 rail 回来 —— 此刻窗口仍隐藏,'
+              '重建落在 show() 之前,不会闪');
+    });
+
+    test('staging 半途失败(框架从未变条形)时 restore() 仍要放回 rail',
+        () async {
+      // 先把上一轮留下的条形框架标记清掉,restyleMain 幂等且无平台调用。
+      await panelWindowSession.restyleMain();
+
+      // 让 staging 在 setAlwaysOnTop 处失败:_staged 已置位、条形框架标记
+      // 未置位 —— 框架其实还是主窗形状。
+      final previous =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      previous.setMockMethodCallHandler(_windowManagerChannel, (call) async {
+        wmCalls.add(call.method);
+        if (call.method == 'getBounds') {
+          return <String, double>{'x': 0, 'y': 0, 'width': 100, 'height': 100};
+        }
+        if (call.method == 'isVisible') return true;
+        if (call.method == 'isMinimized') return false;
+        if (call.method == 'setAlwaysOnTop') {
+          throw PlatformException(code: 'test', message: 'staging boom');
+        }
+        return null;
+      });
+      addTearDown(_mockChannels);
+
+      await panelWindowSession.stageBottomStrip();
+      expect(panelWindowSession.staged, isTrue);
+      expect(panelWindowSession.stagedNotifier.value, isTrue);
+
+      await panelWindowSession.restore();
+
+      expect(panelWindowSession.stagedNotifier.value, isFalse,
+          reason: '框架从未变成条形,rail 可以(也必须)立即回来 —— '
+              '否则主窗的 rail 会永久消失');
+    });
+
+    testWidgets('Esc 收起序列:rail 不在 320 高的条形框架中布局', (tester) async {
+      final overflows = <FlutterErrorDetails>[];
+      final bindingHandler = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if ('${details.exception}'.contains('overflowed')) {
+          overflows.add(details);
+        }
+        bindingHandler?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = bindingHandler);
+
+      // 主窗尺寸(1080×760): rail 在。
+      tester.view.physicalSize = const Size(1080, 760);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_railShellHost());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shell_brand_row')), findsOneWidget);
+
+      // ⌘K 召唤:窗口重排成全宽 × 320 的条,rail 让位。
+      tester.view.physicalSize = const Size(1920, 320);
+      await panelWindowSession.stageBottomStrip();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shell_brand_row')), findsNothing,
+          reason: '条里不该有 rail(Paste 版式)');
+
+      // Esc 收起:hide → pop → restore()。修复前这一刀把 rail 塞回
+      // 1920×320 的框架里重建,溢出(用户报告 w=236 h<=311)。
+      await panelWindowSession.restore();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('shell_brand_row')), findsNothing,
+          reason: '框架还是条形,rail 必须继续缺席');
+      expect(overflows, isEmpty,
+          reason: 'restore 翻 stagedNotifier 时框架仍是条形 —— rail 会在 '
+              '236 宽、≤311 高的约束里布局并溢出');
+
+      // 下一次 reveal:restyleMain 把框架还原(仍隐藏)→ rail 回来,约束正确。
+      tester.view.physicalSize = const Size(1080, 760);
+      await panelWindowSession.restyleMain();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shell_brand_row')), findsOneWidget);
+      expect(overflows, isEmpty);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2026-12 用户报告「快捷键启动变成了中间窗口」:主窗被最小化后按热键,
+  // 条形 setBounds 落在图标态窗口上(不改变还原位置),show() 走了
+  // SW_RESTORE 分支,窗口按旧的主窗居中位置弹回 —— 13:47:06 日志
+  // (hide → minimize → restore×2 → focus、无 show)+ 截图实锤。
+  // 附带损伤:图标态 getBounds 把 -32000 存进 _savedBounds,污染下一次
+  // 主窗还原。
+  //
+  // 门控契约:召唤的第一步之后、任何几何之前,必须用原生的
+  // SetWindowPlacement(SW_HIDE) 把最小化态摘掉 —— 纯 Dart 的 restore()
+  // 会把窗口显出来,违反召唤全程不可见主窗的防闪铁律。
+  // ---------------------------------------------------------------------------
+  group('最小化态召唤 (2026-12 热键弹出居中主窗)', () {
+    testWidgets('通道臂在位;hide 后、几何前摘掉最小化态', (tester) async {
+      wmMinimized = true;
+
+      await panelWindowSession.stageBottomStrip();
+
+      // 通道臂必须在位:Windows 的召唤第一步走原生 hideAndSnapshot
+      // (原子隐藏),不能退回 isVisible+hide 两段式 —— 两段式在可见
+      // 主窗上多一帧主页(缝合处文档里承认的 Windows 闪帧)。
+      expect(stripCalls, contains('hideAndSnapshot'),
+          reason: 'Windows 必须启用通道臂,否则召唤第一步不是原子隐藏');
+      expect(wmCalls, isNot(contains('isVisible')),
+          reason: '退回两段式就是召唤时闪一帧主页');
+
+      // 最小化态必须在几何之前摘掉。
+      expect(wmCalls, contains('setBounds'),
+          reason: 'precondition: staging 应用了条形几何');
+      expect(stripCalls, contains('clearMinimized'),
+          reason: '隐藏态下必须摘掉最小化态 —— 否则 show() 变成 '
+              'SW_RESTORE,窗口按旧 rcNormal(居中主窗)弹回');
+      expect(stripCalls.indexOf('clearMinimized'),
+          lessThan(wmCalls.indexOf('setBounds')),
+          reason: '摘最小化必须发生在条形几何之前,否则 setBounds 对 '
+              '图标态窗口不生效');
+
+      expect(panelWindowSession.staged, isTrue);
+    });
+  });
+}
+
+/// 真实 shell(rail + navigator)的最小宿主 —— 条形收起时被溢出波及的正是
+/// 这棵子树。页面本体保持空 Scaffold,只看 rail 的去留。
+Widget _railShellHost() {
+  final navigatorKey = GlobalKey<NavigatorState>();
+  final routeListenable = ValueNotifier<String?>(Routes.assistant);
+  return ProviderScope(
+    overrides: [
+      isDesktopHostProvider.overrideWithValue(true),
+      syncLocalStoreProvider.overrideWithValue(_EmptyLocalStore()),
+    ],
+    child: MaterialApp(
+      navigatorKey: navigatorKey,
+      theme: QCopyTheme.lightTheme,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, navigation) => QCopyDesktopShell(
+        routeListenable: routeListenable,
+        topRouteName: () => routeListenable.value,
+        navigatorKey: navigatorKey,
+        child: navigation ?? const SizedBox.shrink(),
+      ),
+      home: const Scaffold(body: SizedBox()),
+    ),
+  );
 }

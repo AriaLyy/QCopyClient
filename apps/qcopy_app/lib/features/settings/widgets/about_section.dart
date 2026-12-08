@@ -1,8 +1,11 @@
-// T-36 (UI design §6): about section — app identity + version row.
+// T-36 (UI design §6): about section — app identity + version row, then the
+// paired hub's software version (2026-12, settings shows the hub version).
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/core/di/hub_info_providers.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
@@ -12,13 +15,16 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 const String kSettingsAppVersion = '1.0.0';
 
 /// The about section (UI §6 关于).
-class AboutSection extends StatelessWidget {
+class AboutSection extends ConsumerWidget {
   /// Constructs the section.
   const AboutSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    // Unpaired / offline / probe failed → null → '—' (progressive
+    // degradation, same placeholder grammar as the pairing card).
+    final hubVersion = ref.watch(hubVersionProvider).valueOrNull;
 
     return SettingsGroup(
       icon: Icons.info_outline,
@@ -28,6 +34,12 @@ class AboutSection extends StatelessWidget {
           title: l10n.appTitle,
           subtitle: l10n.settingsAboutVersion(kSettingsAppVersion),
           icon: Icons.apps,
+          iconTone: QCopyTone.brand,
+        ),
+        SettingsTile(
+          title: l10n.settingsAboutHubTitle,
+          subtitle: l10n.settingsAboutVersion(hubVersion ?? '—'),
+          icon: Icons.dns,
           iconTone: QCopyTone.brand,
         ),
       ],

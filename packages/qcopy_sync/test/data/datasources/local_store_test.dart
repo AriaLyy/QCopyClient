@@ -499,4 +499,128 @@ void main() {
           reason: 'dequeue never touches rows');
     });
   });
+
+  // 2026-12 用户报告「新复制的内容被静默拦截」: 同文已在库里时,再复制
+  // 不推送也不落地,行按 server_ts 排序永远停在老位置 —— 用户视角就是
+  // 「复制失效」。契约: RecentTouchStore 只抬 client_ts(server_ts 保持
+  // 中枢权威),getRecent 按 MAX(server_ts, client_ts) 排 —— 再复制的旧行
+  // 浮到最前,收到/推送的行排序不变。
+  group('2026-12 同文再复制提到最新 (RecentTouchStore)', () {
+    RecentItem textItem({
+      required String hash,
+      required int serverTs,
+      String payload = 'hello',
+    }) {
+      return RecentItem(
+        dedupHash: hash,
+        type: ClipItemType.text,
+        payload: payload,
+        serverTs: serverTs,
+        clientTs: serverTs,
+        sourceDevice: 'dev-1',
+        sourceApp: 'test-app',
+        pinned: false,
+      );
+    }
+
+    test('touchRecent bumps client_ts and returns the row', () async {
+      await store.upsert(textItem(hash: 'bbb', serverTs: 1000));
+
+      final touched = await store.touchRecent('bbb', 9999);
+
+      expect(touched, isNotNull);
+      expect(touched!.clientTs, 9999);
+      expect(touched.serverTs, 1000,
+          reason: 'server_ts 保持中枢权威 —— 只抬本地 client_ts');
+    });
+
+    test('touchRecent on a missing hash returns null', () async {
+      expect(await store.touchRecent('nope', 9999), isNull);
+    });
+
+    test('a re-copied old row floats to the top of getRecent', () async {
+      await store.upsert(textItem(hash: 'old', serverTs: 1000));
+      await store.upsert(textItem(hash: 'new', serverTs: 2000));
+
+      await store.touchRecent('old', 3000);
+
+      final rows = await store.getRecent(10);
+      expect(rows.map((r) => r.dedupHash).toList(), ['old', 'new'],
+          reason: '再复制的旧行必须浮到最前 —— 这是用户复制行为可见性的本体');
+    });
+
+    test('rows without a touch keep the server_ts order', () async {
+      await store.upsert(textItem(hash: 'a', serverTs: 3000, payload: 'a'));
+      await store.upsert(textItem(hash: 'b', serverTs: 1000, payload: 'b'));
+      await store.upsert(textItem(hash: 'c', serverTs: 2000, payload: 'c'));
+
+      final rows = await store.getRecent(10);
+      expect(rows.map((r) => r.dedupHash).toList(), ['a', 'c', 'b'],
+          reason: '无 touch 的行排序完全不变');
+    });
+  });
+
+  // 2026-12-06 19:37 用户报告「远端发一条,本地变两条」(双气泡实证:
+  // 入站行 key=0f736a79…、回显行 key=70d26d19…,同文异 key)。hub 端
+  // dedup_hash 是组合摘要 sha256(device|client_ts|content),与客户端
+  // 内容 hash sha256(content) 不同命名空间 —— 捕获管线按内容 hash 点查
+  // 永远落空,反环守卫必然漏。内容原文是唯一跨命名空间稳定的落地证据,
+  // 门控契约: 同文异 key 的已落地行必须能按 payload 原文查到。
+  group('2026-12 hub 异 key 落地免疫 (RecentTextLookupStore)', () {
+    RecentItem textItem(String hash, String payload, {int serverTs = 1000}) {
+      return RecentItem(
+        dedupHash: hash,
+        type: ClipItemType.text,
+        payload: payload,
+        serverTs: serverTs,
+        clientTs: serverTs,
+        sourceDevice: 'dev-1',
+        sourceApp: 'test-app',
+      );
+    }
+
+    test('a row landed under a foreign (hub composite) key is found by '
+        'content', () async {
+      await store.upsert(
+          textItem('0f736a79ffffffffffffffffffffffffffffffff', '不不不',
+              serverTs: 5000));
+
+      final hit = await store.findRecentByText('不不不');
+
+      expect(hit, isNotNull,
+          reason: '入站行以 hub 组合 hash 落库,按内容原文必须查得到');
+      expect(hit!.dedupHash, '0f736a79ffffffffffffffffffffffffffffffff');
+    });
+
+    test('absent content answers null', () async {
+      expect(await store.findRecentByText('absent'), isNull);
+    });
+
+    test('only text rows match — file metadata payload never collides',
+        () async {
+      await store.upsert(RecentItem(
+        dedupHash: 'file-row',
+        type: ClipItemType.fileSmall,
+        payload: 'report.pdf',
+        serverTs: 1000,
+        clientTs: 1000,
+      ));
+
+      expect(await store.findRecentByText('report.pdf'), isNull,
+          reason: '文件行的 payload 是元数据,不得被内容查询误命中');
+    });
+
+    test('among same-content rows the display-newest wins '
+        '(MAX(server_ts, client_ts))', () async {
+      await store.upsert(textItem('old-row', '同文', serverTs: 1000));
+      await store.upsert(textItem('new-row', '同文', serverTs: 2000));
+
+      await store.touchRecent('old-row', 3000);
+      final hit = await store.findRecentByText('同文');
+
+      expect(hit!.dedupHash, 'old-row',
+          reason: '排序与 getRecent 的 MAX(server_ts, client_ts) 一致 —— '
+              '返回的就是列表顶上那行,touch 抬行后回到它');
+    });
+  });
 }

@@ -72,13 +72,15 @@ void main() {
     }
 
     /// Builds a text broadcast payload.
-    BroadcastClipPayload textPayload(String text, {String? dedupHash}) {
+    BroadcastClipPayload textPayload(String text,
+        {String? dedupHash, int? clientTs}) {
       return BroadcastClipPayload(
         type: ClipType.text,
         body: ClipBody(text: text),
         sourceDevice: 'other-device',
         sourceApp: 'test',
-        clientTs: DateTime.now().millisecondsSinceEpoch,
+        clientTs:
+            clientTs ?? DateTime.now().millisecondsSinceEpoch,
         serverTs: DateTime.now().millisecondsSinceEpoch,
         recordId: 'rec-1',
         dedupHash: dedupHash,
@@ -467,6 +469,37 @@ void main() {
       handler.stop();
     });
 
+    // 2026-12 用户报告「本地存在 001,远端重新发送 001,左侧看不到」: 已落库
+    // 内容也可能是对端的实时重发(payload.clientTs 比已落库行新)—— 那是
+    // 一条新消息,必须重新落地(写剪贴板 + 抬行喂页面)。掉线补推的原样
+    // 重放(clientTs 与行相同)仍保持静默,否则重连回放会刷屏。
+    test(
+        '2026-12: a LIVE re-send of already-landed content (fresh clientTs) '
+        're-lands instead of vanishing', () async {
+      final contentHash = await hasher.hashBytes(utf8.encode('001 content'));
+      final store = _SeedableStore()
+        ..landed.add(contentHash)
+        ..clientTsByHash[contentHash] = 1000;
+      final ledger = ClipLedger(store: store);
+      final landedRows = <ClipLanded>[];
+      final sub = ledger.stream.listen(landedRows.add);
+      final handler = buildHandler(ledger: ledger);
+      handler.start();
+
+      incoming.add(broadcastEnvelope(textPayload('001 content',
+          dedupHash: 'hub-canonical-hash', clientTs: 9999)));
+      await handlerIdle();
+
+      expect(clipboard.writes, ['001 content'],
+          reason: '远端实时重发是新消息 —— 静默就是「左侧看不到」');
+      expect(handler.lastResult, BroadcastResult.writtenToClipboard);
+      expect(store.clientTsByHash[contentHash], 9999,
+          reason: '落地必须抬行(client_ts = 重发时间),聊天才会把它排到最前');
+      expect(landedRows, isNotEmpty, reason: '喂活开放面');
+      await sub.cancel();
+      handler.stop();
+    });
+
     // ------------------------------------------------------------------
     // Edge cases: non-BROADCAST messages, empty, lifecycle
     // ------------------------------------------------------------------
@@ -633,8 +666,11 @@ class FakeClipboard implements ClipboardInterface {
 }
 
 /// In-memory [LocalStore] with a pre-seedable landed set (RecentLookupStore).
-class _SeedableStore implements LocalStore, RecentLookupStore {
+class _SeedableStore implements LocalStore, RecentLookupStore, RecentTouchStore {
   final landed = <String>{};
+
+  /// client_ts per landed hash — the live-re-send discriminator reads it.
+  final clientTsByHash = <String, int>{};
 
   @override
   Future<int?> getCursor() async => null;
@@ -646,7 +682,10 @@ class _SeedableStore implements LocalStore, RecentLookupStore {
   Future<List<RecentItem>> getRecent(int limit) async => const [];
 
   @override
-  Future<void> upsert(RecentItem record) async => landed.add(record.dedupHash);
+  Future<void> upsert(RecentItem record) async {
+    landed.add(record.dedupHash);
+    clientTsByHash[record.dedupHash] = record.clientTs;
+  }
 
   @override
   Future<void> delete(String dedupHash) async => landed.remove(dedupHash);
@@ -656,6 +695,16 @@ class _SeedableStore implements LocalStore, RecentLookupStore {
 
   @override
   Future<bool> hasRecent(String dedupHash) async => landed.contains(dedupHash);
+
+  @override
+  Future<RecentItem?> touchRecent(String dedupHash, int clientTs) async {
+    clientTsByHash[dedupHash] = clientTs;
+    return null;
+  }
+
+  @override
+  Future<int?> recentClientTs(String dedupHash) async =>
+      clientTsByHash[dedupHash];
 }
 
 /// A single notification invocation record.

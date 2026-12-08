@@ -90,6 +90,119 @@ void main() {
     });
   });
 
+  group('WindowsTray setMenu dot-colour mapping (native-menu colour fix)', () {
+    // The tray menu is a NATIVE Win32 menu (AppendMenuW): disabled items get
+    // MF_GRAYED — grey text and, because "●" is a text glyph, a grey dot.
+    // The mapping under test: a status item's semantic dotColour resolves to
+    // a '#RRGGBB' string in MenuItem.icon (the vendored plugin renders it as
+    // an alpha bitmap dot via MIIM_BITMAP), the row stops being greyed, and
+    // the "●" glyph leaves the label (the bitmap replaces it).
+    final methodCalls = <MethodCall>[];
+
+    setUp(() {
+      methodCalls.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('tray_manager'),
+        (MethodCall call) async {
+          methodCalls.add(call);
+          return null;
+        },
+      );
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('tray_manager'), null);
+    });
+
+    Future<List<Map<dynamic, dynamic>>> capturedMenuItems() async {
+      await Future<void>.delayed(Duration.zero);
+      final setCalls =
+          methodCalls.where((c) => c.method == 'setContextMenu').toList();
+      expect(setCalls, isNotEmpty);
+      final menu = setCalls.last.arguments['menu'] as Map<dynamic, dynamic>;
+      return (menu['items'] as List).cast<Map<dynamic, dynamic>>().toList();
+    }
+
+    Map<dynamic, dynamic>? itemByKey(
+      List<Map<dynamic, dynamic>> items,
+      String key,
+    ) {
+      for (final item in items) {
+        if (item['key'] == key) return item;
+      }
+      return null;
+    }
+
+    test('status row: dot hex in icon, row un-greyed, glyph stripped',
+        () async {
+      final tray = WindowsTray(systemBrightness: () => Brightness.dark);
+      await tray.setMenu(const [
+        TrayMenuItem(
+          label: '● Connected',
+          action: '__status__',
+          enabled: false,
+          dotColor: TrayDotColor.online,
+        ),
+        TrayMenuItem(label: 'Quit', action: 'quit'),
+      ]);
+      final items = await capturedMenuItems();
+
+      final status = itemByKey(items, '__status__')!;
+      expect(status['icon'], '#4ADE80'); // QCopyColors.statusOnlineDark
+      expect(status['disabled'], isFalse,
+          reason: 'MF_GRAYED would grey the whole row incl. the dot');
+      expect(status['label'], 'Connected',
+          reason: 'the bitmap dot replaces the glyph — no double dot');
+    });
+
+    test('status row hex follows system brightness (light tokens on light)',
+        () async {
+      final tray = WindowsTray(systemBrightness: () => Brightness.light);
+      await tray.setMenu(const [
+        TrayMenuItem(
+          label: '● Connected',
+          action: '__status__',
+          enabled: false,
+          dotColor: TrayDotColor.online,
+        ),
+      ]);
+      final items = await capturedMenuItems();
+
+      expect(itemByKey(items, '__status__')!['icon'], '#16A34A');
+    });
+
+    test('regular items keep label/disabled and carry no icon', () async {
+      final tray = WindowsTray(systemBrightness: () => Brightness.dark);
+      await tray.setMenu(const [
+        TrayMenuItem(label: 'Quit', action: 'quit'),
+        TrayMenuItem(label: 'Repair pairing…', action: 'repair', enabled: false),
+      ]);
+      final items = await capturedMenuItems();
+
+      final quit = itemByKey(items, 'quit')!;
+      expect(quit.containsKey('icon'), isFalse);
+      expect(quit['disabled'], isFalse);
+      expect(quit['label'], 'Quit');
+
+      final repair = itemByKey(items, 'repair')!;
+      expect(repair.containsKey('icon'), isFalse);
+      expect(repair['disabled'], isTrue);
+    });
+
+    test('separators pass through untouched', () async {
+      final tray = WindowsTray(systemBrightness: () => Brightness.dark);
+      await tray.setMenu(const [
+        TrayMenuItem(label: 'Quit', action: 'quit'),
+        TrayMenuItem.separator(),
+      ]);
+      final items = await capturedMenuItems();
+
+      expect(items.last['type'], 'separator');
+    });
+  });
+
   group('WindowsTray state icon table (AC-T43-3)', () {
     test('covers all five TrayStates with win/ asset paths', () {
       for (final state in TrayState.values) {

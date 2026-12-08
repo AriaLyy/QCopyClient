@@ -62,10 +62,12 @@ class RemoveItem {
     if (outbox == null) return false;
     await outbox.restoreAndDequeue(item);
     logPipeline('fav.local', 'undo key=${item.dedupHash}');
-    // No removal event: the row is back. The favorite state it carried
-    // (pinned + its own pinSync) is restored verbatim — an undone delete of
-    // a favorite is still a favorite (its pending PIN never left the outbox
-    // because deleteAndEnqueue removed the ROW, and the row was the outbox).
+    // 2026-12 用户报告「点击撤销无法撤销」: restoreAndDequeue 只写回存储,
+    // 而删除走 emitRemoval 把行从每个开放面的内存列表里摘掉了 —— 撤销不
+    // 广播,页面就永远停在已删状态(库和待发队列都对,用户看到的却是
+    // 「撤销无效」)。record 复用落地事件把行送回每个面:upsert 幂等、
+    // E22 的 dequeue 幂等,不改变 restoreAndDequeue 已完成的原子语义。
+    await _ledger.record(item);
     return true;
   }
 

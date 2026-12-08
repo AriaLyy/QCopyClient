@@ -250,6 +250,92 @@ void main() {
     });
   });
 
+  group('status row dot colour (native-menu colour fix)', () {
+    // The tray context menu's status row must carry a semantic dot colour so
+    // native adapters can render the "●" glyph in state colour instead of the
+    // system disabled-grey (the dot is plain menu text in a MF_GRAYED row).
+    TrayMenuItem? statusItem(List<TrayMenuItem> menu) =>
+        menu.where((i) => i.action == '__status__').single;
+
+    test('online status row carries the online dot colour', () async {
+      await controller.start();
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await pump();
+
+      expect(statusItem(tray.lastMenu!)!.dotColor, TrayDotColor.online);
+    });
+
+    test('reconnecting status row carries the reconnecting dot colour',
+        () async {
+      await controller.start();
+      status.add(const ConnectionStatus(
+        state: ConnectionState.reconnecting,
+        reconnectAttempt: 1,
+        secondsToNextRetry: 3,
+      ));
+      await pump();
+
+      expect(
+        statusItem(tray.lastMenu!)!.dotColor,
+        TrayDotColor.reconnecting,
+      );
+    });
+
+    test('offline status row carries the offline dot colour', () async {
+      await controller.start();
+      status.add(const ConnectionStatus(state: ConnectionState.offline));
+      await pump();
+
+      expect(statusItem(tray.lastMenu!)!.dotColor, TrayDotColor.offline);
+    });
+
+    test('paused status row maps to the offline (red) dot colour', () async {
+      await controller.start();
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await pump();
+      await controller.togglePause();
+      await pump();
+
+      expect(statusItem(tray.lastMenu!)!.dotColor, TrayDotColor.offline);
+    });
+
+    test('kicked flow renders the offline (red) dot colour', () async {
+      await controller.start();
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await pump();
+      tray.clear();
+
+      status.add(const ConnectionStatus(state: ConnectionState.needsPairing));
+      await pump();
+
+      expect(statusItem(tray.lastMenu!)!.dotColor, TrayDotColor.offline);
+    });
+
+    test('regular menu items carry no dot colour', () async {
+      await controller.start();
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await pump();
+
+      final others =
+          tray.lastMenu!.where((i) => i.action != '__status__').toList();
+      expect(others, isNotEmpty);
+      for (final item in others) {
+        expect(item.dotColor, isNull, reason: 'item: ${item.label}');
+      }
+    });
+
+    test('status row keeps its "●" label glyph as bitmap fallback', () async {
+      await controller.start();
+      status.add(const ConnectionStatus(state: ConnectionState.online));
+      await pump();
+
+      // The glyph stays in the label: adapters strip it only when the native
+      // dot rendering is active, so an un-patched native side degrades to the
+      // current text look instead of losing the dot.
+      expect(statusItem(tray.lastMenu!)!.label, '● Connected');
+    });
+  });
+
   group('menu action routing', () {
     test('open_popup invokes the open-popup callback', () async {
       await controller.start();

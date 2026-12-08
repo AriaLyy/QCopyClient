@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/desktop/status_item_tray.dart';
 import 'package:qcopy_app/services/tray_controller.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
 import 'package:tray_manager/tray_manager.dart';
 
 void main() {
@@ -68,6 +69,94 @@ void main() {
       await settled();
 
       expect(calls, isEmpty);
+    });
+  });
+
+  group('StatusItemTray setMenu dot-colour mapping (native-menu colour fix)',
+      () {
+    // macOS NSMenuItems with a plain title cannot colour the "●" glyph, and
+    // a disabled item renders grey. Same contract as the Windows adapter:
+    // the semantic dotColour resolves to a '#RRGGBB' string in MenuItem.icon
+    // (the vendored plugin renders it via attributedTitle), the row stays
+    // un-greyed, and the glyph leaves the label.
+    final methodCalls = <MethodCall>[];
+
+    setUp(() {
+      methodCalls.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('tray_manager'),
+        (MethodCall call) async {
+          methodCalls.add(call);
+          return null;
+        },
+      );
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('tray_manager'), null);
+    });
+
+    Future<Map<dynamic, dynamic>?> itemByKey(String key) async {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      final setCalls =
+          methodCalls.where((c) => c.method == 'setContextMenu').toList();
+      expect(setCalls, isNotEmpty);
+      final menu = setCalls.last.arguments['menu'] as Map<dynamic, dynamic>;
+      final items =
+          (menu['items'] as List).cast<Map<dynamic, dynamic>>().toList();
+      for (final item in items) {
+        if (item['key'] == key) return item;
+      }
+      return null;
+    }
+
+    test('status row: dot hex in icon, row un-greyed, glyph stripped',
+        () async {
+      final tray =
+          StatusItemTray(systemBrightness: () => Brightness.dark);
+      await tray.setMenu(const [
+        TrayMenuItem(
+          label: '● Connected',
+          action: '__status__',
+          enabled: false,
+          dotColor: TrayDotColor.online,
+        ),
+        TrayMenuItem(label: 'Quit', action: 'quit'),
+      ]);
+
+      final status = await itemByKey('__status__');
+      expect(status!['icon'], '#4ADE80');
+      expect(status['disabled'], isFalse);
+      expect(status['label'], 'Connected');
+    });
+
+    test('status row hex follows system brightness (light tokens on light)',
+        () async {
+      final tray =
+          StatusItemTray(systemBrightness: () => Brightness.light);
+      await tray.setMenu(const [
+        TrayMenuItem(
+          label: '● Disconnected',
+          action: '__status__',
+          enabled: false,
+          dotColor: TrayDotColor.offline,
+        ),
+      ]);
+
+      expect((await itemByKey('__status__'))!['icon'], '#EF4444');
+    });
+
+    test('regular items keep label and carry no icon', () async {
+      final tray = StatusItemTray(systemBrightness: () => Brightness.dark);
+      await tray.setMenu(const [
+        TrayMenuItem(label: 'Quit', action: 'quit'),
+      ]);
+
+      final quit = await itemByKey('quit');
+      expect(quit!.containsKey('icon'), isFalse);
+      expect(quit['label'], 'Quit');
     });
   });
 

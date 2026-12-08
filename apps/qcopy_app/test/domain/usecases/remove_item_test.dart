@@ -88,6 +88,29 @@ void main() {
     expect(restored.pinSync, PinSync.pending);
   });
 
+  // 2026-12 用户报告「删除完成后,点击撤销,无法进行撤销」: restoreAndDequeue
+  // 只把行写回存储,已打开页面的内存列表靠 ledger 事件驱动 —— 删除走
+  // removals 事件把行摘掉,撤销却不发任何事件,页面的列表永远停在已删状态
+  // (库和待发队列都是对的,用户看到的却是「撤销无效」)。
+  // 门控契约: undo 必须在 ledger 流上广播恢复(复用 record 的落地事件)。
+  test('undo_announces_the_reinstatement_on_the_ledger_stream', () async {
+    await store.upsert(_row('k6'));
+    await removeItem.deleteLocally(_row('k6'));
+
+    final landed = <ClipLanded>[];
+    final sub = ledger.stream.listen(landed.add);
+
+    final ok = await removeItem.undo(_row('k6'));
+    expect(ok, isTrue);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(landed, hasLength(1),
+        reason: 'undo 必须广播恢复事件 —— 否则所有开放面的列表停在已删状态');
+    expect(landed.single.item.dedupHash, 'k6');
+    expect(landed.single.item.payload, contains('text:x'));
+    await sub.cancel();
+  });
+
   test('applyRemote_deletes_the_row_and_clears_a_queued_delete', () async {
     await store.upsert(_row('k4'));
     await store.upsert(_row('k5'));
