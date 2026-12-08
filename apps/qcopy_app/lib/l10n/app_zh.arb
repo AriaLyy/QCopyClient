@@ -1603,5 +1603,9 @@
   },
   "filterFavorite": "收藏",
   "favoriteLocalOnlyTooltip": "仅本机收藏（中枢上没有这条记录）",
-  "favoriteCapHint": "已到收藏上限——其余仍保留在本地库"
+  "favoriteCapHint": "已到收藏上限——其余仍保留在本地库",
+  "settingsWidgetSection": "桌面小组件",
+  "settingsWidgetListTile": "最近列表",
+  "settingsWidgetHybridTile": "混合",
+  "settingsWidgetManualFallback": "当前桌面不支持一键添加：请长按桌面空白处，在「小组件」里手动添加"
 }

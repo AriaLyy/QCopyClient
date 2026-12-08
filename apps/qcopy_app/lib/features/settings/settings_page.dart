@@ -32,6 +32,7 @@ import 'package:qcopy_app/features/settings/widgets/hub_section.dart';
 import 'package:qcopy_app/features/settings/widgets/hotkey_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
+import 'package:qcopy_app/features/settings/widgets/widget_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'dart:io' show Platform;
 import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
@@ -168,6 +169,14 @@ class SettingsPage extends ConsumerWidget {
                             const MinimizeToTraySection(),
                             SizedBox(height: QCopySpacing.space5),
                             const HotkeySection(),
+                          ],
+                          // One-tap pin of the QCopy widgets (widget round
+                          // 12): Android only — requestPinAppWidget is an
+                          // Android API and the section is useless elsewhere.
+                          if (Platform.isAndroid) ...[
+                            SizedBox(height: QCopySpacing.space5),
+                            const WidgetSection(),
+                            SizedBox(height: QCopySpacing.space5),
                           ],
                           SizedBox(height: QCopySpacing.space5),
                           const AboutSection(),
