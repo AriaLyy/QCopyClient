@@ -218,7 +218,9 @@ ensure_s5cmd() {
     *) die "s5cmd 不可用——先安装 s5cmd(如 brew install s5cmd)" ;;
   esac
   tarball="s5cmd_${S5CMD_VERSION}_${os_tag}.tar.gz"
-  tmp="$(mktemp -t s5cmd).tar.gz"
+  # 裸 mktemp(GNU/BSD 通吃):GNU 的 -t 模板必须含 XXX,`mktemp -t s5cmd` 在
+  # ubuntu runner 上直接报「too few X's」秒死;set -e 下等于发布链全断。
+  tmp="$(mktemp)"
   echo ">> 下载 s5cmd $S5CMD_VERSION ($os_tag)..."
   curl -fL --retry 5 --retry-delay 3 --retry-all-errors --connect-timeout 20 \
     "https://github.com/peak/s5cmd/releases/download/v${S5CMD_VERSION}/${tarball}" -o "$tmp" ||
@@ -273,7 +275,7 @@ verify_public() { # $1 key
 register_one() { # $1 arch  $2 url  $3 version
   local resp code payload proxy=()
   payload="$(printf '{"version":"%s","arch":"%s","ossUrl":"%s"}' "$3" "$1" "$2")"
-  resp="$(mktemp -t reg)"
+  resp="$(mktemp)"
   reg_curl() {
     curl -s -o "$resp" -w '%{http_code}' \
       --retry 3 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 120 \
