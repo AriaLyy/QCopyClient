@@ -2439,5 +2439,17 @@
   "settingsSyncLimitBannerSubtitle": "Show a banner in the top-right corner when a copy exceeds the sync limit.",
   "@settingsSyncLimitBannerSubtitle": {
     "description": "Banner switch subtitle (PRD A-8)."
+  },
+  "queueBannerGoToConfirm": "Review",
+  "@queueBannerGoToConfirm": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "queueBannerLater": "Later",
+  "@queueBannerLater": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "queueBannerBody": "{name} exceeds the sync limit ({size})",
+  "@queueBannerBody": {
+    "description": "Capture banner body (2026-12 size-limit iteration, T-7).",
+    "placeholders": {
+      "name": { "type": "String" },
+      "size": { "type": "String" }
+    }
   }
 }
