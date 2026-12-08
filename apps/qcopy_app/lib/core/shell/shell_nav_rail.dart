@@ -502,10 +502,12 @@ class _QueueNavItem extends ConsumerWidget {
   }
 }
 
-/// The tri-state queue badge (AC-12): amber pending count pill → primary
-/// 「N 传」 pill → none. Amber/primary pairs come from the Neutral Transit
-/// tokens (no ad-hoc colors). On the collapsed strip the pill shrinks to
-/// stay inside the 72px overlay.
+/// The tri-state queue badge (AC-12), 方案 A mockup colours: pending = a
+/// soft amber WASH with amber text and an amber hairline (NOT a solid fill
+/// — 2026-12-08 用户反馈「红色背景不对」, mockup `.navBadge.warn` is
+/// warnBg wash + warn text); active = accentWash + primary text
+/// (`.navBadge.active`). On the collapsed strip the pill shrinks to stay
+/// inside the 72px overlay.
 Widget? _queueBadge(
   BuildContext context, {
   required int pending,
@@ -516,25 +518,44 @@ Widget? _queueBadge(
   final theme = Theme.of(context);
   final scheme = theme.colorScheme;
   final isLight = theme.brightness == Brightness.light;
+  final warn = qcopyToneColor(QCopyTone.warning, theme.brightness);
 
   final String text;
   final Color background;
   final Color foreground;
+  final Color border;
   if (pending > 0) {
     text = '$pending';
-    // Amber (warning) pair — pending decisions must read as "act on me".
-    background = isLight ? QCopyColors.warningLight : QCopyColors.warningDark;
-    foreground = isLight ? Colors.white : Colors.black;
+    if (collapsed) {
+      // mockup `.miniDot`: solid amber dot, white numeral.
+      background = warn;
+      foreground = Colors.white;
+      border = warn;
+    } else {
+      // mockup `.navBadge.warn`: amber wash + amber text + amber hairline.
+      background = warn.withValues(alpha: isLight ? 0.11 : 0.14);
+      foreground = warn;
+      border = warn.withValues(alpha: isLight ? 0.28 : 0.32);
+    }
   } else {
     text = AppLocalizations.of(context)!.queueBadgeActive(active);
-    background = scheme.primary;
-    foreground = scheme.onPrimary;
+    if (collapsed) {
+      background = scheme.primary;
+      foreground = scheme.onPrimary;
+      border = scheme.primary;
+    } else {
+      background = isLight
+          ? QCopyColors.accentSoftLight
+          : QCopyColors.accentSoftDark;
+      foreground = scheme.primary;
+      border = Colors.transparent;
+    }
   }
 
   return Container(
     key: const Key('shell_queue_badge'),
     padding: EdgeInsets.symmetric(
-      horizontal: collapsed ? 3 : 5,
+      horizontal: collapsed ? 3 : 7,
       vertical: 1,
     ),
     constraints: BoxConstraints(
@@ -545,6 +566,7 @@ Widget? _queueBadge(
     decoration: BoxDecoration(
       color: background,
       borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: border, width: collapsed ? 0 : 1),
     ),
     child: Text(
       text,
