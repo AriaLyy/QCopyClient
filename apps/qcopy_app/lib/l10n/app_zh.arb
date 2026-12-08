@@ -1672,5 +1672,17 @@
   "settingsSyncLimitBannerSubtitle": "复制超过同步上限时，在窗口右上角提醒。",
   "@settingsSyncLimitBannerSubtitle": {
     "description": "Banner switch subtitle (PRD A-8)."
+  },
+  "queueBannerGoToConfirm": "前往确认",
+  "@queueBannerGoToConfirm": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "queueBannerLater": "稍后",
+  "@queueBannerLater": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "queueBannerBody": "{name} 超过同步上限（{size}）",
+  "@queueBannerBody": {
+    "description": "Capture banner body (2026-12 size-limit iteration, T-7).",
+    "placeholders": {
+      "name": { "type": "String" },
+      "size": { "type": "String" }
+    }
   }
 }

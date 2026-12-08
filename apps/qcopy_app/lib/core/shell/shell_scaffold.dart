@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
+import 'package:qcopy_app/core/shell/capture_banner.dart';
 import 'package:qcopy_app/core/shell/search_shortcut.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
@@ -127,6 +128,13 @@ class QCopyDesktopShell extends ConsumerWidget {
                     ],
                   ),
                 ),
+              ),
+              // 2026-12 同步大小限制 (T-7): the oversized-capture banner —
+              // a top-right overlay ABOVE the page, below the image viewer.
+              // Zero-size unless a capture fires while off the queue page.
+              CaptureBannerLayer(
+                topRouteName: topRouteName,
+                navigatorKey: navigatorKey,
               ),
               const ImageViewerOverlayLayer(),
             ],
