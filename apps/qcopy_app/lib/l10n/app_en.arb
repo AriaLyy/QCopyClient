@@ -2373,5 +2373,21 @@
   "favoriteCapHint": "At the favorite limit — the rest stays stored",
   "@favoriteCapHint": {
     "description": "Shown next to the favorites section header when the favorite load limit is reached (P2-1)."
+  },
+  "settingsWidgetSection": "Home-screen widget",
+  "@settingsWidgetSection": {
+    "description": "Settings section title for pinning the QCopy widgets onto the launcher (widget iteration round 12)."
+  },
+  "settingsWidgetListTile": "Recent list",
+  "@settingsWidgetListTile": {
+    "description": "Tile that pins W1, the 4x2 recent-clips list widget."
+  },
+  "settingsWidgetHybridTile": "Hybrid",
+  "@settingsWidgetHybridTile": {
+    "description": "Tile that pins W2, the 4x3 featured-plus-history widget."
+  },
+  "settingsWidgetManualFallback": "Your launcher doesn't support one-tap adding: long-press an empty spot on the home screen and add it from Widgets.",
+  "@settingsWidgetManualFallback": {
+    "description": "SnackBar shown when requestPinAppWidget is unavailable or refused; guides the user to the manual picker."
   }
 }

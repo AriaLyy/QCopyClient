@@ -1,10 +1,14 @@
 package dev.qcopy.qcopy_app
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import dev.qcopy.qcopy_app.widget.QCopyHybridWidgetProvider
+import dev.qcopy.qcopy_app.widget.QCopyListWidgetProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -39,6 +43,42 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_WIDGET_PINNER)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    // True = the system pin dialog was raised; false covers
+                    // an unsupported launcher, an unknown provider, or any
+                    // failure — the Dart side shows manual-add guidance.
+                    "pin" -> result.success(pinWidget(call.argument<String>("provider")))
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    // --- Widget pin (settings → 桌面小组件, widget round 12) ------------------
+
+    /**
+     * Requests the launcher to pin one of OUR two widget providers
+     * (requestPinAppWidget, Android 8+). The provider argument is a
+     * whitelist key — arbitrary component names are rejected here, so the
+     * channel can never pin anything but our own widgets.
+     */
+    private fun pinWidget(provider: String?): Boolean {
+        val component = when (provider) {
+            "dev.qcopy.qcopy_app.widget.QCopyListWidgetProvider" ->
+                ComponentName(applicationContext, QCopyListWidgetProvider::class.java)
+            "dev.qcopy.qcopy_app.widget.QCopyHybridWidgetProvider" ->
+                ComponentName(applicationContext, QCopyHybridWidgetProvider::class.java)
+            else -> return false
+        }
+        return try {
+            val manager = AppWidgetManager.getInstance(applicationContext)
+            manager.isRequestPinAppWidgetSupported &&
+                manager.requestPinAppWidget(component, null, null)
+        } catch (e: Exception) {
+            false
+        }
     }
 
     // --- MulticastLock ------------------------------------------------------
@@ -128,6 +168,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_MULTICAST_LOCK = "dev.qcopy.qcopy_app/multicast_lock"
         private const val CHANNEL_LOCAL_NETWORK = "dev.qcopy.qcopy_app/local_network"
+        private const val CHANNEL_WIDGET_PINNER = "dev.qcopy.qcopy_app/widget_pinner"
         private const val LOCK_TAG = "qcopy_mdns"
         private const val PERMISSION_ACCESS_LOCAL_NETWORK =
             "android.permission.ACCESS_LOCAL_NETWORK"
