@@ -602,6 +602,40 @@ void main() {
       final badge = tester.getRect(find.byKey(const Key('shell_queue_badge')));
       expect(item.contains(badge.center), isTrue);
     });
+
+    // 2026-12-08 装机反馈「提示数字大小异常」：badge Container 带
+    // alignment:center 时，落在有界约束里（expanded 是行高 36 的 Row）会
+    // 撑满父约束——胶囊变成整行高的竖条。这里锁死尺寸：badge 必须是
+    // 紧凑胶囊，绝不跟随行高。
+    testWidgets('the badge is a compact pill — never stretched to the '
+        'nav row height', (tester) async {
+      final controller = _seededQueue(pending: 1);
+      addTearDown(controller.dispose);
+      await _pumpRail(tester, mode: QCopyShellMode.desktop,
+          overrides: [transferQueueControllerProvider.overrideWithValue(controller)]);
+
+      final badge = tester.getRect(find.byKey(const Key('shell_queue_badge')));
+      expect(badge.height, lessThan(QCopyShellDimens.railNavItemHeight),
+          reason: 'badge 被行高约束撑满了（alignment+有界约束的 Container '
+              '会扩展到最大约束）');
+      expect(badge.height, lessThanOrEqualTo(22));
+      // 行内垂直居中（Row 默认交叉轴居中）。
+      final row = tester.getRect(find.byKey(const Key('shell_nav_queue')));
+      expect((badge.center.dy - row.center.dy).abs(), lessThan(2.0));
+    });
+
+    testWidgets('the collapsed badge is a compact dot, not an icon-sized '
+        'blob', (tester) async {
+      final controller = _seededQueue(pending: 1);
+      addTearDown(controller.dispose);
+      await _pumpRail(tester, mode: QCopyShellMode.iconRail,
+          overrides: [transferQueueControllerProvider.overrideWithValue(controller)]);
+
+      final badge = tester.getRect(find.byKey(const Key('shell_queue_badge')));
+      expect(badge.height, lessThanOrEqualTo(16),
+          reason: '图标态 badge 是 15px 小圆点，不许撑到图标高度');
+      expect(badge.width, lessThanOrEqualTo(20));
+    });
   });
 }
 

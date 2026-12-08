@@ -561,6 +561,12 @@ Widget? _queueBadge(
     constraints: BoxConstraints(
       minWidth: collapsed ? 14 : 18,
       minHeight: 15,
+      // 2026-12-08 装机反馈「提示数字大小异常」：alignment:center 的
+      // Container 落在有界约束里会撑满父约束——expanded 轨道里行高 36，
+      // 胶囊被撑成整行高的竖条（门控测试 shell_nav_rail_test.dart
+      // 「badge is a compact pill」）。maxHeight 把填充封顶在胶囊本高，
+      // 文字居中不丢，高度不再跟随行高。
+      maxHeight: collapsed ? 15 : 18,
     ),
     alignment: Alignment.center,
     decoration: BoxDecoration(

@@ -155,8 +155,20 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
                     // Digits only — the clamp runs on submit (E7).
                     FilteringTextInputFormatter.digitsOnly,
                   ],
-                  decoration: const InputDecoration(
+                  style: theme.textTheme.labelMedium,
+                  textAlignVertical: TextAlignVertical.center,
+                  decoration: InputDecoration(
                     isDense: true,
+                    // 2026-12-08 装机反馈「输入框样式奇怪」：全局主题没定
+                    // contentPadding，outline 默认 16px 横向内边距把 72px
+                    // 框的内容区压到 40px，hint「1–50」被 ellipsis 成
+                    // 「1–…」；正文字号(48px 高)也比上方 28px 预设胶囊高
+                    // 出一截。显式收紧 padding + labelMedium 字号——门控在
+                    // sync_limit_section_test.dart「custom input styling」。
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: QCopySpacing.space2,
+                      vertical: 4,
+                    ),
                     hintText: '1–50',
                   ),
                   onSubmitted: (value) {

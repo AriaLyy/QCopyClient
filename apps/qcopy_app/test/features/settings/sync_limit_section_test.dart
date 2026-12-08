@@ -15,9 +15,12 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/domain/usecases/transfer_queue.dart';
@@ -35,6 +38,23 @@ void main() {
     prefs = MemPrefs();
   });
 
+  // 2026-12-08: the custom-input styling gates compare rendered hint width
+  // against true text metrics. The default widget-test font draws every
+  // glyph ~1em wide, which would flag truncation regardless of production
+  // truth — load the bundled Inter and pump under the production theme
+  // (same host idiom as shell_nav_rail_test.dart).
+  setUpAll(() async {
+    final loader = FontLoader('Inter');
+    for (final asset in [
+      'assets/fonts/Inter-Regular.ttf',
+      'assets/fonts/Inter-Medium.ttf',
+      'assets/fonts/Inter-SemiBold.ttf',
+    ]) {
+      loader.addFont(rootBundle.load(asset));
+    }
+    await loader.load();
+  });
+
   Future<void> pumpSection(
     WidgetTester tester, {
     List<Override> overrides = const [],
@@ -43,6 +63,7 @@ void main() {
       ProviderScope(
         overrides: overrides,
         child: MaterialApp(
+          theme: QCopyTheme.desktopLightTheme,
           locale: const Locale('en'),
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -197,6 +218,47 @@ void main() {
     // A fresh section instance (fresh prefs read) restores the OFF state.
     await pumpSection(tester);
     expect(switchWidget().value, isFalse);
+  });
+
+  // 2026-12-08 装机反馈「自定义输入框样式奇怪」：裸 TextField（isDense +
+  // 全局主题默认 padding/正文字号）把 72px 框里的 hint「1–50」ellipsis 成
+  // 「1–…」，字段高度也和上方 28px 预设胶囊不齐。两条门控锁死：
+  group('custom input styling (2026-12-08 输入框样式异常)', () {
+    testWidgets('the 1–50 hint renders whole — no ellipsis inside 72px',
+        (tester) async {
+      await pumpSection(tester);
+
+      final hint = find.text('1–50');
+      expect(hint, findsOneWidget);
+
+      // InputDecorator 把 hint 段落按内容区全宽（tight width）排版，渲染
+      // 宽度永远等于约束宽——是否截断要看约束容不容得下完整排版宽。
+      // 样式取渲染段落自身（装饰器合并后的有效样式），不从 widget 树猜。
+      final paragraph = tester.renderObject<RenderParagraph>(hint);
+      final painter = TextPainter(
+        text: paragraph.text,
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      expect(
+        paragraph.constraints.maxWidth,
+        greaterThanOrEqualTo(painter.width),
+        reason: 'hint「1–50」的内容区容不下完整文本——会被 ellipsis 成「1–…」',
+      );
+    });
+
+    testWidgets('the field is pill-height compact — matches the 28px '
+        'preset row above it', (tester) async {
+      await pumpSection(tester);
+
+      final field =
+          tester.getRect(find.byKey(const Key('sync_limit_custom_input')));
+      expect(
+        field.height,
+        lessThanOrEqualTo(32),
+        reason: '输入框比预设胶囊高出一截，样式不齐',
+      );
+    });
   });
 }
 
