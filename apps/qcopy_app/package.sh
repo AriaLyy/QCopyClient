@@ -332,7 +332,11 @@ sign_windows_exe() {
     { echo "!! 缺 WINDOWS_PFX_PASSWORD,安装包未签名" >&2; return 0; }
   st="$(find_signtool)" ||
     { echo "!! 未找到 signtool(Windows SDK),安装包未签名" >&2; return 0; }
-  if "$st" sign /fd SHA256 /f "$(cygpath -w "$pfx")" \
+  # Git Bash(MSYS)会把 /fd /f /p 这类以 / 开头的参数改写成 C:/Program Files/Git/fd、
+  # F:/、P:/ 再传给原生 signtool,表现为「No file digest algorithm specified」
+  # (2026-12-08 run #12 实录);MSYS2_ARG_CONV_EXCL='*' 让参数原样透传——文件参数
+  # 本就由 cygpath -w 转成了 Windows 路径,不依赖这层自动转换。
+  if MSYS2_ARG_CONV_EXCL='*' "$st" sign /fd SHA256 /f "$(cygpath -w "$pfx")" \
        /p "$WINDOWS_PFX_PASSWORD" "$(cygpath -w "$exe")" >/dev/null; then
     echo ">> EXE 已签名(自签证书,SmartScreen 仍会提示未知发布者)"
   else
