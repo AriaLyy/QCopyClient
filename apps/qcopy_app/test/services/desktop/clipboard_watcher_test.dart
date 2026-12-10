@@ -187,6 +187,8 @@ void main() {
       await watcherIdle();
 
       expect(pushFn.calls.single.type, ClipType.fileSmall);
+      expect(pushFn.calls.single.body.filename, 'clipboard-image.png');
+      expect(pushFn.calls.single.body.mime, 'image/png');
       expect(pushFn.calls.single.body.dataB64, isNotNull);
       expect(uploader.uploadCalls, isEmpty);
       watcher.stop();
@@ -203,6 +205,7 @@ void main() {
       await watcherIdle();
 
       expect(pushFn.calls.single.type, ClipType.fileLarge);
+      expect(pushFn.calls.single.body.filename, 'clipboard-image.png');
       expect(pushFn.calls.single.body.storageKey, isNotNull);
       expect(uploader.uploadCalls, hasLength(1));
       watcher.stop();

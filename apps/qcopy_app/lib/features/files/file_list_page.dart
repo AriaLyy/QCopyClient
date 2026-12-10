@@ -39,13 +39,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
-    show openClipProvider, StoreUnavailableError;
+    show imagePreviewStoreProvider, openClipProvider, StoreUnavailableError;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/open_clip.dart' show OpenClip;
+import 'package:qcopy_app/platform/mobile/kernel_mobile_download_service.dart'
+    show downloadStorageKeyOf;
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show
         bubblePreviewProvider,
@@ -977,16 +979,45 @@ class _FileListPageState extends ConsumerState<FileListPage>
     final l10n = AppLocalizations.of(context)!;
     final share = ref.read(nearbyShareProvider);
     if (share == null) return;
-    final label = clipDisplayLabel(item);
-    final name = label.isEmpty ? item.dedupHash : label;
     try {
-      final path =
-          await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
-      final named = await ref
-          .read(openClipProvider)
-          .materialise(path, filename: name, folder: item.dedupHash);
+      final store = ref.read(downloadCacheStoreProvider);
+      final openClip = ref.read(openClipProvider);
+      final storageKey = downloadStorageKeyOf(item);
+      String? path;
+      if (await store.has(storageKey)) {
+        path = await store.pathFor(storageKey);
+      } else if (storageKey != item.dedupHash &&
+          await store.has(item.dedupHash)) {
+        path = await store.pathFor(item.dedupHash);
+      }
+      String? named;
+      if (path != null) {
+        final name = clipExportFilename(item, sourcePath: path);
+        named = await openClip.materialise(
+          path,
+          filename: name,
+          folder: item.dedupHash,
+        );
+      } else if (isImageShapedClip(item)) {
+        final preview =
+            await ref.read(imagePreviewStoreProvider).read(item.dedupHash);
+        if (preview != null && preview.isNotEmpty) {
+          final name = clipExportFilename(item, headerBytes: preview);
+          named = await openClip.materialiseBytes(
+            preview,
+            filename: name,
+            folder: item.dedupHash,
+          );
+        }
+      }
       if (!mounted) return;
-      final presented = named == null ? false : await share.shareFile(named);
+      if (named == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.shareNotLocalSnackbar)),
+        );
+        return;
+      }
+      final presented = await share.shareFile(named);
       if (!presented && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.shareFailedSnackbar)),
@@ -1006,19 +1037,25 @@ class _FileListPageState extends ConsumerState<FileListPage>
   /// (it has no cache entry to copy, so the dialog would otherwise be handed a
   /// path that does not exist). A cancel keeps whatever was there.
   Future<void> _offerSaveAs(RecentItem item) async {
-    final label = clipDisplayLabel(item);
+    final store = ref.read(downloadCacheStoreProvider);
+    final storageKey = downloadStorageKeyOf(item);
+    final String sourcePath;
+    if (item.type == ClipItemType.text) {
+      sourcePath = await ref.read(openClipProvider).materialiseBytes(
+            utf8.encode(item.payload ?? ''),
+            filename: _textClipFilename(item),
+            folder: item.dedupHash,
+          );
+    } else if (await store.has(storageKey)) {
+      sourcePath = await store.pathFor(storageKey);
+    } else {
+      sourcePath = await store.pathFor(item.dedupHash);
+    }
     // A text clip's display label IS its body — offering the whole snippet as
     // the suggested file name would bury the dialog's field.
     final name = item.type == ClipItemType.text
         ? _textClipFilename(item)
-        : (label.isEmpty ? item.dedupHash : label);
-    final sourcePath = item.type == ClipItemType.text
-        ? await ref.read(openClipProvider).materialiseBytes(
-              utf8.encode(item.payload ?? ''),
-              filename: _textClipFilename(item),
-              folder: item.dedupHash,
-            )
-        : await ref.read(downloadCacheStoreProvider).pathFor(item.dedupHash);
+        : clipExportFilename(item, sourcePath: sourcePath);
     if (!mounted) return;
     try {
       final saved = await ref

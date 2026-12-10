@@ -118,6 +118,46 @@ void main() {
       // Only the basename reaches the receiver, so the name stays clean.
       expect(pathA, endsWith('report.zip'));
     });
+
+    test(
+        'extensionless image blob gets the real extension from magic bytes '
+        '(WeChat / Quick Share refuse extension-less images)', () async {
+      final pngBlob = File('${temp.path}/blob-png');
+      await pngBlob.writeAsBytes(
+          const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
+      final jpgBlob = File('${temp.path}/blob-jpg');
+      await jpgBlob.writeAsBytes(const [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+      final clip = clipOver(_RecordingOpener());
+
+      final pngPath = await clip.materialise(
+        pngBlob.path,
+        filename: 'clipboard-image',
+        folder: 'h-png',
+      );
+      final jpgPath = await clip.materialise(
+        jpgBlob.path,
+        filename: 'shared-image',
+        folder: 'h-jpg',
+      );
+
+      expect(pngPath, endsWith('clipboard-image.png'));
+      expect(jpgPath, endsWith('shared-image.jpg'));
+    });
+
+    test('materialiseBytes appends sniffed image extension when missing',
+        () async {
+      final clip = clipOver(_RecordingOpener());
+      final webpBytes = 'RIFF\x24\x00\x00\x00WEBP\x00\x00'.codeUnits;
+
+      final path = await clip.materialiseBytes(
+        webpBytes,
+        filename: 'clipboard-image',
+        folder: 'h-webp',
+      );
+
+      expect(path, endsWith('clipboard-image.webp'));
+      expect(await File(path).readAsBytes(), webpBytes);
+    });
   });
 
   test('a refused launch is reported as a failure', () async {

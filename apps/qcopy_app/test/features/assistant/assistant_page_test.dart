@@ -247,6 +247,9 @@ class _RecordingOpenClip extends OpenClip {
   /// `name|path` pairs handed to [materialise] (the named copy a near-field
   /// share hands to the OS); [materialiseResult] is what the double returns.
   final List<String> materialised = [];
+
+  /// `name|folder|length` tuples handed to [materialiseBytes].
+  final List<String> materialisedBytes = [];
   String? materialiseResult = '/sandbox/qcopy_open/report.zip';
 
   /// What the "system" answers (false = no viewer / launch refused).
@@ -270,6 +273,13 @@ class _RecordingOpenClip extends OpenClip {
       {required String filename, String? folder}) async {
     materialised.add('$filename|${folder ?? ''}|$sourcePath');
     return materialiseResult;
+  }
+
+  @override
+  Future<String> materialiseBytes(List<int> bytes,
+      {required String filename, String? folder}) async {
+    materialisedBytes.add('$filename|${folder ?? ''}|${bytes.length}');
+    return '/sandbox/qcopy_open/$filename';
   }
 }
 
@@ -1358,6 +1368,136 @@ void main() {
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'sharing an extension-less clipboard-image materialises with .png so '
+        'WeChat / Quick Share recognise it as an image', (tester) async {
+      final clipImg = RecentItem(
+        dedupHash: 'img-no-ext',
+        type: ClipItemType.fileLarge,
+        payload: const FileMetadata(
+          filename: 'clipboard-image',
+          mime: 'image/png',
+          size: 1024,
+          storageKey: 'sk-img-no-ext',
+        ).encodePayload(),
+        serverTs: 120,
+        clientTs: 120,
+        sourceDevice: 'win-pc',
+        sourceApp: 'watcher',
+      );
+      final share = _RecordingNearbyShare();
+      final opener = _RecordingOpenClip()
+        ..materialiseResult = '/sandbox/qcopy_open/clipboard-image.png';
+      final harness = await _pump(
+        tester,
+        items: [clipImg],
+        openClip: opener,
+        nearbyShare: share,
+      );
+      harness.downloads.localPaths['img-no-ext'] =
+          '/sandbox/qcopy_downloads/sk-img-no-ext';
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_img-no-ext')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.ios_share));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        opener.materialised,
+        ['clipboard-image.png|img-no-ext|/sandbox/qcopy_downloads/sk-img-no-ext'],
+      );
+      expect(share.shared, ['/sandbox/qcopy_open/clipboard-image.png']);
+    });
+
+    testWidgets(
+        'sharing a bare ClipItemType.image with hash-only payload appends .png',
+        (tester) async {
+      final bareImage = RecentItem(
+        dedupHash: 'i-bare',
+        type: ClipItemType.image,
+        payload: 'a' * 64,
+        serverTs: 150,
+        clientTs: 150,
+        sourceDevice: 'win-pc',
+        sourceApp: 'watcher',
+      );
+      final share = _RecordingNearbyShare();
+      final opener = _RecordingOpenClip()
+        ..materialiseResult = '/sandbox/qcopy_open/${'a' * 64}.png';
+      final harness = await _pump(
+        tester,
+        items: [bareImage],
+        openClip: opener,
+        nearbyShare: share,
+      );
+      harness.downloads.localPaths['i-bare'] =
+          '/sandbox/qcopy_downloads/i-bare';
+
+      await tester.longPress(find.byKey(const Key('bubble_meta_i-bare')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.ios_share));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        opener.materialised,
+        ['${'a' * 64}.png|i-bare|/sandbox/qcopy_downloads/i-bare'],
+      );
+      expect(share.shared, ['/sandbox/qcopy_open/${'a' * 64}.png']);
+    });
+
+    testWidgets(
+        'sharing an inline file_small image without download cache materialises '
+        'from preview bytes with magic-sniffed extension', (tester) async {
+      // Valid 1x1 JPEG (FF D8 FF magic header) so Image.memory decodes cleanly.
+      final validJpeg = base64Decode(
+        '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////'
+        '////////////////////////////////////////////////////wgALCAABAAEBAREA'
+        '/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+      );
+      final inlineImg = RecentItem(
+        dedupHash: 'img-inline-jpg',
+        type: ClipItemType.fileSmall,
+        payload: FileMetadata(
+          filename: 'shared-image',
+          mime: 'image/png', // deliberately wrong MIME — JPEG bytes must win
+          size: validJpeg.length,
+        ).encodePayload(),
+        serverTs: 120,
+        clientTs: 120,
+        sourceDevice: 'win-pc',
+        sourceApp: 'watcher',
+      );
+      final previews = ImagePreviewStore(
+        resolveBaseDir: () async =>
+            throw StateError('memory-only store in widget tests'),
+      );
+      await previews.write('img-inline-jpg', validJpeg);
+      final share = _RecordingNearbyShare();
+      final opener = _RecordingOpenClip();
+      await _pump(
+        tester,
+        items: [inlineImg],
+        previews: previews,
+        openClip: opener,
+        nearbyShare: share,
+      );
+
+      await tester
+          .longPress(find.byKey(const Key('bubble_meta_img-inline-jpg')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.ios_share));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        opener.materialisedBytes,
+        ['shared-image.jpg|img-inline-jpg|${validJpeg.length}'],
+      );
+      expect(share.shared, ['/sandbox/qcopy_open/shared-image.jpg']);
     });
   });
 

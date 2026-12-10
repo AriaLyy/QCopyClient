@@ -13,8 +13,8 @@ enum FileClipKind { document, image, archive, other }
 
 /// Extensions treated as images (also the chat card's thumbnail set).
 const Set<String> kImageExtensions = {
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif', 'svg', 'tiff',
-  'tif', 'ico',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif', 'avif', 'svg',
+  'tiff', 'tif', 'ico',
 };
 
 /// Extensions treated as archives.
@@ -95,4 +95,205 @@ String? formatFileClipSize(int? bytes) {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
   return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+}
+
+/// Sniffed image container format from raw magic bytes.
+typedef ImageFormatSniff = ({String ext, String mime});
+
+/// Inspects the leading magic bytes of [bytes] (only the first 16 bytes are
+/// needed) and returns the canonical lowercase extension and MIME type when
+/// they identify a known image format, or `null` otherwise.
+ImageFormatSniff? sniffImageFormat(List<int>? bytes) {
+  if (bytes == null || bytes.length < 2) return null;
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0D &&
+      bytes[5] == 0x0A &&
+      bytes[6] == 0x1A &&
+      bytes[7] == 0x0A) {
+    return (ext: 'png', mime: 'image/png');
+  }
+
+  // JPEG: FF D8 FF
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xFF &&
+      bytes[1] == 0xD8 &&
+      bytes[2] == 0xFF) {
+    return (ext: 'jpg', mime: 'image/jpeg');
+  }
+
+  // GIF87a / GIF89a
+  if (bytes.length >= 6 &&
+      bytes[0] == 0x47 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x38 &&
+      (bytes[4] == 0x37 || bytes[4] == 0x39) &&
+      bytes[5] == 0x61) {
+    return (ext: 'gif', mime: 'image/gif');
+  }
+
+  // WebP: RIFF....WEBP
+  if (bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50) {
+    return (ext: 'webp', mime: 'image/webp');
+  }
+
+  // ISO BMFF (HEIC / HEIF / AVIF): ....ftyp<brand>
+  if (bytes.length >= 12 &&
+      bytes[4] == 0x66 &&
+      bytes[5] == 0x74 &&
+      bytes[6] == 0x79 &&
+      bytes[7] == 0x70) {
+    final brand = String.fromCharCodes(bytes.sublist(8, 12));
+    if (brand == 'heic' ||
+        brand == 'heix' ||
+        brand == 'hevc' ||
+        brand == 'hevx' ||
+        brand == 'mif1' ||
+        brand == 'msf1') {
+      return (ext: 'heic', mime: 'image/heic');
+    }
+    if (brand == 'avif' || brand == 'avis') {
+      return (ext: 'avif', mime: 'image/avif');
+    }
+  }
+
+  // TIFF: II*\0 (little-endian) or MM\0* (big-endian)
+  if (bytes.length >= 4 &&
+      ((bytes[0] == 0x49 &&
+              bytes[1] == 0x49 &&
+              bytes[2] == 0x2A &&
+              bytes[3] == 0x00) ||
+          (bytes[0] == 0x4D &&
+              bytes[1] == 0x4D &&
+              bytes[2] == 0x00 &&
+              bytes[3] == 0x2A))) {
+    return (ext: 'tiff', mime: 'image/tiff');
+  }
+
+  // ICO: 00 00 01 00
+  if (bytes.length >= 4 &&
+      bytes[0] == 0x00 &&
+      bytes[1] == 0x00 &&
+      bytes[2] == 0x01 &&
+      bytes[3] == 0x00) {
+    return (ext: 'ico', mime: 'image/x-icon');
+  }
+
+  // BMP: BM
+  if (bytes[0] == 0x42 && bytes[1] == 0x4D) {
+    return (ext: 'bmp', mime: 'image/bmp');
+  }
+
+  return null;
+}
+
+/// Canonical lowercase file extension (without dot) for a specific [mime],
+/// or `null` when [mime] is empty, generic (`application/octet-stream`), or
+/// unknown.
+String? extensionForMime(String mime) {
+  final normalized = mime.split(';').first.trim().toLowerCase();
+  if (normalized.isEmpty || normalized == 'application/octet-stream') {
+    return null;
+  }
+  return _kMimeToExtension[normalized];
+}
+
+const Map<String, String> _kMimeToExtension = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/bmp': 'bmp',
+  'image/x-ms-bmp': 'bmp',
+  'image/heic': 'heic',
+  'image/heif': 'heic',
+  'image/avif': 'avif',
+  'image/svg+xml': 'svg',
+  'image/tiff': 'tiff',
+  'image/x-icon': 'ico',
+  'image/vnd.microsoft.icon': 'ico',
+  'application/pdf': 'pdf',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'application/json': 'json',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'text/csv': 'csv',
+  'text/html': 'html',
+  'video/mp4': 'mp4',
+  'audio/mpeg': 'mp3',
+};
+
+/// Image MIME type for an image filename extension (case-insensitive), or
+/// `null` when [filename] does not carry a known image extension.
+String? imageMimeForFilename(String filename) =>
+    _kImageExtToMime[fileExtensionOf(filename)];
+
+const Map<String, String> _kImageExtToMime = {
+  'png': 'image/png',
+  'jpg': 'image/jpeg',
+  'jpeg': 'image/jpeg',
+  'gif': 'image/gif',
+  'webp': 'image/webp',
+  'bmp': 'image/bmp',
+  'heic': 'image/heic',
+  'heif': 'image/heic',
+  'avif': 'image/avif',
+  'svg': 'image/svg+xml',
+  'tiff': 'image/tiff',
+  'tif': 'image/tiff',
+  'ico': 'image/x-icon',
+};
+
+/// Guarantees [filename] carries a usable file extension when the content is an
+/// image or carries a specific [mime].
+///
+/// Priority when an extension must be synthesized:
+/// 1. Magic bytes in [headerBytes] (ground truth — overrides wrong MIME tags).
+/// 2. [extensionForMime] on [mime].
+/// 3. `'png'` fallback when the item is definitely an image.
+///
+/// Already-valid extensions are preserved untouched; for image-shaped content a
+/// trailing non-image dot segment (e.g. a date `Screenshot_2026.12.08`) is NOT
+/// mistaken for an image extension.
+String ensureFilenameExtension(
+  String filename, {
+  String mime = '',
+  List<int>? headerBytes,
+  bool isImage = false,
+}) {
+  final trimmed = filename.trim();
+  final sniffed = sniffImageFormat(headerBytes);
+  final imageLike = isImage ||
+      sniffed != null ||
+      mime.split(';').first.trim().toLowerCase().startsWith('image/');
+  final ext = fileExtensionOf(trimmed);
+
+  if (imageLike) {
+    if (kImageExtensions.contains(ext)) return trimmed;
+    final resolved = sniffed?.ext ?? extensionForMime(mime) ?? 'png';
+    final base = trimmed.isEmpty ? 'image' : trimmed;
+    return '$base.$resolved';
+  }
+
+  if (ext.isNotEmpty) return trimmed;
+  final fromMime = extensionForMime(mime);
+  if (fromMime == null) return trimmed;
+  final base = trimmed.isEmpty ? 'file' : trimmed;
+  return '$base.$fromMime';
 }

@@ -28,7 +28,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
-    show openClipProvider, StoreUnavailableError;
+    show imagePreviewStoreProvider, openClipProvider, StoreUnavailableError;
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
@@ -760,10 +760,10 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       _reportNotLocal(l10n);
       return;
     }
-    final label = clipDisplayLabel(item);
+    final exportName = clipExportFilename(item, sourcePath: path);
     final ok = await ref.read(openClipProvider).openLocalFile(
           path,
-          filename: label.isEmpty ? item.dedupHash : label,
+          filename: exportName,
         );
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -781,17 +781,33 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       final path =
           await ref.read(mobileDownloadServiceProvider).localPath(item);
       if (!mounted) return;
-      if (path == null) {
+      String? named;
+      if (path != null) {
+        final name = clipExportFilename(item, sourcePath: path);
+        named = await ref.read(openClipProvider).materialise(
+              path,
+              filename: name,
+              folder: item.dedupHash,
+            );
+      } else if (isImageShapedClip(item)) {
+        final preview =
+            await ref.read(imagePreviewStoreProvider).read(item.dedupHash);
+        if (!mounted) return;
+        if (preview != null && preview.isNotEmpty) {
+          final name = clipExportFilename(item, headerBytes: preview);
+          named = await ref.read(openClipProvider).materialiseBytes(
+                preview,
+                filename: name,
+                folder: item.dedupHash,
+              );
+        }
+      }
+      if (!mounted) return;
+      if (named == null) {
         _reportNotLocal(l10n);
         return;
       }
-      final label = clipDisplayLabel(item);
-      final named = await ref.read(openClipProvider).materialise(
-            path,
-            filename: label.isEmpty ? item.dedupHash : label,
-            folder: item.dedupHash,
-          );
-      final presented = named == null ? false : await share.shareFile(named);
+      final presented = await share.shareFile(named);
       if (!presented && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.shareFailedSnackbar)),

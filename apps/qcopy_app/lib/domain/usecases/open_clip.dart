@@ -11,6 +11,7 @@ library;
 import 'dart:io';
 
 import 'package:qcopy_app/domain/seams/file_opener.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 
 /// Resolves the directory the open-copies live under.
 typedef OpenDirResolver = Future<Directory> Function();
@@ -49,7 +50,8 @@ class OpenClip {
     required String filename,
     String? folder,
   }) async {
-    final file = await _fileFor(filename, folder: folder);
+    final effective = ensureFilenameExtension(filename, headerBytes: bytes);
+    final file = await _fileFor(effective, folder: folder);
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
   }
@@ -82,7 +84,9 @@ class OpenClip {
       _log?.call('source not on disk: $sourcePath');
       return null;
     }
-    final file = await _fileFor(filename, folder: folder);
+    final header = readFileHeaderBytesSync(sourcePath);
+    final effective = ensureFilenameExtension(filename, headerBytes: header);
+    final file = await _fileFor(effective, folder: folder);
     await source.copy(file.path);
     return file.path;
   }

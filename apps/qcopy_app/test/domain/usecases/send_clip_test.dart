@@ -306,12 +306,31 @@ void main() {
       final payload = push.pushed.single;
       expect(payload.type, ClipType.fileSmall);
       expect(payload.body.mime, 'image/png');
-      expect(payload.body.filename, isNotNull);
+      expect(payload.body.filename, endsWith('.png'));
       expect(payload.body.dataB64, isNotNull);
       expect(
         payload.dedupHash,
         await const Sha256Hasher().hashBytes(pngBytes),
       );
+    });
+
+    test(
+        'sendImageBytes sniffs real image magic bytes for MIME and extension '
+        'when filename is omitted or extension-less', () async {
+      final push = _FakeSessionPush();
+      final http = _FakeHttp();
+      final service = _buildService(push, http: http);
+      final jpegBytes = <int>[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46];
+      final webpBytes = 'RIFF\x24\x00\x00\x00WEBP\x00\x00'.codeUnits;
+
+      await service.sendImageBytes(jpegBytes);
+      await service.sendImageBytes(webpBytes, filename: '1000012345');
+
+      expect(push.pushed, hasLength(2));
+      expect(push.pushed[0].body.filename, 'shared-image.jpg');
+      expect(push.pushed[0].body.mime, 'image/jpeg');
+      expect(push.pushed[1].body.filename, '1000012345.webp');
+      expect(push.pushed[1].body.mime, 'image/webp');
     });
 
     test('sendImageBytes rejects empty byte lists (input validation)', () async {

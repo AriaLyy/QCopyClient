@@ -31,7 +31,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
-    show openClipProvider, StoreUnavailableError;
+    show imagePreviewStoreProvider, openClipProvider, StoreUnavailableError;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
@@ -661,12 +661,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// lands. Failures are reported, never faked into success.
   Future<void> _openItem(RecentItem item, List<int>? preview) async {
     final l10n = AppLocalizations.of(context)!;
-    final name = _displayName(item);
     if (preview != null && preview.isNotEmpty) {
       if (isImageShapedClip(item)) {
         await _showImageViewer(item);
         return;
       }
+      final name = clipExportFilename(item, headerBytes: preview);
       final ok =
           await ref.read(openClipProvider).openBytes(preview, filename: name);
       if (!ok) _showOpenFailed(l10n);
@@ -676,13 +676,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     if (path != null) {
       // Already on disk: open it — a refused launch is reported, never
       // retried through the network.
-      final ok =
-          await ref.read(openClipProvider).openLocalFile(path, filename: name);
+      final exportName = clipExportFilename(item, sourcePath: path);
+      final ok = await ref
+          .read(openClipProvider)
+          .openLocalFile(path, filename: exportName);
       if (!ok) _showOpenFailed(l10n);
       return;
     }
     // Not local yet: download it, then open on arrival (single tap).
-    unawaited(_downloadThenOpen(item, name));
+    unawaited(_downloadThenOpen(item));
   }
 
   /// 本会话的图片画廊：聊天顺序（旧 → 新），字节由 [bubblePreviewProvider]
@@ -744,7 +746,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   }
 
   /// Streams one download to its terminal state, then opens the file.
-  Future<void> _downloadThenOpen(RecentItem item, String name) async {
+  Future<void> _downloadThenOpen(RecentItem item) async {
     // Resolved before the waits: dispose() releases a pending waiter, and `ref`
     // is off-limits once the page is gone.
     final openClip = ref.read(openClipProvider);
@@ -752,7 +754,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     var ok = false;
     if (path != null) {
       try {
-        ok = await openClip.openLocalFile(path, filename: name);
+        final exportName = clipExportFilename(item, sourcePath: path);
+        ok = await openClip.openLocalFile(path, filename: exportName);
       } on Object {
         // A failed copy / refused launch is a failure, never a silent crash.
         ok = false;
@@ -766,13 +769,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// A dialog cancel leaves the cache copy in place (tap-open keeps
   /// working); a failed transfer rides the card's own retry state.
   Future<void> _downloadThenSaveAs(RecentItem item) async {
-    final name = _displayName(item);
     final path = await _downloadToLocalPath(item);
     if (!mounted) return;
     if (path == null) {
       _showSnackBar(AppLocalizations.of(context)!.fileSaveFailedSnackbar);
       return;
     }
+    final name = clipExportFilename(item, sourcePath: path);
     try {
       final saved = await ref
           .read(filePickerProvider)
@@ -798,34 +801,71 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// The cache blob is content-addressed and extension-less, so it is
   /// materialised under the clip's real filename — in a directory of its own,
   /// because two clips can share a name and the receiver must get THIS clip's
-  /// bytes under it. The OS reports nothing about the recipient's choice, so a
-  /// presented sheet is as far as the feedback goes; success stays unannounced.
+  /// bytes under it. Images whose filename lacks an extension (e.g. legacy
+  /// `clipboard-image` / `shared-image` or hash-only `ClipItemType.image`) get
+  /// their real extension sniffed from magic bytes / MIME so receivers like
+  /// WeChat can open them.
   Future<void> _shareItem(RecentItem item) async {
     // One sheet at a time: a second pending share_plus call tears the first
     // one down and reports it as a failure.
     if (_shareInFlight) return;
     _shareInFlight = true;
     try {
-      // Both seams resolve before the waits: `ref` is off-limits after a
+      // All seams resolve before the waits: `ref` is off-limits after a
       // dispose, and the download wait below is exactly what dispose releases.
       final share = ref.read(nearbyShareProvider);
       final openClip = ref.read(openClipProvider);
       // No surface on this host — the sheet does not offer the tile either.
       if (share == null) return;
-      final name = _displayName(item);
       final service = ref.read(mobileDownloadServiceProvider);
-      final path = await service.localPath(item) ??
-          await _downloadToLocalPath(item, timeout: _downloadWaitWindow);
+      final previews = ref.read(imagePreviewStoreProvider);
+
+      String? path = await service.localPath(item);
       if (!mounted) return;
-      if (path == null) {
+      List<int>? inlineBytes;
+      if (path == null &&
+          item.type == ClipItemType.fileSmall &&
+          isImageShapedClip(item)) {
+        // Inline image (<= 512 KB): full bytes live in ImagePreviewStore; a
+        // pure inline file_small carries no hub blob to download.
+        final preview = await previews.read(item.dedupHash);
+        if (!mounted) return;
+        if (preview != null && preview.isNotEmpty) {
+          inlineBytes = preview;
+        }
+      }
+      if (path == null && inlineBytes == null) {
+        path = await _downloadToLocalPath(item, timeout: _downloadWaitWindow);
+        if (!mounted) return;
+        if (path == null &&
+            item.type != ClipItemType.image &&
+            isImageShapedClip(item)) {
+          // Own-sent image (> 512 KB, <= 8 MB) persists full bytes in
+          // ImagePreviewStore before upload — still shareable when offline.
+          final preview = await previews.read(item.dedupHash);
+          if (!mounted) return;
+          if (preview != null && preview.isNotEmpty) {
+            inlineBytes = preview;
+          }
+        }
+      }
+      if (path == null && inlineBytes == null) {
         // The bytes never arrived; that is not a share-sheet problem.
         _showSnackBar(AppLocalizations.of(context)!.shareNotLocalSnackbar);
         return;
       }
       String? named;
       try {
-        named = await openClip.materialise(path,
-            filename: name, folder: item.dedupHash);
+        if (path != null) {
+          final name = clipExportFilename(item, sourcePath: path);
+          named = await openClip.materialise(path,
+              filename: name, folder: item.dedupHash);
+        } else {
+          final bytes = inlineBytes!;
+          final name = clipExportFilename(item, headerBytes: bytes);
+          named = await openClip.materialiseBytes(bytes,
+              filename: name, folder: item.dedupHash);
+        }
       } on Object {
         named = null;
       }

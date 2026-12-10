@@ -161,14 +161,15 @@ class ClipSendService {
   /// (kClipboardMaxBytes, AC-T17-6): content above this is not auto-synced.
   static const int kSendMaxBytes = 50 * 1024 * 1024; // 50 MB
 
+  /// Default MIME for image bytes. PNG stays the documented canonical
+  /// container; [sendImageBytes] overrides it per-send when the bytes' magic
+  /// header identifies another format (JPEG/WebP/GIF/…).
+  static const String kSharedImageMime = 'image/png';
+
   /// Default filename for image bytes routed through [FileRouter] (shared
   /// images arrive as raw bytes without a name; the hub treats them as
   /// content-addressed blobs).
   static const String kSharedImageFilename = 'shared-image';
-
-  /// Default MIME for image bytes (platform share sheets hand over decoded
-  /// bitmaps without a type; PNG is the canonical lossless container).
-  static const String kSharedImageMime = 'image/png';
 
   /// Session codes that mean "queued, not failed" (T-28 session contract).
   static const List<String> _queuedCodes = <String>['OFFLINE', 'STREAM_CLOSED'];
@@ -239,17 +240,39 @@ class ClipSendService {
   /// Routed through the kernel [FileRouter] — the same 512KB shunt as files
   /// (inline `data_b64` vs upload + `storage_key`), mirroring the desktop
   /// clipboard-image path so both clients emit identical clip shapes.
+  ///
+  /// The bytes' magic header is sniffed first: an unrecognised header keeps the
+  /// documented defaults (`shared-image` / `image/png`), a recognised one names
+  /// the clip `shared-image.<ext>` with the matching MIME. The receiver (and
+  /// every share-sheet hand-off) resolves the file type from the NAME, so an
+  /// extension-less default would land as an unopenable blob (2026-12 WeChat
+  /// report).
   Future<SendResult> sendImageBytes(
     List<int> bytes, {
     String filename = kSharedImageFilename,
-    String mime = kSharedImageMime,
+    String? mime,
   }) async {
     if (bytes.isEmpty) {
       throw ArgumentError.value(bytes, 'bytes', 'must not be empty');
     }
     final oversize = _guardMaxBytes(bytes.length);
     if (oversize != null) return oversize;
-    return _sendRoutedBytes(filename: filename, mime: mime, bytes: bytes);
+    final sniffed = sniffImageFormat(bytes);
+    final effectiveMime = sniffed?.mime ??
+        (mime != null && mime.isNotEmpty ? mime : null) ??
+        imageMimeForFilename(filename) ??
+        kSharedImageMime;
+    final effectiveFilename = ensureFilenameExtension(
+      filename,
+      mime: effectiveMime,
+      headerBytes: bytes,
+      isImage: true,
+    );
+    return _sendRoutedBytes(
+      filename: effectiveFilename,
+      mime: effectiveMime,
+      bytes: bytes,
+    );
   }
 
   /// Sends a picked/shared file (file share / attachment, US-T03 AC2).

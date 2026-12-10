@@ -22,7 +22,13 @@ library;
 
 import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:qcopy_app/domain/seams/nearby_share.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 import 'package:share_plus/share_plus.dart';
+
+/// Explicit image MIME for [path] so Android's share Intent carries `image/*`
+/// even for extensions `package:mime` does not map (e.g. `.heif`); non-image
+/// paths return `null` so `share_plus` keeps its default lookup.
+String? mimeForSharePath(String path) => imageMimeForFilename(path);
 
 /// [NearbyShare] backed by the system share sheet.
 class SharePlusNearbyShare implements NearbyShare {
@@ -33,7 +39,7 @@ class SharePlusNearbyShare implements NearbyShare {
   Future<bool> shareFile(String path) async {
     try {
       await SharePlus.instance.share(
-        ShareParams(files: [XFile(path)]),
+        ShareParams(files: [XFile(path, mimeType: mimeForSharePath(path))]),
       );
       return true;
     } on Object catch (e) {

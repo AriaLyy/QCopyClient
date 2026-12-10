@@ -11,6 +11,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -123,6 +124,69 @@ bool isImageShapedClip(RecentItem item) => switch (item.type) {
         FileMetadata.fromItem(item).kind == FileClipKind.image,
       ClipItemType.text => false,
     };
+
+/// Synchronously reads up to [maxBytes] leading bytes from [path] for magic
+/// header sniffing, returning `null` if the file does not exist or cannot be
+/// read. Synchronous on purpose: 32-byte local reads complete immediately and
+/// never suspend inside FakeAsync widget tests.
+List<int>? readFileHeaderBytesSync(String path, {int maxBytes = 32}) {
+  try {
+    final file = File(path);
+    if (!file.existsSync()) return null;
+    final raf = file.openSync();
+    try {
+      return raf.readSync(maxBytes);
+    } finally {
+      raf.closeSync();
+    }
+  } on Object {
+    return null;
+  }
+}
+
+/// Export filename for handing [item] to the OS (share sheet, default viewer,
+/// save-as dialog).
+///
+/// Resolves the clip's display name (falling back to `dedupHash`) and ensures a
+/// real file extension when the clip is an image or carries a known MIME —
+/// clipboard images (`clipboard-image`), shared images (`shared-image`), and
+/// `ClipItemType.image` rows (bare storage-key hash) otherwise reach Android's
+/// `share_plus` / WeChat without an extension and cannot be opened.
+///
+/// When [sourcePath] is provided and [headerBytes] is omitted, leading bytes
+/// are sniffed from disk ONLY if the candidate name still needs an extension.
+String clipExportFilename(
+  RecentItem item, {
+  List<int>? headerBytes,
+  String? sourcePath,
+}) {
+  final label = clipDisplayLabel(item).trim();
+  final base = label.isEmpty ? item.dedupHash : label;
+  final meta = (item.type == ClipItemType.fileSmall ||
+          item.type == ClipItemType.fileLarge)
+      ? FileMetadata.fromItem(item)
+      : null;
+  final mime = meta?.mime ?? '';
+  final isImage = isImageShapedClip(item);
+
+  var header = headerBytes;
+  if (header == null && sourcePath != null) {
+    final ext = fileExtensionOf(base);
+    final needsSniff = isImage
+        ? !kImageExtensions.contains(ext)
+        : ext.isEmpty;
+    if (needsSniff) {
+      header = readFileHeaderBytesSync(sourcePath);
+    }
+  }
+
+  return ensureFilenameExtension(
+    base,
+    mime: mime,
+    headerBytes: header,
+    isImage: isImage,
+  );
+}
 
 /// Structured file metadata stored in [RecentItem.payload].
 ///

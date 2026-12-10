@@ -84,12 +84,12 @@ typedef NeedsConfirmationCallback = void Function(QueuedTransfer transfer);
 @visibleForTesting
 const int kClipboardMaxBytes = 50 * 1024 * 1024; // 50 MB
 
-/// Default MIME type for clipboard image bytes (macOS pasteboard images are
-/// typically TIFF; the sync core treats them as generic image blobs).
+/// Default MIME type for clipboard image bytes (Windows/macOS pasteboard
+/// backends normalise clipboard images to PNG).
 const String _kClipboardImageMime = 'image/png';
 
-/// Default filename for clipboard image bytes routed through [FileRouter].
-const String _kClipboardImageFilename = 'clipboard-image';
+/// Default filename base for clipboard image bytes routed through [FileRouter].
+const String _kClipboardImageBasename = 'clipboard-image';
 
 /// Orchestrates the copy-to-sync pipeline (D-F01 / US-T01).
 ///
@@ -251,14 +251,23 @@ class ClipboardWatcher {
           ),
         );
       case _ClipKind.image:
+        final imageBytes = snapshot.imageBytes!;
+        final sniffed = sniffImageFormat(imageBytes);
+        final imageMime = sniffed?.mime ?? _kClipboardImageMime;
+        final imageFilename = ensureFilenameExtension(
+          _kClipboardImageBasename,
+          mime: imageMime,
+          headerBytes: imageBytes,
+          isImage: true,
+        );
         await _processBytes(
-          snapshot.imageBytes!,
+          imageBytes,
           now,
           snapshot,
-          preview: snapshot.imageBytes,
+          preview: imageBytes,
           buildPayload: (bytes, hash) => _fileRouter.route(
-            filename: _kClipboardImageFilename,
-            mime: _kClipboardImageMime,
+            filename: imageFilename,
+            mime: imageMime,
             bytes: bytes,
             sourceDevice: _sourceDevice,
             sourceApp: _sourceApp,

@@ -307,6 +307,32 @@ void main() {
       expect(push.pushed, hasLength(2));
       expect(foreground.completions, [_labels.syncedItems(2)]);
     });
+
+    test(
+        'shared image from an extension-less Android URI gets its real '
+        'extension and MIME from magic bytes', () async {
+      final push = _FakePush();
+      final foreground = _RecordingFeedback();
+      final receiver = _FakeReceiver();
+      final service = _buildService(
+        push,
+        foreground: foreground,
+        coldStart: _RecordingFeedback(),
+        receiver: receiver,
+      );
+      service.start();
+
+      receiver.emit(const SharedImage(
+        uri: '/cache/1000012345',
+        bytes: [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46],
+      ));
+      await service.idle;
+      await service.stop();
+
+      expect(push.pushed, hasLength(1));
+      expect(push.pushed.single.body.filename, '1000012345.jpg');
+      expect(push.pushed.single.body.mime, 'image/jpeg');
+    });
   });
 
   group('AC-T29-3 cold-start shares', () {
