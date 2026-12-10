@@ -98,7 +98,7 @@ class _FakeLocalStore implements LocalStore, FavoriteStore {
   }
 
   @override
-  Future<void> close() async {}
+  Future<void> close() async {}
   @override
   Future<List<RecentItem>> getPendingFavorites() async =>
       [..._items]..sort((a, b) => b.serverTs.compareTo(a.serverTs));
@@ -164,9 +164,11 @@ class _RecordingPicker implements FilePickerService {
 /// so the completed state — and every downstream `has()` / preview read —
 /// behaves like the real engine's.
 class _CacheWritingDownloadService implements FileDownloadService {
-  _CacheWritingDownloadService(this.cache);
+  _CacheWritingDownloadService(this.cache, {Uint8List? bytes})
+      : _bytes = bytes ?? _png;
 
   final DownloadCacheStore cache;
+  final Uint8List _bytes;
   final List<String> started = [];
 
   @override
@@ -178,7 +180,7 @@ class _CacheWritingDownloadService implements FileDownloadService {
     started.add(storageKey);
     onProgress(0.42);
     await File(await cache.pathFor(storageKey))
-        .writeAsBytes(_png, flush: true);
+        .writeAsBytes(_bytes, flush: true);
     onProgress(1.0);
   }
 }
@@ -1051,6 +1053,14 @@ void main() {
         ]),
         cache: cache,
         opener: opener,
+        // The blob must MATCH the claimed document type: 2026-12 magic-byte
+        // sniffing prefers real content over a lying name (a PNG payload
+        // named doc.pdf now legitimately lands as doc.pdf.png), so this
+        // document's download writes PDF bytes to keep the name intact.
+        download: _CacheWritingDownloadService(
+          cache,
+          bytes: Uint8List.fromList(utf8.encode('%PDF-1.4\nfake-document')),
+        ),
       ),
       child: const FileListPage(),
     ));

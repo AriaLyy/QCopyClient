@@ -165,8 +165,9 @@ void main() {
         expect(positions.single, textCenter);
         expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
         expect(find.text('全选'), findsNothing);
-        // Full QCopy text-clip menu entries are visible.
-        expect(find.text('置顶'), findsOneWidget);
+        // Full QCopy text-clip menu entries are visible (2026-12 收藏 wording
+        // replaced 置顶 per the chat-stream favorites decision).
+        expect(find.text('收藏'), findsOneWidget);
         expect(find.text('复制到剪贴板'), findsOneWidget);
         expect(find.text('删除'), findsOneWidget);
       },
@@ -211,7 +212,7 @@ void main() {
         expect(positions.single, textCenter);
         expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
         expect(find.text('全选'), findsNothing);
-        expect(find.text('置顶'), findsOneWidget);
+        expect(find.text('收藏'), findsOneWidget);
         expect(find.text('删除'), findsOneWidget);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),

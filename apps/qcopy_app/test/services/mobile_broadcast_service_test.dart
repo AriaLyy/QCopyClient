@@ -158,6 +158,20 @@ class _Harness {
       await Future<void>.delayed(Duration.zero);
     }
   }
+
+  /// Waits (bounded, real-time) until [condition] turns true.
+  ///
+  /// The landing pipeline crosses into REAL file IO (the preview store's
+  /// image write, ledger rows), whose completion latency moves with machine
+  /// load — a fixed microtask pump count flaked the pull-group tests
+  /// (2026-12-10: store read before the write landed). Wait on the positive
+  /// signal, then assert.
+  Future<void> settleUntil(Future<bool> Function() condition) async {
+    for (var i = 0; i < 750; i++) {
+      if (await condition()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -845,6 +859,7 @@ void main() {
               storageKey: 'blob-1',
               dedupHash: 'img-1'),
           1));
+      await h.settleUntil(() async => pulled.isNotEmpty);
 
       expect(pulled, hasLength(1));
       expect(pulled.single.dedupHash, 'img-1');
@@ -884,6 +899,10 @@ void main() {
               storageKey: 'blob-3',
               dedupHash: 'img-3'),
           1));
+      final previews = ImagePreviewStore(resolveBaseDir: () async => dir);
+      // Wait for the inline preview to reach the store (real file IO), then
+      // the not-pulled assertion is sound.
+      await h.settleUntil(() async => (await previews.read('img-3')) != null);
 
       expect(pulls, 0);
       expect(
@@ -924,6 +943,7 @@ void main() {
 
       await h.emit(_env(MessageType.broadcastClip,
           _textPayload('stale', dedupHash: 'replay-1'), 1));
+      await h.settleUntil(() async => h.outcomes.isNotEmpty);
 
       expect(h.clipboard.writes, isEmpty);
       expect(h.outcomes.single, isA<BroadcastSkipped>());
@@ -935,6 +955,7 @@ void main() {
 
       await h.emit(_env(MessageType.broadcastClip,
           _textPayload('fresh', dedupHash: 'replay-new'), 1));
+      await h.settleUntil(() async => h.outcomes.isNotEmpty);
 
       expect(h.clipboard.writes, ['fresh']);
       expect(h.outcomes.whereType<BroadcastTextWritten>(), hasLength(1));
@@ -957,6 +978,9 @@ void main() {
               storageKey: 'blob-old',
               dedupHash: 'img-old'),
           1));
+      // Wait for the replay to be adjudicated (real IO inside the ledger),
+      // then the never-fetched assertion is sound.
+      await h.settleUntil(() async => h.outcomes.isNotEmpty);
 
       expect(pulls, 0);
       expect(h.outcomes.single, isA<BroadcastSkipped>());

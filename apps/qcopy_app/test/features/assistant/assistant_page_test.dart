@@ -1910,11 +1910,17 @@ void main() {
       harness.store.upsert(newerTextItem);
 
       double opacityOf(String hash) {
-        // The entrance FadeTransition wraps the keyed bubble (ancestor,
-        // not descendant).
+        // The entrance FadeTransition lives INSIDE QCopyItemRow (it wraps the
+        // highlight container above the keyed bubble). 2026-12 the row is
+        // additionally wrapped by the swipe-gesture stack (Fade+Slide layers),
+        // so the whole-tree ancestor query matches 5 FadeTransitions — scope
+        // to the row, whose entrance animation is its only one.
         final fade = tester.widget<FadeTransition>(
-          find.ancestor(
-            of: find.byKey(Key('bubble_$hash')),
+          find.descendant(
+            of: find.ancestor(
+              of: find.byKey(Key('bubble_$hash')),
+              matching: find.byType(QCopyItemRow),
+            ),
             matching: find.byType(FadeTransition),
           ),
         );

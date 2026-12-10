@@ -76,6 +76,23 @@ Future<void> _until(bool Function() condition) async {
   expect(condition(), isTrue, reason: 'condition never became true');
 }
 
+/// Waits until [read] produces a value satisfying [ok].
+///
+/// The ACK → cursor write crosses into sqflite's background IO — real async
+/// work whose latency moves with machine load, so a fixed _pump() round count
+/// flaked (2026-12-10: getCursor() read null under load with everything else
+/// green). Wait on the persisted value instead.
+Future<void> _untilValue<T>(
+  Future<T> Function() read,
+  bool Function(T value) ok,
+) async {
+  for (var i = 0; i < 750; i++) {
+    if (ok(await read())) return;
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+  }
+  expect(ok(await read()), isTrue, reason: 'value never reached expectation');
+}
+
 // ---------------------------------------------------------------------------
 // Fakes (platform seams + the wire only)
 // ---------------------------------------------------------------------------
@@ -1130,7 +1147,6 @@ void main() {
       await _until(() => container.read(syncSessionProvider).isOnline);
       await _until(
           () => hub.sent.any((m) => m.type == MessageType.pushClip));
-      await _pump();
 
       // 3. The live LocalStore must stay open for subsequent cursor / mirror
       //    writes (previously fresh.close() closed sqflite's singleInstance DB
@@ -1138,6 +1154,7 @@ void main() {
       expect(openCalls, 1,
           reason: 'bootstrap must reuse the already-open local store slot');
       final store = container.read(syncLocalStoreProvider);
+      await _untilValue(() => store.getCursor(), (v) => v == 2);
       expect(await store.getCursor(), 2,
           reason: 'session ACK cursor advance must persist into the live DB');
       await store.setCursor(1796214951997);
@@ -1189,9 +1206,9 @@ void main() {
       await _until(() => container.read(syncSessionProvider).isOnline);
       await _until(
           () => hub.sent.any((m) => m.type == MessageType.pushClip));
-      await _pump();
 
       final store = container.read(syncLocalStoreProvider);
+      await _untilValue(() => store.getCursor(), (v) => v == 2);
       expect(await store.getCursor(), 2);
       await store.setCursor(424242);
       expect(await store.getCursor(), 424242);
