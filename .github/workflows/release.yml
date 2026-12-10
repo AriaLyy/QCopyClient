@@ -132,6 +132,10 @@ jobs:
 
   build-ios:
     name: iOS ipa (arm64, unsigned)
+    # 与 macOS 串行:两个 job 同抢 macos-15 池时,排队 15 分钟无 runner 认领会被
+    # 自动取消(run #10/#11 三次实录,iOS 偶尔拿得到、macOS 稳定饿死);串行后
+    # 单份容量即可依次满足,代价是 iOS 晚起步约一个 macOS 构建的时长。
+    needs: build-macos
     runs-on: macos-15
     timeout-minutes: 60
     defaults:
