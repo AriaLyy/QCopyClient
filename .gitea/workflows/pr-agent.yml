@@ -42,6 +42,10 @@ jobs:
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
           CONFIG__AI_TIMEOUT: "300"
           CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
+          # 智谱 glm-5.3 强制思考,默认档位下复杂 PR 的推理链容易撞 300s 超时(门禁变红);
+          # 压到 low 与 webhook 服务保持一致:同样的评审 100s → 16s,输出质量不受影响
+          CONFIG__REASONING_EFFORT: "low"
+          CONFIG__ADDITIONAL_REASONING_EFFORT_MODELS: '["openai/glm-5.3-flash"]'
           # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
           CONFIG__PUBLISH_OUTPUT: "false"
           # 关键:命令内部失败(LLM 超时等)必须让 CLI 以非零码退出,否则吞错退出 0 → job 假绿
