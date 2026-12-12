@@ -118,14 +118,24 @@ final loadedSessionConfigProvider =
 /// first session after pairing) rather than a SecurityContext — the pinned
 /// cert no longer feeds a WS channel factory.
 final syncTransportFactoryProvider = Provider<TransportFactory>((ref) {
+  // keystore / fingerprint are process-singletons over the platform secret
+  // store: resolve them at BUILD time. Watching them inside the closure —
+  // which the connect loop calls on every dial, i.e. outside any build
+  // phase — attaches dependencies dynamically and stales this provider
+  // (and with it syncSessionProvider) mid-run. That was the 2026-12-12
+  // orphan-session trigger: the original session kept its socket alive
+  // (heartbeats, drains) while a never-started replacement owned the push
+  // path and the status stream — the UI showed offline forever.
+  final keystore = ref.watch(keystoreProvider);
+  final fingerprintStore = ref.watch(fingerprintStoreProvider);
   // The config is read at CALL time, not resolve time: the factory must stay
   // constructible before the bootstrap loads it (progressive degradation).
   return () {
     final config = ref.read(syncSessionConfigProvider);
     return LanGatewayTransport(
       deviceId: config.deviceId,
-      keystore: ref.watch(keystoreProvider),
-      fingerprintStore: ref.watch(fingerprintStoreProvider),
+      keystore: keystore,
+      fingerprintStore: fingerprintStore,
       onLog: (message) => logPipeline('session.lan', message),
     );
   };
@@ -314,9 +324,28 @@ class UnpairedUploader implements FileUploader {
 /// and pairing-time rows written after it are hub-authoritative.
 const String kLocalUnpairedDeviceId = 'local-unpaired';
 
+/// The session instance currently owning the wire (started by the startup
+/// applier). Written ONLY by `di/app_startup.dart`: set right after a
+/// successful `start()`, cleared before the sanctioned re-pair rebuild
+/// (`_swapLiveSession`) so its read constructs a fresh instance.
+///
+/// A stale `syncSessionProvider` rebuild hands THIS instance back instead of
+/// constructing a never-started replacement — the 2026-12-12 orphan session:
+/// the original kept its socket alive (heartbeats, drains) while the
+/// replacement owned the push path and the status stream, so pushes parked
+/// OFFLINE and the UI showed offline forever. `ref.read` consumers (pushes,
+/// status) therefore survive any dependency invalidation.
+final liveSyncSessionProvider = StateProvider<MobileSyncSession?>((ref) => null);
+
 /// The M3 session orchestrator, composed purely from kernel parts and the
 /// seams above (DIP: no concrete transport or platform class in between).
 final syncSessionProvider = Provider<MobileSyncSession>((ref) {
+  // A stale rebuild (any of the watched seams changed mid-run) must return
+  // the LIVE session, never a fresh unstarted one — see
+  // [liveSyncSessionProvider]. read, not watch: the slot must not become a
+  // dependency (its writes are lifecycle events, not rebuild triggers).
+  final live = ref.read(liveSyncSessionProvider);
+  if (live != null) return live;
   final config = ref.watch(syncSessionConfigProvider);
   return MobileSyncSession(
     transportFactory: ref.watch(syncTransportFactoryProvider),

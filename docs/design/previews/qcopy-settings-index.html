@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 设置页重设计 · 方案索引</title>
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+body{margin:0;background:#F5F7FA;color:#0F172A;font-family:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:880px;margin:0 auto;padding:36px 20px 60px}
+h1{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0 0 6px}
+.sub{font-size:12.5px;color:#5B6B7E;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+a.card{display:block;background:#fff;border:1px solid #E4E8EE;border-radius:14px;padding:18px;text-decoration:none;color:inherit;box-shadow:0 1px 2px rgba(16,24,40,.06);transition:.15s}
+a.card:hover{border-color:#2563EB;transform:translateY(-1px)}
+.card h2{margin:0 0 6px;font-size:15px;font-weight:700}
+.card .no{display:inline-block;background:#E7EEFD;color:#1D4ED8;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;margin-bottom:8px}
+.card p{margin:0;font-size:12.5px;color:#475569;line-height:1.6}
+.note{margin-top:26px;font-size:12px;color:#5B6B7E;line-height:1.7;background:#fff;border:1px solid #E4E8EE;border-radius:12px;padding:14px 16px}
+.note b{color:#0F172A}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>QCopy 设置页重设计 · 三版样式稿</h1>
+  <div class="sub">痛点锚定：桌面感缺失 + 控件旧 / 一列白卡单调同质 / 信息冗余 · 视觉语言：Neutral Transit token 体系内拓展 · 每版含浅/深色切换（页面右上角），桌面窗口与手机同屏对比</div>
+  <div class="grid">
+    <a class="card" href="qcopy-settings-A-workbench.html">
+      <span class="no">方案 A</span>
+      <h2>双栏工作台（master-detail）</h2>
+      <p>桌面：壳（左 rail）右侧内容分页内做「分组导航 + 详情」双栏，连接区带 hero 状态卡。<br>移动：合并「连接」hero 卡 + 分组列表。信息架构归并为 5 组。</p>
+    </a>
+    <a class="card" href="qcopy-settings-B-anchors.html">
+      <span class="no">方案 B</span>
+      <h2>锚点分区单列（两端同构）</h2>
+      <p>壳 rail 右侧分页顶部吸顶锚点条（连接/偏好/桌面/关于）+ 四大分区单列滚动；两端同一棵树。<br>偏好=通知+外观+语言；桌面=启动+窗口+限制+快捷键。</p>
+    </a>
+    <a class="card" href="qcopy-settings-C-refined.html">
+      <span class="no">方案 C</span>
+      <h2>精调现状（保守版）</h2>
+      <p>分组结构完全不动（仍是壳 rail 右侧的单列分组列表），只做视觉与密度重做：去整卡绿底（改状态带）、地址只出现一次、删除重影旧地址、统一控件形态、桌面密度 44 行 / 28 控件。</p>
+    </a>
+  </div>
+  <div class="note">
+    <b>共同修订（三版都已体现）</b>：中枢地址不再出现 3 次（旧稿：状态卡标题 + fact 行 + 输入框，另有旧地址 192.168.1.10 重影提示行）；状态卡不再整卡绿底；删除输入框上方与值重复的 hint；主题/语言统一为分段控件；快捷键用真实键帽样式。<br>
+    <b>共同前提（2026-12-12 修订）</b>：桌面设置页 = 壳（左 rail）右侧内容分页，不是独立窗口；rail/聊天/文件/收藏导航完全不动，重设计只发生在分页内部。<br><b>共同约束</b>：单树多端（差异只来自宽度断点）、Neutral Transit 色板/字体不动、WCAG 双模式对比度不回退、移动端 48dp 触控下限、主题切换 200ms 过渡（AC-T36-4）保留。
+  </div>
+</div>
+</body>
+</html>

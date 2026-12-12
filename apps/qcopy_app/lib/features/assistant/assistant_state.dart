@@ -127,6 +127,7 @@ class AssistantState {
     this.activeQuery = '',
     this.filter = AssistantFilter.all,
     this.sending = const [],
+    this.canUndo = false,
   });
 
   /// Cached clips, newest (LWW serverTs) first.
@@ -140,6 +141,11 @@ class AssistantState {
 
   /// In-flight / parked / failed sends, oldest first (A4).
   final List<SendQueueEntry> sending;
+
+  /// Whether a just-deleted item is still undoable (the notifier's undo
+  /// window is open). Drives the in-layout undo strip above the composer
+  /// (2026-12: replaced the Scaffold snackbar that covered the input bar).
+  final bool canUndo;
 
   /// How many items are pinned (context-menu state, no chip badge any more).
   int get pinnedCount => items.where((i) => i.pinned).length;
@@ -192,12 +198,14 @@ class AssistantState {
     String? activeQuery,
     AssistantFilter? filter,
     List<SendQueueEntry>? sending,
+    bool? canUndo,
   }) =>
       AssistantState(
         items: items ?? this.items,
         activeQuery: activeQuery ?? this.activeQuery,
         filter: filter ?? this.filter,
         sending: sending ?? this.sending,
+        canUndo: canUndo ?? this.canUndo,
       );
 
   @override
@@ -207,7 +215,8 @@ class AssistantState {
           _listEquals(items, other.items) &&
           activeQuery == other.activeQuery &&
           filter == other.filter &&
-          _listEquals(sending, other.sending);
+          _listEquals(sending, other.sending) &&
+          canUndo == other.canUndo;
 
   @override
   int get hashCode => Object.hash(
@@ -215,6 +224,7 @@ class AssistantState {
         activeQuery,
         filter,
         Object.hashAll(sending),
+        canUndo,
       );
 }
 

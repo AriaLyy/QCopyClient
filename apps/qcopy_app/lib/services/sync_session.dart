@@ -222,6 +222,12 @@ class MobileSyncSession {
   /// Connect-loop bookkeeping.
   bool _running = false;
 
+  /// Manual-retry kick ([retryNow] completes it to cut the current backoff
+  /// sleep short). Null whenever no backoff sleep is pending; a kick arriving
+  /// while the loop is dialing stays armed and skips the NEXT window — still
+  /// "retry as soon as possible", just one dial later.
+  Completer<void>? _retryKick;
+
   /// Set when the session must NOT reconnect again (revoked / fingerprint
   /// mismatch / key unavailable) until the device re-pairs.
   bool _halted = false;
@@ -340,6 +346,44 @@ class MobileSyncSession {
     _machine.onUserPause();
     _secondsToNextRetry = null;
     _emitStatus();
+  }
+
+  /// Manual reconnect trigger (settings status card / detail drawer).
+  ///
+  /// Returns whether the request was accepted:
+  ///   * needsPairing / halted → false: a revoked or fingerprint-mismatched
+  ///     device must re-pair; retrying cannot help.
+  ///   * online → false: nothing to retry, the live channel stays untouched.
+  ///   * loop parked (never started — e.g. the LNP gate withheld LAN access —
+  ///     or user-paused) → true; [start] runs the full restore-then-dial chain.
+  ///   * loop sleeping in a backoff window → true: the sleep is cut short and
+  ///     the attempt counter resets, so the next failure schedules the base
+  ///     window again (BR-T06 restarts, not resumes).
+  bool retryNow() {
+    if (_halted || _machine.state == ConnectionState.needsPairing) {
+      logPipeline('session.retry', 'refused — needsPairing/halted');
+      return false;
+    }
+    if (_machine.state == ConnectionState.online && _sessionActive) {
+      logPipeline('session.retry', 'refused — already online');
+      return false;
+    }
+    if (!_running) {
+      logPipeline('session.retry', 'loop parked — full start');
+      unawaited(start());
+      return true;
+    }
+    logPipeline('session.retry', 'cutting the backoff wait short');
+    _secondsToNextRetry = null;
+    // resume() resets the attempt counter; offline → reconnecting emits
+    // through the machine listener, and when the state is already
+    // reconnecting the transition is a no-op — re-emit so the countdown
+    // clears in both cases.
+    _machine.resume();
+    _emitStatus();
+    final kick = _retryKick;
+    if (kick != null && !kick.isCompleted) kick.complete();
+    return true;
   }
 
   /// Sends one PUSH_CLIP over the authenticated channel.
@@ -569,7 +613,7 @@ class MobileSyncSession {
     _machine.onReconnectAttemptFailed();
     _secondsToNextRetry = _ceilSeconds(delay);
     _emitStatus();
-    await Future<void>.delayed(delay);
+    await _backoffSleep(delay);
     return _running && !_halted && !_sessionActive;
   }
 
@@ -703,9 +747,16 @@ class MobileSyncSession {
         'post-loss retryIn=${delay.inMilliseconds}ms attempt=${_machine.reconnectAttempt}');
     _secondsToNextRetry = _ceilSeconds(delay);
     _emitStatus();
-    await Future<void>.delayed(delay);
+    await _backoffSleep(delay);
     if (!_running || _halted) return;
     await _connectLoop();
+  }
+
+  /// One backoff window, cut short when [retryNow] fires the kick.
+  Future<void> _backoffSleep(Duration delay) async {
+    final kick = _retryKick = Completer<void>();
+    await Future.any<void>([Future<void>.delayed(delay), kick.future]);
+    if (identical(_retryKick, kick)) _retryKick = null;
   }
 
   /// Revocation convergence shared by the AUTH_FAIL and REST-401 paths.

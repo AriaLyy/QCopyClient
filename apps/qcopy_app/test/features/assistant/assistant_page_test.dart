@@ -38,6 +38,7 @@ import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/features/assistant/widgets/assistant_input_bar.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_app/services/image_preview_store.dart';
@@ -363,6 +364,8 @@ Future<_Harness> _pump(
   QCopyShellMode shellMode = QCopyShellMode.none,
   CursorReplayResult replay = const CursorReplayResult(
       records: [], finalCursor: 0, fullRefetchTriggered: false, success: true),
+  // The delete-undo window (UI design §3: 3s). Shortened by the expiry test.
+  Duration undoWindow = const Duration(seconds: 3),
 }) async {
   final store = FakeLocalStore(items)..failGetRecent = failStore;
   final push = ScriptedPush();
@@ -379,6 +382,7 @@ Future<_Harness> _pump(
     clipboardProvider.overrideWithValue(clipboard),
     pinChannelProvider.overrideWithValue(pinChannel),
     syncLocalStoreProvider.overrideWithValue(store),
+    assistantUndoWindowProvider.overrideWithValue(undoWindow),
     toggleFavoriteProvider.overrideWithValue(
       ToggleFavorite(localStore: store, ledger: ClipLedger()),
     ),
@@ -1101,15 +1105,59 @@ void main() {
       expect(find.text('Deleted'), findsOneWidget);
       expect(harness.store.items, isEmpty);
 
-      // The snackbar entrance animation must complete before its action is
-      // hittable (the widget is zero-height while entering).
-      await tester.pump(const Duration(milliseconds: 300));
+      // The undo affordance is an IN-LAYOUT strip above the composer, not a
+      // Scaffold snackbar (2026-12: the snackbar covered the input bar).
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byKey(const Key('assistant_undo_bar')), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('assistant_undo_bar'))).dy,
+        lessThan(tester.getTopLeft(find.byType(AssistantInputBar)).dy),
+        reason: 'the undo strip sits ABOVE the composer, never covering it',
+      );
+
+      // The strip's entrance (AnimatedSize) must settle before its action is
+      // hittable.
+      await tester.pump(const Duration(milliseconds: 200));
 
       await tester.tap(find.text('Undo'));
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
+      expect(find.byKey(const Key('assistant_undo_bar')), findsNothing,
+          reason: 'undoing hides the strip');
       expect(harness.store.items, hasLength(1));
+    });
+
+    testWidgets('undo strip auto-hides when the undo window expires',
+        (tester) async {
+      await _pump(
+        tester,
+        items: const [textItem],
+        undoWindow: const Duration(seconds: 2),
+      );
+
+      await tester.timedDrag(
+        find.byKey(const Key('bubble_meta_t1')),
+        const Offset(500, 0),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+
+      expect(find.byKey(const Key('assistant_undo_bar')), findsOneWidget,
+          reason: 'still inside the 2s window (the swipe consumed <1s)');
+
+      // deleteItem fires after the dismiss+resize animations (~500ms into
+      // the swipe pumps); the 2s window runs from THERE, so a 2.5s pump is
+      // past it from every anchor.
+      await tester.pump(const Duration(milliseconds: 2500));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assistant_undo_bar')), findsNothing,
+          reason: 'the authoritative notifier window hides the strip');
+      expect(find.text('Deleted'), findsNothing);
     });
 
     testWidgets(

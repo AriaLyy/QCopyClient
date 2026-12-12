@@ -1296,4 +1296,140 @@ void main() {
       await session.stop();
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Manual retry (retryNow): the settings card / detail drawer trigger.
+  //
+  // AC: parked offline (loop never started or user-paused) restarts the loop;
+  // a running loop sleeping in a backoff window redials immediately with the
+  // attempt counter reset; needsPairing / online are refused without dialing.
+  // -------------------------------------------------------------------------
+
+  group('manual retry (retryNow)', () {
+    test('should dial and go online from the parked (never-started) offline '
+        'state', () async {
+      final (hub, session) = _session();
+      // No start() — the LNP gate parked the loop at startup; the machine
+      // sits in its initial offline state.
+      expect(session.retryNow(), isTrue, reason: 'parked offline is retryable');
+      await _until(() => session.isOnline);
+      expect(hub.created, isNotEmpty, reason: 'retryNow dials immediately');
+      expect(hub.created.single.connectCalls, 1);
+
+      await session.stop();
+    });
+
+    test('should restart the loop after a user pause (stop → retryNow)',
+        () async {
+      final (hub, session) = _session(backoff: _instantBackoff());
+      await session.start();
+      await _until(() => session.isOnline);
+      await session.stop();
+      await _pump();
+      expect(hub.created.single.status, TransportStatus.closed);
+      expect(session.retryNow(), isTrue, reason: 'paused offline is retryable');
+      await _until(() => session.isOnline);
+      expect(hub.created.length, 2, reason: 'a fresh transport is dialed');
+
+      await session.stop();
+    });
+
+    test('should cut the backoff wait short and reset the attempt counter',
+        () {
+      fakeAsync((async) {
+        final statuses = <ConnectionStatus>[];
+        final (hub, session) = _session(
+          behavior: FakeHubBehavior()
+            ..standard()
+            ..connectThrows = true,
+        );
+        session.status.listen(statuses.add);
+
+        session.start();
+        var clockMs = 0;
+        void elapseTo(int ms) {
+          async.elapse(Duration(milliseconds: ms - clockMs));
+          clockMs = ms;
+          async.flushMicrotasks();
+        }
+
+        // Dial #1 fails → sleep in window 1 = nextDelay(0) ∈ [798, 1202]ms.
+        elapseTo(5);
+        expect(hub.created.length, 1);
+        elapseTo(200);
+        expect(hub.created.length, 1, reason: 'still inside the first window');
+
+        // Manual retry 200ms into a ≥798ms window: the loop must wake now.
+        final beforeRetry = statuses.length;
+        expect(session.retryNow(), isTrue);
+        elapseTo(202);
+        expect(hub.created.length, 2,
+            reason: 'manual retry cuts the backoff wait short');
+        // retryNow emitted a countdown-less reconnecting snapshot. Assert on
+        // the slice, not .last: the kicked dial has already failed and
+        // re-scheduled a new countdown by the time the flush settles.
+        expect(
+            statuses.skip(beforeRetry).any((s) =>
+                s.state == ConnectionState.reconnecting &&
+                s.secondsToNextRetry == null),
+            isTrue,
+            reason: 'the retry dials now — the old countdown clears');
+
+        // Dial #2 fails too. resume() reset the attempt counter, so the next
+        // window is a fresh base draw ∈ [800, 1200]ms (deadline ≤ t=1402) —
+        // not the doubled second tier (deadline ≥ t=202+1596=1798).
+        elapseTo(999);
+        expect(hub.created.length, 2,
+            reason: 'the reset window has not elapsed yet (base, not tier 2)');
+        elapseTo(1404);
+        expect(hub.created.length, 3,
+            reason: 'backoff restarts from base after a manual retry');
+      });
+    });
+
+    test('should refuse and never dial once parked in needsPairing', () async {
+      final (hub, session) = _session(
+        behavior: FakeHubBehavior()
+          ..standard()
+          ..authFail = const AuthFailPayload(code: 'REVOKED', reason: 'nope'),
+        backoff: _instantBackoff(),
+      );
+      final statuses = <ConnectionStatus>[];
+      final statusSub = session.status.listen(statuses.add);
+      await session.start();
+      // .any, not .last: the broadcast listener lags one microtask behind and
+      // an empty list must read as "not yet", never throw.
+      await _until(
+          () => statuses.any((s) => s.state == ConnectionState.needsPairing));
+      final dialed = hub.created.length;
+
+      expect(session.retryNow(), isFalse,
+          reason: 'a revoked device must re-pair, not retry');
+      await _pump();
+      expect(hub.created.length, dialed,
+          reason: 'refused retry never dials');
+      expect(statuses.last.state, ConnectionState.needsPairing);
+
+      await statusSub.cancel();
+      await session.stop();
+    });
+
+    test('should be a no-op while online (no redial, channel stays up)',
+        () async {
+      final (hub, session) = _session(backoff: _instantBackoff());
+      await session.start();
+      await _until(() => session.isOnline);
+      final wire = hub.created.single;
+
+      expect(session.retryNow(), isFalse,
+          reason: 'already online — nothing to retry');
+      await _pump();
+      expect(session.isOnline, isTrue);
+      expect(hub.created.length, 1, reason: 'no extra transport was created');
+      expect(wire.status, TransportStatus.connected,
+          reason: 'the live channel is untouched');
+
+      await session.stop();
+    });
+  });
 }

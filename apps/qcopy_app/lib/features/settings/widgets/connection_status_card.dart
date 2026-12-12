@@ -39,6 +39,16 @@ class ConnectionStatusCard extends ConsumerWidget {
     final tone = _toneFor(status, unavailable);
     final accent = qcopyToneColor(tone, theme.brightness);
 
+    // Manual retry (2026-12): offered whenever dialing can still help —
+    // offline (loop parked) and reconnecting (cut the backoff wait short).
+    // needsPairing must re-pair instead, and there is nothing to dial
+    // before a hub address exists.
+    final canRetry = !unavailable &&
+        status != null &&
+        detail.hubAddress != null &&
+        (status.state == ConnectionState.offline ||
+            status.state == ConnectionState.reconnecting);
+
     final facts = <Widget>[
       if (detail.hubAddress != null)
         _FactRow(label: l10n.settingsHostLabel, value: detail.hubAddress!),
@@ -93,6 +103,20 @@ class ConnectionStatusCard extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: QCopySpacing.space1),
                 child: fact,
               ),
+          ],
+          if (canRetry) ...[
+            const SizedBox(height: QCopySpacing.space2),
+            // Right-aligned, content-sized: the card stays a diagnostic view;
+            // the button is the one action, not a full-width CTA.
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const Key('status_retry_button'),
+                onPressed: ref.watch(connectionRetryProvider),
+                icon: const Icon(Icons.refresh, size: QCopyIconSize.sm),
+                label: Text(l10n.settingsStatusRetry),
+              ),
+            ),
           ],
         ],
       ),

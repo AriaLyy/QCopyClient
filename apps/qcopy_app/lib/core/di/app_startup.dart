@@ -420,9 +420,14 @@ class StartupApplier {
 
     // 2. Session connect loop (AUTH + reconnect + queue drain) — parked
     //    while the host withholds local-network access (Android LNP).
+    //    Resolve the instance over the just-written slots first, then pin it
+    //    as the wire owner on start success — stale syncSessionProvider
+    //    rebuilds must return it (see liveSyncSessionProvider).
+    final session = _read(syncSessionProvider);
     if (await _lanAccessReady()) {
       try {
-        await _read(syncSessionProvider).start();
+        await session.start();
+        _read(liveSyncSessionProvider.notifier).state = session;
         logPipeline('startup.session', 'connect loop started');
       } on Object catch (e, st) {
         logPipelineError('startup.session', e, st);
@@ -638,13 +643,21 @@ class StartupApplier {
     logPipeline('startup.rearm',
         'slots refreshed device=$deviceId hub=${address.host}:${address.port}');
 
+    // 3b. Drop the live-session slot BEFORE the rebuild read below: the
+    //     re-pair swap is the one sanctioned rebuild-and-replace — with the
+    //     slot still set, that read would hand back the just-stopped old
+    //     instance and the fresh trust material would never take effect.
+    _read(liveSyncSessionProvider.notifier).state = null;
+
     // 4. Start the rebuilt session — a fresh instance has a fresh machine, so
     //    the needsPairing park of the OLD instance cannot refuse this start.
     //    Same local-network gate as apply() step 2: a re-paired device on an
     //    enforcing Android must not spin a LAN-dead connect loop either.
     if (await _lanAccessReady()) {
       try {
-        await _read(syncSessionProvider).start();
+        final session = _read(syncSessionProvider);
+        await session.start();
+        _read(liveSyncSessionProvider.notifier).state = session;
         logPipeline('startup.session', 're-paired connect loop started');
       } on Object catch (e, st) {
         logPipelineError('startup.session', e, st);

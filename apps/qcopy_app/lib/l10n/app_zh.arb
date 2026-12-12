@@ -1203,6 +1203,7 @@
   "settingsStatusSection": "连接状态",
   "settingsStatusUnknown": "暂无法获取连接状态",
   "settingsStatusNeedsPairing": "本机需要重新配对",
+  "settingsStatusRetry": "重试连接",
   "settingsDeviceIdLabel": "设备 ID",
   "settingsQueuedLabel": "离线待同步",
   "settingsInstantApply": "改动即时生效，没有保存按钮。",

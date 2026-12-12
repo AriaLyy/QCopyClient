@@ -1920,6 +1920,10 @@
   "@settingsStatusNeedsPairing": {
     "description": "Status label when the session reports needsPairing."
   },
+  "settingsStatusRetry": "Retry now",
+  "@settingsStatusRetry": {
+    "description": "Manual reconnect action on the connection status card (offline / reconnecting)."
+  },
   "settingsDeviceIdLabel": "Device ID",
   "@settingsDeviceIdLabel": {
     "description": "Row label for the authenticated device id."

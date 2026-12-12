@@ -494,6 +494,11 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     _undoStash = item;
     _undoTimer = Timer(ref.read(assistantUndoWindowProvider), () {
       _undoStash = null;
+      // The strip reacts to the state flag, not to the timer itself.
+      final settled = state.valueOrNull;
+      if (settled != null) {
+        state = AsyncData(settled.copyWith(canUndo: false));
+      }
       // Window closed — the local delete is final; flush the outbox (the
       // queued delete rides the same serial channel as favorites, E9).
       unawaited(_flushOutbox());
@@ -502,6 +507,7 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
       items: current.items
           .where((i) => i.dedupHash != item.dedupHash)
           .toList(growable: false),
+      canUndo: true,
     ));
   }
 
@@ -511,6 +517,13 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     if (stashed == null) return;
     _undoTimer?.cancel();
     _undoStash = null;
+    // Retract the affordance immediately (the restore below may no-op when
+    // the store lacks the outbox capability — the delete already happened
+    // either way, so the strip must not linger).
+    final opened = state.valueOrNull;
+    if (opened != null) {
+      state = AsyncData(opened.copyWith(canUndo: false));
+    }
     final restored =
         await ref.read(removeItemProvider).undo(stashed);
     if (restored) return;
