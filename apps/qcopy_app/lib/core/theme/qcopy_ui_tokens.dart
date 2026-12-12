@@ -734,6 +734,19 @@ abstract final class QCopySettingsDimens {
   /// Maximum width of the settings column on desktop windows.
   static const double maxContentWidth =
       QCopyDesktopDimens.settingsMaxContentWidth;
+
+  // -- Settings redesign 2026-12 (PRD AS-5 / UI doc §1) --
+  /// Desktop-band settings row height (mobile keeps the 48dp floor).
+  static const double settingsRowHeightDesktop = 44;
+
+  /// Desktop-band settings control height (segmented / switch / buttons).
+  static const double settingsControlHeightDesktop = 28;
+
+  /// Anchor chip height on the settings anchor bar.
+  static const double anchorChipHeight = 30;
+
+  /// Vertical gap between settings sections.
+  static const double sectionHeaderGap = 24;
 }
 
 // ---------------------------------------------------------------------------
