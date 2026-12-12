@@ -75,7 +75,10 @@ void main() {
 
     expect(find.byType(AppBar), findsNothing,
         reason: '需求 8: no in-page back / title bar on the desktop shell');
-    expect(find.text('Settings'), findsNothing);
+    // 2026-12 方案 B: the pane gains an in-page TITLE ROW (no back
+    // affordance — the rail still owns navigation), so the title text is
+    // expected now.
+    expect(find.text('Settings'), findsOneWidget);
     // The page body is untouched — the status card still leads it.
     expect(find.byType(ConnectionStatusCard), findsOneWidget);
   });

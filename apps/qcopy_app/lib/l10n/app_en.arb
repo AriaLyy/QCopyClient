@@ -1933,6 +1933,13 @@
     "description": "Row label for the offline queue depth."
   },
   "settingsInstantApply": "Changes apply as you edit; there is no save button.",
+  "settingsSectionConnection": "Connection",
+  "settingsConnectionSubtitle": "Status · Hub · Trust",
+  "settingsSectionPreferences": "Preferences",
+  "settingsPreferencesSubtitle": "Notifications · Appearance · Language",
+  "settingsSectionDesktop": "Desktop",
+  "settingsDesktopSubtitle": "Desktop only",
+  "settingsSectionAbout": "About",
   "@settingsInstantApply": {
     "description": "Footer under the hub address group."
   },

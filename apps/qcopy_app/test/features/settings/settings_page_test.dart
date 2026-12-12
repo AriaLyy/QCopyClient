@@ -12,6 +12,7 @@ library;
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -197,7 +198,11 @@ Future<void> _show(
   await tester.scrollUntilVisible(
     finder,
     delta,
-    scrollable: find.byType(Scrollable).first,
+    // The anchor chip row owns the first Scrollable in traversal order;
+    // the list scroller is the first VERTICAL one.
+    scrollable: find
+        .byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+        .first,
   );
   await tester.pumpAndSettle();
 }
@@ -528,12 +533,17 @@ void main() {
       'palette', (tester) async {
     await _pumpSettings(tester);
 
-    final animated = tester.widget<AnimatedTheme>(
-      find.descendant(
-        of: find.byType(SettingsPage),
-        matching: find.byType(AnimatedTheme),
-      ),
+    // The fork's Material/Scaffold internals also build 200ms AnimatedTheme
+    // layers — scope the finder to the page's own transition by its motion
+    // token curve (QCopyMotion.easeInOut, AC-T36-4).
+    final pageTheme = find.byWidgetPredicate(
+      (w) =>
+          w is AnimatedTheme &&
+          w.duration == kThemeTransitionDuration &&
+          w.curve == QCopyMotion.easeInOut,
     );
+    expect(pageTheme, findsOneWidget);
+    final animated = tester.widget<AnimatedTheme>(pageTheme);
     expect(animated.duration, kThemeTransitionDuration);
     expect(kThemeTransitionDuration, const Duration(milliseconds: 200));
 
@@ -554,12 +564,13 @@ void main() {
       (tester) async {
     await _pumpSettings(tester, disableAnimations: true);
 
-    final animated = tester.widget<AnimatedTheme>(
-      find.descendant(
-        of: find.byType(SettingsPage),
-        matching: find.byType(AnimatedTheme),
-      ),
+    // Same fork-internal AnimatedTheme layers: scope by the snapped zero
+    // duration the page applies under reduce-motion.
+    final pageTheme = find.byWidgetPredicate(
+      (w) => w is AnimatedTheme && w.duration == Duration.zero,
     );
+    expect(pageTheme, findsOneWidget);
+    final animated = tester.widget<AnimatedTheme>(pageTheme);
     expect(animated.duration, Duration.zero);
   });
 
@@ -683,31 +694,41 @@ void main() {
   });
 
   testWidgets('every group renders exactly one card', (tester) async {
-    await _pumpSettings(tester);
-    final l10n = _l10n(tester);
+    // 2026-12 方案 B: capability forks key off defaultTargetPlatform — the
+    // test binding defaults to android, so this walks the MOBILE world (the
+    // desktop groups — startup/tray/shortcuts — are covered by T-4's tests).
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _pumpSettings(tester);
+      final l10n = _l10n(tester);
 
-    // The list is lazy, so each group is checked while it is on screen. A
-    // section that wrapped itself in a card again would repeat its own title.
-    for (final title in [
-      l10n.settingsHubSection,
-      l10n.settingsFingerprintSection,
-      l10n.settingsNotificationsSection,
-      l10n.settingsAppearanceSection,
-      l10n.settingsLanguageSection,
-      l10n.settingsStartupSection,
-      l10n.settingsAboutSection,
-    ]) {
-      await _show(tester, find.text(title));
-      expect(find.text(title), findsOneWidget,
-          reason: 'doubled header: $title');
+      // The merged section keeps one card per legacy group; a legacy group
+      // wrapping ITSELF in a card again would repeat its own title. (The
+      // anchor chips + section headers legitimately reuse the section
+      // names — 关于 is asserted separately below.)
+      for (final title in [
+        l10n.settingsHubSection,
+        l10n.settingsFingerprintSection,
+        l10n.settingsNotificationsSection,
+        l10n.settingsAppearanceSection,
+        l10n.settingsLanguageSection,
+      ]) {
+        await _show(tester, find.text(title));
+        expect(find.text(title), findsOneWidget,
+            reason: 'doubled header: $title');
+      }
+      // The list is eager now (SingleChildScrollView), so every legacy group
+      // header is always in the tree — bring the last one to the top before
+      // finishing, mirroring the pre-redesign walk.
+      await _show(tester, find.text(l10n.settingsLanguageSection),
+          delta: -200);
+      // 关于 matches three times by design: anchor chip + section header +
+      // the AboutSection group header (see the structure test for the
+      // section-level contract).
+      expect(find.text(l10n.settingsAboutSection), findsWidgets);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
     }
-    // The list is lazy and the loop above ended at the last group, so bring
-    // the autostart row back on screen before counting it — by scrolling UP.
-    // That far down the row is no longer built (2026-12: one more row in the
-    // shortcut group pushed it out of the lazy cache), and a downward scroll
-    // can never reach what sits above.
-    await _show(tester, find.text(l10n.settingsAutostart), delta: -200);
-    expect(find.text(l10n.settingsAutostart), findsOneWidget);
   });
 
   testWidgets('groups lay out without overflow from 360 to 1440 dp',
@@ -771,7 +792,7 @@ void main() {
       await _pumpSettings(tester, hubVersion: '9.9.9');
       final l10n = _l10n(tester);
 
-      await _show(tester, find.text(l10n.settingsAboutSection));
+      await _show(tester, find.text(l10n.settingsAboutSection).last);
       await _settle(tester);
 
       expect(find.text(l10n.settingsAboutHubTitle), findsOneWidget,
@@ -791,7 +812,7 @@ void main() {
       await _pumpSettings(tester);
       final l10n = _l10n(tester);
 
-      await _show(tester, find.text(l10n.settingsAboutSection));
+      await _show(tester, find.text(l10n.settingsAboutSection).last);
       await _settle(tester);
 
       expect(find.text(l10n.settingsAboutVersion('—')), findsOneWidget);
