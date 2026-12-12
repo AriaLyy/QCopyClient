@@ -1,0 +1,169 @@
+name: PR-Agent Review
+
+# PR 事件触发 AI 评审流水线:
+# - 评审正常完成 = 在 PR 提交上打 status ✓;失败/超时 = ✗(分支保护据此做合并硬门禁)
+# - 评审内容(评论/行内批注)由 PR-Agent webhook 服务发布到 PR;本流水线只做门禁 + 邮件通知
+# - 凭据(Gitea token / LLM key / SMTP)全部由 runner 全局 env 注入,仓库内不需要配置任何 secret
+# - 注意:run: | 代码块内的每一行(含 Python 代码)都必须保持缩进。一旦某行顶格,YAML 就会解析失败,
+#   Gitea 会静默忽略整个工作流(仅在 gitea 日志里有一条 "ignore invalid workflow" 警告)。
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+concurrency:
+  group: pr-agent-${{ gitea.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: AI Code Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: pragent/pr-agent:0.51.0
+    steps:
+      # 记录任务开始时间:邮件步骤据此只采用"本次评审"产生的评审评论,避免发出去旧内容
+      - name: Mark job start
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > /tmp/pr_agent_job_start
+
+      - name: Run PR-Agent review
+        env:
+          # PR URL 经 env 传递,避免模板表达式直拼 run: 造成 CI 模板注入
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          CONFIG__GIT_PROVIDER: gitea
+          GITEA__URL: https://gitea.dddo.top:666
+          GITEA__WEB_URL: https://gitea.dddo.top:666
+          CONFIG__MODEL: openai/glm-5.3-flash
+          OPENAI__API_BASE: https://open.bigmodel.cn/api/paas/v4
+          CONFIG__RESPONSE_LANGUAGE: zh-CN
+          CONFIG__MAX_MODEL_TOKENS: "12000"
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
+          CONFIG__AI_TIMEOUT: "300"
+          CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
+          # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
+          CONFIG__PUBLISH_OUTPUT: "false"
+          # 关键:命令内部失败(LLM 超时等)必须让 CLI 以非零码退出,否则吞错退出 0 → job 假绿
+          CONFIG__PROPAGATE_COMMAND_ERRORS: "true"
+          # runner 宿主机带全局代理(7890),LLM 大请求走代理会被挂死到超时;智谱/Gitea 均可直连
+          http_proxy: ""
+          https_proxy: ""
+          HTTP_PROXY: ""
+          HTTPS_PROXY: ""
+          all_proxy: ""
+          ALL_PROXY: ""
+          no_proxy: "*"
+          NO_PROXY: "*"
+        run: |
+          unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+          # CLI 命令不带斜杠(review 而非 /review)
+          pr-agent --pr_url "$PR_URL" review
+
+      # 评审完成 → 邮件通知。continue-on-error:邮件失败不影响门禁结果
+      - name: 审核完成 → 邮件通知
+        continue-on-error: true
+        if: success()
+        env:
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          GITEA_URL: https://gitea.dddo.top:666
+        run: |
+          # 代码放在单引号参数里交给 textwrap.dedent 处理缩进(heredoc 的结束符必须顶格,在 YAML 里做不到);
+          # 因此下面的 Python 代码内不要使用单引号
+          python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
+          import html, json, os, re, smtplib, sys, time
+          from datetime import datetime, timedelta, timezone
+          from email.header import Header
+          from email.mime.text import MIMEText
+          from email.utils import formataddr, formatdate, make_msgid
+          from urllib.parse import urlparse
+          from urllib.request import Request, build_opener, ProxyHandler
+
+          pr_url = os.environ["PR_URL"]
+          gitea = os.environ.get("GITEA_URL", "").rstrip("/")
+          token = os.environ.get("GITEA__PERSONAL_ACCESS_TOKEN", "")
+          host, port = os.environ.get("SMTP_HOST", ""), int(os.environ.get("SMTP_PORT", "465"))
+          user, pwd = os.environ.get("SMTP_USER", ""), os.environ.get("SMTP_PASS", "")
+          sender, to = os.environ.get("MAIL_FROM") or user, os.environ.get("MAIL_TO", "")
+          if not (host and to and user and pwd):
+              print("SMTP/收件人未配置(应来自 runner 全局 env),跳过邮件通知")
+              sys.exit(0)
+          if not token:
+              print("缺少 GITEA__PERSONAL_ACCESS_TOKEN(应来自 runner 全局 env),跳过邮件通知")
+              sys.exit(0)
+
+          parts = urlparse(pr_url).path.strip("/").split("/")
+          owner_repo, number = "/".join(parts[:2]), parts[-1]
+          opener = build_opener(ProxyHandler({}))  # 不走 http(s)_proxy,直连 Gitea
+
+          def get(path):
+              req = Request(gitea + "/api/v1/repos/" + owner_repo + path, headers={"Authorization": "token " + token})
+              with opener.open(req, timeout=30) as resp:
+                  return json.load(resp)
+
+          # 只认可"本次任务开始后"更新过的评审评论,避免邮件带上一次评审的旧内容
+          try:
+              with open("/tmp/pr_agent_job_start") as fh:
+                  since = datetime.strptime(fh.read().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+          except Exception:
+              since = datetime.now(timezone.utc)
+          since -= timedelta(seconds=60)
+
+          def stamp(text):
+              try:
+                  return datetime.fromisoformat(text.replace("Z", "+00:00"))
+              except Exception:
+                  return None
+
+          def latest_review():
+              found, page = [], 1
+              while page <= 20:
+                  chunk = get("/issues/" + number + "/comments?limit=50&page=%d" % page)
+                  if not chunk:
+                      break
+                  found += [c for c in chunk if "pr-agent:review:full" in (c.get("body") or "")]
+                  page += 1
+              found = [c for c in found if (stamp(c.get("updated_at", "")) or since) >= since]
+              return found[-1] if found else None
+
+          title, comment = "", None
+          try:
+              title = (get("/pulls/" + number).get("title") or "").strip()
+              for _ in range(18):  # 等待 webhook 侧把评审评论写完,最多 3 分钟
+                  comment = latest_review()
+                  if comment:
+                      break
+                  time.sleep(10)
+          except Exception as err:
+              print("读取评审评论失败:", repr(err))
+
+          def to_text(md):
+              s = re.sub(r"<!--.*?-->", "", md, flags=re.S)
+              s = s.split("Review coverage")[0]  # 未分析文件清单很长,邮件里省略
+              s = re.sub(r"</t[dh]>\s*<t[dh][^>]*>", " | ", s)
+              s = re.sub(r"</tr>\s*<tr[^>]*>|<br\s*/?>|</?(p|li|h\d|table|tr|ul|ol|div)[^>]*>", "\n", s)
+              s = html.unescape(re.sub(r"<[^>]+>", "", s)).replace("\xa0", " ")
+              s = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", s)).strip()
+              return "\n".join(line if len(line) <= 900 else line[:900] + " …(已截断)" for line in s.split("\n"))
+
+          summary = to_text(comment["body"])[:3500] if comment else "(暂未取到本次评审内容,请直接打开 PR 查看)"
+          text = ("AI 评审已完成,门禁状态:✓ 通过\n\n"
+                  "仓库: %s    PR #%s\n标题: %s\n链接: %s\n\n—— 评审摘要 ——\n%s\n\n"
+                  "(完整评审与行内批注见上方链接;合并前请处理评审意见并完成人工批准)\n"
+                  % (owner_repo, number, title, pr_url, summary))
+          msg = MIMEText(text, "plain", "utf-8")
+          msg["Subject"] = Header("[AI评审] #%s %s" % (number, title[:50]), "utf-8")
+          msg["From"] = formataddr(("PR-Agent", sender))
+          msg["To"] = to
+          msg["Date"] = formatdate(localtime=False)
+          msg["Message-ID"] = make_msgid(domain="pr-agent.local")
+          if port == 465:
+              server = smtplib.SMTP_SSL(host, port, timeout=30)
+          else:
+              server = smtplib.SMTP(host, port, timeout=30)
+              server.starttls()
+          with server:
+              server.login(user, pwd)
+              server.sendmail(sender, [to], msg.as_string())
+          print("邮件已发送:", to)
+          '
