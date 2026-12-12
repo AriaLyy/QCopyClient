@@ -54,10 +54,9 @@ class _AutostartSectionState extends ConsumerState<AutostartSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return SettingsGroup(
-      icon: Icons.rocket_launch_outlined,
-      title: l10n.settingsStartupSection,
-      footer: l10n.settingsAutostartHint,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsTile(
           title: l10n.settingsAutostart,

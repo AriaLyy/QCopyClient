@@ -9,7 +9,35 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+
+/// Whether the settings surface renders in the COMPACT band (window <480 —
+/// the phone band). Band signal = the shell narrow breakpoint, mirroring the
+/// shell mode resolution (arch §3.2); the desktop band derives its row/control
+/// density tokens from it.
+bool qcopySettingsCompactBand(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < kQCopyShellNarrowBreakpoint;
+
+/// The band-aware height box for in-row controls (segmented buttons): the
+/// desktop band compresses the control into [QCopySettingsDimens]
+/// `.settingsControlHeightDesktop` (28), the compact band passes the control
+/// through at its natural 48dp-friendly height.
+class SettingsControlBox extends StatelessWidget {
+  /// Constructs the box.
+  const SettingsControlBox({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (qcopySettingsCompactBand(context)) return child;
+    return SizedBox(
+      height: QCopySettingsDimens.settingsControlHeightDesktop,
+      child: child,
+    );
+  }
+}
 
 /// A settings group: header, one card of rows, optional footnote.
 class SettingsGroup extends StatelessWidget {
@@ -215,8 +243,14 @@ class SettingsTile extends StatelessWidget {
         vertical: QCopySpacing.space3,
       ),
       child: ConstrainedBox(
-        constraints:
-            const BoxConstraints(minHeight: QCopySettingsDimens.rowMinHeight),
+        // Density contract (PRD AS-5 / AC-T4-1): the desktop band (window
+        // ≥480) sits on the 44 token; the compact band keeps the 56 floor so
+        // the 48dp touch target survives.
+        constraints: BoxConstraints(
+          minHeight: qcopySettingsCompactBand(context)
+              ? QCopySettingsDimens.rowMinHeight
+              : QCopySettingsDimens.settingsRowHeightDesktop,
+        ),
         child: child == null
             ? header
             : Column(

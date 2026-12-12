@@ -27,7 +27,6 @@ import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/services/sync_session.dart';
-import 'package:qcopy_sync/qcopy_sync.dart';
 
 class _InMemoryBackend implements SecureStorageBackend {
   final Map<String, String> data = {};
@@ -324,7 +323,6 @@ void main() {
         width: 1200,
         events: events,
       );
-      final l10n = _l10n(tester);
 
       events.add(const SessionFingerprintMismatch());
       await tester.pump();

@@ -53,9 +53,9 @@ class HotkeySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    return SettingsGroup(
-      icon: Icons.keyboard_outlined,
-      title: l10n.settingsShortcutSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _shortcutTile(
           context: context,

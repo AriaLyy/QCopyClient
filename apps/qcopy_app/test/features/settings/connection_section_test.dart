@@ -14,7 +14,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/features/settings/widgets/connection_section.dart';
@@ -22,7 +21,6 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/mobile/secure_trust_store.dart';
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
-import 'package:qcopy_app/services/sync_session.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 class _ScriptedTester implements ConnectionTester {

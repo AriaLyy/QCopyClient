@@ -35,17 +35,12 @@ import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/features/settings/widgets/about_section.dart';
-import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
-import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
+import 'package:qcopy_app/features/settings/widgets/desktop_section.dart';
+import 'package:qcopy_app/features/settings/widgets/preferences_section.dart';
 import 'package:qcopy_app/features/settings/widgets/connection_section.dart';
 import 'package:qcopy_app/features/settings/widgets/fingerprint_warning_bar.dart';
-import 'package:qcopy_app/features/settings/widgets/hotkey_section.dart';
-import 'package:qcopy_app/features/settings/widgets/language_section.dart';
-import 'package:qcopy_app/features/settings/widgets/minimize_to_tray_section.dart';
-import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_anchor_bar.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
-import 'package:qcopy_app/features/settings/widgets/sync_limit_section.dart';
 import 'package:qcopy_app/features/settings/widgets/widget_section.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart'
@@ -236,32 +231,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _SectionSpec(
         label: l10n.settingsSectionPreferences,
         icon: Icons.tune_outlined,
-        content: SettingsSection(
-          icon: Icons.tune_outlined,
-          title: l10n.settingsSectionPreferences,
-          subtitle: l10n.settingsPreferencesSubtitle,
-          children: [
-            if (isMobileHost) const NotificationSection(),
-            const AppearanceSection(),
-            const LanguageSection(),
-          ],
-        ),
+        content: PreferencesSection(showNotifications: isMobileHost),
       ),
       if (isDesktopHost)
         _SectionSpec(
           label: l10n.settingsSectionDesktop,
           icon: Icons.desktop_windows_outlined,
-          content: SettingsSection(
-            icon: Icons.desktop_windows_outlined,
-            title: l10n.settingsSectionDesktop,
-            subtitle: l10n.settingsDesktopSubtitle,
-            children: const [
-              AutostartSection(),
-              MinimizeToTraySection(),
-              SyncLimitSection(),
-              HotkeySection(),
-            ],
-          ),
+          content: const DesktopSection(),
         ),
       _SectionSpec(
         label: l10n.settingsSectionAbout,

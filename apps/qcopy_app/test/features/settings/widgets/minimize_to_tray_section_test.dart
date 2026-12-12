@@ -82,10 +82,9 @@ void main() {
 
     expect(find.textContaining('✕ hides to the tray'), findsOneWidget);
     expect(find.textContaining('✕ quits the app'), findsNothing);
-    // Tile idiom: the group header reads 「窗口」, the toggle label sits once
-    // on the tile itself — never repeated inside the row.
+    // Tile idiom (2026-12 fragment: the 「窗口」 group header is retired —
+    // the toggle label sits once on the tile itself).
     expect(find.text('Minimize to tray on close'), findsOneWidget);
-    expect(find.text('Window'), findsOneWidget);
   });
 
   testWidgets('the Chinese hint stays on one line at the card width',
