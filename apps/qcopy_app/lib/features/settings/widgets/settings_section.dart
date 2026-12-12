@@ -73,10 +73,17 @@ class SettingsSection extends StatelessWidget {
               ),
               const SizedBox(width: QCopySpacing.space2 + 2),
               Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              // Flexible, not bare: the subtitle yields under width pressure
+              // (test-font glyphs are square-wide; a real device never gets
+              // this narrow) instead of pushing the header row over.
               if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.labelSmall?.copyWith(color: tertiary),
+                Flexible(
+                  child: Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(color: tertiary),
+                  ),
                 ),
             ],
           ),
