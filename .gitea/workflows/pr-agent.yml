@@ -39,7 +39,8 @@ jobs:
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
           CONFIG__AI_TIMEOUT: "300"
           CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
-          CONFIG__PUBLISH_OUTPUT: "true"
+          # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
+          CONFIG__PUBLISH_OUTPUT: "false"
           # 命令内部失败(LLM 超时等)必须非零退出,否则假绿
           CONFIG__PROPAGATE_COMMAND_ERRORS: "true"
           # runner 宿主机带全局代理(7890),LLM 请求走代理会挂死;智谱/Gitea 可直连
