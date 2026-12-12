@@ -1,0 +1,57 @@
+name: PR-Agent Review
+
+# PR 事件触发 AI 审查流水线:
+# - 结果以 commit status(✓/✗)直接展示在 PR 的提交上
+# - 审查内容同时以评论形式发布到 PR
+# - 失败(超时/异常)= ✗;成功 = ✓
+# pull_request_target:工作流从目标分支读取,任何 feature 分支的 PR 都会触发;
+# 本 job 只调用 PR-Agent CLI(不 checkout PR 代码),secrets 无执行面。
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+concurrency:
+  group: pr-agent-${{ gitea.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: AI Code Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: pragent/pr-agent:0.51.0
+    steps:
+      - name: Run PR-Agent review
+        env:
+          # PR URL 经 env 传递 —— 避免模板表达式直拼 run: shell 的 CI 模板注入
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          CONFIG__GIT_PROVIDER: gitea
+          GITEA__URL: https://gitea.dddo.top:666
+          GITEA__WEB_URL: https://gitea.dddo.top:666
+          GITEA__PERSONAL_ACCESS_TOKEN: ${{ secrets.PR_AGENT_TOKEN }}
+          CONFIG__MODEL: openai/glm-5.3-flash
+          OPENAI__KEY: ${{ secrets.LLM_API_KEY }}
+          OPENAI__API_BASE: https://open.bigmodel.cn/api/paas/v4
+          CONFIG__RESPONSE_LANGUAGE: zh-CN
+          CONFIG__MAX_MODEL_TOKENS: "12000"
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
+          CONFIG__AI_TIMEOUT: "300"
+          CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
+          CONFIG__PUBLISH_OUTPUT: "true"
+          # 命令内部失败(LLM 超时等)必须非零退出,否则假绿
+          CONFIG__PROPAGATE_COMMAND_ERRORS: "true"
+          # runner 宿主机带全局代理(7890),LLM 请求走代理会挂死;智谱/Gitea 可直连
+          http_proxy: ""
+          https_proxy: ""
+          HTTP_PROXY: ""
+          HTTPS_PROXY: ""
+          all_proxy: ""
+          ALL_PROXY: ""
+          no_proxy: "*"
+          NO_PROXY: "*"
+        run: |
+          unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+          # CLI 命令不带斜杠(review 而非 /review)
+          pr-agent --pr_url "$PR_URL" review
