@@ -1,0 +1,117 @@
+name: PR-Agent Review
+
+# PR 事件触发 AI 审查流水线:
+# - 结果以 commit status(✓/✗)直接展示在 PR 的提交上
+# - 审查内容同时以评论形式发布到 PR
+# - 失败(超时/异常)= ✗;成功 = ✓
+# pull_request_target:工作流从目标分支读取,任何 feature 分支的 PR 都会触发;
+# 本 job 只调用 PR-Agent CLI(不 checkout PR 代码),secrets 无执行面。
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+concurrency:
+  group: pr-agent-${{ gitea.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: AI Code Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: pragent/pr-agent:0.51.0
+    steps:
+      - name: Run PR-Agent review
+        env:
+          # PR URL 经 env 传递 —— 避免模板表达式直拼 run: shell 的 CI 模板注入
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          CONFIG__GIT_PROVIDER: gitea
+          GITEA__URL: https://gitea.dddo.top:666
+          GITEA__WEB_URL: https://gitea.dddo.top:666
+          CONFIG__MODEL: openai/glm-5.3-flash
+          OPENAI__API_BASE: https://open.bigmodel.cn/api/paas/v4
+          CONFIG__RESPONSE_LANGUAGE: zh-CN
+          CONFIG__MAX_MODEL_TOKENS: "12000"
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
+          CONFIG__AI_TIMEOUT: "300"
+          CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
+          # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
+          CONFIG__PUBLISH_OUTPUT: "false"
+          # 命令内部失败(LLM 超时等)必须非零退出,否则假绿
+          CONFIG__PROPAGATE_COMMAND_ERRORS: "true"
+          # runner 宿主机带全局代理(7890),LLM 请求走代理会挂死;智谱/Gitea 可直连
+          http_proxy: ""
+          https_proxy: ""
+          HTTP_PROXY: ""
+          HTTPS_PROXY: ""
+          all_proxy: ""
+          ALL_PROXY: ""
+          no_proxy: "*"
+          NO_PROXY: "*"
+        run: |
+          unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+          # CLI 命令不带斜杠(review 而非 /review)
+          pr-agent --pr_url "$PR_URL" review
+
+      # 评审完成 → 邮件通知(收件人/SMTP 来自 runner 全局环境)
+      # continue-on-error:邮件失败不影响门禁;SMTP 未配置时自动跳过
+      - name: 审核完成 → 邮件通知
+        continue-on-error: true
+        if: success()
+        env:
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          PR_TITLE: ${{ gitea.event.pull_request.title }}
+          PR_NUMBER: ${{ gitea.event.pull_request.number }}
+          REPO: ${{ gitea.repository }}
+          GITEA_URL: https://gitea.dddo.top:666
+        run: |
+          set -uo pipefail
+          if [ -z "${SMTP_HOST:-}" ] || [ -z "${MAIL_TO:-}" ]; then
+            echo "SMTP/收件人未配置(来自 runner 全局环境),跳过邮件通知"
+            exit 0
+          fi
+          # 轮询等待 webhook 侧持久评审更新(最多 3 分钟),避免取到旧内容
+          API="$GITEA_URL/api/v1/repos/$REPO/issues/$PR_NUMBER/comments"
+          BODY=""
+          for i in $(seq 1 18); do
+            BODY=$(curl -sf -H "Authorization: token $GITEA__PERSONAL_ACCESS_TOKEN" "$API" | python3 -c "
+import json,sys
+try:
+    cs=json.load(sys.stdin)
+    m=[c for c in cs if 'pr-agent:review:full' in c.get('body','')]
+    print(m[-1]['body'] if m else '')
+except Exception:
+    print('')") || true
+            [ -n "$BODY" ] && break
+            sleep 10
+          done
+          [ -n "$BODY" ] || BODY="(暂未获取到评审内容,请直接查看 PR)"
+          export MAIL_BODY="$BODY"
+          python3 <<'PY'
+import os, smtplib
+from email.mime.text import MIMEText
+from email.header import Header
+from email.utils import formataddr
+host=os.environ["SMTP_HOST"]; port=int(os.environ.get("SMTP_PORT","465"))
+user=os.environ["SMTP_USER"]; pwd=os.environ["SMTP_PASS"]
+frm=os.environ.get("MAIL_FROM",user); to=os.environ["MAIL_TO"]
+pr=os.environ["PR_URL"]; title=os.environ.get("PR_TITLE","(无标题)")
+text=f"""AI 评审已完成(门禁通过 ✓)
+
+PR: {pr}
+标题: {title}
+
+—— 评审摘要(截断) ——
+{os.environ.get('MAIL_BODY','')[:1800]}
+
+点击查看完整内容: {pr}"""
+msg=MIMEText(text,"plain","utf-8")
+msg["Subject"]=Header(f"[AI评审] {title[:50]}","utf-8")
+msg["From"]=formataddr(("PR-Agent",user)); msg["To"]=to
+s=smtplib.SMTP_SSL(host,port,timeout=30) if port==465 else smtplib.SMTP(host,port,timeout=30)
+if port!=465: s.starttls()
+s.login(user,pwd); s.sendmail(user,[to],msg.as_string()); s.quit()
+print("邮件已发送:",to)
+PY
