@@ -13,7 +13,6 @@ import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
-import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 
@@ -80,7 +79,8 @@ void main() {
     // expected now.
     expect(find.text('Settings'), findsOneWidget);
     // The page body is untouched — the status card still leads it.
-    expect(find.byType(ConnectionStatusCard), findsOneWidget);
+    // The band (merged connection section) still leads the pane.
+    expect(find.byKey(const Key('connection_status_band')), findsOneWidget);
   });
 
   testWidgets('the tablet shell drops the settings AppBar too',
@@ -92,7 +92,8 @@ void main() {
     );
 
     expect(find.byType(AppBar), findsNothing);
-    expect(find.byType(ConnectionStatusCard), findsOneWidget);
+    // The band (merged connection section) still leads the pane.
+    expect(find.byKey(const Key('connection_status_band')), findsOneWidget);
   });
 
   testWidgets('the phone band keeps the AppBar (AC5 zero regression)',

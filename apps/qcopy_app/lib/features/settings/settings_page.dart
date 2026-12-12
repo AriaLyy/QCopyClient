@@ -37,11 +37,9 @@ import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/features/settings/widgets/about_section.dart';
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
 import 'package:qcopy_app/features/settings/widgets/autostart_section.dart';
-import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
-import 'package:qcopy_app/features/settings/widgets/fingerprint_section.dart';
+import 'package:qcopy_app/features/settings/widgets/connection_section.dart';
 import 'package:qcopy_app/features/settings/widgets/fingerprint_warning_bar.dart';
 import 'package:qcopy_app/features/settings/widgets/hotkey_section.dart';
-import 'package:qcopy_app/features/settings/widgets/hub_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/minimize_to_tray_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
@@ -220,52 +218,59 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final iconOnlyChips = shellMode == QCopyShellMode.iconRail;
 
     final sections = <_SectionSpec>[
+      // ConnectionSection IS the merged section (own SettingsSection) — the
+      // page must not wrap it again or the header would render twice.
       _SectionSpec(
         label: l10n.settingsSectionConnection,
         icon: Icons.sync_outlined,
-        subtitle: l10n.settingsConnectionSubtitle,
         statusColor: _anchorStatusColor(brightness),
-        // The connection / hub / trust groups keep their own cards until T-3
-        // flattens them into the merged section rows.
-        children: [
-          const ConnectionStatusCard(),
-          const HubSection(),
-          FingerprintSection(
-            onRepair: () => _confirmAndRepair(context),
-            // Unpaired start-pairing entry: a DIRECT push — nothing to
-            // clear, so the danger dialog that guards the re-pair rows must
-            // not gate it (2026-11-28).
-            onStartPairing: () =>
-                Navigator.of(context).pushNamed(Routes.pairingGuide),
-          ),
-        ],
+        content: ConnectionSection(
+          onRepair: () => _confirmAndRepair(context),
+          // Unpaired start-pairing entry: a DIRECT push — nothing to
+          // clear, so the danger dialog that guards the re-pair rows must
+          // not gate it (2026-11-28).
+          onStartPairing: () =>
+              Navigator.of(context).pushNamed(Routes.pairingGuide),
+        ),
       ),
       _SectionSpec(
         label: l10n.settingsSectionPreferences,
         icon: Icons.tune_outlined,
-        subtitle: l10n.settingsPreferencesSubtitle,
-        children: [
-          if (isMobileHost) const NotificationSection(),
-          const AppearanceSection(),
-          const LanguageSection(),
-        ],
+        content: SettingsSection(
+          icon: Icons.tune_outlined,
+          title: l10n.settingsSectionPreferences,
+          subtitle: l10n.settingsPreferencesSubtitle,
+          children: [
+            if (isMobileHost) const NotificationSection(),
+            const AppearanceSection(),
+            const LanguageSection(),
+          ],
+        ),
       ),
       if (isDesktopHost)
         _SectionSpec(
           label: l10n.settingsSectionDesktop,
           icon: Icons.desktop_windows_outlined,
-          subtitle: l10n.settingsDesktopSubtitle,
-          children: const [
-            AutostartSection(),
-            MinimizeToTraySection(),
-            SyncLimitSection(),
-            HotkeySection(),
-          ],
+          content: SettingsSection(
+            icon: Icons.desktop_windows_outlined,
+            title: l10n.settingsSectionDesktop,
+            subtitle: l10n.settingsDesktopSubtitle,
+            children: const [
+              AutostartSection(),
+              MinimizeToTraySection(),
+              SyncLimitSection(),
+              HotkeySection(),
+            ],
+          ),
         ),
       _SectionSpec(
         label: l10n.settingsSectionAbout,
         icon: Icons.info_outline,
-        children: const [AboutSection()],
+        content: SettingsSection(
+          icon: Icons.info_outline,
+          title: l10n.settingsSectionAbout,
+          children: const [AboutSection()],
+        ),
       ),
     ];
 
@@ -338,12 +343,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 for (var i = 0; i < sections.length; i++) ...[
                                   KeyedSubtree(
                                     key: _sectionKeys[i],
-                                    child: SettingsSection(
-                                      icon: sections[i].icon,
-                                      title: sections[i].label,
-                                      subtitle: sections[i].subtitle,
-                                      children: sections[i].children,
-                                    ),
+                                    child: sections[i].content,
                                   ),
                                   if (i == 1 && isAndroid) ...[
                                     SizedBox(
@@ -383,25 +383,22 @@ class _SectionSpec {
   const _SectionSpec({
     required this.label,
     required this.icon,
-    required this.children,
-    this.subtitle,
+    required this.content,
     this.statusColor,
   });
 
-  /// Section label — chip text and header title.
+  /// Section label — chip text.
   final String label;
 
-  /// Section glyph.
+  /// Section glyph (anchor chip).
   final IconData icon;
-
-  /// Right-aligned header subtitle.
-  final String? subtitle;
 
   /// Tri-state dot color on the connection chip (null elsewhere).
   final Color? statusColor;
 
-  /// Rows/cards inside the section.
-  final List<Widget> children;
+  /// The section body — for 连接 this is the ConnectionSection itself (it
+  /// renders its own SettingsSection); the other slots are wrapped here.
+  final Widget content;
 }
 
 /// The in-pane title row for shell bands (设置 + instant-apply caption).

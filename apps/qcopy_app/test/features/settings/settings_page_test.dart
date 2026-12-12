@@ -27,7 +27,6 @@ import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/widgets/about_section.dart'
     show kSettingsAppVersion;
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
-import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/core/router/routes.dart';
@@ -577,10 +576,11 @@ void main() {
   testWidgets('AC-T36-4 language switch refreshes all UI copy instantly',
       (tester) async {
     final container = await _pumpSettings(tester);
+    final l10n = _l10n(tester);
 
     // Default: no override → the test binding's en locale.
     expect(container.read(settingsLocaleProvider), isNull);
-    expect(find.text('Hub'), findsOneWidget);
+    expect(find.text(l10n.settingsHostLabel), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
     await _show(tester, _langSegment('简体中文'));
@@ -592,7 +592,7 @@ void main() {
     // the segmented control renders the new pick as selected.
     expect(_selectedLang(tester), AppLanguageChoice.chinese);
     await _scrollTop(tester);
-    expect(find.text('中枢'), findsOneWidget);
+    expect(find.text('中枢地址'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget,
         reason: 'the whole UI (app bar included) re-localizes');
 
@@ -602,7 +602,7 @@ void main() {
 
     expect(container.read(settingsLocaleProvider), const Locale('en'));
     await _scrollTop(tester);
-    expect(find.text('Hub'), findsOneWidget);
+    expect(find.text('Hub address'), findsOneWidget);
   });
 
   // -------------------------------------------------------------------------
@@ -640,7 +640,9 @@ void main() {
       // "Top": the banner sits above the first section.
       expect(
         tester.getTopLeft(find.text(l10n.settingsFingerprintWarning)).dy,
-        lessThan(tester.getTopLeft(find.text(l10n.settingsHubSection)).dy),
+        lessThan(tester.getTopLeft(find.byKey(
+          const Key('connection_status_band'),
+        )).dy),
         reason: 'the warning banner must lead the page',
       );
     },
@@ -660,14 +662,12 @@ void main() {
     await tester.tap(find.text(l10n.settingsTestConnection));
     await _settle(tester);
     expect(scripted.calls, 1);
-    expect(find.text(l10n.settingsLastProbe(l10n.settingsTestSuccess(42))),
-        findsOneWidget);
+    expect(find.text(l10n.settingsTestSuccess(42)), findsOneWidget);
 
     // A bad draft retires the stale verdict and blocks the row.
     await tester.enterText(find.byType(TextField), 'not-a-host');
     await tester.pump();
-    expect(find.text(l10n.settingsLastProbe(l10n.settingsTestSuccess(42))),
-        findsNothing,
+    expect(find.text(l10n.settingsTestSuccess(42)), findsNothing,
         reason: 'editing the address invalidates the previous probe');
 
     await tester.tap(find.text(l10n.settingsTestConnection));
@@ -682,14 +682,14 @@ void main() {
     await _pumpSettings(tester);
     final l10n = _l10n(tester);
 
-    expect(find.byType(ConnectionStatusCard), findsOneWidget);
-    // No connectionStatusStream override in the harness: the card must render
-    // a neutral fallback instead of throwing through the page.
-    expect(find.text(l10n.settingsStatusUnknown), findsOneWidget);
-    // Above the first group, so the "am I connected" answer comes first.
+    // The band leads the merged section; without a stream override it
+    // degrades to the offline word instead of throwing through the page.
+    expect(find.byKey(const Key('connection_status_band')), findsOneWidget);
+    expect(find.text(l10n.settingsBandOffline), findsOneWidget);
+    // Above the address row, so the "am I connected" answer comes first.
     expect(
-      tester.getTopLeft(find.byType(ConnectionStatusCard)).dy,
-      lessThan(tester.getTopLeft(find.text(l10n.settingsHubSection)).dy),
+      tester.getTopLeft(find.byKey(const Key('connection_status_band'))).dy,
+      lessThan(tester.getTopLeft(find.text(l10n.settingsHostLabel)).dy),
     );
   });
 
@@ -707,8 +707,6 @@ void main() {
       // anchor chips + section headers legitimately reuse the section
       // names — 关于 is asserted separately below.)
       for (final title in [
-        l10n.settingsHubSection,
-        l10n.settingsFingerprintSection,
         l10n.settingsNotificationsSection,
         l10n.settingsAppearanceSection,
         l10n.settingsLanguageSection,
@@ -860,7 +858,11 @@ AppLanguageChoice _selectedLang(WidgetTester tester) => tester
 /// first sections being built again).
 Future<void> _scrollTop(WidgetTester tester) async {
   tester
-      .state<ScrollableState>(find.byType(Scrollable).first)
+      .state<ScrollableState>(
+        find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ).first,
+      )
       .position
       .jumpTo(0);
   await tester.pumpAndSettle();
