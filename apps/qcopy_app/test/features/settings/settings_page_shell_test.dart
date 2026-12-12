@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';

@@ -706,19 +706,22 @@ void main() {
       // wrapping ITSELF in a card again would repeat its own title. (The
       // anchor chips + section headers legitimately reuse the section
       // names — 关于 is asserted separately below.)
-      for (final title in [
-        l10n.settingsNotificationsSection,
-        l10n.settingsAppearanceSection,
-        l10n.settingsLanguageSection,
+      // 2026-12 T-4: the legacy group headers are retired — the merged
+      // sections draw ONE card and the rows carry their own labels. Walk the
+      // surviving row labels instead (each must appear exactly once).
+      for (final label in [
+        l10n.settingsNotificationsLabel,
+        l10n.settingsThemeLabel,
+        l10n.settingsLanguageLabel,
       ]) {
-        await _show(tester, find.text(title));
-        expect(find.text(title), findsOneWidget,
-            reason: 'doubled header: $title');
+        await _show(tester, find.text(label));
+        expect(find.text(label), findsOneWidget,
+            reason: 'doubled row label: $label');
       }
       // The list is eager now (SingleChildScrollView), so every legacy group
       // header is always in the tree — bring the last one to the top before
       // finishing, mirroring the pre-redesign walk.
-      await _show(tester, find.text(l10n.settingsLanguageSection),
+      await _show(tester, find.text(l10n.settingsLanguageLabel),
           delta: -200);
       // 关于 matches three times by design: anchor chip + section header +
       // the AboutSection group header (see the structure test for the

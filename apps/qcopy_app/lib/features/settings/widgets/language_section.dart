@@ -39,14 +39,15 @@ class LanguageSection extends ConsumerWidget {
       };
     }
 
-    return SettingsGroup(
-      icon: Icons.language,
-      title: l10n.settingsLanguageSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsTile(
           title: l10n.settingsLanguageLabel,
           icon: Icons.translate,
           iconTone: QCopyTone.brand,
+          child: SettingsControlBox(
           child: SegmentedButton<AppLanguageChoice>(
             selected: {choice},
             showSelectedIcon: true,
@@ -65,6 +66,7 @@ class LanguageSection extends ConsumerWidget {
               ),
             ],
             onSelectionChanged: (set) => select(set.first),
+          ),
           ),
         ),
       ],

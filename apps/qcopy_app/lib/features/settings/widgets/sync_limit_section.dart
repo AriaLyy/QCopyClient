@@ -25,7 +25,6 @@ import 'package:qcopy_app/domain/usecases/transfer_queue.dart'
     show SyncSizeLimit;
 import 'package:qcopy_app/features/queue/queue_providers.dart'
     show captureBannerEnabledProvider, syncSizeLimitMbProvider;
-import 'package:qcopy_app/features/settings/widgets/settings_tiles.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/services/window_preferences.dart';
 
@@ -117,9 +116,9 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
       );
     }
 
-    return SettingsGroup(
-      icon: Icons.folder_copy_outlined,
-      title: l10n.settingsSyncLimitSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(

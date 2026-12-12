@@ -25,14 +25,15 @@ class AppearanceSection extends ConsumerWidget {
     void select(ThemeMode next) =>
         ref.read(themeModeProvider.notifier).state = next;
 
-    return SettingsGroup(
-      icon: Icons.palette_outlined,
-      title: l10n.settingsAppearanceSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsTile(
           title: l10n.settingsThemeLabel,
           icon: Icons.brightness_6_outlined,
           iconTone: QCopyTone.brand,
+          child: SettingsControlBox(
           child: SegmentedButton<ThemeMode>(
             selected: {mode},
             showSelectedIcon: true,
@@ -53,6 +54,7 @@ class AppearanceSection extends ConsumerWidget {
               ),
             ],
             onSelectionChanged: (set) => select(set.first),
+          ),
           ),
         ),
       ],
