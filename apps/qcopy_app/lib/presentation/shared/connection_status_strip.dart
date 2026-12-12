@@ -67,6 +67,23 @@ final liveConnectionStatusProvider = StreamProvider<ConnectionStatus>(
   (ref) => ref.watch(connectionStatusStreamProvider),
 );
 
+/// Manual reconnect trigger shared by the status surfaces (the settings
+/// card's "retry now" and the detail drawer's action — 2026-12 手动重试连接,
+/// the session-level reconnect the drawer stub was waiting on since T-37).
+///
+/// An unpaired graph (no session seam to read) degrades to a no-op; the
+/// card hides the action without a hub address, this only backstops the
+/// drawer path. Widget tests override this with a spy.
+final connectionRetryProvider = Provider<VoidCallback>((ref) {
+  return () {
+    try {
+      ref.read(syncSessionProvider).retryNow();
+    } on StateError {
+      // Unpaired graph: nothing to dial.
+    }
+  };
+});
+
 /// The status label + dot colour shared by the strip and the TitleBar dot.
 (String, Color) _statusVisual(
   AppLocalizations l10n,

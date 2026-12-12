@@ -270,4 +270,43 @@ void main() {
       expect(config.restEndpoint, (scheme: 'https', host: 'hub.local', port: 8444));
     });
   });
+
+  test(
+      'a stale syncSessionProvider rebuild returns the live session instead '
+      'of a never-started replacement (2026-12-12 orphan regression)', () async {
+    final container = ProviderContainer(overrides: _fakeSeamOverrides());
+    addTearDown(container.dispose);
+
+    final session = container.read(syncSessionProvider);
+    await session.start();
+    for (var i = 0; i < 30 && !session.isOnline; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(session.isOnline, isTrue);
+    // The applier pins the instance as the wire owner on start success
+    // (di/app_startup.dart, apply step 2 / _swapLiveSession step 4).
+    container.read(liveSyncSessionProvider.notifier).state = session;
+
+    // Any watched seam going stale mid-run must not hand back a fresh
+    // never-started replacement: pushes and status consumers keep riding
+    // the live instance while the original keeps its socket.
+    container.invalidate(syncSessionProvider);
+    final rebuilt = container.read(syncSessionProvider);
+    expect(identical(rebuilt, session), isTrue,
+        reason: 'rebuild must hand back the live session, not a fresh orphan');
+    expect(rebuilt.isOnline, isTrue);
+    await session.stop();
+  });
+
+  test(
+      'with no live session slotted, an invalidation still rebuilds a fresh '
+      'instance (the sanctioned re-pair swap relies on it)', () {
+    final container = ProviderContainer(overrides: _fakeSeamOverrides());
+    addTearDown(container.dispose);
+
+    final first = container.read(syncSessionProvider);
+    container.invalidate(syncSessionProvider);
+    final second = container.read(syncSessionProvider);
+    expect(identical(first, second), isFalse);
+  });
 }

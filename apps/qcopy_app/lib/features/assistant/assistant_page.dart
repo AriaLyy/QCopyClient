@@ -39,6 +39,7 @@ import 'package:qcopy_app/features/assistant/widgets/assistant_sending_section.d
     show AssistantSendingSection;
 import 'package:qcopy_app/features/assistant/widgets/assistant_filter_dropdown.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_input_bar.dart';
+import 'package:qcopy_app/features/assistant/widgets/assistant_undo_bar.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_placeholders.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dart';
 import 'package:qcopy_app/core/router/routes.dart';
@@ -202,11 +203,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 // band only; the rail brand row owns it once a rail is
                 // mounted).
                 leading: ConnectionStatusDot(
-                  onRetry: () {
-                    // Session-level reconnect lands with the app-startup
-                    // wiring (T-37); pull-to-refresh below remains the
-                    // manual fallback.
-                  },
+                  // 2026-12 手动重试连接: the session-level reconnect this
+                  // stub was waiting on (T-37) landed as session.retryNow.
+                  onRetry: () => ref.read(connectionRetryProvider)(),
                   onRepair: () =>
                       Navigator.of(context).pushNamed(Routes.pairingGuide),
                 ),
@@ -289,6 +288,21 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                           .read(assistantNotifierProvider.notifier)
                           .retrySend,
                     ),
+            ),
+            // Delete-undo strip (2026-12): the snackbar replacement, pinned
+            // above the composer INSIDE the body — it rides the keyboard
+            // resize like the composer itself and can never cover it.
+            AnimatedSize(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              alignment: Alignment.bottomCenter,
+              child: assistantData?.canUndo ?? false
+                  ? AssistantUndoBar(
+                      onUndo: () => unawaited(ref
+                          .read(assistantNotifierProvider.notifier)
+                          .undoDelete()),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
             AssistantInputBar(
               onSend: _sendText,
@@ -889,18 +903,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       _showSnackBar(l10n.openFailedSnackbar);
 
   void _delete(AppLocalizations l10n, RecentItem item) {
-    final notifier = ref.read(assistantNotifierProvider.notifier);
-    unawaited(notifier.deleteItem(item));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(l10n.deletedSnackbar),
-        duration: ref.read(assistantUndoWindowProvider),
-        action: SnackBarAction(
-          label: l10n.undoAction,
-          onPressed: () => unawaited(notifier.undoDelete()),
-        ),
-      ),
-    );
+    // No Scaffold snackbar here (2026-12 这提示不要挡住输入框): the snackbar
+    // anchors to the scaffold bottom — where the composer row lives — and
+    // covered the input box. The notifier flips AssistantState.canUndo and
+    // the in-layout strip above the composer (the page's body column renders
+    // it) carries the affordance instead.
+    unawaited(ref.read(assistantNotifierProvider.notifier).deleteItem(item));
   }
 
   /// The clip's context menu — what a tap on a file bubble (or a long-press /
