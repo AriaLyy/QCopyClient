@@ -32,7 +32,7 @@
   "@settingsHostLabel": {
     "description": "Label above the hub host:port input (T-36)."
   },
-  "settingsHostHint": "192.168.1.10:8443",
+  "settingsHostHint": "Paste a URL to auto-extract host:port — Enter saves",
   "@settingsHostHint": {
     "description": "Placeholder hint of the hub host:port input (T-36)."
   },
@@ -1940,6 +1940,10 @@
   "settingsSectionDesktop": "Desktop",
   "settingsDesktopSubtitle": "Desktop only",
   "settingsSectionAbout": "About",
+  "settingsBandOnline": "Connected",
+  "settingsBandReconnecting": "Reconnecting",
+  "settingsBandOffline": "Not connected",
+  "settingsBandNeedsPairing": "This device needs re-pairing",
   "@settingsInstantApply": {
     "description": "Footer under the hub address group."
   },
