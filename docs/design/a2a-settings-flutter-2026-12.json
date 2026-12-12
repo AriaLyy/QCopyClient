@@ -1,0 +1,198 @@
+{
+  "proto": "flutter_tdd_a2a/v2",
+  "from": "arch",
+  "to": "eng",
+  "hid": "b7e2c4a1-9d30-4f58-8a12-3c6d5e90f1ab",
+  "ts": "2026-12-12T00:00:00.000Z",
+  "tech": {
+    "title": "设置页 · 客户端技术方案（2026-12）",
+    "prd_sum": "设置页重设计（方案 B：壳内吸顶锚点条 + 四大分区）。IA 归并：连接（状态带三态+设备ID+中枢地址唯一输入位+指纹+重配对/开始配对）/偏好（通知+主题+语言一卡三行）/桌面（自启+托盘+同步上限+快捷键一卡多行，仅桌面）/关于；Android 另有小组件分区。锚点条点击平滑滚动 + scroll spy（可降级仅点击高亮）；信息冗余清理（地址全页唯一输入位、删除 hub_section.dart:150 的 settingsHostHint 重影行）；桌面密度 44 行/28 控件新档位 token、控件形态统一（分段/键帽/choice chip）；单树多端（<480 AppBar+3 chip / 480-639 图标 chip / ≥640 图文 chip）；既有语义零回退（重配对危险确认、即时生效、主题 200ms AC-T36-4、指纹警告条置顶）。16 条验收标准 AC-1~AC-16 见 PRD §5。",
+    "ui_sum": "Neutral Transit token 全复用不引入新色值；状态带三态 = statusOnline/Reconnecting/Offline + tone wash（α0.08/0.12），文字恒 onSurface；分区头 = 30px accentSoft 色块 + brand 图标 + 15px w700 标题 + 11.5px 副说明；卡圆角统一 14（用户确认，§11.3 同步修订）；锚点 chip 高 30/pill/选中 accentSoft+brand，窄档图标 chip；键帽 = surfaceContainer 底 + borderStrong 下边 2px + mono 11；新 token settingsRowHeightDesktop=44 / settingsControlHeightDesktop=28 / anchorChipHeight=30 / sectionHeaderGap=24；动效：锚点滚动 250ms easeOut（reduce-motion 0ms）、chip 高亮 150ms、状态带 tone 150ms、主题 200ms 钉死。移动端 3 chip（用户确认）、测试连接按钮两端分档（桌面主按钮/移动 pill）。",
+    "api": {
+      "transport": "无网络端点。纯 presentation 重构。契约面 = 既有 providers（settingsNotifierProvider、连接状态三态、探测三态、manual-retry 重试入口，全部只消费不修改）+ l10n 变更（settingsHostHint 值改用途提示；新增分区副说明键 settingsConnectionSubtitle/settingsPreferencesSubtitle/settingsDesktopSubtitle/settingsAboutSubtitle；新增 settingsAddressCommitHint 视实现合并）。",
+      "protocol_path": "docs/design/arch-settings-2026-12.md §2",
+      "endpoints": [
+        {
+          "method": "provider-consume",
+          "path": "settingsNotifierProvider / connectionStatus / probe / manualRetry.entry",
+          "request": "既有 provider 签名，零改动",
+          "response": "既有状态模型，零改动"
+        }
+      ],
+      "l10n_schema": {
+        "settingsHostHint": "string ● 值改为「支持粘贴 URL 自动抽取 host:port，回车保存」（zh/en 同步）",
+        "settingsConnectionSubtitle": "string ●「状态 · 中枢 · 信任」",
+        "settingsPreferencesSubtitle": "string ●「通知 · 外观 · 语言」",
+        "settingsDesktopSubtitle": "string ●「仅桌面端显示」",
+        "settingsAboutSubtitle": "string ●（可空省略，与实现一致）"
+      }
+    },
+    "arch": {
+      "domain": "零改动（本次无 domain 层变更；设置项实体与用例照旧）",
+      "data": "零改动（providers 只消费；不新增 Repository）",
+      "presentation": "settings_page.dart 重构为 Column(锚点区, ListView(四分区))；新增 widgets/settings/{settings_anchor_bar,settings_section,connection_section,preferences_section,desktop_section,settings_kbd}.dart；settings_tiles.dart 中 SettingsGroup 退役（并入 SettingsSection）、SettingsTile/SettingsValueChip 保留；about/widget section 挪位适配；scroll spy = 页面局部 ValueNotifier<int> + 节流 100ms 滚动监听 + 分区头 GlobalKey，点击 = Scrollable.ensureVisible(250ms easeOut, reduce-motion 0ms)"
+    },
+    "err": "地址校验/测试连接四类失败文案照旧（provider 已有）；spy 无异常路径（不存在的分区不注册 chip）；manual-retry 未合并的编译期风险由批次顺序消除（先合并 manual-retry 再开工 T-2/T-3），若其语义变化按 PRD AS-7 以 master 实际语义为准",
+    "diagrams": "```plantuml\n@startuml\ntitle 设置页重设计 · 组件图（presentation 层）\npackage \"presentation / features/settings\" {\n  [settings_page\\n(四分区装配 + scroll spy)] --> [settings_anchor_bar]\n  [settings_page] --> [connection_section]\n  [settings_page] --> [preferences_section]\n  [settings_page] --> [desktop_section]\n  [settings_page] --> [about_section]\n  [settings_page] --> [widget_section]\n  [connection_section] --> [connection_status_strip\\n(tone 映射共享)]\n  [settings_anchor_bar] --> [connection provider\\n(三态色点)]\n}\npackage \"core/theme\" {\n  [qcopy_ui_tokens\\n(QCopySettingsDimens +4)]\n}\npackage \"既有 providers（只消费，不修改）\" {\n  [settingsNotifierProvider]\n  [连接状态 / 探测 / manual-retry]\n}\n[settings_page] --> [qcopy_ui_tokens]\n[settings_anchor_bar] --> [qcopy_ui_tokens]\n[connection_section] --> [settingsNotifierProvider]\n[connection_section] --> [连接状态 / 探测 / manual-retry]\n[preferences_section] --> [settingsNotifierProvider]\n[desktop_section] --> [settingsNotifierProvider]\n@enduml\n```"
+  },
+  "scope": {
+    "platform": "flutter",
+    "features": [
+      "设置页四分区 IA 归并（连接/偏好/桌面/关于 + Android 小组件分区挪位）",
+      "吸顶锚点条（两档形态、点击平滑滚动、scroll spy 可降级、连接 chip 三态色点）",
+      "连接合并卡（状态带三态+重试衔接、地址唯一输入位、指纹/重配对行）",
+      "信息冗余清理（重影行删除、hostHint 换用途提示）",
+      "桌面密度与控件统一（44/28 新 token、分段/键帽/choice chip）",
+      "样式规范 §11.3 修订（含否决历史记录）"
+    ],
+    "non_goals": [
+      "壳 rail / 搜索面板 / 配对卡 / 同步状态行改动",
+      "聊天/文件/收藏/历史浮窗/配对向导页面",
+      "任何设置项功能行为变化",
+      "token 色板重定义、字体更换",
+      "设置搜索、分区折叠记忆、重置全部设置（P2 不做）"
+    ]
+  },
+  "constraints": [
+    "TDD：先测试再实现（RED→GREEN 实证），app 用 flutter test，pub 走 flutter-io.cn 镜像",
+    "Clean Architecture + Riverpod；本次 domain/data 零改动",
+    "单树多端：差异只来自宽度断点与能力差异，禁止 Platform 版式分叉（样式规范 §11.1）",
+    "全部视觉值走 token，禁止裸值/硬编码 HEX（AC-T25-3）",
+    "WCAG 双模式：body ≥4.5:1、glyph ≥3:1；移动 48dp / 桌面 32px 命中",
+    "Material 3 + reduce-motion 全量降级（滚动瞬时、tone 直切、主题 0ms；主题过渡 200ms 钉死 AC-T36-4）",
+    "代码注释英文，Material 3 + 响应式",
+    "worktree 从 master 切出，PR 指向 release 分支；manual-retry 先合并"
+  ],
+  "tests": {
+    "accept": [
+      "AC-1 四分区顺序与分区头卡结构",
+      "AC-2 锚点条常驻与 chip 集合（含连接三态色点）",
+      "AC-3 锚点点击平滑滚动 / reduce-motion 瞬时",
+      "AC-4 地址唯一输入位 + 重影行删除",
+      "AC-5 离线态重试连接",
+      "AC-6 重连中 warning tone 往返",
+      "AC-7 桌面 44/28 token 密度",
+      "AC-8 480-639 图标 chip 无溢出",
+      "AC-9 移动 AppBar 下锚点条 + 单树",
+      "AC-10 主题分段即时生效 + 200ms 保留",
+      "AC-11 重配对确认流 / 开始配对直入流",
+      "AC-12 指纹警告条置顶自隐藏承接",
+      "AC-13 深色对比度不回退",
+      "AC-14 小组件分区 Android only / 桌面分区桌面 only",
+      "AC-15 关于分区照旧",
+      "AC-16 快捷键键帽 + 录制流不回退"
+    ],
+    "scenarios": [
+      "settings_anchor_bar_test.dart：chip 渲染/选中态/三态色点/窄档图标档（AC-2, AC-T1-1）",
+      "settings_page_structure_test.dart：分区序与存在性（平台桩）、锚点区、点击滚动 offset、reduce-motion 0ms、520px 无溢出、移动 chip=3（AC-1,2,3,8,9,14）",
+      "connection_section_test.dart：输入位唯一、rg settingsHostHint 用法、离线重试调用、三态 tone 遍历、重配对对话/直入流（AC-4,5,6,11）",
+      "既有 fingerprint_warning_bar 测试保持绿 + 警告条置顶断言（AC-12）",
+      "preferences/desktop/about section 测试：token 尺寸、SegmentedButton 回调、kbd、dark 宿主冒烟、无新色值 rg（AC-7,10,13,15,16）",
+      "既有主题过渡测试保持绿（AC-T36-4）",
+      "全量 flutter test -j 5 全绿（AC-T5-2）"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "T-1",
+      "task_name": "设置档位 token 与锚点条/分区组件",
+      "module": "core/theme + features/settings/widgets",
+      "responsibility": "提供设置页新视觉词汇：4 个档位 token、锚点条、分区头卡、键帽",
+      "interfaces": [
+        { "name": "SettingsAnchorBar", "methods": ["SettingsAnchorBar({required sections, required currentIndex, required onTap})"] },
+        { "name": "SettingsSection", "methods": ["SettingsSection({required icon, required title, subtitle, required children})"] },
+        { "name": "SettingsKbd", "methods": ["SettingsKbd({required combo})"] }
+      ],
+      "dependencies": [],
+      "acceptance_criteria": ["AC-T1-1 锚点条组件级渲染与状态", "AC-T1-2 档位 token 落位无裸值"],
+      "acceptance_checklist": [
+        { "id": "AC-T1-1", "criterion": "锚点条按 UI §3 渲染 chip：图标+文字、选中 accentSoft 底 brand 字、连接 chip 三态色点（Given 组件测试宿主，When 渲染各状态，Then 断言样式与语义）", "source": "设置页PRD §5 AC-2 / 设置页UI设计 §3", "verification": "flutter test test/features/settings/settings_anchor_bar_test.dart", "status": "pending" },
+        { "id": "AC-T1-2", "criterion": "QCopySettingsDimens 新增 settingsRowHeightDesktop=44 / settingsControlHeightDesktop=28 / anchorChipHeight=30 / sectionHeaderGap=24，组件消费无裸值", "source": "设置页PRD §5 AC-7 / UI §1", "verification": "token 断言测试 + rg 裸值清零检查", "status": "pending" }
+      ],
+      "principle_check": "SRP: 组件各管一层 | DIP: 只依赖 token/provider 接口 | ISP: 参数最小集"
+    },
+    {
+      "task_id": "T-2",
+      "task_name": "settings_page 四分区 IA 装配与锚点导航",
+      "module": "features/settings/settings_page.dart",
+      "responsibility": "装配 连接/偏好/（小组件）/桌面/关于 分区、锚点区两档形态、点击滚动与 spy",
+      "interfaces": [{ "name": "SettingsPage", "methods": ["build() // Column(anchorArea, ListView(sections))"] }],
+      "dependencies": [{ "task_id": "T-1", "interface": "SettingsAnchorBar / SettingsSection" }],
+      "acceptance_criteria": ["AC-1", "AC-2", "AC-3", "AC-8", "AC-9", "AC-14"],
+      "acceptance_checklist": [
+        { "id": "AC-T2-1", "criterion": "PRD AC-1：页面依序呈现 连接/偏好/（小组件·仅 Android）/桌面·仅桌面/关于，每分区有分区头与合并卡", "source": "设置页PRD §5 AC-1", "verification": "flutter test test/features/settings/settings_page_structure_test.dart", "status": "pending" },
+        { "id": "AC-T2-2", "criterion": "PRD AC-2：锚点条常驻（桌面标题区下/移动 AppBar 下），chip 集合=实际分区，连接 chip 带状态点", "source": "设置页PRD §5 AC-2 / UI §2", "verification": "settings_page_structure_test.dart", "status": "pending" },
+        { "id": "AC-T2-3", "criterion": "PRD AC-3：点击锚点平滑滚动至分区头对齐；reduce-motion 瞬时跳转", "source": "设置页PRD §5 AC-3 / UI §8", "verification": "settings_page_structure_test.dart（FakeAsync 泵后断言 offset；disableAnimations 断言 0ms）", "status": "pending" },
+        { "id": "AC-T2-4", "criterion": "PRD AC-8：480–639 档单列 + 图标 chip 无横向溢出", "source": "设置页PRD §5 AC-8", "verification": "settings_page_structure_test.dart（520px 宿主）", "status": "pending" },
+        { "id": "AC-T2-5", "criterion": "PRD AC-9：移动端 AppBar 下锚点条、同一棵树；PRD AC-14：小组件分区仅 Android、桌面分区仅桌面", "source": "设置页PRD §5 AC-9 / AC-14", "verification": "settings_page_structure_test.dart（窄宿主 + 平台桩）", "status": "pending" }
+      ],
+      "principle_check": "SRP: 页面只管装配 | OCP: 新分区=注册一行 | LoD: spy 为页面局部"
+    },
+    {
+      "task_id": "T-3",
+      "task_name": "连接合并卡与冗余清理",
+      "module": "features/settings/widgets/connection_section.dart + hub/fingerprint 退役 + l10n",
+      "responsibility": "状态带三态（含重试衔接）、地址唯一输入位、指纹/重配对行、删除重影行",
+      "interfaces": [{ "name": "ConnectionSection", "methods": ["ConnectionSection({required onRepair, required onStartPairing})"] }],
+      "dependencies": [{ "task_id": "T-2", "interface": "页面分区装配槽" }],
+      "acceptance_criteria": ["AC-4", "AC-5", "AC-6", "AC-11", "AC-12"],
+      "acceptance_checklist": [
+        { "id": "AC-T3-1", "criterion": "PRD AC-4：中枢地址可编辑输入位全页唯一；settingsHostHint 不再以 subtitle 展示示例地址（重影行删除）", "source": "设置页PRD §5 AC-4 / P0-4", "verification": "connection_section_test.dart + rg settingsHostHint 用法断言；ARB 值改用途提示", "status": "pending" },
+        { "id": "AC-T3-2", "criterion": "PRD AC-5：离线态状态带转离线 tone 且出现「重试连接」，点击触发重试（语义对齐 manual-retry）", "source": "设置页PRD §5 AC-5 / AS-7", "verification": "connection_section_test.dart（离线桩 → tap → 重试入口被调用）", "status": "pending" },
+        { "id": "AC-T3-3", "criterion": "PRD AC-6：重连中 warning tone、恢复在线回 success tone（150ms 过渡，reduce-motion 直切）", "source": "设置页PRD §5 AC-6 / UI §8", "verification": "connection_section_test.dart（三态遍历断言 tone）", "status": "pending" },
+        { "id": "AC-T3-4", "criterion": "PRD AC-11：重新配对危险确认对话照旧；未配对「开始配对」直入配对流无对话", "source": "设置页PRD §5 AC-11", "verification": "connection_section_test.dart（两交互路径断言）", "status": "pending" },
+        { "id": "AC-T3-5", "criterion": "PRD AC-12：指纹不一致警告条置顶自隐藏行为不变，连接分区内重配对入口可达", "source": "设置页PRD §5 AC-12 / P0-9", "verification": "既有 fingerprint_warning_bar 测试保持绿 + 置顶断言", "status": "pending" }
+      ],
+      "principle_check": "SRP: 连接域单一组件 | DIP: 只消费 provider | ISP: 回调最小集"
+    },
+    {
+      "task_id": "T-4",
+      "task_name": "偏好/桌面/关于分区与密度控件统一",
+      "module": "features/settings/widgets/{preferences_section,desktop_section,about_section}.dart",
+      "responsibility": "偏好一卡三行、桌面一卡多行（44/28 生效）、关于、键帽/choice chip 控件统一",
+      "interfaces": [
+        { "name": "PreferencesSection", "methods": ["PreferencesSection()"] },
+        { "name": "DesktopSection", "methods": ["DesktopSection()"] }
+      ],
+      "dependencies": [{ "task_id": "T-2", "interface": "页面分区装配槽" }],
+      "acceptance_criteria": ["AC-7", "AC-10", "AC-13", "AC-15", "AC-16"],
+      "acceptance_checklist": [
+        { "id": "AC-T4-1", "criterion": "PRD AC-7：桌面档行高 44、控件 28、命中 32px，来自档位 token；移动档 48dp 不变", "source": "设置页PRD §5 AC-7 / UI §1", "verification": "section widget 测试断言尺寸来自 token", "status": "pending" },
+        { "id": "AC-T4-2", "criterion": "PRD AC-10：主题分段三选一即时生效且保留 200ms AnimatedTheme（reduce-motion 0ms）", "source": "设置页PRD §5 AC-10", "verification": "既有主题过渡测试保持绿 + preferences_section_test", "status": "pending" },
+        { "id": "AC-T4-3", "criterion": "PRD AC-13：深色模式全页对比度不低于既有审计线；状态带 tone 双模式可辨", "source": "设置页PRD §5 AC-13", "verification": "dark 宿主渲染冒烟 + 无新色值 rg", "status": "pending" },
+        { "id": "AC-T4-4", "criterion": "PRD AC-15：关于分区版本/中枢版本照旧显示", "source": "设置页PRD §5 AC-15", "verification": "about_section 测试保持绿/适配", "status": "pending" },
+        { "id": "AC-T4-5", "criterion": "PRD AC-16：快捷键键帽样式展示，录制流行为不回退", "source": "设置页PRD §5 AC-16 / UI §5", "verification": "desktop_section_test 断言 kbd 与录制对话入口", "status": "pending" }
+      ],
+      "principle_check": "SRP: 分区各自成件 | OCP: 不改既有 provider | 精准修改: 边界三文件"
+    },
+    {
+      "task_id": "T-5",
+      "task_name": "样式规范 §11.3 修订与全量回归",
+      "module": "docs/design/desktop-ui-style-guide.md + 全量测试",
+      "responsibility": "修订 §11.3 为壳内锚点分区单列并记录否决历史；全量 flutter test 回归清零",
+      "interfaces": [],
+      "dependencies": [
+        { "task_id": "T-3", "interface": "连接分区定稿" },
+        { "task_id": "T-4", "interface": "其余分区定稿" }
+      ],
+      "acceptance_criteria": ["AC-T5-1 规范与实现一致", "AC-T5-2 全量回归全绿"],
+      "acceptance_checklist": [
+        { "id": "AC-T5-1", "criterion": "desktop-ui-style-guide.md §11.3 设置页小节更新为「壳内锚点分区单列」，含本版决策与历史否决（侧栏分页/折叠卡/独立窗口版）记录，与实现一致", "source": "设置页PRD P0-8 / intake 硬约束", "verification": "人工比读文档与实现 + rg 检查", "status": "pending" },
+        { "id": "AC-T5-2", "criterion": "全量回归：apps/qcopy_app flutter test 全绿（含既有 settings/assistant/sync 回归）", "source": "设置页PRD §4 测试 / 仓库 TDD 纪律", "verification": "flutter test -j 5 输出全绿", "status": "pending" }
+      ],
+      "principle_check": "SRP: 文档与回归职责单一 | 精准修改: 仅文档+测试"
+    }
+  ],
+  "task_dag": {
+    "T-1": [],
+    "T-2": ["T-1"],
+    "T-3": ["T-2"],
+    "T-4": ["T-2"],
+    "T-5": ["T-3", "T-4"]
+  },
+  "open": [
+    "release 分支版本号待 ARCH_CONFIRM 用户指定",
+    "manual-retry 合并节奏为工程前置（用户已确认先收尾），若其语义变化按 PRD AS-7 以 master 实际语义为准",
+    "scroll spy 若实现抖动按 PRD AS-4 降级为仅点击高亮（不新增 AC）"
+  ]
+}

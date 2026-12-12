@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 设置页重设计 · 方案 B 壳内锚点分区单列（修订版）</title>
+</head>
+<body style="margin:0">
+<div id="qroot" class="theme-light">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+/* ===== 方案 B · 壳内锚点分区单列（修订版） =====
+   桌面设置页 = 壳（左 rail）右侧内容分页：分页顶部吸顶锚点条 + 四大分区单列。
+   移动端（无壳）= AppBar + 锚点条 + 同一棵树。 */
+#qroot{
+  --sans:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --page:#F5F7FA; --surface:#FFFFFF; --surface2:#F8FAFC; --surface3:#F1F5F9;
+  --line:#E4E8EE; --line2:#D5DBE3;
+  --ink:#0F172A; --ink2:#475569; --ink3:#5B6B7E; --inkDis:#94A3B8;
+  --accent:#2563EB; --accentSoft:#E7EEFD; --accentWash:rgba(37,99,235,.07);
+  --ok:#16A34A; --okText:#15803D; --okWash:rgba(22,163,74,.10);
+  --dgr:#DC2626; --dgrWash:rgba(220,38,38,.08);
+  --sh1:0 1px 2px rgba(16,24,40,.06);
+}
+#qroot.theme-dark{
+  --page:#0D1117; --surface:#161C24; --surface2:#131922; --surface3:#1A212B;
+  --line:#262E38; --line2:#39424E;
+  --ink:#E6EBF2; --ink2:#9DA7B4; --ink3:#8792A1; --inkDis:#525D6B;
+  --accent:#2563EB; --accentSoft:#1E2A45; --accentWash:rgba(120,165,250,.10);
+  --ok:#4ADE80; --okText:#4ADE80; --okWash:rgba(74,222,128,.12);
+  --dgr:#F87171; --dgrWash:rgba(243,129,129,.10);
+  --sh1:0 1px 2px rgba(0,0,0,.4);
+}
+#qroot{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:13.5px;min-height:100vh;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+#qroot *{box-sizing:border-box}
+#qroot button{font-family:inherit;color:inherit}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic.sm{width:15px;height:15px}.ic.xs{width:13px;height:13px}
+
+/* ---------- 评审壳 ---------- */
+.pTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px 12px}
+.pTop h1{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.pTop .sub{margin:3px 0 0;font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{background:var(--accentSoft);color:#1D4ED8;font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+#qroot.theme-dark .tag{color:#8FB5FA}
+.pTr{margin-left:auto;display:flex;gap:10px;align-items:center}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;box-shadow:var(--sh1)}
+.seg button{border:none;background:transparent;padding:6px 11px;border-radius:7px;font-size:12px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600}
+.seg button.on{background:var(--accent);color:#fff}
+.stageOuter{padding:8px 16px 28px;display:flex;gap:28px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+.frameCap{font-size:11.5px;color:var(--ink3);font-weight:600;margin:0 0 8px 2px}
+
+/* ---------- 桌面窗口 1280×760（壳上下文） ---------- */
+.win{width:1280px;height:760px;background:var(--page);border-radius:12px;overflow:hidden;box-shadow:0 22px 56px rgba(8,12,20,.26),0 0 0 1px var(--line);display:flex;flex-direction:column}
+.tbar{height:32px;display:flex;align-items:center;gap:8px;padding:0 12px;flex:none;background:var(--surface);border-bottom:1px solid var(--line)}
+.tdots{display:flex;gap:6px}
+.tdots i{width:10px;height:10px;border-radius:50%;display:block}
+.tdots i:nth-child(1){background:#FF5F57}.tdots i:nth-child(2){background:#FEBC2E}.tdots i:nth-child(3){background:#28C840}
+.tbar .tt{font-size:11.5px;color:var(--ink3);margin-left:6px}
+.tbar .tb{margin-left:auto;display:flex;gap:2px}
+.tbar .tb i{width:30px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--ink3);font-style:normal;font-size:11px;border-radius:5px}
+.winBody{flex:1;display:flex;min-height:0}
+
+/* 左侧壳 rail（现状，236px） */
+.rail{width:236px;flex:none;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px 10px}
+.railBrand{display:flex;align-items:center;gap:9px;padding:2px 6px 12px}
+.railLogo{width:26px;height:26px;border-radius:8px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}
+.railBrand .nm{font-weight:700;font-size:14px}
+.railBrand .bdot{width:7px;height:7px;background:var(--ok);border-radius:50%;margin-left:auto;flex:none}
+.railSearch{height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--ink3);font-size:12px;margin-bottom:14px}
+.railSearch .kbd{margin-left:auto;font-family:var(--mono);font-size:10px;background:var(--surface3);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--ink3)}
+.railItem{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px;color:var(--ink2);font-weight:600;font-size:13px;position:relative;flex:none}
+.railItem .ic{color:var(--ink3)}
+.railItem:hover{background:var(--accentWash)}
+.railItem.on{background:var(--accentWash);color:var(--ink)}
+.railItem.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:2px;background:var(--accent)}
+.railItem.on .ic{color:var(--accent)}
+.railPair{margin-top:14px;background:var(--accentSoft);border-radius:12px;padding:12px}
+.railPair .t{font-size:12.5px;font-weight:700}
+.railPair .d{font-size:11px;color:var(--ink3);margin-top:3px;line-height:1.5}
+.railPair .btnMini{margin-top:8px;height:26px;padding:0 12px;border-radius:7px;background:var(--accent);color:#fff;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center}
+.railFoot{margin-top:auto;border-top:1px solid var(--line);padding-top:8px}
+.railStatus{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3);padding:8px 6px 2px}
+.railStatus .sdot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+
+/* 设置分页：吸顶锚点条 + 单列 */
+.pane{flex:1;min-width:0;display:flex;flex-direction:column}
+.paneHead{flex:none;padding:18px 32px 0}
+.paneHead h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em;text-align:center}
+.paneHead .pd{text-align:center;font-size:11.5px;color:var(--ink3);padding:4px 0 10px}
+.chipsWrap{flex:none;border-bottom:1px solid var(--line);background:var(--page);padding:0 0 10px;display:flex;justify-content:center}
+.chips{display:flex;gap:6px}
+.chip{display:flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:default}
+.chip .ic{color:var(--ink3)}
+.chip:hover{background:var(--accentWash)}
+.chip.on{background:var(--accentSoft);color:var(--accent)}
+.chip.on .ic{color:var(--accent)}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.paneScroll{flex:1;overflow:auto}
+.col{max-width:680px;margin:0 auto;padding:16px 24px 28px}
+.sec{margin-bottom:26px}
+.secHead{display:flex;align-items:center;gap:10px;padding:6px 2px 10px}
+.secHead .sIco{width:30px;height:30px;border-radius:9px;background:var(--accentSoft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}
+.secHead h3{margin:0;font-size:15px;font-weight:700}
+.secHead .sd{font-size:11.5px;color:var(--ink3);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh1);overflow:hidden}
+.status{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--okWash);border-bottom:1px solid var(--line)}
+.status .sdot{width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--okWash);flex:none}
+.status .st1{font-size:14px;font-weight:700}
+.status .st2{font-family:var(--mono);font-size:12px;color:var(--ink2)}
+.status .rgt{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:8px;font-size:12.5px;font-weight:600;padding:0 14px;height:30px;border:1px solid var(--line2);background:var(--surface);color:var(--ink)}
+.btn:hover{background:var(--surface3)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.row{display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 16px;position:relative}
+.row + .row::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line)}
+.row .lab{font-size:13px;font-weight:600}
+.row .hint{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.row .val{font-family:var(--mono);font-size:12px;letter-spacing:.2px}
+.row .rgt{margin-left:auto;display:flex;align-items:center;gap:10px}
+.copyBtn{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--ink3)}
+.copyBtn:hover{color:var(--accent);border-color:var(--accent)}
+.chev{color:var(--inkDis)}
+.row.danger .lab{color:var(--dgr)}
+.input{flex:1;display:flex;align-items:center;gap:10px;height:34px;border:1px solid var(--line2);border-radius:8px;background:var(--surface);padding:0 12px}
+.input .val{font-size:12.5px}
+.input .kbdEnter{margin-left:auto;font-size:10.5px;color:var(--ink3);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+.sw{width:44px;height:24px;border-radius:999px;background:var(--line2);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:22px}
+.segCtl{display:flex;background:var(--surface3);border-radius:8px;padding:2px;gap:2px}
+.segCtl span{font-size:12px;font-weight:600;color:var(--ink2);padding:4px 12px;border-radius:6px}
+.segCtl span.on{background:var(--surface);color:var(--ink);box-shadow:var(--sh1);border:1px solid var(--line)}
+.valPill{font-size:11.5px;font-weight:600;color:var(--ink2);background:var(--surface3);border:1px solid var(--line);padding:3px 10px;border-radius:999px}
+.valPill.ok{color:var(--okText);background:var(--okWash);border-color:transparent}
+.sizeChip{font-size:12px;font-weight:600;padding:4px 11px;border-radius:8px;border:1px solid var(--line);color:var(--ink2);background:var(--surface)}
+.sizeChip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.kbd{font-family:var(--mono);font-size:11px;background:var(--surface3);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:2px 7px;color:var(--ink2)}
+
+/* ---------- 手机 375×760 ---------- */
+.phone{width:375px;height:760px;background:var(--page);border-radius:26px;overflow:hidden;box-shadow:0 22px 56px rgba(8,12,20,.26),0 0 0 1px var(--line);display:flex;flex-direction:column}
+.phStatus{height:28px;display:flex;align-items:center;justify-content:center;flex:none;font-size:11px;color:var(--ink3)}
+.phApp{display:flex;align-items:center;gap:8px;padding:6px 16px 8px;flex:none}
+.phApp .back{width:30px;height:30px;border-radius:8px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--ink2)}
+.phApp .t{font-size:19px;font-weight:700}
+.phChips{display:flex;gap:6px;padding:4px 16px 10px;flex:none;border-bottom:1px solid var(--line);background:var(--page)}
+.phChip{height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;color:var(--ink2);display:flex;align-items:center;gap:6px;flex:none}
+.phChip.on{background:var(--accentSoft);color:var(--accent)}
+.phScroll{flex:1;overflow:auto;padding:12px 16px 20px}
+.phSec{margin-bottom:18px}
+.phSecHead{display:flex;align-items:center;gap:8px;padding:0 2px 8px}
+.phSecHead .sIco{width:26px;height:26px;border-radius:8px;background:var(--accentSoft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}
+.phSecHead h4{margin:0;font-size:13.5px;font-weight:700}
+.phCard{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--sh1)}
+.phRow{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 14px;position:relative}
+.phRow + .phRow::before{content:"";position:absolute;top:0;left:14px;right:0;height:1px;background:var(--line)}
+.phRow .lab{font-size:13.5px;font-weight:600}
+.phRow .hint{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.phRow .rgt{margin-left:auto;display:flex;align-items:center;gap:8px}
+.phStatus2{display:flex;align-items:center;gap:10px;padding:13px 14px;background:var(--okWash);border-bottom:1px solid var(--line)}
+.phStatus2 .sdot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--okWash)}
+.phStatus2 .t1{font-size:14px;font-weight:700}
+.phStatus2 .t2{font-family:var(--mono);font-size:11.5px;color:var(--ink2);margin-left:auto}
+.phSeg{display:flex;background:var(--surface3);border-radius:9px;padding:2px;gap:2px}
+.phSeg span{font-size:12px;font-weight:600;color:var(--ink2);padding:5px 10px;border-radius:7px}
+.phSeg span.on{background:var(--surface);color:var(--ink);box-shadow:var(--sh1);border:1px solid var(--line)}
+.phRow.danger .lab{color:var(--dgr)}.phRow.danger .ic{color:var(--dgr)}
+.phNote{font-size:11px;color:var(--ink3);text-align:center;padding:10px 0 2px}
+</style>
+
+<div class="pTop">
+  <div>
+    <h1>方案 B · 壳内锚点分区单列（修订版）</h1>
+    <div class="sub"><span class="tag">桌面：壳 rail 右侧分页 = 吸顶锚点条 + 四大分区单列</span><span class="tag">两端同构（同一棵树）</span><span class="tag">IA 4 大区：连接 / 偏好 / 桌面 / 关于</span></div>
+  </div>
+  <div class="pTr">
+    <div class="seg" id="themeSeg">
+      <button data-t="theme-light" class="on">浅色</button>
+      <button data-t="theme-dark">深色</button>
+    </div>
+  </div>
+</div>
+
+<div class="stageOuter">
+  <!-- 桌面 -->
+  <div>
+    <div class="frameCap">桌面窗口 1280×760 · 壳 rail + 分页吸顶锚点</div>
+    <div class="win">
+      <div class="tbar">
+        <div class="tdots"><i></i><i></i><i></i></div>
+        <span class="tt">QCopy</span>
+        <div class="tb"><i>—</i><i>☐</i><i>✕</i></div>
+      </div>
+      <div class="winBody">
+        <!-- 壳 rail（现状不动） -->
+        <div class="rail">
+          <div class="railBrand"><div class="railLogo">Q</div><span class="nm">QCopy</span><span class="bdot"></span></div>
+          <div class="railSearch"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>搜索<span class="kbd">Ctrl K</span></div>
+          <div class="railItem"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/></svg>聊天</div>
+          <div class="railItem"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>文件</div>
+          <div class="railItem"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.3.9-4.5 4.3 1 6.2-5.5-3-5.5 3 1-6.2L3 9.5l6.3-.9Z"/></svg>已收藏</div>
+          <div class="railPair">
+            <div class="t">配对新设备</div>
+            <div class="d">手机、平板扫码即可加入同步圈</div>
+            <div class="btnMini">开始配对</div>
+          </div>
+          <div class="railFoot">
+            <div class="railItem on"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>设置</div>
+            <div class="railStatus"><span class="sdot"></span>同步已开启 · 1 在线 0 离线</div>
+          </div>
+        </div>
+        <!-- 设置分页 -->
+        <div class="pane">
+          <div class="paneHead"><h2>设置</h2><div class="pd">改动即时生效，没有保存按钮。</div></div>
+          <div class="chipsWrap"><div class="chips">
+            <div class="chip on"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12.5a7 7 0 0 1 12-4.9M19 11.5a7 7 0 0 1-12 4.9"/><path d="M17 4v4h-4M7 20v-4h4"/></svg>连接<span class="dot"></span></div>
+            <div class="chip"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>偏好</div>
+            <div class="chip"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>桌面</div>
+            <div class="chip"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>关于</div>
+          </div></div>
+          <div class="paneScroll"><div class="col">
+
+            <div class="sec">
+              <div class="secHead"><div class="sIco"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12.5a7 7 0 0 1 12-4.9M19 11.5a7 7 0 0 1-12 4.9"/><path d="M17 4v4h-4M7 20v-4h4"/></svg></div><h3>连接</h3><span class="sd">状态 · 中枢 · 信任</span></div>
+              <div class="card">
+                <div class="status">
+                  <span class="sdot"></span>
+                  <div><div class="st1">已连接</div><div class="st2">192.168.50.201:9443</div></div>
+                  <div class="rgt"><span class="valPill ok">延迟 12ms</span><button class="btn pri"><svg class="ic xs" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>测试连接</button></div>
+                </div>
+                <div class="row">
+                  <div class="lab">设备 ID</div>
+                  <div class="rgt"><span class="val">d-6b204fd7-0003</span><button class="copyBtn"><svg class="ic xs" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg></button></div>
+                </div>
+                <div class="row">
+                  <div style="min-width:0;flex:1"><div class="lab" style="margin-bottom:6px">中枢地址</div><div class="input"><span class="val">192.168.50.201:9443</span><span class="kbdEnter">Enter 保存</span></div></div>
+                </div>
+                <div class="row">
+                  <div><div class="lab">信任指纹（前 8 字节）</div><div class="hint">请与中枢仪表板显示的指纹核对</div></div>
+                  <div class="rgt"><span class="val">3f9ca1e7 b24d8c60</span><button class="copyBtn"><svg class="ic xs" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg></button></div>
+                </div>
+                <div class="row danger">
+                  <div class="lab">重新配对</div>
+                  <div class="rgt chev">›</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec">
+              <div class="secHead"><div class="sIco"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></div><h3>偏好</h3><span class="sd">通知 · 外观 · 语言</span></div>
+              <div class="card">
+                <div class="row">
+                  <div><div class="lab">通知权限</div><div class="hint">用于接收中枢推送的剪贴板与文件更新</div></div>
+                  <div class="rgt"><span class="valPill ok">已开启</span></div>
+                </div>
+                <div class="row">
+                  <div class="lab">主题</div>
+                  <div class="rgt"><div class="segCtl"><span class="on">随系统</span><span>浅色</span><span>深色</span></div></div>
+                </div>
+                <div class="row">
+                  <div class="lab">界面语言</div>
+                  <div class="rgt"><span class="valPill">简体中文</span><span class="chev">›</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec">
+              <div class="secHead"><div class="sIco"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3>桌面</h3><span class="sd">仅桌面端显示</span></div>
+              <div class="card">
+                <div class="row">
+                  <div><div class="lab">登录时自动启动 QCopy</div><div class="hint">登录后自动驻留托盘，无需手动启动</div></div>
+                  <div class="rgt"><div class="sw on"></div></div>
+                </div>
+                <div class="row">
+                  <div><div class="lab">关闭时最小化到托盘</div><div class="hint">点 × 收进托盘，从托盘图标找回</div></div>
+                  <div class="rgt"><div class="sw on"></div></div>
+                </div>
+                <div class="row">
+                  <div><div class="lab">文件同步大小限制</div><div class="hint">超限文件先进传输队列待确认，50 MB 以上跳过</div></div>
+                  <div class="rgt"><span class="sizeChip">1 MB</span><span class="sizeChip on">5 MB</span><span class="sizeChip">20 MB</span><span class="sizeChip">自定义</span></div>
+                </div>
+                <div class="row">
+                  <div><div class="lab">唤起历史浮窗</div><div class="hint">全局生效，在任何应用前按都可以打开</div></div>
+                  <div class="rgt"><span class="kbd">Ctrl</span><span class="kbd">K</span><span class="chev">›</span></div>
+                </div>
+                <div class="row">
+                  <div><div class="lab">搜索剪贴板</div><div class="hint">仅在本应用窗口内生效</div></div>
+                  <div class="rgt"><span class="kbd">Ctrl</span><span class="kbd">F</span><span class="chev">›</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec">
+              <div class="secHead"><div class="sIco"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg></div><h3>关于</h3></div>
+              <div class="card">
+                <div class="row"><div class="lab">版本</div><div class="rgt"><span class="valPill">1.3.1+20261210</span></div></div>
+                <div class="row"><div class="lab">中枢版本</div><div class="rgt"><span class="valPill">0.1.10</span></div></div>
+              </div>
+            </div>
+
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手机 -->
+  <div>
+    <div class="frameCap">移动端 375×760 · 同一棵树</div>
+    <div class="phone">
+      <div class="phStatus">9:41</div>
+      <div class="phApp">
+        <div class="back">‹</div>
+        <div class="t">设置</div>
+      </div>
+      <div class="phChips">
+        <div class="phChip on">连接</div>
+        <div class="phChip">偏好</div>
+        <div class="phChip">桌面</div>
+        <div class="phChip">关于</div>
+      </div>
+      <div class="phScroll">
+        <div class="phSec">
+          <div class="phSecHead"><div class="sIco"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12.5a7 7 0 0 1 12-4.9M19 11.5a7 7 0 0 1-12 4.9"/><path d="M17 4v4h-4M7 20v-4h4"/></svg></div><h4>连接</h4></div>
+          <div class="phCard">
+            <div class="phStatus2">
+              <span class="sdot"></span>
+              <div class="t1">已连接</div>
+              <div class="t2">192.168.50.201:9443</div>
+            </div>
+            <div class="phRow">
+              <div class="lab">设备 ID</div>
+              <div class="rgt"><span style="font-family:var(--mono);font-size:12px">d-6b204fd7-0003</span></div>
+            </div>
+            <div class="phRow">
+              <div><div class="lab">中枢地址</div><div class="hint">192.168.50.201:9443 · 点按编辑</div></div>
+              <div class="rgt"><span class="chev">›</span></div>
+            </div>
+            <div class="phRow">
+              <div><div class="lab">信任指纹（前 8 字节）</div><div class="hint">3f9ca1e7 b24d8c60 · 与中枢仪表板核对</div></div>
+              <div class="rgt"><button class="copyBtn"><svg class="ic xs" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg></button></div>
+            </div>
+            <div class="phRow danger">
+              <div class="lab">重新配对</div><div class="rgt chev">›</div>
+            </div>
+          </div>
+        </div>
+        <div class="phSec">
+          <div class="phSecHead"><div class="sIco"><svg class="ic xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></div><h4>偏好</h4></div>
+          <div class="phCard">
+            <div class="phRow">
+              <div><div class="lab">通知权限</div><div class="hint">用于接收中枢推送的剪贴板与文件更新</div></div>
+              <div class="rgt"><span class="valPill ok" style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--okWash);color:var(--okText)">已开启</span></div>
+            </div>
+            <div class="phRow">
+              <div class="lab">主题</div>
+              <div class="rgt"><div class="phSeg"><span class="on">随系统</span><span>浅色</span><span>深色</span></div></div>
+            </div>
+            <div class="phRow">
+              <div class="lab">界面语言</div>
+              <div class="rgt"><span class="valPill" style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--surface3);border:1px solid var(--line)">简体中文</span><span class="chev">›</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="phSec">
+          <div class="phSecHead"><div class="sIco"><svg class="ic xs" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div><h4>桌面小组件</h4></div>
+          <div class="phCard">
+            <div class="phRow">
+              <div><div class="lab">组件样式</div></div>
+              <div class="rgt"><div class="phSeg"><span>最近列表</span><span class="on">混合</span></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="phSec">
+          <div class="phSecHead"><div class="sIco"><svg class="ic xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg></div><h4>关于</h4></div>
+          <div class="phCard">
+            <div class="phRow"><div class="lab">版本</div><div class="rgt"><span class="valPill" style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--surface3);border:1px solid var(--line)">1.3.1+20261210</span></div></div>
+            <div class="phRow"><div class="lab">中枢版本</div><div class="rgt"><span class="valPill" style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--surface3);border:1px solid var(--line)">0.1.10</span></div></div>
+          </div>
+        </div>
+        <div class="phNote">改动即时生效，没有保存按钮。</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var seg=document.getElementById('themeSeg');
+seg.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  seg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});
+  document.getElementById('qroot').classList.toggle('theme-dark',b.dataset.t==='theme-dark');
+});
+</script>
+</div>
+</body>
+</html>
