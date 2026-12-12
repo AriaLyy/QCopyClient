@@ -23,11 +23,6 @@ jobs:
     container:
       image: pragent/pr-agent:0.51.0
     steps:
-      # 记录任务开始时间:邮件步骤据此只采用"本次评审"产生的评审评论,避免发出去旧内容
-      - name: Mark job start
-        run: |
-          date -u +%Y-%m-%dT%H:%M:%SZ > /tmp/pr_agent_job_start
-
       - name: Run PR-Agent review
         env:
           # PR URL 经 env 传递,避免模板表达式直拼 run: 造成 CI 模板注入
@@ -43,7 +38,7 @@ jobs:
           CONFIG__AI_TIMEOUT: "300"
           CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
           # 智谱 glm-5.3 强制思考,默认档位下复杂 PR 的推理链容易撞 300s 超时(门禁变红);
-          # 压到 low 与 webhook 服务保持一致:同样的评审 100s → 16s,输出质量不受影响
+          # 压到 low 与 webhook 服务保持一致:同一个 PR 46s 完成 vs 超时失败
           CONFIG__REASONING_EFFORT: "low"
           CONFIG__ADDITIONAL_REASONING_EFFORT_MODELS: '["openai/glm-5.3-flash"]'
           # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
@@ -76,7 +71,6 @@ jobs:
           # 因此下面的 Python 代码内不要使用单引号
           python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
           import html, json, os, re, smtplib, sys, time
-          from datetime import datetime, timedelta, timezone
           from email.header import Header
           from email.mime.text import MIMEText
           from email.utils import formataddr, formatdate, make_msgid
@@ -105,21 +99,7 @@ jobs:
               with opener.open(req, timeout=30) as resp:
                   return json.load(resp)
 
-          # 只认可"本次任务开始后"更新过的评审评论,避免邮件带上一次评审的旧内容
-          try:
-              with open("/tmp/pr_agent_job_start") as fh:
-                  since = datetime.strptime(fh.read().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-          except Exception:
-              since = datetime.now(timezone.utc)
-          since -= timedelta(seconds=60)
-
-          def stamp(text):
-              try:
-                  return datetime.fromisoformat(text.replace("Z", "+00:00"))
-              except Exception:
-                  return None
-
-          def latest_review():
+          def review_comments():
               found, page = [], 1
               while page <= 20:
                   chunk = get("/issues/" + number + "/comments?limit=50&page=%d" % page)
@@ -127,15 +107,18 @@ jobs:
                       break
                   found += [c for c in chunk if "pr-agent:review:full" in (c.get("body") or "")]
                   page += 1
-              found = [c for c in found if (stamp(c.get("updated_at", "")) or since) >= since]
-              return found[-1] if found else None
+              return found
 
-          title, comment = "", None
+          title, head, comment = "", "", None
           try:
-              title = (get("/pulls/" + number).get("title") or "").strip()
-              for _ in range(18):  # 等待 webhook 侧把评审评论写完,最多 3 分钟
-                  comment = latest_review()
-                  if comment:
+              pr = get("/pulls/" + number)
+              title, head = (pr.get("title") or "").strip(), ((pr.get("head") or {}).get("sha") or "")
+              for _ in range(18):  # 等待 webhook 侧写出针对当前提交的评审评论,最多 3 分钟
+                  found = review_comments()
+                  comment = found[-1] if found else None
+                  # 评论里写明了它评审到哪个提交。head 没变时 webhook 不会重复更新评论,
+                  # 所以"与当前 head 一致"即视为最新,不能拿评论的更新时间来判断
+                  if comment and (not head or head in comment.get("body", "")):
                       break
                   time.sleep(10)
           except Exception as err:
@@ -151,6 +134,8 @@ jobs:
               return "\n".join(line if len(line) <= 900 else line[:900] + " …(已截断)" for line in s.split("\n"))
 
           summary = to_text(comment["body"])[:3500] if comment else "(暂未取到本次评审内容,请直接打开 PR 查看)"
+          if comment and head and head not in comment.get("body", ""):
+              summary = "(注:最新提交的评审还没出来,以下是上一次的评审内容)\n" + summary
           text = ("AI 评审已完成,门禁状态:✓ 通过\n\n"
                   "仓库: %s    PR #%s\n标题: %s\n链接: %s\n\n—— 评审摘要 ——\n%s\n\n"
                   "(完整评审与行内批注见上方链接;合并前请处理评审意见并完成人工批准)\n"
