@@ -79,7 +79,8 @@ class ShellNavRail extends ConsumerWidget {
   /// Rendered rail width (236 / 212 / 72).
   final double width;
 
-  bool get _collapsed => mode == QCopyShellMode.iconRail;
+  bool get _collapsed =>
+      mode == QCopyShellMode.iconRail || mode == QCopyShellMode.narrowDock;
 
   void _selectTab(ShellTab tab) {
     final target = routeForShellTab(tab);
@@ -411,12 +412,10 @@ class _NavItem extends StatelessWidget {
         button: true,
         selected: selected,
         label: label,
-        child: collapsed
-            ? Tooltip(
-                message: label,
-                child: _navBody(context, scheme, theme, content),
-              )
-            : _navBody(context, scheme, theme, content),
+        // No Tooltip: the collapsed rail renders ABOVE the Navigator
+        // (MaterialApp.builder) where there is no Overlay ancestor — the
+        // Semantics label carries the affordance instead.
+        child: _navBody(context, scheme, theme, content),
       ),
     );
   }
@@ -662,11 +661,9 @@ class _SearchTrigger extends StatelessWidget {
       ),
     );
 
-    // Collapsed: no placeholder text to read the affordance from, so the
-    // tooltip carries it (same pattern as the collapsed nav items).
-    return collapsed
-        ? Tooltip(message: l10n.assistantSearchTooltip, child: body)
-        : body;
+    // Collapsed: no Tooltip either (no Overlay ancestor above the
+    // Navigator); the affordance is the icon itself.
+    return body;
   }
 }
 
@@ -729,20 +726,19 @@ class _CollapsedSyncStatusButton extends ConsumerWidget {
       child: Semantics(
         button: true,
         label: line,
-        child: Tooltip(
-          message: line,
-          child: Material(
-            color: Colors.transparent,
+        // No Tooltip: no Overlay ancestor above the Navigator (the Semantics
+        // label + the status line popover carry the affordance).
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          child: InkWell(
+            key: const Key('shell_sync_status_button'),
             borderRadius: BorderRadius.circular(QCopyRadius.sm),
-            child: InkWell(
-              key: const Key('shell_sync_status_button'),
-              borderRadius: BorderRadius.circular(QCopyRadius.sm),
-              onTap: () => _showStatusLine(context, line),
-              child: SizedBox(
-                height: QCopyShellDimens.railNavItemHeight,
-                child: Center(
-                  child: Icon(icon, size: QCopyIconSize.md, color: color),
-                ),
+            onTap: () => _showStatusLine(context, line),
+            child: SizedBox(
+              height: QCopyShellDimens.railNavItemHeight,
+              child: Center(
+                child: Icon(icon, size: QCopyIconSize.md, color: color),
               ),
             ),
           ),

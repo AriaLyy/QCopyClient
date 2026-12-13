@@ -624,6 +624,9 @@ abstract final class QCopyShellDimens {
   /// Collapsed icon-rail width on the desktop narrow-window band (480–639).
   static const double railIconWidth = 72;
 
+  /// Liquid-glass narrow dock width on the <900px band (T-4, UA-2).
+  static const double railDockWidth = 64;
+
   /// Height of the rail's top search field.
   static const double railSearchHeight = 34;
 

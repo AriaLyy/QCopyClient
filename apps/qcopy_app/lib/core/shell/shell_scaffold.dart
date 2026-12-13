@@ -25,11 +25,15 @@ import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
 import 'package:qcopy_app/core/shell/capture_banner.dart';
+import 'package:qcopy_app/core/shell/mobile_tab_shell.dart';
 import 'package:qcopy_app/core/shell/search_shortcut.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_backdrop.dart';
+import 'package:qcopy_app/core/glass/glass_material.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surfaces.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer_overlay.dart';
 
 /// Wraps the Navigator with the shell chrome when the window is wide enough.
@@ -69,16 +73,30 @@ class QCopyDesktopShell extends ConsumerWidget {
           isDesktopHost: isDesktopHost,
         );
 
-        // Mobile / narrow band: the Navigator passes through untouched —
-        // every legacy layout keeps its pre-shell behaviour (AC5).
+        // Mobile band (phones and tablets): the Navigator mounts inside the
+        // T-3 mobile tab shell — four glass tabs, bar hidden on focus
+        // surfaces (pairing / onboarding / revoked / viewer / ⌘K strip).
         if (mode == QCopyShellMode.none) {
-          return QCopyShellScope(mode: QCopyShellMode.none, child: child);
+          return QCopyShellScope(
+            mode: QCopyShellMode.none,
+            // Rebuild on route changes so the bar visibility follows the
+            // pushed surface.
+            child: AnimatedBuilder(
+              animation: routeListenable,
+              builder: (context, _) => MobileTabShell(
+                barVisible: shellTabForRoute(topRouteName()) != null &&
+                    !panelWindowSession.stagedNotifier.value,
+                child: child,
+              ),
+            ),
+          );
         }
 
         final railWidth = switch (mode) {
           QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
           QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
           QCopyShellMode.iconRail => QCopyShellDimens.railIconWidth,
+          QCopyShellMode.narrowDock => QCopyShellDimens.railDockWidth,
           QCopyShellMode.none => 0.0,
         };
 
@@ -92,6 +110,9 @@ class QCopyDesktopShell extends ConsumerWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
+              // Liquid-glass B (T-4): the aurora backdrop fills the window and
+              // the desktop shell floats as a glass panel above it.
+              const GlassBackdrop(),
               // The in-app search shortcut covers rail + Navigator — the
               // subtree that carries the rail's search entry — and NOT the
               // image viewer layer below: a full-screen viewer keeps its own
@@ -104,28 +125,38 @@ class QCopyDesktopShell extends ConsumerWidget {
                 // foreign column inside the strip.
                 child: ValueListenableBuilder<bool>(
                   valueListenable: panelWindowSession.stagedNotifier,
-                  builder: (context, stripStaged, _) => Row(
-                    key: const Key('qcopy_desktop_shell'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!stripStaged) ...[
-                        ShellNavRail(
-                          mode: mode,
-                          routeListenable: routeListenable,
-                          topRouteName: topRouteName,
-                          navigatorKey: navigatorKey,
-                          width: railWidth,
-                        ),
-                        // Hairline divider between rail and page (fluent
-                        // family).
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: Theme.of(context).colorScheme.outlineVariant,
-                        ),
-                      ],
-                      Expanded(child: child),
-                    ],
+                  builder: (context, stripStaged, _) => Padding(
+                    padding: const EdgeInsets.all(
+                      QCopyGlassTokens.panelInsetDesktop,
+                    ),
+                    child: GlassPanel(
+                      recipe: GlassRecipe.panel,
+                      brightness: Theme.of(context).brightness,
+                      child: Row(
+                        key: const Key('qcopy_desktop_shell'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!stripStaged) ...[
+                            ShellNavRail(
+                              mode: mode,
+                              routeListenable: routeListenable,
+                              topRouteName: topRouteName,
+                              navigatorKey: navigatorKey,
+                              width: railWidth,
+                            ),
+                            // Hairline divider between rail and page (fluent
+                            // family).
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color:
+                                  Theme.of(context).colorScheme.outlineVariant,
+                            ),
+                          ],
+                          Expanded(child: child),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
