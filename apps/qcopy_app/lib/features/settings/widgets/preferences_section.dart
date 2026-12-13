@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
+import 'package:qcopy_app/features/settings/widgets/glass_background_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
@@ -30,6 +31,7 @@ class PreferencesSection extends StatelessWidget {
       children: [
         if (showNotifications) const NotificationSection(),
         const AppearanceSection(),
+        const GlassBackgroundSection(),
         const LanguageSection(),
       ],
     );
