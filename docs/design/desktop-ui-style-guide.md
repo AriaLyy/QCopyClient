@@ -342,7 +342,19 @@ history 弹窗、桌面 files 三套列表；移动 QR 引导与桌面 5 步引�
   `ensureVisible` 250ms easeOut（reduce-motion 瞬时），scroll spy 节流
   100ms / 视口 25% 阈值（可降级仅点击高亮）。
 - **密度**（`QCopySettingsDimens` 新 token）：桌面档行高 44、控件盒 28
-  （`SettingsControlBox`），compact 档行高 56 保 48dp 触控；卡圆角 14。
+  （`SettingsControlBox`），compact 档行高 56 保 48dp 触控；卡圆角 14；
+  锚点状态点 7（`anchorStatusDotSize`）、分区头色块 30（`sectionGlyphBlock`）
+  ——组件内不得再留裸尺寸常量（issue #175 AC-F1）。
+- **块型行**：带控件组的行（同步限制：预设胶囊 + 自定义输入）走
+  `SettingsTile` 的 `child` 槽——标题 + 规则文案作 subtitle，控件组用
+  `Wrap` 防窄带溢出；不得用裸 `Padding` 块或原生 `SwitchListTile` 凑行
+  （issue #175 AC-F2）。
+- **状态带**（`ConnectionSection`）：首行「● 状态词 ｜ 等宽地址」、动作行
+  「探测反馈 ｜ 测试连接 + 立即重试」——放得下时同排、左右贴边；放不下时
+  `OverflowBar` 整体换行（反馈 / 地址独占一行保持可读），两颗按钮仅在无法
+  同排时上下叠放。不得用 Flexible 把反馈挤到截断（520 档英文实测只剩
+  4 个字符），也不得让不可压缩的地址把状态词挤成逐字断行（issue #175
+  AC-F3）。
 - **信息架构**：连接（ConnectionSection 合并卡：三态状态带 + 全页唯一地址
   输入位 + 指纹 + 重配对/开始配对双策略）/ 偏好 / 桌面 / 关于；旧
   `SettingsGroup` 组头随拍平退役——legacy 组卡组件转行片段，语义零搬运。

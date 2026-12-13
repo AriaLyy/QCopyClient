@@ -4,6 +4,8 @@
 // UI doc pinned the anchor chip height (30) plus the inter-section gap (24).
 // These live on QCopySettingsDimens so widgets never carry bare values.
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
@@ -13,6 +15,42 @@ void main() {
     expect(QCopySettingsDimens.settingsControlHeightDesktop, 28);
     expect(QCopySettingsDimens.anchorChipHeight, 30);
     expect(QCopySettingsDimens.sectionHeaderGap, 24);
+  });
+
+  test('AC-F1: promoted widget constants are formal tokens now', () {
+    // The anchor dot (7) and the section glyph block (30) lived as widget-local
+    // constants after T-1; the review registered their promotion to tokens.
+    expect(QCopySettingsDimens.anchorStatusDotSize, 7);
+    expect(QCopySettingsDimens.sectionGlyphBlock, 30);
+  });
+
+  test('AC-F1: widgets consume the tokens, widget-local copies are gone', () {
+    // The other half of the promotion: a token that exists but is not
+    // consumed, or a stale widget-local constant left beside it, is a
+    // half-fix. Source-level guard (same idiom as android_manifest_test).
+    const consumers = {
+      'lib/features/settings/widgets/settings_anchor_bar.dart': (
+        'QCopySettingsDimens.anchorStatusDotSize',
+        'kAnchorStatusDotSize',
+      ),
+      'lib/features/settings/widgets/settings_section.dart': (
+        'QCopySettingsDimens.sectionGlyphBlock',
+        'kSectionGlyphBlock',
+      ),
+    };
+    for (final entry in consumers.entries) {
+      final source = File(entry.key).readAsStringSync();
+      expect(
+        source,
+        contains(entry.value.$1),
+        reason: '${entry.key} must read the token',
+      );
+      expect(
+        source,
+        isNot(contains(entry.value.$2)),
+        reason: '${entry.key} still carries the widget-local constant',
+      );
+    }
   });
 
   test('new settings tokens sit alongside the existing row metrics', () {
