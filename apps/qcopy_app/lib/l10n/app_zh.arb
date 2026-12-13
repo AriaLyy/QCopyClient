@@ -805,7 +805,7 @@
   "@clipTextViewerTitle": {
     "description": "滚动全文查看弹窗的标题（2026-11 长文本报告）"
   },
-"copiedSnackbar": "已复制",
+  "copiedSnackbar": "已复制",
   "@copiedSnackbar": {
     "description": "SnackBar confirmation after a copy (US-T05 AC3)."
   },
@@ -1035,7 +1035,7 @@
   "historySyncing": "正在同步…",
   "settingsGeneralSection": "通用",
   "settingsAutostart": "登录时自动启动 QCopy",
-  "settingsAutostartHint": "登录后在后台运行，持续同步剪贴板",
+  "settingsAutostartHint": "登录后自动驻留托盘，无需手动启动 QCopy。",
   "settingsWindowSection": "窗口",
   "settingsMinimizeToTray": "关闭时最小化到托盘",
   "settingsMinimizeToTrayHintOn": "点 × 收进托盘，从托盘图标找回",
@@ -1220,7 +1220,6 @@
   "settingsBandNeedsPairing": "本机需要重新配对",
   "settingsFingerprintHint": "请与中枢仪表板显示的指纹核对；不一致说明连到的不是你自己的中枢。",
   "settingsNotificationsHint": "用于接收中枢推送的剪贴板与文件更新。",
-  "settingsAutostartHint": "登录后自动驻留托盘，无需手动启动 QCopy。",
   "settingsStartupSection": "启动",
   "settingsLastProbe": "上次探测：{result}",
   "shellTabChat": "聊天",
@@ -1247,7 +1246,9 @@
   "@queueBadgeActive": {
     "description": "Rail badge when there are no pending rows but confirmed transfers are in flight.",
     "placeholders": {
-      "n": {"type": "int"}
+      "n": {
+        "type": "int"
+      }
     }
   },
   "queueEmptyTitle": "队列已全部处理完毕",
@@ -1652,65 +1653,137 @@
   "settingsWidgetHybridTile": "混合",
   "settingsWidgetManualFallback": "当前桌面不支持一键添加：请长按桌面空白处，在「小组件」里手动添加",
   "queueGroupPending": "待确认",
-  "@queueGroupPending": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueGroupPending": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueGroupActive": "上传中与排队",
-  "@queueGroupActive": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueGroupActive": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueGroupFailed": "失败",
-  "@queueGroupFailed": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueGroupFailed": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueFilterAll": "全部",
-  "@queueFilterAll": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueFilterAll": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionConfirm": "确认上传",
-  "@queueActionConfirm": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionConfirm": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionIgnore": "忽略",
-  "@queueActionIgnore": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionIgnore": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionRetry": "重试",
-  "@queueActionRetry": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionRetry": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionRemove": "移除",
-  "@queueActionRemove": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionRemove": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueBatchConfirmAll": "全部确认",
-  "@queueBatchConfirmAll": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueBatchConfirmAll": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueBatchIgnoreAll": "全部忽略",
-  "@queueBatchIgnoreAll": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueBatchIgnoreAll": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueMissingSource": "源文件已不存在",
-  "@queueMissingSource": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueMissingSource": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhaseHashing": "哈希中",
-  "@queuePhaseHashing": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhaseHashing": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhaseUploading": "上传中",
-  "@queuePhaseUploading": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhaseUploading": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhasePushing": "推送中",
-  "@queuePhasePushing": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhasePushing": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhaseQueued": "排队等待",
-  "@queuePhaseQueued": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhaseQueued": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueEmptyHint": "复制超过 {mb} MB 的文件会先放进这里，确认后才开始同步",
   "@queueEmptyHint": {
     "description": "Empty-state hint with the current sync size limit.",
-    "placeholders": { "mb": { "type": "int" } }
+    "placeholders": {
+      "mb": {
+        "type": "int"
+      }
+    }
   },
   "settingsSyncLimitSection": "文件同步限制",
-  "@settingsSyncLimitSection": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "@settingsSyncLimitSection": {
+    "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)."
+  },
   "settingsSyncLimitCustom": "自定义",
-  "@settingsSyncLimitCustom": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "@settingsSyncLimitCustom": {
+    "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)."
+  },
   "settingsSyncLimitBanner": "超限提醒横幅",
-  "@settingsSyncLimitBanner": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "@settingsSyncLimitBanner": {
+    "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)."
+  },
   "settingsSyncLimitRule": "不超过 {mb} MB 的文件复制后自动同步；超过的先放入传输队列待你确认；超过 50 MB 的跳过不同步。",
   "@settingsSyncLimitRule": {
     "description": "Three-part rule line under the preset pills ({mb} = current limit).",
-    "placeholders": { "mb": { "type": "int" } }
+    "placeholders": {
+      "mb": {
+        "type": "int"
+      }
+    }
   },
   "settingsSyncLimitBannerSubtitle": "复制超过同步上限时，在窗口右上角提醒。",
   "@settingsSyncLimitBannerSubtitle": {
     "description": "Banner switch subtitle (PRD A-8)."
   },
   "queueBannerGoToConfirm": "前往确认",
-  "@queueBannerGoToConfirm": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "@queueBannerGoToConfirm": {
+    "description": "Capture banner action (2026-12 size-limit iteration, T-7)."
+  },
   "queueBannerLater": "稍后",
-  "@queueBannerLater": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "@queueBannerLater": {
+    "description": "Capture banner action (2026-12 size-limit iteration, T-7)."
+  },
   "queueBannerBody": "{name} 超过同步上限（{size}）",
   "@queueBannerBody": {
     "description": "Capture banner body (2026-12 size-limit iteration, T-7).",
     "placeholders": {
-      "name": { "type": "String" },
-      "size": { "type": "String" }
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
     }
+  },
+  "settingsGlassBackgroundLabel": "背景",
+  "@settingsGlassBackgroundLabel": {
+    "description": "Label of the glass background preset row (liquid glass T-2)."
+  },
+  "glassPresetDawn": "晨光",
+  "@glassPresetDawn": {
+    "description": "Name of the aurora-dawn background preset."
+  },
+  "glassPresetTundra": "苔原",
+  "@glassPresetTundra": {
+    "description": "Name of the tundra background preset."
+  },
+  "glassPresetDusk": "暮色",
+  "@glassPresetDusk": {
+    "description": "Name of the dusk background preset."
+  },
+  "glassPresetInk": "墨色",
+  "@glassPresetInk": {
+    "description": "Name of the ink background preset."
   }
 }
