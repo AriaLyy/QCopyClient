@@ -50,9 +50,9 @@ Future<ProviderContainer> _host(
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
-        home: MobileTabShell(
+        home: Scaffold(body: MobileTabShell(
           pages: const [_Marker('聊天'), _Marker('文件'), _Marker('收藏'), _Marker('队列')],
-        ),
+        )),
       ),
     ),
   );
@@ -119,7 +119,9 @@ void main() {
     expect(container.read(mobileTabProvider).value, MobileTab.chat);
 
     await tester.tap(find.text('传输队列'));
-    await tester.pump(const Duration(milliseconds: 100));
+    // No repeating animation in this host — settle the droplet glide fully.
+    await tester.pump();
+    await tester.pumpAndSettle();
     expect(container.read(mobileTabProvider).value, MobileTab.queue);
     expect(find.byKey(const Key('marker_队列')), findsOneWidget);
     expect(find.byKey(const Key('marker_聊天')), findsNothing);
@@ -127,10 +129,16 @@ void main() {
     // Droplet landed in the 4th quarter of the bar.
     final bar = tester.getRect(find.byType(MobileTabBar));
     final droplet = tester.getRect(find.byType(GlassDroplet));
-    expect(droplet.left, greaterThan(bar.left + bar.width * 3 / 4 - 2));
+        // The bar rect includes its 12px side padding; the droplet lands in the
+    // 4th slot of the INNER width.
+    expect(
+      droplet.left,
+      greaterThan(bar.left + 12 + (bar.width - 24) * 3 / 4 - 2),
+    );
 
     await tester.tap(find.text('已收藏'));
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pumpAndSettle();
     expect(container.read(mobileTabProvider).value, MobileTab.favorites);
     expect(find.byKey(const Key('marker_收藏')), findsOneWidget);
   });
@@ -162,12 +170,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(container.read(mobileTabProvider).value, MobileTab.favorites);
 
-    // "Reboot": fresh container + fresh host, same store dir.
-    // The fire-and-forget write-through is a synchronous fake update.
+    // "Reboot": fresh container/host seeded with the persisted pick.
     expect(store.writes, 1);
     expect(store._value, MobileTab.favorites);
-    final container2 = await _host(tester, dir);
-    expect(container2.read(mobileTabProvider), MobileTab.favorites);
+    final container2 = await _host(tester, _FakeTabStore(MobileTab.favorites));
+    expect(container2.read(mobileTabProvider).value, MobileTab.favorites);
     expect(find.byKey(const Key('marker_收藏')), findsOneWidget);
   });
 
