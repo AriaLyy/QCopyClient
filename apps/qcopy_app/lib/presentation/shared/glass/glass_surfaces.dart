@@ -129,8 +129,10 @@ class GlassPanel extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(r),
+        // Frost/tint layers are all Positioned.fill; the content child sizes
+        // itself (StackFit.expand would force infinite heights on the bar
+        // inside a Column).
         child: Stack(
-          fit: StackFit.expand,
           children: [
             Positioned.fill(
               child: BackdropFilter(
