@@ -344,7 +344,9 @@ history 弹窗、桌面 files 三套列表；移动 QR 引导与桌面 5 步引�
 - **密度**（`QCopySettingsDimens` 新 token）：桌面档行高 44、控件盒 28
   （`SettingsControlBox`），compact 档行高 56 保 48dp 触控；卡圆角 14；
   锚点状态点 7（`anchorStatusDotSize`）、分区头色块 30（`sectionGlyphBlock`）
-  ——组件内不得再留裸尺寸常量（issue #175 AC-F1）。
+  ——这两个值在组件内不得再有裸拷贝（issue #175 AC-F1）。卡内其余既有裸
+  尺寸（圆点 10、加载圈 16、自定义输入宽 72、胶囊最小高 28、卡圆角 14）
+  尚未提升 token，待后续单独处理。
 - **块型行**：带控件组的行（同步限制：预设胶囊 + 自定义输入）走
   `SettingsTile` 的 `child` 槽——标题 + 规则文案作 subtitle，控件组用
   `Wrap` 防窄带溢出；不得用裸 `Padding` 块或原生 `SwitchListTile` 凑行

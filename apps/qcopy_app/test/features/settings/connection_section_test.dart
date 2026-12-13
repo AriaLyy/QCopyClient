@@ -314,6 +314,9 @@ void main() {
     /// the iconRail band, the geometry the review registered.
     const iconRail520Section = Size(416, 1000);
 
+    /// 360 window − 32 page padding: a common Android phone width.
+    const phone360Section = Size(328, 1400);
+
     const success = ConnectionTestResult.success(latencyMs: 42);
 
     /// Offline + a hub address = canRetry; a tap on the probe puts the
@@ -341,8 +344,8 @@ void main() {
         tester.getRect(find.byKey(key));
 
     testWidgets(
-        'iconRail 520: probe, retry and the feedback pill all stay inside '
-        'the band and both buttons stay tappable', (tester) async {
+        'iconRail 520: probe and retry stay inside the band and both stay '
+        'tappable with the feedback pill on stage', (tester) async {
       final scripted = _ScriptedTester(success);
       await pumpWithFeedback(
         tester,
@@ -367,7 +370,11 @@ void main() {
 
     testWidgets('the feedback pill reads whole instead of being clipped',
         (tester) async {
-      await pumpWithFeedback(tester, surface: iconRail520Section);
+      await pumpWithFeedback(
+        tester,
+        surface: iconRail520Section,
+        theme: QCopyTheme.desktopLightTheme,
+      );
       final l10n = AppLocalizations.of(
           tester.element(find.byType(ConnectionSection)))!;
 
@@ -448,6 +455,27 @@ void main() {
       expect(word.center.dy, moreOrLessEquals(address.center.dy));
     });
 
+    // Guard for the alignment switch in the band: before any probe there is
+    // no pill, the bar has a lone child, and spaceBetween would pin it to the
+    // start edge — the actions must still sit flush right.
+    testWidgets('without a pill the actions still sit flush right',
+        (tester) async {
+      await _pumpSection(
+        tester,
+        status: const ConnectionStatus.offline(),
+        hubAddress: hubAddress,
+        theme: QCopyTheme.desktopLightTheme,
+      );
+
+      expect(tester.takeException(), isNull);
+      final band = rectOf(tester, bandKey);
+      expect(
+        rectOf(tester, retryKey).right,
+        moreOrLessEquals(band.right - QCopySpacing.space4),
+        reason: '无 pill 时动作应贴右',
+      );
+    });
+
     // Found while eyeballing AC-F3 on a rendered phone band (2026-12-13):
     // the header row had the same flaw as the action row — the mono address
     // is inflexible, so at phone widths with enlarged text it squeezed the
@@ -458,7 +486,7 @@ void main() {
       await _pumpSection(
         tester,
         status: const ConnectionStatus.offline(),
-        surface: const Size(328, 1400),
+        surface: phone360Section,
         textScale: 1.3,
       );
       final l10n = AppLocalizations.of(

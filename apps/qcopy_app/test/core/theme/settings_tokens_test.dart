@@ -28,23 +28,26 @@ void main() {
     // The other half of the promotion: a token that exists but is not
     // consumed, or a stale widget-local constant left beside it, is a
     // half-fix. Source-level guard (same idiom as android_manifest_test).
+    // The member access is matched across whitespace so a formatter may wrap
+    // it. Known blind spot: a fresh literal 7 / 30 written elsewhere.
     const consumers = {
       'lib/features/settings/widgets/settings_anchor_bar.dart': (
-        'QCopySettingsDimens.anchorStatusDotSize',
+        'anchorStatusDotSize',
         'kAnchorStatusDotSize',
       ),
       'lib/features/settings/widgets/settings_section.dart': (
-        'QCopySettingsDimens.sectionGlyphBlock',
+        'sectionGlyphBlock',
         'kSectionGlyphBlock',
       ),
     };
     for (final entry in consumers.entries) {
-      final source = File(entry.key).readAsStringSync();
-      expect(
-        source,
-        contains(entry.value.$1),
-        reason: '${entry.key} must read the token',
-      );
+      final file = File(entry.key);
+      expect(file.existsSync(), isTrue, reason: '${entry.key} is missing');
+      final source = file.readAsStringSync();
+      final readsToken = RegExp(
+        'QCopySettingsDimens\\s*\\.\\s*${entry.value.$1}',
+      ).hasMatch(source);
+      expect(readsToken, isTrue, reason: '${entry.key} must read the token');
       expect(
         source,
         isNot(contains(entry.value.$2)),

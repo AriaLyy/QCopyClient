@@ -416,9 +416,9 @@ class _StatusBand extends StatelessWidget {
           // One line while [pill | actions] fit — pill flush left, actions
           // flush right. Past that the pill keeps its own readable line and
           // the actions wrap below; the two buttons only stack when they
-          // cannot share a line (issue #175 AC-F3). Under spaceBetween the
-          // bar hands a lone child the centre slot, so without a pill the
-          // actions ask for end-alignment instead.
+          // cannot share a line (issue #175 AC-F3). spaceBetween pins a lone
+          // child to the START edge, so without a pill the actions ask for
+          // end-alignment to stay flush right.
           OverflowBar(
             alignment: probePill != null
                 ? MainAxisAlignment.spaceBetween
@@ -451,14 +451,16 @@ class _StatusBand extends StatelessWidget {
                     TextButton.icon(
                       key: const Key('connection_probe_button'),
                       onPressed: probeBlocked ? null : onProbe,
-                      icon: const Icon(Icons.wifi_find, size: QCopyIconSize.sm),
+                      icon: const Icon(Icons.wifi_find,
+                          size: QCopyIconSize.sm),
                       label: Text(l10n.settingsTestConnection),
                     ),
                   if (canRetry)
                     TextButton.icon(
                       key: const Key('connection_retry_button'),
                       onPressed: onRetry,
-                      icon: const Icon(Icons.refresh, size: QCopyIconSize.sm),
+                      icon: const Icon(Icons.refresh,
+                          size: QCopyIconSize.sm),
                       label: Text(l10n.settingsStatusRetry),
                     ),
                 ],
