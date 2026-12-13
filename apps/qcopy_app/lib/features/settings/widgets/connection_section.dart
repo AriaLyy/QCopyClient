@@ -328,8 +328,9 @@ class _ConnectionSectionState extends ConsumerState<ConnectionSection> {
 }
 
 /// The tri-tone status band: the state wash carries the tone, the dot + word
-/// + mono address carry the facts, and the right side hosts the probe action
-/// plus its feedback pill and the manual retry.
+/// + mono address carry the facts, and the action line below hosts the probe
+/// feedback pill (left) beside the probe action and the manual retry (right)
+/// — stacked onto separate lines only when they no longer fit side by side.
 class _StatusBand extends StatelessWidget {
   const _StatusBand({
     required this.tone,
@@ -373,24 +374,37 @@ class _StatusBand extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          // Same contract as the action line below: dot + status word flush
+          // left and the mono address flush right while they fit; past that
+          // the address drops to its own line instead of squeezing the
+          // status word into a mid-word stack (issue #175 AC-F3).
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            spacing: QCopySpacing.space3,
+            overflowSpacing: QCopySpacing.space2,
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration:
-                    BoxDecoration(color: accent, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: QCopySpacing.space3),
-              Expanded(
-                child: Text(
-                  statusWord,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(color: theme.colorScheme.onSurface),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                        color: accent, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: QCopySpacing.space3),
+                  Text(
+                    statusWord,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(color: theme.colorScheme.onSurface),
+                  ),
+                ],
               ),
               Text(
                 address ?? '—',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontFamily: QCopyTypography.monoFontFamily,
                   color: theme.colorScheme.onSurface,
@@ -399,42 +413,58 @@ class _StatusBand extends StatelessWidget {
             ],
           ),
           const SizedBox(height: QCopySpacing.space2),
-          Row(
+          // One line while [pill | actions] fit — pill flush left, actions
+          // flush right. Past that the pill keeps its own readable line and
+          // the actions wrap below; the two buttons only stack when they
+          // cannot share a line (issue #175 AC-F3). spaceBetween pins a lone
+          // child to the START edge, so without a pill the actions ask for
+          // end-alignment to stay flush right.
+          OverflowBar(
+            alignment: probePill != null
+                ? MainAxisAlignment.spaceBetween
+                : MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.start,
+            spacing: QCopySpacing.space2,
+            overflowSpacing: QCopySpacing.space2,
             children: [
               if (probePill != null)
-                Flexible(
-                  child: Text(
-                    probePill!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                    ),
+                Text(
+                  probePill!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
-              const Spacer(),
-              if (testing)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                TextButton.icon(
-                  key: const Key('connection_probe_button'),
-                  onPressed: probeBlocked ? null : onProbe,
-                  icon: const Icon(Icons.wifi_find, size: QCopyIconSize.sm),
-                  label: Text(l10n.settingsTestConnection),
-                ),
-              if (canRetry) ...[
-                const SizedBox(width: QCopySpacing.space2),
-                TextButton.icon(
-                  key: const Key('connection_retry_button'),
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh, size: QCopyIconSize.sm),
-                  label: Text(l10n.settingsStatusRetry),
-                ),
-              ],
+              Wrap(
+                spacing: QCopySpacing.space2,
+                runSpacing: QCopySpacing.space2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (testing)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    TextButton.icon(
+                      key: const Key('connection_probe_button'),
+                      onPressed: probeBlocked ? null : onProbe,
+                      icon: const Icon(Icons.wifi_find,
+                          size: QCopyIconSize.sm),
+                      label: Text(l10n.settingsTestConnection),
+                    ),
+                  if (canRetry)
+                    TextButton.icon(
+                      key: const Key('connection_retry_button'),
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh,
+                          size: QCopyIconSize.sm),
+                      label: Text(l10n.settingsStatusRetry),
+                    ),
+                ],
+              ),
             ],
           ),
         ],

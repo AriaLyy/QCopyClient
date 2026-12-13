@@ -10,9 +10,6 @@
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-/// Header glyph block diameter (UI doc §5: 30px accentSoft block).
-const double kSectionGlyphBlock = 30;
-
 /// A settings section: header + one merged card of rows.
 class SettingsSection extends StatelessWidget {
   /// Constructs the section.
@@ -63,8 +60,8 @@ class SettingsSection extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: kSectionGlyphBlock,
-                height: kSectionGlyphBlock,
+                width: QCopySettingsDimens.sectionGlyphBlock,
+                height: QCopySettingsDimens.sectionGlyphBlock,
                 decoration: BoxDecoration(
                   color: softAccent,
                   borderRadius: BorderRadius.circular(QCopyRadius.sm + 1),

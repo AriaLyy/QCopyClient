@@ -6,16 +6,12 @@
 // icon-only chips whose tooltips carry the full label.
 //
 // Token contract: every color/size comes from the token file — the chip
-// height is QCopySettingsDimens.anchorChipHeight, hairline is borderSubtle,
-// selection pair is accentSoft/brand. The 7px status dot matches the rail
-// brand-row dot and is promoted to a token by the style-guide sync (T-5).
+// height is QCopySettingsDimens.anchorChipHeight, the status dot diameter is
+// QCopySettingsDimens.anchorStatusDotSize, hairline is borderSubtle,
+// selection pair is accentSoft/brand.
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
-
-/// Status dot diameter — mirrors the rail brand-row dot (7px). Promoted to a
-/// named token by the style-guide sync (T-5).
-const double kAnchorStatusDotSize = 7;
 
 /// One anchor entry: label, glyph, optional narrow-band tooltip text and the
 /// optional tri-state status dot color (connection chip only).
@@ -190,8 +186,8 @@ class SettingsAnchorChip extends StatelessWidget {
                   const SizedBox(width: QCopySpacing.space2),
                   Container(
                     key: const Key('anchor_status_dot'),
-                    width: kAnchorStatusDotSize,
-                    height: kAnchorStatusDotSize,
+                    width: QCopySettingsDimens.anchorStatusDotSize,
+                    height: QCopySettingsDimens.anchorStatusDotSize,
                     decoration: BoxDecoration(
                       color: section.statusColor,
                       shape: BoxShape.circle,

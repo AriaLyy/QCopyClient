@@ -747,6 +747,12 @@ abstract final class QCopySettingsDimens {
 
   /// Vertical gap between settings sections.
   static const double sectionHeaderGap = 24;
+
+  /// Connection status dot diameter on an anchor chip.
+  static const double anchorStatusDotSize = 7;
+
+  /// Section header glyph block diameter.
+  static const double sectionGlyphBlock = 30;
 }
 
 // ---------------------------------------------------------------------------
