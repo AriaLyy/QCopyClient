@@ -118,55 +118,63 @@ class QCopyDesktopShell extends ConsumerWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              // Liquid-glass B (T-4): the aurora backdrop fills the window and
-              // the desktop shell floats as a glass panel above it.
-              const GlassBackdrop(),
               // The in-app search shortcut covers rail + Navigator — the
               // subtree that carries the rail's search entry — and NOT the
               // image viewer layer below: a full-screen viewer keeps its own
               // keys. It wraps the Row from the outside so a focus inside the
               // rail bubbles through it too.
-              SearchShortcut(
-                topRouteName: topRouteName,
-                // Paste 版式 (2026-10): while the ⌘K strip owns the window, the
-                // navigator spans the FULL width — the rail would read as a
-                // foreign column inside the strip.
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: panelWindowSession.stagedNotifier,
-                  builder: (context, stripStaged, _) => Padding(
-                    padding: const EdgeInsets.all(
-                      QCopyGlassTokens.panelInsetDesktop,
-                    ),
-                    child: GlassPanel(
-                      recipe: GlassRecipe.panel,
-                      brightness: Theme.of(context).brightness,
-                      child: Row(
-                        key: const Key('qcopy_desktop_shell'),
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!stripStaged) ...[
-                            ShellNavRail(
-                              mode: mode,
-                              routeListenable: routeListenable,
-                              topRouteName: topRouteName,
-                              navigatorKey: navigatorKey,
-                              width: railWidth,
-                            ),
-                            // Hairline divider between rail and page (fluent
-                            // family).
-                            VerticalDivider(
-                              width: 1,
-                              thickness: 1,
-                              color:
-                                  Theme.of(context).colorScheme.outlineVariant,
-                            ),
-                          ],
-                          Expanded(child: child),
-                        ],
+              ValueListenableBuilder<bool>(
+                valueListenable: panelWindowSession.stagedNotifier,
+                builder: (context, stripStaged, _) {
+                  final row = Row(
+                    key: const Key('qcopy_desktop_shell'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!stripStaged) ...[
+                        ShellNavRail(
+                          mode: mode,
+                          routeListenable: routeListenable,
+                          topRouteName: topRouteName,
+                          navigatorKey: navigatorKey,
+                          width: railWidth,
+                        ),
+                        // Hairline divider between rail and page (fluent
+                        // family).
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color:
+                              Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ],
+                      Expanded(child: child),
+                    ],
+                  );
+                  // Paste 版式 (2026-10): while the ⌘K strip owns the window,
+                  // the navigator spans the FULL window edge-to-edge — no
+                  // aurora, no glass panel margin (the strip IS the glass).
+                  if (stripStaged) {
+                    return SearchShortcut(
+                      topRouteName: topRouteName,
+                      child: row,
+                    );
+                  }
+                  // Liquid-glass B (T-4, full-bleed per 2026-12-14 user
+                  // correction): the aurora backdrop fills the window and the
+                  // glass panel covers it edge-to-edge — NO inset margin; the
+                  // aurora shows through the frost only.
+                  return SearchShortcut(
+                    topRouteName: topRouteName,
+                    child: GlassBackdrop(
+                      child: GlassPanel(
+                        recipe: GlassRecipe.panel,
+                        brightness: Theme.of(context).brightness,
+                        radius: 0,
+                        child: row,
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
               // 2026-12 同步大小限制 (T-7): the oversized-capture banner —
               // a top-right overlay ABOVE the page, below the image viewer.
