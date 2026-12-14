@@ -67,7 +67,9 @@ class _QueuePageState extends ConsumerState<QueuePage> {
             .toList();
 
         return Scaffold(
-          backgroundColor: theme.colorScheme.surface,
+          // Liquid-glass B (T-5): transparent — the shell panel is the
+          // surface.
+          backgroundColor: Colors.transparent,
           body: Column(
             key: const Key('queue_page'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -600,7 +602,8 @@ class _EmptyState extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      // Liquid-glass B (T-5): transparent — the shell panel is the surface.
+      backgroundColor: Colors.transparent,
       body: Center(
         child: Column(
           key: const Key('queue_page'),

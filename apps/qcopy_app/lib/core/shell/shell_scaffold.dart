@@ -77,16 +77,24 @@ class QCopyDesktopShell extends ConsumerWidget {
         // T-3 mobile tab shell — four glass tabs, bar hidden on focus
         // surfaces (pairing / onboarding / revoked / viewer / ⌘K strip).
         if (mode == QCopyShellMode.none) {
+          // Liquid-glass B mobile band (T-5): the aurora backdrop fills the
+          // window and the tab shell rides a full-screen glass panel with
+          // rounded top/bottom corners (B mobile design).
           return QCopyShellScope(
             mode: QCopyShellMode.none,
-            // Rebuild on route changes so the bar visibility follows the
-            // pushed surface.
-            child: AnimatedBuilder(
-              animation: routeListenable,
-              builder: (context, _) => MobileTabShell(
-                barVisible: shellTabForRoute(topRouteName()) != null &&
-                    !panelWindowSession.stagedNotifier.value,
-                child: child,
+            child: GlassBackdrop(
+              child: AnimatedBuilder(
+                animation: routeListenable,
+                builder: (context, _) => GlassPanel(
+                  recipe: GlassRecipe.panel,
+                  brightness: Theme.of(context).brightness,
+                  radius: QCopyGlassTokens.radiusPanelMobileTop,
+                  child: MobileTabShell(
+                    barVisible: shellTabForRoute(topRouteName()) != null &&
+                        !panelWindowSession.stagedNotifier.value,
+                    child: child,
+                  ),
+                ),
               ),
             ),
           );
