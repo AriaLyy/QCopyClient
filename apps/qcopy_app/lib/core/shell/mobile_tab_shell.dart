@@ -19,11 +19,24 @@ import 'package:qcopy_app/presentation/shared/glass/glass_surfaces.dart';
 
 /// The four-tab mobile shell.
 class MobileTabShell extends ConsumerWidget {
-  /// Creates the shell; [pages] is injectable for tests (the real pages are
-  /// opaque children as far as the shell is concerned).
-  const MobileTabShell({super.key, this.pages});
+  /// Creates the shell: [child] is the hosted content (the Navigator in the
+  /// real app); [pages] is the injectable IndexedStack form used by tests
+  /// when no Navigator is present. [barVisible] hides the glass bar on focus
+  /// surfaces (pairing / onboarding / revoked / viewer / ⌘K strip) — the
+  /// scaffold derives it from the top route.
+  const MobileTabShell({
+    super.key,
+    this.child,
+    this.pages,
+    this.barVisible = true,
+  });
+
+  final Widget? child;
 
   final List<Widget>? pages;
+
+  /// Whether the bottom glass tab bar renders.
+  final bool barVisible;
 
   List<Widget> _pages() {
     return pages ??
@@ -42,9 +55,9 @@ class MobileTabShell extends ConsumerWidget {
     return Column(
       children: [
         Expanded(
-          child: IndexedStack(index: tab.index, children: _pages()),
+          child: child ?? IndexedStack(index: tab.index, children: _pages()),
         ),
-        const MobileTabBar(),
+        if (barVisible) const MobileTabBar(),
       ],
     );
   }
@@ -141,22 +154,28 @@ class _TabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color =
         selected ? scheme.onPrimary : scheme.onSurfaceVariant;
-    return InkWell(
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 22, color: color),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: color,
+    // The shell renders ABOVE the Navigator (MaterialApp.builder) — there is
+    // no Material ancestor there, so the tap target carries its own (same
+    // pattern as the rail's sync-status button).
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: color,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
