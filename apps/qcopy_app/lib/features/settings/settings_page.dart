@@ -262,6 +262,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // macOS grouped list, so shared widgets under it take the macos shape.
       child: QCopyStyleScope.macos(
         child: Scaffold(
+          // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
+          // are the page surface; the settings cards stay the foreground.
+          backgroundColor: Colors.transparent,
           // 需求 8: 桌面/平板端由左 rail 承载导航，页内不需要标题栏与返回；
           // 手机（无 rail 的 shell mode）保持 AppBar（AC5 零回归）。
           appBar: hasAppBar ? AppBar(title: Text(l10n.settingsTitle)) : null,
@@ -278,71 +281,84 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     title: l10n.settingsTitle,
                     caption: l10n.settingsInstantApply,
                   ),
-                SettingsAnchorBar(
-                  sections: [
-                    for (final section in sections)
-                      SettingsAnchorSection(
-                        label: section.label,
-                        icon: section.icon,
-                        statusColor: section.statusColor,
-                      ),
-                  ],
-                  currentIndex: _currentIndex.value,
-                  onTap: _scrollToSection,
-                  iconOnly: iconOnlyChips,
-                ),
+                // Liquid-glass T-6 scroll-spy fix: the anchor bar MUST live
+                // inside the ValueListenableBuilder — it used to sit outside
+                // and captured `currentIndex` as a plain int at page-build
+                // time, so the selected chip never moved (the spy updated
+                // the notifier but nothing above the scroll view rebuilt).
                 Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: QCopySettingsDimens.maxContentWidth,
-                      ),
-                      child: ValueListenableBuilder<int>(
-                        valueListenable: _currentIndex,
-                        builder: (context, current, _) {
-                          // Settings is a small fixed list: a plain scroll
-                          // view builds every section eagerly (the scroll
-                          // spy walks all heads and anchor jumps never
-                          // stall on lazily-built children).
-                          return SingleChildScrollView(
-                            key: _listViewKey,
-                            controller: _ensureController(),
-                            padding: const EdgeInsets.fromLTRB(
-                              QCopySpacing.space4,
-                              QCopySpacing.space3,
-                              QCopySpacing.space4,
-                              QCopySpacing.space8,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (var i = 0; i < sections.length; i++) ...[
-                                  KeyedSubtree(
-                                    key: _sectionKeys[i],
-                                    child: sections[i].content,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _currentIndex,
+                    builder: (context, current, _) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SettingsAnchorBar(
+                            sections: [
+                              for (final section in sections)
+                                SettingsAnchorSection(
+                                  label: section.label,
+                                  icon: section.icon,
+                                  statusColor: section.statusColor,
+                                ),
+                            ],
+                            currentIndex: current,
+                            onTap: _scrollToSection,
+                            iconOnly: iconOnlyChips,
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: QCopySettingsDimens.maxContentWidth,
+                                ),
+                                // Settings is a small fixed list: a plain
+                                // scroll view builds every section eagerly
+                                // (the scroll spy walks all heads and anchor
+                                // jumps never stall on lazily-built children).
+                                child: SingleChildScrollView(
+                                  key: _listViewKey,
+                                  controller: _ensureController(),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    QCopySpacing.space4,
+                                    QCopySpacing.space3,
+                                    QCopySpacing.space4,
+                                    QCopySpacing.space8,
                                   ),
-                                  if (i == 1 && isAndroid) ...[
-                                    SizedBox(
-                                      height: QCopySettingsDimens
-                                          .sectionHeaderGap,
-                                    ),
-                                    const WidgetSection(),
-                                    SizedBox(
-                                      height: QCopySettingsDimens
-                                          .sectionHeaderGap,
-                                    ),
-                                  ],
-                                  SizedBox(
-                                    height: QCopySettingsDimens
-                                        .sectionHeaderGap,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (var i = 0; i < sections.length; i++) ...[
+                                        KeyedSubtree(
+                                          key: _sectionKeys[i],
+                                          child: sections[i].content,
+                                        ),
+                                        if (i == 1 && isAndroid) ...[
+                                          SizedBox(
+                                            height: QCopySettingsDimens
+                                                .sectionHeaderGap,
+                                          ),
+                                          const WidgetSection(),
+                                          SizedBox(
+                                            height: QCopySettingsDimens
+                                                .sectionHeaderGap,
+                                          ),
+                                        ],
+                                        SizedBox(
+                                          height: QCopySettingsDimens
+                                              .sectionHeaderGap,
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                ],
-                              ],
+                                ),
+                              ),
                             ),
-                          );
-                        },
-                      ),
-                    ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],

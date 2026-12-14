@@ -136,9 +136,9 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
 
     return QCopyStyleScope.macos(
       child: Scaffold(
-        backgroundColor: theme.brightness == Brightness.light
-            ? QCopyColors.bgWindowLight
-            : QCopyColors.bgWindowDark,
+        // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
+        // are the page surface.
+        backgroundColor: Colors.transparent,
         // The keyboard height is handled explicitly below (viewInsets padding):
         // OEM builds (HyperOS among them) have been seen reporting insets
         // unreliably through the resize path, and owning the number makes the

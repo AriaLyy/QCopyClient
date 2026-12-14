@@ -980,7 +980,12 @@ abstract final class QCopyTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: brand,
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          // #176: the override must carry the family or TextButton labels
+          // silently fall back to the platform font (design contract: Inter).
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontFamily: QCopyTypography.fontFamily,
+          ),
           minimumSize: Size(0, buttonMinHeight),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space3),
           shape: RoundedRectangleBorder(

@@ -77,16 +77,24 @@ class QCopyDesktopShell extends ConsumerWidget {
         // T-3 mobile tab shell — four glass tabs, bar hidden on focus
         // surfaces (pairing / onboarding / revoked / viewer / ⌘K strip).
         if (mode == QCopyShellMode.none) {
+          // Liquid-glass B mobile band (T-5): the aurora backdrop fills the
+          // window and the tab shell rides a full-screen glass panel with
+          // rounded top/bottom corners (B mobile design).
           return QCopyShellScope(
             mode: QCopyShellMode.none,
-            // Rebuild on route changes so the bar visibility follows the
-            // pushed surface.
-            child: AnimatedBuilder(
-              animation: routeListenable,
-              builder: (context, _) => MobileTabShell(
-                barVisible: shellTabForRoute(topRouteName()) != null &&
-                    !panelWindowSession.stagedNotifier.value,
-                child: child,
+            child: GlassBackdrop(
+              child: AnimatedBuilder(
+                animation: routeListenable,
+                builder: (context, _) => GlassPanel(
+                  recipe: GlassRecipe.panel,
+                  brightness: Theme.of(context).brightness,
+                  radius: QCopyGlassTokens.radiusPanelMobileTop,
+                  child: MobileTabShell(
+                    barVisible: shellTabForRoute(topRouteName()) != null &&
+                        !panelWindowSession.stagedNotifier.value,
+                    child: child,
+                  ),
+                ),
               ),
             ),
           );
@@ -151,21 +159,18 @@ class QCopyDesktopShell extends ConsumerWidget {
                       child: row,
                     );
                   }
-                  // Liquid-glass B (T-4): the aurora backdrop fills the
-                  // window and the desktop shell floats as a glass panel
-                  // above it.
+                  // Liquid-glass B (T-4, full-bleed per 2026-12-14 user
+                  // correction): the aurora backdrop fills the window and the
+                  // glass panel covers it edge-to-edge — NO inset margin; the
+                  // aurora shows through the frost only.
                   return SearchShortcut(
                     topRouteName: topRouteName,
                     child: GlassBackdrop(
-                      child: Padding(
-                        padding: const EdgeInsets.all(
-                          QCopyGlassTokens.panelInsetDesktop,
-                        ),
-                        child: GlassPanel(
-                          recipe: GlassRecipe.panel,
-                          brightness: Theme.of(context).brightness,
-                          child: row,
-                        ),
+                      child: GlassPanel(
+                        recipe: GlassRecipe.panel,
+                        brightness: Theme.of(context).brightness,
+                        radius: 0,
+                        child: row,
                       ),
                     ),
                   );

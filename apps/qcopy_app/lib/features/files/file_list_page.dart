@@ -595,7 +595,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
     // picks up the same row/menu/control metrics (style guide §11).
     // 2026-10 方案 E：桌面/平板外壳（rail 档）下 tab 切换交给左 rail，
     // 页内不再渲染顶部状态栏；手机档零回归（需求 1 / AC5）。
-    final hasRail = QCopyShellScope.modeOf(context) != QCopyShellMode.none;
+    final shellMode = QCopyShellScope.modeOf(context);
+    final hasRail = shellMode != QCopyShellMode.none;
     return QCopyStyleScope.fluent(
       child: Focus(
         autofocus: true,
@@ -603,11 +604,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: Scaffold(
-            // 需求 3: the rail bands render the white design surface; the
-            // phone band keeps the window grey.
-            backgroundColor: hasRail
-                ? theme.colorScheme.surface
-                : theme.scaffoldBackgroundColor,
+            // Liquid-glass B (T-5): transparent on every band — the shell
+            // glass panel + aurora are the page surface.
+            backgroundColor: Colors.transparent,
             appBar: hasRail
                 ? null
                 : _buildAppBar(l10n, theme, asyncState.valueOrNull, compact),
@@ -749,7 +748,11 @@ class _FileListPageState extends ConsumerState<FileListPage>
     if (state.visibleItems.isEmpty) {
       return FileListNoResults(onClear: _resetFilters);
     }
-    return _buildWorkbench(state, selectedHash);
+    return _buildWorkbench(
+      state,
+      selectedHash,
+      QCopyShellScope.modeOf(context),
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -759,6 +762,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
   Widget _buildWorkbench(
     FileListViewState state,
     String? selectedHash,
+    QCopyShellMode shellMode,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -768,7 +772,10 @@ class _FileListPageState extends ConsumerState<FileListPage>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final paneWidth = QCopyFilePalette.previewPaneWidthFor(width);
-        final showPane = paneWidth > 0;
+        // Liquid-glass B (T-4/T-5, UA-3): the preview pane shows on the wide
+        // glass band only — the narrow dock and the mobile band hide it.
+        final showPane =
+            paneWidth > 0 && filePreviewVisibleFor(shellMode);
         final listWidth = width - paneWidth;
         _listWidth = listWidth;
 

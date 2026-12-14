@@ -192,6 +192,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     _consumeFocus(focusKey);
     return QCopyStyleScope.fluent(
       child: Scaffold(
+        // Liquid-glass B (T-5): the glass panel + aurora behind the shell are
+        // the page surface — the scaffold paints nothing opaque on any band.
+        backgroundColor: Colors.transparent,
         // Shell band: NO AppBar at all — `null` lets the body take the full
         // pane height (no empty title strip above the bubbles). The phone
         // band keeps the full legacy AppBar, untouched.

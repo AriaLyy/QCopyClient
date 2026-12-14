@@ -105,9 +105,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     ];
 
     return Scaffold(
-      backgroundColor: theme.brightness == Brightness.light
-          ? QCopyColors.bgWindowLight
-          : QCopyColors.bgWindowDark,
+      // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
+      // are the page surface.
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

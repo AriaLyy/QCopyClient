@@ -84,6 +84,9 @@ class _RevokedPageState extends ConsumerState<RevokedPage> {
       // Full-screen modal (§5.8): the page cannot be dismissed.
       canPop: false,
       child: Scaffold(
+        // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
+        // are the page surface.
+        backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Center(
             child: Padding(
