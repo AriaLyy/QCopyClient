@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:qcopy_app/core/glass/glass_prefs.dart';
 import 'package:qcopy_app/domain/usecases/transfer_queue.dart'
     show SyncSizeLimit;
 
@@ -39,6 +40,7 @@ class WindowPreferences {
   static const String _keySearchHotkey = 'searchHotkey';
   static const String _keySyncSizeLimitMb = 'syncSizeLimitMb';
   static const String _keyCaptureBannerEnabled = 'captureBannerEnabled';
+  static const String _keyGlassBackgroundPreset = 'backgroundPreset';
 
   final WindowPrefsDirResolver _resolveBaseDir;
 
@@ -138,6 +140,29 @@ class WindowPreferences {
   /// Persists the capture-banner switch.
   Future<void> saveCaptureBannerEnabled(bool value) =>
       _saveKey(_keyCaptureBannerEnabled, value);
+
+  /// The liquid-glass aurora background preset (liquid glass T-2, AA-2).
+  /// Missing, corrupt or unknown values read as the default (auroraDawn).
+  Future<GlassPreset> loadBackgroundPreset() async {
+    try {
+      final file = await _file();
+      if (!await file.exists()) return GlassPreset.auroraDawn;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return GlassPreset.auroraDawn;
+      final value = decoded[_keyGlassBackgroundPreset];
+      if (value is! String) return GlassPreset.auroraDawn;
+      for (final preset in GlassPreset.values) {
+        if (preset.name == value) return preset;
+      }
+      return GlassPreset.auroraDawn;
+    } on Object {
+      return GlassPreset.auroraDawn;
+    }
+  }
+
+  /// Persists the background preset.
+  Future<void> saveBackgroundPreset(GlassPreset preset) =>
+      _saveKey(_keyGlassBackgroundPreset, preset.name);
 
   Future<String?> _loadKey(String key) async {
     try {
