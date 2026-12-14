@@ -40,6 +40,7 @@ class WindowPreferences {
   static const String _keySearchHotkey = 'searchHotkey';
   static const String _keySyncSizeLimitMb = 'syncSizeLimitMb';
   static const String _keyCaptureBannerEnabled = 'captureBannerEnabled';
+  static const String _keyMobileTab = 'mobileTab';
   static const String _keyGlassBackgroundPreset = 'backgroundPreset';
 
   final WindowPrefsDirResolver _resolveBaseDir;
@@ -91,6 +92,15 @@ class WindowPreferences {
   /// Persists the popup hotkey; null CLEARS the override (back to default).
   Future<void> savePopupHotkey(String? accelerator) =>
       _saveKey(_keyPopupHotkey, accelerator);
+
+  /// The selected mobile bottom-bar tab name (liquid glass T-3, AA-2).
+  /// Stored raw; enum validation lives in the shell layer. Missing, corrupt
+  /// or unknown values read as null (= default tab).
+  Future<String?> loadMobileTabName() => _loadKey(_keyMobileTab);
+
+  /// Persists the selected mobile tab name; null CLEARS (back to default).
+  Future<void> saveMobileTabName(String? name) =>
+      _saveKey(_keyMobileTab, name);
 
   /// The user's custom IN-APP search hotkey (canonical form, e.g.
   /// `ctrl+shift+g`), or null when the platform default is in force. A
