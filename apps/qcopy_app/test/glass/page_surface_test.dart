@@ -10,16 +10,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/files/file_view_options.dart';
+import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
+import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/queue/queue_page.dart';
+import 'package:qcopy_app/features/revoked/revoked_page.dart';
+import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/platform/secure_storage_backend.dart';
 
-Widget _host(Widget page) {
+Widget _host(Widget page, [List<Override> overrides = const []]) {
   return ProviderScope(
+    overrides: overrides,
     child: MaterialApp(
       localizationsDelegates: const [
         AppLocalizations.delegate,
@@ -37,8 +44,12 @@ Widget _host(Widget page) {
   );
 }
 
-Future<void> _pumpScaffold(WidgetTester tester, Widget page) async {
-  await tester.pumpWidget(_host(page));
+Future<void> _pumpScaffold(
+  WidgetTester tester,
+  Widget page, [
+  List<Override> overrides = const [],
+]) async {
+  await tester.pumpWidget(_host(page, overrides));
   // First frame: AsyncNotifier prefs build is in flight; give the page one
   // more frame to settle its scaffold.
   await tester.pump(const Duration(milliseconds: 100));
@@ -94,4 +105,65 @@ void main() {
       expect(filePreviewVisibleFor(QCopyShellMode.narrowDock), isFalse);
     });
   });
+
+  group('remaining pages ride the glass panel (T-6)', () {
+    testWidgets('settings page paints no opaque window surface',
+        (tester) async {
+      await _pumpScaffold(tester, const SettingsPage(), [
+        secureStorageBackendProvider
+            .overrideWithValue(_InMemorySecureBackend()),
+      ]);
+      final scaffold = tester.widget<Scaffold>(
+        find.byType(Scaffold, skipOffstage: false).first,
+      );
+      expect(scaffold.backgroundColor, Colors.transparent);
+    });
+
+    testWidgets('pairing guide paints no opaque window surface',
+        (tester) async {
+      await _pumpScaffold(tester, const PairingGuidePage());
+      // The page auto-starts LAN discovery (a 5s FakeTimer); flush it past
+      // its fire so the test ends with no pending timers.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+      final scaffold = tester.widget<Scaffold>(
+        find.byType(Scaffold, skipOffstage: false).first,
+      );
+      expect(scaffold.backgroundColor, Colors.transparent);
+    });
+
+    testWidgets('onboarding paints no opaque window surface',
+        (tester) async {
+      await _pumpScaffold(tester, const OnboardingPage());
+      final scaffold = tester.widget<Scaffold>(
+        find.byType(Scaffold, skipOffstage: false).first,
+      );
+      expect(scaffold.backgroundColor, Colors.transparent);
+    });
+
+    testWidgets('revoked page paints no opaque window surface',
+        (tester) async {
+      await _pumpScaffold(tester, const RevokedPage());
+      final scaffold = tester.widget<Scaffold>(
+        find.byType(Scaffold, skipOffstage: false).first,
+      );
+      expect(scaffold.backgroundColor, Colors.transparent);
+    });
+  });
+}
+
+/// In-memory secure storage for the settings page host (same recipe as
+/// settings_page_shell_test).
+class _InMemorySecureBackend implements SecureStorageBackend {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<void> delete(String key) async => _values.remove(key);
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async =>
+      _values[key] = value;
 }

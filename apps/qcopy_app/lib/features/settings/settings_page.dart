@@ -262,6 +262,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // macOS grouped list, so shared widgets under it take the macos shape.
       child: QCopyStyleScope.macos(
         child: Scaffold(
+          // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
+          // are the page surface; the settings cards stay the foreground.
+          backgroundColor: Colors.transparent,
           // 需求 8: 桌面/平板端由左 rail 承载导航，页内不需要标题栏与返回；
           // 手机（无 rail 的 shell mode）保持 AppBar（AC5 零回归）。
           appBar: hasAppBar ? AppBar(title: Text(l10n.settingsTitle)) : null,
