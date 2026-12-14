@@ -141,7 +141,9 @@ void main() {
             )
             .first,
       );
-      expect(clip.borderRadius, BorderRadius.circular(28));
+      // Full-bleed panel (2026-12-14 user correction): no inset margin, so
+      // the panel corners are square — the window frame is the only frame.
+      expect(clip.borderRadius, BorderRadius.circular(0));
       // Text rail inside the panel: 236px wide.
       final rail = tester.getRect(find.byType(ShellNavRail));
       expect(rail.width, 236);

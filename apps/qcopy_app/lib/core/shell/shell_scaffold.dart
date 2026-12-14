@@ -151,21 +151,18 @@ class QCopyDesktopShell extends ConsumerWidget {
                       child: row,
                     );
                   }
-                  // Liquid-glass B (T-4): the aurora backdrop fills the
-                  // window and the desktop shell floats as a glass panel
-                  // above it.
+                  // Liquid-glass B (T-4, full-bleed per 2026-12-14 user
+                  // correction): the aurora backdrop fills the window and the
+                  // glass panel covers it edge-to-edge — NO inset margin; the
+                  // aurora shows through the frost only.
                   return SearchShortcut(
                     topRouteName: topRouteName,
                     child: GlassBackdrop(
-                      child: Padding(
-                        padding: const EdgeInsets.all(
-                          QCopyGlassTokens.panelInsetDesktop,
-                        ),
-                        child: GlassPanel(
-                          recipe: GlassRecipe.panel,
-                          brightness: Theme.of(context).brightness,
-                          child: row,
-                        ),
+                      child: GlassPanel(
+                        recipe: GlassRecipe.panel,
+                        brightness: Theme.of(context).brightness,
+                        radius: 0,
+                        child: row,
                       ),
                     ),
                   );
