@@ -160,21 +160,27 @@ void main() {
       expect(find.byType(AnimatedContainer), findsNothing);
     });
 
-    testWidgets('⌘K staged: rail hidden, navigator spans the panel',
+    testWidgets('⌘K staged: full-bleed strip — no aurora, no panel margin',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       // Regression guard for the strip-window invariant: while the ⌘K strip
-      // owns the window the rail must not sit beside the navigator (the
-      // panel shell keeps this behaviour).
+      // owns the window, the navigator spans the FULL window edge-to-edge —
+      // the rail must not sit beside it AND the glass chrome (aurora +
+      // panel margin) must drop away entirely (Paste 版式; the strip IS the
+      // glass). 2026-12-14 用户实测: the panel margin wrapped the strip
+      // window as a foreign frame.
       await _pumpShell(tester, width: 1280, desktopHost: true);
       expect(find.byType(ShellNavRail), findsOneWidget);
+      expect(find.byType(GlassBackdrop), findsOneWidget);
 
       panelWindowSession.stagedNotifier.value = true;
       addTearDown(() => panelWindowSession.stagedNotifier.value = false);
       await tester.pump();
       expect(find.byType(ShellNavRail), findsNothing);
+      expect(find.byType(GlassBackdrop), findsNothing);
+      expect(find.byType(GlassPanel), findsNothing);
     });
   });
 
