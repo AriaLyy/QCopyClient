@@ -81,10 +81,9 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
         ref.watch(notificationPermissionStatusProvider).valueOrNull ==
             NotificationPermissionStatus.granted;
 
-    return SettingsGroup(
-      icon: Icons.notifications_none,
-      title: l10n.settingsNotificationsSection,
-      footer: l10n.settingsNotificationsHint,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsTile(
           title: l10n.settingsNotificationsLabel,

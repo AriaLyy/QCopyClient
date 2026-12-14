@@ -26,9 +26,9 @@ class AboutSection extends ConsumerWidget {
     // degradation, same placeholder grammar as the pairing card).
     final hubVersion = ref.watch(hubVersionProvider).valueOrNull;
 
-    return SettingsGroup(
-      icon: Icons.info_outline,
-      title: l10n.settingsAboutSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsTile(
           title: l10n.appTitle,

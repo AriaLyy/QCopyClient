@@ -58,9 +58,9 @@ class _MinimizeToTraySectionState extends ConsumerState<MinimizeToTraySection> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final enabled = _enabled ?? true;
-    return SettingsGroup(
-      icon: Icons.vertical_align_bottom_outlined,
-      title: l10n.settingsWindowSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsTile(
           // The subtitle states what ✕ does RIGHT NOW, so flipping the switch

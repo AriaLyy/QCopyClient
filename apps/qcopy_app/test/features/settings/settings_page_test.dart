@@ -12,6 +12,7 @@ library;
 import 'package:qcopy_app/platform/secure_storage_backend.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,6 @@ import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/widgets/about_section.dart'
     show kSettingsAppVersion;
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
-import 'package:qcopy_app/features/settings/widgets/connection_status_card.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart';
 import 'package:qcopy_app/core/router/routes.dart';
@@ -197,7 +197,11 @@ Future<void> _show(
   await tester.scrollUntilVisible(
     finder,
     delta,
-    scrollable: find.byType(Scrollable).first,
+    // The anchor chip row owns the first Scrollable in traversal order;
+    // the list scroller is the first VERTICAL one.
+    scrollable: find
+        .byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+        .first,
   );
   await tester.pumpAndSettle();
 }
@@ -528,12 +532,17 @@ void main() {
       'palette', (tester) async {
     await _pumpSettings(tester);
 
-    final animated = tester.widget<AnimatedTheme>(
-      find.descendant(
-        of: find.byType(SettingsPage),
-        matching: find.byType(AnimatedTheme),
-      ),
+    // The fork's Material/Scaffold internals also build 200ms AnimatedTheme
+    // layers — scope the finder to the page's own transition by its motion
+    // token curve (QCopyMotion.easeInOut, AC-T36-4).
+    final pageTheme = find.byWidgetPredicate(
+      (w) =>
+          w is AnimatedTheme &&
+          w.duration == kThemeTransitionDuration &&
+          w.curve == QCopyMotion.easeInOut,
     );
+    expect(pageTheme, findsOneWidget);
+    final animated = tester.widget<AnimatedTheme>(pageTheme);
     expect(animated.duration, kThemeTransitionDuration);
     expect(kThemeTransitionDuration, const Duration(milliseconds: 200));
 
@@ -554,22 +563,24 @@ void main() {
       (tester) async {
     await _pumpSettings(tester, disableAnimations: true);
 
-    final animated = tester.widget<AnimatedTheme>(
-      find.descendant(
-        of: find.byType(SettingsPage),
-        matching: find.byType(AnimatedTheme),
-      ),
+    // Same fork-internal AnimatedTheme layers: scope by the snapped zero
+    // duration the page applies under reduce-motion.
+    final pageTheme = find.byWidgetPredicate(
+      (w) => w is AnimatedTheme && w.duration == Duration.zero,
     );
+    expect(pageTheme, findsOneWidget);
+    final animated = tester.widget<AnimatedTheme>(pageTheme);
     expect(animated.duration, Duration.zero);
   });
 
   testWidgets('AC-T36-4 language switch refreshes all UI copy instantly',
       (tester) async {
     final container = await _pumpSettings(tester);
+    final l10n = _l10n(tester);
 
     // Default: no override → the test binding's en locale.
     expect(container.read(settingsLocaleProvider), isNull);
-    expect(find.text('Hub'), findsOneWidget);
+    expect(find.text(l10n.settingsHostLabel), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
     await _show(tester, _langSegment('简体中文'));
@@ -581,7 +592,7 @@ void main() {
     // the segmented control renders the new pick as selected.
     expect(_selectedLang(tester), AppLanguageChoice.chinese);
     await _scrollTop(tester);
-    expect(find.text('中枢'), findsOneWidget);
+    expect(find.text('中枢地址'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget,
         reason: 'the whole UI (app bar included) re-localizes');
 
@@ -591,7 +602,7 @@ void main() {
 
     expect(container.read(settingsLocaleProvider), const Locale('en'));
     await _scrollTop(tester);
-    expect(find.text('Hub'), findsOneWidget);
+    expect(find.text('Hub address'), findsOneWidget);
   });
 
   // -------------------------------------------------------------------------
@@ -629,7 +640,9 @@ void main() {
       // "Top": the banner sits above the first section.
       expect(
         tester.getTopLeft(find.text(l10n.settingsFingerprintWarning)).dy,
-        lessThan(tester.getTopLeft(find.text(l10n.settingsHubSection)).dy),
+        lessThan(tester.getTopLeft(find.byKey(
+          const Key('connection_status_band'),
+        )).dy),
         reason: 'the warning banner must lead the page',
       );
     },
@@ -649,14 +662,12 @@ void main() {
     await tester.tap(find.text(l10n.settingsTestConnection));
     await _settle(tester);
     expect(scripted.calls, 1);
-    expect(find.text(l10n.settingsLastProbe(l10n.settingsTestSuccess(42))),
-        findsOneWidget);
+    expect(find.text(l10n.settingsTestSuccess(42)), findsOneWidget);
 
     // A bad draft retires the stale verdict and blocks the row.
     await tester.enterText(find.byType(TextField), 'not-a-host');
     await tester.pump();
-    expect(find.text(l10n.settingsLastProbe(l10n.settingsTestSuccess(42))),
-        findsNothing,
+    expect(find.text(l10n.settingsTestSuccess(42)), findsNothing,
         reason: 'editing the address invalidates the previous probe');
 
     await tester.tap(find.text(l10n.settingsTestConnection));
@@ -671,43 +682,54 @@ void main() {
     await _pumpSettings(tester);
     final l10n = _l10n(tester);
 
-    expect(find.byType(ConnectionStatusCard), findsOneWidget);
-    // No connectionStatusStream override in the harness: the card must render
-    // a neutral fallback instead of throwing through the page.
-    expect(find.text(l10n.settingsStatusUnknown), findsOneWidget);
-    // Above the first group, so the "am I connected" answer comes first.
+    // The band leads the merged section; without a stream override it
+    // degrades to the offline word instead of throwing through the page.
+    expect(find.byKey(const Key('connection_status_band')), findsOneWidget);
+    expect(find.text(l10n.settingsBandOffline), findsOneWidget);
+    // Above the address row, so the "am I connected" answer comes first.
     expect(
-      tester.getTopLeft(find.byType(ConnectionStatusCard)).dy,
-      lessThan(tester.getTopLeft(find.text(l10n.settingsHubSection)).dy),
+      tester.getTopLeft(find.byKey(const Key('connection_status_band'))).dy,
+      lessThan(tester.getTopLeft(find.text(l10n.settingsHostLabel)).dy),
     );
   });
 
   testWidgets('every group renders exactly one card', (tester) async {
-    await _pumpSettings(tester);
-    final l10n = _l10n(tester);
+    // 2026-12 方案 B: capability forks key off defaultTargetPlatform — the
+    // test binding defaults to android, so this walks the MOBILE world (the
+    // desktop groups — startup/tray/shortcuts — are covered by T-4's tests).
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _pumpSettings(tester);
+      final l10n = _l10n(tester);
 
-    // The list is lazy, so each group is checked while it is on screen. A
-    // section that wrapped itself in a card again would repeat its own title.
-    for (final title in [
-      l10n.settingsHubSection,
-      l10n.settingsFingerprintSection,
-      l10n.settingsNotificationsSection,
-      l10n.settingsAppearanceSection,
-      l10n.settingsLanguageSection,
-      l10n.settingsStartupSection,
-      l10n.settingsAboutSection,
-    ]) {
-      await _show(tester, find.text(title));
-      expect(find.text(title), findsOneWidget,
-          reason: 'doubled header: $title');
+      // The merged section keeps one card per legacy group; a legacy group
+      // wrapping ITSELF in a card again would repeat its own title. (The
+      // anchor chips + section headers legitimately reuse the section
+      // names — 关于 is asserted separately below.)
+      // 2026-12 T-4: the legacy group headers are retired — the merged
+      // sections draw ONE card and the rows carry their own labels. Walk the
+      // surviving row labels instead (each must appear exactly once).
+      for (final label in [
+        l10n.settingsNotificationsLabel,
+        l10n.settingsThemeLabel,
+        l10n.settingsLanguageLabel,
+      ]) {
+        await _show(tester, find.text(label));
+        expect(find.text(label), findsOneWidget,
+            reason: 'doubled row label: $label');
+      }
+      // The list is eager now (SingleChildScrollView), so every legacy group
+      // header is always in the tree — bring the last one to the top before
+      // finishing, mirroring the pre-redesign walk.
+      await _show(tester, find.text(l10n.settingsLanguageLabel),
+          delta: -200);
+      // 关于 matches three times by design: anchor chip + section header +
+      // the AboutSection group header (see the structure test for the
+      // section-level contract).
+      expect(find.text(l10n.settingsAboutSection), findsWidgets);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
     }
-    // The list is lazy and the loop above ended at the last group, so bring
-    // the autostart row back on screen before counting it — by scrolling UP.
-    // That far down the row is no longer built (2026-12: one more row in the
-    // shortcut group pushed it out of the lazy cache), and a downward scroll
-    // can never reach what sits above.
-    await _show(tester, find.text(l10n.settingsAutostart), delta: -200);
-    expect(find.text(l10n.settingsAutostart), findsOneWidget);
   });
 
   testWidgets('groups lay out without overflow from 360 to 1440 dp',
@@ -771,7 +793,7 @@ void main() {
       await _pumpSettings(tester, hubVersion: '9.9.9');
       final l10n = _l10n(tester);
 
-      await _show(tester, find.text(l10n.settingsAboutSection));
+      await _show(tester, find.text(l10n.settingsAboutSection).last);
       await _settle(tester);
 
       expect(find.text(l10n.settingsAboutHubTitle), findsOneWidget,
@@ -791,7 +813,7 @@ void main() {
       await _pumpSettings(tester);
       final l10n = _l10n(tester);
 
-      await _show(tester, find.text(l10n.settingsAboutSection));
+      await _show(tester, find.text(l10n.settingsAboutSection).last);
       await _settle(tester);
 
       expect(find.text(l10n.settingsAboutVersion('—')), findsOneWidget);
@@ -839,7 +861,11 @@ AppLanguageChoice _selectedLang(WidgetTester tester) => tester
 /// first sections being built again).
 Future<void> _scrollTop(WidgetTester tester) async {
   tester
-      .state<ScrollableState>(find.byType(Scrollable).first)
+      .state<ScrollableState>(
+        find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ).first,
+      )
       .position
       .jumpTo(0);
   await tester.pumpAndSettle();

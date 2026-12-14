@@ -23,6 +23,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/glass/glass_prefs.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 
 // ---------------------------------------------------------------------------
@@ -734,6 +735,25 @@ abstract final class QCopySettingsDimens {
   /// Maximum width of the settings column on desktop windows.
   static const double maxContentWidth =
       QCopyDesktopDimens.settingsMaxContentWidth;
+
+  // -- Settings redesign 2026-12 (PRD AS-5 / UI doc §1) --
+  /// Desktop-band settings row height (mobile keeps the 48dp floor).
+  static const double settingsRowHeightDesktop = 44;
+
+  /// Desktop-band settings control height (segmented / switch / buttons).
+  static const double settingsControlHeightDesktop = 28;
+
+  /// Anchor chip height on the settings anchor bar.
+  static const double anchorChipHeight = 30;
+
+  /// Vertical gap between settings sections.
+  static const double sectionHeaderGap = 24;
+
+  /// Connection status dot diameter on an anchor chip.
+  static const double anchorStatusDotSize = 7;
+
+  /// Section header glyph block diameter.
+  static const double sectionGlyphBlock = 30;
 }
 
 // ---------------------------------------------------------------------------
@@ -1205,4 +1225,116 @@ Color qcopyToneContainer(QCopyTone tone, Brightness brightness) {
       return qcopyToneColor(tone, brightness)
           .withValues(alpha: isLight ? QCopyAlpha.faint : QCopyAlpha.soft);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Liquid Glass (plan B) tokens — design spec docs/design/ui-glass-b-2026-12/03
+// Values mirror the approved HTML preview (qcopy-glass-B-sheet.html).
+// ---------------------------------------------------------------------------
+
+/// Colour + shape tokens for the glass material family. The material spec
+/// (`core/glass/glass_material.dart`) resolves these per recipe; widgets never
+/// reference the raw values directly (token iron rule).
+abstract final class QCopyGlassTokens {
+  // -- Frost & tint stops: [top, mid, base] gradient stops per brightness. --
+
+  /// Main panel tint (sheet) — light mode.
+  static const List<Color> panelTintLight = [
+    Color(0x33FFFFFF), // .20
+    Color(0x12FFFFFF), // .07
+    Color(0x24FFFFFF), // .14
+  ];
+
+  /// Main panel tint — dark mode.
+  static const List<Color> panelTintDark = [
+    Color(0x3846506E), // rgba(70,80,110,.22)
+    Color(0x4D0C0E18), // rgba(12,14,24,.30)
+    Color(0x5C0A0C14), // rgba(10,12,20,.36)
+  ];
+
+  /// Overlay tint (menus, banners, search, share sheet) — light mode.
+  static const List<Color> overlayTintLight = [
+    Color(0xB8FFFFFF), // .72
+    Color(0x85FFFFFF), // .52
+    Color(0xA3FFFFFF), // .64
+  ];
+
+  /// Overlay tint — dark mode.
+  static const List<Color> overlayTintDark = [
+    Color(0xC2242A3E), // rgba(36,42,62,.76)
+    Color(0xD10E101A), // rgba(14,16,26,.82)
+    Color(0xD60C0E16), // rgba(12,14,22,.84)
+  ];
+
+  /// 1px rim highlight stroke per brightness.
+  static const Color rimLight = Color(0x1A0F172A); // rgba(15,23,42,.10)
+  static const Color rimDark = Color(0x17FFFFFF); // rgba(255,255,255,.09)
+
+  /// Glass shadow layers per brightness.
+  static final List<BoxShadow> shadowLight = [
+    BoxShadow(
+      offset: const Offset(0, 12),
+      blurRadius: 30,
+      spreadRadius: -8,
+      color: const Color(0xFF0F172A).withValues(alpha: .34),
+    ),
+    const BoxShadow(
+      offset: Offset(0, 2),
+      blurRadius: 6,
+      color: Color(0x1F0F172A), // rgba(15,23,42,.12)
+    ),
+  ];
+  static final List<BoxShadow> shadowDark = [
+    BoxShadow(
+      offset: const Offset(0, 16),
+      blurRadius: 36,
+      spreadRadius: -10,
+      color: const Color(0xFF000000).withValues(alpha: .80),
+    ),
+    const BoxShadow(
+      offset: Offset(0, 2),
+      blurRadius: 6,
+      color: Color(0x80000000), // rgba(0,0,0,.50)
+    ),
+  ];
+
+  /// Glass radii (design spec §5).
+  static const double radiusPanelDesktop = 28;
+  static const double radiusPanelMobileTop = 24;
+  static const double radiusBar = 22;
+  static const double radiusSheetMobile = 30;
+  static const double radiusOverlay = 16;
+
+  /// Background insets around the desktop panel / mobile share sheet (§4).
+  static const double panelInsetDesktop = 12;
+  static const double panelInsetMobile = 8;
+
+  /// Aurora background palettes keyed by preset; `false` = light, `true` = dark.
+  static const Map<GlassPreset, Map<bool, (Color, List<Color>)>> auroraBases =
+    {
+      GlassPreset.auroraDawn: {
+        false: (Color(0xFFF2F4FA),
+            [Color(0xFF9FC2FF), Color(0xFFFFC7A3), Color(0xFF9FE3C0), Color(0xFFC9BEFF)]),
+        true: (Color(0xFF060912),
+            [Color(0xFF1E5BFF), Color(0xFF0C8A9C), Color(0xFF6A2BD0), Color(0xFFB3265E)]),
+      },
+      GlassPreset.tundra: {
+        false: (Color(0xFFF2F5F1),
+            [Color(0xFF8FD9B4), Color(0xFFB9E38E), Color(0xFF8FD3D8), Color(0xFFEDE39A)]),
+        true: (Color(0xFF060A09),
+            [Color(0xFF0B8A66), Color(0xFF3E8A1E), Color(0xFF0A7E86), Color(0xFF7A7A12)]),
+      },
+      GlassPreset.dusk: {
+        false: (Color(0xFFF8F4F1),
+            [Color(0xFFFFB89C), Color(0xFFF9B4CC), Color(0xFFBDB0FF), Color(0xFFFFD98A)]),
+        true: (Color(0xFF0C090F),
+            [Color(0xFFB32A52), Color(0xFF6E2AA0), Color(0xFFA85A1E), Color(0xFF2438A8)]),
+      },
+      GlassPreset.ink: {
+        false: (Color(0xFFF3F4F6),
+            [Color(0xFFC5CAD5), Color(0xFFDBDFE7), Color(0xFFBFC6D2), Color(0xFFE2E5EB)]),
+        true: (Color(0xFF07080B),
+            [Color(0xFF3A3F4B), Color(0xFF2A2E38), Color(0xFF404550), Color(0xFF32363F)]),
+      },
+    };
 }

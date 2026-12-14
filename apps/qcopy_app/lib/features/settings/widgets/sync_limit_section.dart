@@ -1,8 +1,11 @@
 /// 「文件同步限制」settings section (2026-12 size-limit iteration, A2A T-6).
 ///
-/// Renders inside the desktop settings group: preset pills (2/5/10/20 MB,
-/// selected = primary fill), a custom entry clamped to 1–50 (E7), the
-/// three-part rule line, and the oversized-capture banner switch (A-8).
+/// Renders as two rows inside the desktop settings card, in the same
+/// SettingsTile shape as their row-style siblings (issue #175 AC-F2): the
+/// limit row — title, the three-part rule line as its subtitle, and preset
+/// pills (2/5/10/20 MB, selected = primary fill) with the custom entry
+/// clamped to 1–50 (E7) as its control block — and the oversized-capture
+/// banner switch row (A-8).
 ///
 /// Writes flow through THREE mirrors so every consumer sees the change
 /// without rebuilding the watcher (arch §3.2):
@@ -117,95 +120,79 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
       );
     }
 
-    return SettingsGroup(
-      icon: Icons.folder_copy_outlined,
-      title: l10n.settingsSyncLimitSection,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space4,
-            vertical: QCopySpacing.space2,
-          ),
+        // One row, same shape as the autostart / tray / hotkey rows beside it:
+        // title + the rule line as the subtitle (the "why"), the controls as
+        // the row's own block. The block is a Wrap so the custom entry flows
+        // under the pills when the pane is narrow instead of overflowing.
+        SettingsTile(
+          title: l10n.settingsSyncLimitSection,
+          subtitle: l10n.settingsSyncLimitRule(limitMb),
+          icon: Icons.upload_file_outlined,
           child: Wrap(
             spacing: QCopySpacing.space2,
+            runSpacing: QCopySpacing.space2,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final mb in const [2, 5, 10, 20]) pill(mb),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space4,
-          ),
-          child: Row(
-            children: [
-              Text(
-                l10n.settingsSyncLimitCustom,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: QCopySpacing.space2),
-              SizedBox(
-                width: 72,
-                child: TextField(
-                  key: const Key('sync_limit_custom_input'),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    // Digits only — the clamp runs on submit (E7).
-                    FilteringTextInputFormatter.digitsOnly,
-                  ],
-                  style: theme.textTheme.labelMedium,
-                  textAlignVertical: TextAlignVertical.center,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    // 2026-12-08 装机反馈「输入框样式奇怪」：全局主题没定
-                    // contentPadding，outline 默认 16px 横向内边距把 72px
-                    // 框的内容区压到 40px，hint「1–50」被 ellipsis 成
-                    // 「1–…」；正文字号(48px 高)也比上方 28px 预设胶囊高
-                    // 出一截。显式收紧 padding + labelMedium 字号——门控在
-                    // sync_limit_section_test.dart「custom input styling」。
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: QCopySpacing.space2,
-                      vertical: 4,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.settingsSyncLimitCustom,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
-                    hintText: '1–50',
                   ),
-                  onSubmitted: (value) {
-                    final parsed = int.tryParse(value.trim());
-                    if (parsed != null) _applyLimit(parsed);
-                  },
-                ),
+                  const SizedBox(width: QCopySpacing.space2),
+                  SizedBox(
+                    width: 72,
+                    child: TextField(
+                      key: const Key('sync_limit_custom_input'),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        // Digits only — the clamp runs on submit (E7).
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      style: theme.textTheme.labelMedium,
+                      textAlignVertical: TextAlignVertical.center,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        // 2026-12-08 装机反馈「输入框样式奇怪」：全局主题没定
+                        // contentPadding，outline 默认 16px 横向内边距把 72px
+                        // 框的内容区压到 40px，hint「1–50」被 ellipsis 成
+                        // 「1–…」；正文字号(48px 高)也比上方 28px 预设胶囊高
+                        // 出一截。显式收紧 padding + labelMedium 字号——门控在
+                        // sync_limit_section_test.dart「custom input styling」。
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: QCopySpacing.space2,
+                          vertical: 4,
+                        ),
+                        hintText: '1–50',
+                      ),
+                      onSubmitted: (value) {
+                        final parsed = int.tryParse(value.trim());
+                        if (parsed != null) _applyLimit(parsed);
+                      },
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QCopySpacing.space4,
-            vertical: QCopySpacing.space2,
-          ),
-          child: Text(
-            l10n.settingsSyncLimitRule(limitMb),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        SwitchListTile(
+        SettingsTile(
           key: const Key('sync_limit_banner_switch'),
-          title: Text(
-            l10n.settingsSyncLimitBanner,
-            style: theme.textTheme.bodyMedium,
+          title: l10n.settingsSyncLimitBanner,
+          subtitle: l10n.settingsSyncLimitBannerSubtitle,
+          icon: Icons.notifications_active_outlined,
+          trailing: Switch(
+            value: _banner,
+            onChanged: _applyBanner,
           ),
-          subtitle: Text(
-            l10n.settingsSyncLimitBannerSubtitle,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          value: _banner,
-          onChanged: _applyBanner,
         ),
       ],
     );

@@ -32,7 +32,7 @@
   "@settingsHostLabel": {
     "description": "Label above the hub host:port input (T-36)."
   },
-  "settingsHostHint": "192.168.1.10:8443",
+  "settingsHostHint": "支持粘贴 URL 自动抽取 host:port，回车保存",
   "@settingsHostHint": {
     "description": "Placeholder hint of the hub host:port input (T-36)."
   },
@@ -1207,6 +1207,17 @@
   "settingsDeviceIdLabel": "设备 ID",
   "settingsQueuedLabel": "离线待同步",
   "settingsInstantApply": "改动即时生效，没有保存按钮。",
+  "settingsSectionConnection": "连接",
+  "settingsConnectionSubtitle": "状态 · 中枢 · 信任",
+  "settingsSectionPreferences": "偏好",
+  "settingsPreferencesSubtitle": "通知 · 外观 · 语言",
+  "settingsSectionDesktop": "桌面",
+  "settingsDesktopSubtitle": "仅桌面端显示",
+  "settingsSectionAbout": "关于",
+  "settingsBandOnline": "已连接",
+  "settingsBandReconnecting": "重连中",
+  "settingsBandOffline": "未连接",
+  "settingsBandNeedsPairing": "本机需要重新配对",
   "settingsFingerprintHint": "请与中枢仪表板显示的指纹核对；不一致说明连到的不是你自己的中枢。",
   "settingsNotificationsHint": "用于接收中枢推送的剪贴板与文件更新。",
   "settingsAutostartHint": "登录后自动驻留托盘，无需手动启动 QCopy。",
