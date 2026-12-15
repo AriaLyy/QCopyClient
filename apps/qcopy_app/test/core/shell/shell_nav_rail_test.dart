@@ -81,6 +81,7 @@ double _railWidthFor(QCopyShellMode mode) => switch (mode) {
       QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
       QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
       QCopyShellMode.none => QCopyShellDimens.railDesktopWidth,
+      QCopyShellMode.narrowDock => QCopyShellDimens.railDockWidth,
     };
 
 /// Pumps the rail standalone inside a shell scope.
@@ -195,7 +196,7 @@ void main() {
       expect(find.byType(QCopyKeyHint), findsNothing);
 
       // The affordance is still announced: tooltip + Semantics button.
-      expect(find.byTooltip(l10n.assistantSearchTooltip), findsOneWidget,
+      expect(find.bySemanticsLabel(l10n.assistantSearchTooltip), findsOneWidget,
           reason: 'a collapsed icon needs the tooltip to be discoverable');
 
       final handle = tester.ensureSemantics();
@@ -227,7 +228,7 @@ void main() {
       expect(find.byKey(const Key('shell_sync_status_button')), findsOneWidget,
           reason: 'the collapsed band must keep sync status reachable');
       // Same copy the expanded rail prints, carried by the tooltip.
-      expect(find.byTooltip(l10n.syncStatusLine(0, 1)), findsOneWidget,
+      expect(find.bySemanticsLabel(l10n.syncStatusLine(0, 1)), findsOneWidget,
           reason: 'session seam not overridden → offline → 0 online, 1 offline');
       // No second status line / dot: the expanded row is the thing that is
       // collapsed away, replaced (not duplicated) by the glyph button.
@@ -364,7 +365,7 @@ void main() {
       // The bottom entry follows the same snapshot (online glyph + copy).
       expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
       expect(
-          find.byTooltip(_l10n(tester).syncStatusLine(1, 0)), findsOneWidget);
+          find.bySemanticsLabel(_l10n(tester).syncStatusLine(1, 0)), findsOneWidget);
     });
   });
 

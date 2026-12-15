@@ -226,8 +226,10 @@ class PanelWindowSession {
     try {
       await windowManager.setSkipTaskbar(false);
       await windowManager.setAlwaysOnTop(false);
-      await windowManager.setTitleBarStyle(TitleBarStyle.normal,
-          windowButtonVisibility: true);
+      // Liquid-glass B (T-10): the restored main window stays frameless —
+      // the unified title bar inside the panel is its chrome.
+      await windowManager.setTitleBarStyle(TitleBarStyle.hidden,
+          windowButtonVisibility: false);
       final bounds = _savedBounds;
       if (bounds != null) await windowManager.setBounds(bounds);
     } catch (_) {
