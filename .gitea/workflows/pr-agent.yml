@@ -77,6 +77,8 @@ jobs:
       - name: 评审头部提示(常用命令,原地更新)
         env:
           EVENT: ${{ gitea.event_name }}
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          GITEA_URL: https://gitea.dddo.top:666
         run: |
           if [ "$EVENT" != "pull_request_target" ]; then
             echo "非评审事件,跳过"
