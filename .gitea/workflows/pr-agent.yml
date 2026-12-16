@@ -74,6 +74,70 @@ jobs:
           # CLI 命令不带斜杠(review 而非 /review);--json-output 必须放在命令前
           pr-agent --pr_url "$PR_URL" --json-output /tmp/review.json review
 
+      - name: 评审头部提示(常用命令,原地更新)
+        env:
+          EVENT: ${{ gitea.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request_target" ]; then
+            echo "非评审事件,跳过"
+            exit 0
+          fi
+          # 代码放在单引号参数里交给 textwrap.dedent 处理缩进;下面的 Python 代码内不要使用单引号
+          python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
+          import json, os
+          from urllib.parse import urlparse
+          from urllib.request import Request, build_opener, ProxyHandler
+
+          pr_url = os.environ["PR_URL"]
+          gitea = os.environ.get("GITEA_URL", "").rstrip("/")
+          token = os.environ.get("GITEA__PERSONAL_ACCESS_TOKEN", "")
+          parts = urlparse(pr_url).path.strip("/").split("/")
+          owner_repo, number = "/".join(parts[:2]), parts[-1]
+          opener = build_opener(ProxyHandler({}))
+
+          def api(method, path, payload=None):
+              req = Request(gitea + "/api/v1/repos/" + owner_repo + path,
+                            data=json.dumps(payload).encode() if payload is not None else None,
+                            headers={"Authorization": "token " + token, "Content-Type": "application/json"},
+                            method=method)
+              with opener.open(req, timeout=30) as resp:
+                  return json.load(resp)
+
+          review = {}
+          reasons = []
+          if os.path.exists("/tmp/review.json"):
+              try:
+                  review = json.load(open("/tmp/review.json")).get("review") or {}
+              except Exception as err:
+                  print("JSON 解析失败:", repr(err))
+              sec = (review.get("security_concerns") or "").strip()
+              rec = (review.get("merge_recommendation") or "").strip()
+              if sec and sec.lower() != "no":
+                  reasons.append("严重·安全问题: " + sec[:500])
+              if rec == "changes_required":
+                  reasons.append("阻断: 存在必须修复后才能合并的问题")
+          verdict = "❌ 阻断" if reasons else ("✅ 通过" if review else "⏳ 未完成(模型超时或出错,请在 Actions 重试)")
+          lines = ["<!-- pr-agent:gate:info -->", "**🚦 AI 评审门禁**", "",
+                   "当前状态: " + verdict]
+          for r in reasons:
+              lines.append("- " + r)
+          lines += ["", "**常用命令(仅管理员账号生效)**",
+                    "- `/评审放行` —— 接受全部评审发现,立即解锁合并",
+                    "- `/评审放行 误判说明文字` —— 带说明重新评审,按说明重新判定",
+                    "- 推送新提交会自动重新评审并覆盖放行结果"]
+          body = "\n".join(lines)
+          found = None
+          for c in api("GET", "/issues/" + number + "/comments?limit=50"):
+              if "pr-agent:gate:info" in (c.get("body") or ""):
+                  found = c
+                  break
+          if found:
+              api("PATCH", "/issues/comments/" + str(found["id"]), {"body": body})
+              print("门禁提示已更新(原地):", verdict)
+          else:
+              api("POST", "/issues/" + number + "/comments", {"body": body})
+              print("门禁提示已创建:", verdict)
+
       - name: 阻断门禁(严重/阻断问题 -> 状态失败,挡住合并)
         env:
           EVENT: ${{ gitea.event_name }}
@@ -192,6 +256,7 @@ jobs:
           text = ("AI 评审已完成,门禁状态:✓ 通过\n\n"
                   "仓库: %s    PR #%s\n标题: %s\n链接: %s\n\n—— 评审摘要 ——\n%s\n\n"
                   "(完整评审与行内批注见上方链接;合并前请处理评审意见)\n"
+                  "误判放行:管理员可在 PR 中评论 /评审放行 [误判说明]\n"
                   % (owner_repo, number, title, pr_url, summary))
           msg = MIMEText(text, "plain", "utf-8")
           msg["Subject"] = Header("[AI评审] #%s %s" % (number, title[:50]), "utf-8")
