@@ -137,6 +137,7 @@ jobs:
           else:
               api("POST", "/issues/" + number + "/comments", {"body": body})
               print("门禁提示已创建:", verdict)
+          '
 
       - name: 阻断门禁(严重/阻断问题 -> 状态失败,挡住合并)
         env:
