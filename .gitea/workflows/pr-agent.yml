@@ -2,8 +2,15 @@ name: PR-Agent Review
 
 # PR 事件触发 AI 评审流水线:
 # - 评审正常完成 = 在 PR 提交上打 status ✓;失败/超时 = ✗(分支保护据此做合并硬门禁)
+# - 评审发现"严重(安全问题)"或"阻断(changes_required)"时,门禁步骤以非零码退出 -> status ✗,
+#   合并被挡(合并白名单只有管理员,且禁止管理员强制合并,所以谁也合不了)
+# - 误判放行:管理员在 NAS 执行 release-pr.sh <仓库> <PR号> [误判说明](不在 PR 里评论;PR 评论不触发任何流水线)
+#   -> 无说明=直接回写门禁 status ✓;有说明=带说明重新评审,按结论回写 ✓/✗,并在 PR 里留言说明
+# - 本工作流只能由 PR 事件(opened/reopened/synchronize)触发,触发器里绝不要再加评论事件:
+#   每条评论(连机器人自己发的评审评论都算)都会各起一条流水线
 # - 评审内容(评论/行内批注)由 PR-Agent webhook 服务发布到 PR;本流水线只做门禁 + 邮件通知
-# - 凭据(Gitea token / LLM key / SMTP)全部由 runner 全局 env 注入,仓库内不需要配置任何 secret
+# - 凭据与模型配置(Gitea token / LLM key / SMTP / 模型名 / 接口地址 / 行为开关)全部由 runner
+#   全局 env 注入(实例级一份),仓库内不配置任何模型或凭据,这个文件只是纯流程
 # - 注意:run: | 代码块内的每一行(含 Python 代码)都必须保持缩进。一旦某行顶格,YAML 就会解析失败,
 #   Gitea 会静默忽略整个工作流(仅在 gitea 日志里有一条 "ignore invalid workflow" 警告)。
 
@@ -11,13 +18,14 @@ on:
   pull_request_target:
     types: [opened, reopened, synchronize]
 
-concurrency:
-  group: pr-agent-${{ gitea.event.pull_request.number }}
-  cancel-in-progress: true
+# 注意:不要配 concurrency!这个定制版 runner 的并发组会取消旧运行(无视 cancel-in-progress=false),
+# 导致 webhook 评审评论一发出、正在跑的门禁就被标为"已取消"。多次触发时任务在 runner 里自然排队。
 
 jobs:
   review:
     name: AI Code Review
+    # 注意:不要用 job 级 if 过滤事件——被 if 跳过的任务会在提交上留下永远 pending 的状态;
+    # 改为任务恒运行、内部判断跳过,保证每个状态都能走到终态
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -25,26 +33,12 @@ jobs:
     steps:
       - name: Run PR-Agent review
         env:
+          EVENT: ${{ gitea.event_name }}
           # PR URL 经 env 传递,避免模板表达式直拼 run: 造成 CI 模板注入
           PR_URL: ${{ gitea.event.pull_request.html_url }}
-          CONFIG__GIT_PROVIDER: gitea
-          GITEA__URL: https://gitea.dddo.top:666
-          GITEA__WEB_URL: https://gitea.dddo.top:666
-          CONFIG__MODEL: openai/glm-5.3-flash
-          OPENAI__API_BASE: https://open.bigmodel.cn/api/paas/v4
-          CONFIG__RESPONSE_LANGUAGE: zh-CN
-          CONFIG__MAX_MODEL_TOKENS: "12000"
-          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
-          CONFIG__AI_TIMEOUT: "300"
-          CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
-          # 智谱 glm-5.3 强制思考,默认档位下复杂 PR 的推理链容易撞 300s 超时(门禁变红);
-          # 压到 low 与 webhook 服务保持一致:同一个 PR 46s 完成 vs 超时失败
-          CONFIG__REASONING_EFFORT: "low"
-          CONFIG__ADDITIONAL_REASONING_EFFORT_MODELS: '["openai/glm-5.3-flash"]'
-          # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
-          CONFIG__PUBLISH_OUTPUT: "false"
-          # 关键:命令内部失败(LLM 超时等)必须让 CLI 以非零码退出,否则吞错退出 0 → job 假绿
-          CONFIG__PROPAGATE_COMMAND_ERRORS: "true"
+          # 模型/接口地址/钥匙/行为开关全部来自 runner 全局 env(env_file,实例级一份),
+          # 仓库内不配置任何模型或凭据;换模型只需改 runner 配置文件并重启 runner。
+          # 注意:PR_REVIEWER__ 前缀的键(如 REQUIRE_MERGE_RECOMMENDATION)不能再加 CONFIG__ 前缀
           # runner 宿主机带全局代理(7890),LLM 大请求走代理会被挂死到超时;智谱/Gitea 均可直连
           http_proxy: ""
           https_proxy: ""
@@ -55,18 +49,128 @@ jobs:
           no_proxy: "*"
           NO_PROXY: "*"
         run: |
+          if [ "$EVENT" != "pull_request_target" ]; then
+            echo "非评审事件,跳过"
+            exit 0
+          fi
           unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
-          # CLI 命令不带斜杠(review 而非 /review)
-          pr-agent --pr_url "$PR_URL" review
+          # CLI 命令不带斜杠(review 而非 /review);--json-output 必须放在命令前
+          pr-agent --pr_url "$PR_URL" --json-output /tmp/review.json review
+
+      - name: 评审头部提示(常用命令,原地更新)
+        env:
+          EVENT: ${{ gitea.event_name }}
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          GITEA_URL: https://gitea.dddo.top:666
+        run: |
+          if [ "$EVENT" != "pull_request_target" ]; then
+            echo "非评审事件,跳过"
+            exit 0
+          fi
+          # 代码放在单引号参数里交给 textwrap.dedent 处理缩进;下面的 Python 代码内不要使用单引号
+          python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
+          import json, os
+          from urllib.parse import urlparse
+          from urllib.request import Request, build_opener, ProxyHandler
+
+          pr_url = os.environ["PR_URL"]
+          gitea = os.environ.get("GITEA_URL", "").rstrip("/")
+          token = os.environ.get("GITEA__PERSONAL_ACCESS_TOKEN", "")
+          parts = urlparse(pr_url).path.strip("/").split("/")
+          owner_repo, number = "/".join(parts[:2]), parts[-1]
+          opener = build_opener(ProxyHandler({}))
+
+          def api(method, path, payload=None):
+              req = Request(gitea + "/api/v1/repos/" + owner_repo + path,
+                            data=json.dumps(payload).encode() if payload is not None else None,
+                            headers={"Authorization": "token " + token, "Content-Type": "application/json"},
+                            method=method)
+              with opener.open(req, timeout=30) as resp:
+                  return json.load(resp)
+
+          review = {}
+          reasons = []
+          if os.path.exists("/tmp/review.json"):
+              try:
+                  review = json.load(open("/tmp/review.json")).get("review") or {}
+              except Exception as err:
+                  print("JSON 解析失败:", repr(err))
+              sec = (review.get("security_concerns") or "").strip()
+              rec = (review.get("merge_recommendation") or "").strip()
+              if sec and sec.lower() != "no":
+                  reasons.append("严重·安全问题: " + sec[:500])
+              if rec == "changes_required":
+                  reasons.append("阻断: 存在必须修复后才能合并的问题")
+          verdict = "❌ 阻断" if reasons else ("✅ 通过" if review else "⏳ 未完成(模型超时或出错,请在 Actions 重试)")
+          lines = ["<!-- pr-agent:gate:info -->", "**🚦 AI 评审门禁**", "",
+                   "当前状态: " + verdict]
+          for r in reasons:
+              lines.append("- " + r)
+          lines += ["", "**误判放行(仅管理员)**",
+                    "- 在 NAS(或让 ZCode)执行: bash /root/pr-agent-rollout/release-pr.sh <仓库> <PR号>",
+                    "- 可附第 3 个参数作为误判说明:将带说明重新评审,按说明重新判定",
+                    "- 推送新提交会自动重新评审并覆盖放行结果",
+                    "- 注意:PR 里发评论(包括 /评审放行)不会触发任何流水线,放行只能用上面的脚本"]
+          body = "\n".join(lines)
+          found = None
+          for c in api("GET", "/issues/" + number + "/comments?limit=50"):
+              if "pr-agent:gate:info" in (c.get("body") or ""):
+                  found = c
+                  break
+          if found:
+              api("PATCH", "/issues/comments/" + str(found["id"]), {"body": body})
+              print("门禁提示已更新(原地):", verdict)
+          else:
+              api("POST", "/issues/" + number + "/comments", {"body": body})
+              print("门禁提示已创建:", verdict)
+          '
+
+      - name: 阻断门禁(严重/阻断问题 -> 状态失败,挡住合并)
+        env:
+          EVENT: ${{ gitea.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request_target" ]; then
+            echo "非评审事件,跳过"
+            exit 0
+          fi
+          # 代码放在单引号参数里交给 textwrap.dedent 处理缩进;下面的 Python 代码内不要使用单引号
+          python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
+          import json, sys
+          try:
+              with open("/tmp/review.json") as fh:
+                  review = (json.load(fh).get("review") or {})
+          except Exception as err:
+              print("评审结果 JSON 无法解析,按失败处理:", repr(err))
+              sys.exit(1)
+          sec = (review.get("security_concerns") or "").strip()
+          rec = (review.get("merge_recommendation") or "").strip()
+          reasons = []
+          if sec and sec.lower() != "no":
+              reasons.append("【严重·安全问题】" + sec[:800])
+          if rec == "changes_required":
+              reasons.append("【阻断】评审结论 changes_required:存在必须修复后才能合并的问题")
+          if reasons:
+              print("AI 评审门禁:不通过")
+              for r in reasons:
+                  print(r)
+              print("如确认为误判,执行 release-pr.sh 放行(用法见 PR 内门禁说明)")
+              sys.exit(1)
+          print("AI 评审门禁:通过(security_concerns=No, merge_recommendation=%s)" % (rec or "未输出"))
+          '
 
       # 评审完成 → 邮件通知。continue-on-error:邮件失败不影响门禁结果
       - name: 审核完成 → 邮件通知
         continue-on-error: true
         if: success()
         env:
+          EVENT: ${{ gitea.event_name }}
           PR_URL: ${{ gitea.event.pull_request.html_url }}
           GITEA_URL: https://gitea.dddo.top:666
         run: |
+          if [ "$EVENT" != "pull_request_target" ]; then
+            echo "非评审事件,跳过"
+            exit 0
+          fi
           # 代码放在单引号参数里交给 textwrap.dedent 处理缩进(heredoc 的结束符必须顶格,在 YAML 里做不到);
           # 因此下面的 Python 代码内不要使用单引号
           python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
@@ -138,7 +242,8 @@ jobs:
               summary = "(注:最新提交的评审还没出来,以下是上一次的评审内容)\n" + summary
           text = ("AI 评审已完成,门禁状态:✓ 通过\n\n"
                   "仓库: %s    PR #%s\n标题: %s\n链接: %s\n\n—— 评审摘要 ——\n%s\n\n"
-                  "(完整评审与行内批注见上方链接;合并前请处理评审意见并完成人工批准)\n"
+                  "(完整评审与行内批注见上方链接;合并前请处理评审意见)\n"
+                  "误判放行:管理员执行 NAS 脚本 /root/pr-agent-rollout/release-pr.sh <仓库> <PR号> [误判说明]\n"
                   % (owner_repo, number, title, pr_url, summary))
           msg = MIMEText(text, "plain", "utf-8")
           msg["Subject"] = Header("[AI评审] #%s %s" % (number, title[:50]), "utf-8")
