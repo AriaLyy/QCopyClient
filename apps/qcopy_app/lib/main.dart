@@ -101,6 +101,9 @@ Future<void> _initDesktopWindow() async {
     if (Platform.isWindows) {
       await windowManager.waitUntilReadyToShow();
     }
+    // Liquid-glass B (T-10): the main window is frameless — the unified
+    // title bar inside the panel replaces the system chrome.
+    await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
     await windowManager.setSize(_kDefaultWindowSize);
     await windowManager.setTitle('QCopy');
     await windowManager.setPreventClose(true);

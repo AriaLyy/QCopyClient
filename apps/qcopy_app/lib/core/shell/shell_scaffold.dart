@@ -22,15 +22,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
 import 'package:qcopy_app/core/shell/capture_banner.dart';
+import 'package:qcopy_app/core/shell/glass_titlebar.dart';
 import 'package:qcopy_app/core/shell/mobile_tab_shell.dart';
+import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/shell/search_shortcut.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
+import 'package:qcopy_app/core/shell/window_control.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/connection_status_strip.dart'
+    show ConnectionStatusChip, connectionRetryProvider;
 import 'package:qcopy_app/presentation/shared/glass/glass_backdrop.dart';
 import 'package:qcopy_app/core/glass/glass_material.dart';
 import 'package:qcopy_app/presentation/shared/glass/glass_surfaces.dart';
@@ -62,6 +68,22 @@ class QCopyDesktopShell extends ConsumerWidget {
 
   /// The Navigator subtree (the child of MaterialApp.builder).
   final Widget child;
+
+  /// The unified title bar's page title: the l10n label of the shell tab
+  /// representing the topmost route (empty on surfaces without a tab —
+  /// pairing / onboarding / revoked / viewer keep a bare bar).
+  String _tabTitle(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final tab = shellTabForRoute(topRouteName());
+    if (tab == null) return '';
+    return switch (tab) {
+      ShellTab.chat => l10n.shellTabChat,
+      ShellTab.files => l10n.shellTabFiles,
+      ShellTab.favorites => l10n.shellTabFavorites,
+      ShellTab.queue => l10n.shellTabQueue,
+      ShellTab.settings => l10n.shellTabSettings,
+    };
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -147,7 +169,33 @@ class QCopyDesktopShell extends ConsumerWidget {
                               Theme.of(context).colorScheme.outlineVariant,
                         ),
                       ],
-                      Expanded(child: child),
+                      // Liquid-glass B (T-10): the unified title bar rides the
+                      // content pane's top on the wide band — title + live
+                      // status + window buttons; staged strips keep the
+                      // full-bleed navigator.
+                      Expanded(
+                        child: stripStaged
+                            ? child
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  GlassTitleBar(
+                                    title: _tabTitle(context),
+                                    controller: ref.watch(windowControlProvider),
+                                    status: ConnectionStatusChip(
+                                      // The chip sits ABOVE the Navigator —
+                                      // the sheet must open from below it.
+                                      navigatorKey: navigatorKey,
+                                      onRetry: () => ref
+                                          .read(connectionRetryProvider)(),
+                                      onRepair: () => navigatorKey.currentState
+                                          ?.pushNamed(Routes.pairingGuide),
+                                    ),
+                                  ),
+                                  Expanded(child: child),
+                                ],
+                              ),
+                      ),
                     ],
                   );
                   // Paste 版式 (2026-10): while the ⌘K strip owns the window,

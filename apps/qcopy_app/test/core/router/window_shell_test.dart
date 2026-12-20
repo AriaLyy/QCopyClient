@@ -606,20 +606,20 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_railShellHost());
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(const Key('shell_brand_row')), findsOneWidget);
 
       // ⌘K 召唤:窗口重排成全宽 × 320 的条,rail 让位。
       tester.view.physicalSize = const Size(1920, 320);
       await panelWindowSession.stageBottomStrip();
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(const Key('shell_brand_row')), findsNothing,
           reason: '条里不该有 rail(Paste 版式)');
 
       // Esc 收起:hide → pop → restore()。修复前这一刀把 rail 塞回
       // 1920×320 的框架里重建,溢出(用户报告 w=236 h<=311)。
       await panelWindowSession.restore();
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.byKey(const Key('shell_brand_row')), findsNothing,
           reason: '框架还是条形,rail 必须继续缺席');
@@ -630,7 +630,7 @@ void main() {
       // 下一次 reveal:restyleMain 把框架还原(仍隐藏)→ rail 回来,约束正确。
       tester.view.physicalSize = const Size(1080, 760);
       await panelWindowSession.restyleMain();
-      await tester.pumpAndSettle();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(const Key('shell_brand_row')), findsOneWidget);
       expect(overflows, isEmpty);
     });
