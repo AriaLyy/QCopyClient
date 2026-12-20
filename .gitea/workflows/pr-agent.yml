@@ -9,7 +9,8 @@ name: PR-Agent Review
 # - 本工作流只能由 PR 事件(opened/reopened/synchronize)触发,触发器里绝不要再加评论事件:
 #   每条评论(连机器人自己发的评审评论都算)都会各起一条流水线
 # - 评审内容(评论/行内批注)由 PR-Agent webhook 服务发布到 PR;本流水线只做门禁 + 邮件通知
-# - 凭据(Gitea token / LLM key / SMTP)全部由 runner 全局 env 注入,仓库内不需要配置任何 secret
+# - 凭据与模型配置(Gitea token / LLM key / SMTP / 模型名 / 接口地址 / 行为开关)全部由 runner
+#   全局 env 注入(实例级一份),仓库内不配置任何模型或凭据,这个文件只是纯流程
 # - 注意:run: | 代码块内的每一行(含 Python 代码)都必须保持缩进。一旦某行顶格,YAML 就会解析失败,
 #   Gitea 会静默忽略整个工作流(仅在 gitea 日志里有一条 "ignore invalid workflow" 警告)。
 
@@ -35,27 +36,9 @@ jobs:
           EVENT: ${{ gitea.event_name }}
           # PR URL 经 env 传递,避免模板表达式直拼 run: 造成 CI 模板注入
           PR_URL: ${{ gitea.event.pull_request.html_url }}
-          CONFIG__GIT_PROVIDER: gitea
-          GITEA__URL: https://gitea.dddo.top:666
-          GITEA__WEB_URL: https://gitea.dddo.top:666
-          CONFIG__MODEL: openai/glm-5.3-flash
-          OPENAI__API_BASE: https://open.bigmodel.cn/api/paas/v4
-          CONFIG__RESPONSE_LANGUAGE: zh-CN
-          CONFIG__MAX_MODEL_TOKENS: "12000"
-          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
-          CONFIG__AI_TIMEOUT: "300"
-          CONFIG__ENABLE_LARGE_PR_CHUNKING: "true"
-          # 让评审输出 merge_recommendation 字段(no_concerns_found/needs_review/changes_required);
-          # 注意这个键必须用 PR_REVIEWER__ 前缀(不带 CONFIG__),CONFIG__PR_REVIEWER__ 映射不生效
-          PR_REVIEWER__REQUIRE_MERGE_RECOMMENDATION: "true"
-          # 智谱 glm-5.3 强制思考,默认档位下复杂 PR 的推理链容易撞 300s 超时(门禁变红);
-          # 压到 low 与 webhook 服务保持一致:同一个 PR 46s 完成 vs 超时失败
-          CONFIG__REASONING_EFFORT: "low"
-          CONFIG__ADDITIONAL_REASONING_EFFORT_MODELS: '["openai/glm-5.3-flash"]'
-          # 只做门禁:本 job 不发布评审评论(内容由 webhook 服务负责),仅产出 status ✓/✗
-          CONFIG__PUBLISH_OUTPUT: "false"
-          # 关键:命令内部失败(LLM 超时等)必须让 CLI 以非零码退出,否则吞错退出 0 → job 假绿
-          CONFIG__PROPAGATE_COMMAND_ERRORS: "true"
+          # 模型/接口地址/钥匙/行为开关全部来自 runner 全局 env(env_file,实例级一份),
+          # 仓库内不配置任何模型或凭据;换模型只需改 runner 配置文件并重启 runner。
+          # 注意:PR_REVIEWER__ 前缀的键(如 REQUIRE_MERGE_RECOMMENDATION)不能再加 CONFIG__ 前缀
           # runner 宿主机带全局代理(7890),LLM 大请求走代理会被挂死到超时;智谱/Gitea 均可直连
           http_proxy: ""
           https_proxy: ""
