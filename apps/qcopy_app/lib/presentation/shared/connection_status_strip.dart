@@ -219,9 +219,17 @@ class ConnectionStatusDot extends ConsumerWidget {
 /// Tapping opens the same detail sheet as the rail dot.
 class ConnectionStatusChip extends ConsumerWidget {
   /// Creates the chip; the retry/repair actions match the rail dot's.
+  ///
+  /// [navigatorKey] is the root navigator the title bar mounts ABOVE: the
+  /// chip is rendered at the MaterialApp.builder layer, where its own
+  /// context cannot resolve a Navigator — the detail sheet must open from
+  /// [navigatorKey]'s context instead (Navigator.of accepts the Navigator's
+  /// own element context). Pass null only when the chip mounts inside the
+  /// Navigator (tests).
   const ConnectionStatusChip({
     required this.onRetry,
     required this.onRepair,
+    required this.navigatorKey,
     super.key,
   });
 
@@ -230,6 +238,9 @@ class ConnectionStatusChip extends ConsumerWidget {
 
   /// Invoked from the detail sheet's "re-pair" action.
   final VoidCallback onRepair;
+
+  /// The root navigator below the title bar (sheet mount point).
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -241,7 +252,7 @@ class ConnectionStatusChip extends ConsumerWidget {
     return InkWell(
       customBorder: const StadiumBorder(),
       onTap: () => _openDetailSheet(
-        context,
+        navigatorKey?.currentContext ?? context,
         status,
         detail,
         onRetry: onRetry,

@@ -22,8 +22,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/di/hub_info_providers.dart'
-    show connectionRetryProvider;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
@@ -185,6 +183,9 @@ class QCopyDesktopShell extends ConsumerWidget {
                                     title: _tabTitle(context),
                                     controller: ref.watch(windowControlProvider),
                                     status: ConnectionStatusChip(
+                                      // The chip sits ABOVE the Navigator —
+                                      // the sheet must open from below it.
+                                      navigatorKey: navigatorKey,
                                       onRetry: () => ref
                                           .read(connectionRetryProvider)(),
                                       onRepair: () => navigatorKey.currentState
