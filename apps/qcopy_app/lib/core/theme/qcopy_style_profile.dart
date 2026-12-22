@@ -162,7 +162,6 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
         QCopyShellMode.iconRail => QCopyShellDimens.railIconWidth,
         QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
         QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
-        QCopyShellMode.narrowDock => QCopyShellDimens.railDockWidth,
       };
 
   /// Chat bubble maximum width, derived from the surface width (P0-3 /
