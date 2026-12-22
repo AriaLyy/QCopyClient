@@ -331,7 +331,7 @@ class _ImagePreview extends StatelessWidget {
                 alignment: AlignmentDirectional.bottomStart,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(
-                      QCopySpacing.space2, 12, QCopySpacing.space2,
+                      QCopySpacing.space2, QCopySpacing.space3, QCopySpacing.space2,
                       QCopySpacing.space1),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

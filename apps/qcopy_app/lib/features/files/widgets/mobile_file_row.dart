@@ -246,7 +246,7 @@ class _Badge extends StatelessWidget {
     final isLight = theme.brightness == Brightness.light;
     return Container(
       height: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space2),
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.all(Radius.circular(11)),
         color:

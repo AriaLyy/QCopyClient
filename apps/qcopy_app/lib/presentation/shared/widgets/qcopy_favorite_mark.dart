@@ -99,7 +99,7 @@ class QCopyFavoriteMark extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(_iconSize),
           child: Padding(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(QCopySpacing.space1),
             child: SizedBox(
               width: _iconSize,
               height: _iconSize,

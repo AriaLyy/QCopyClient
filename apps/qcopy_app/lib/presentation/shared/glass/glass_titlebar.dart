@@ -48,7 +48,7 @@ class GlassTitleBar extends StatelessWidget {
                     const SizedBox(width: 20),
                     Padding(
                       key: const Key('glass_titlebar_title'),
-                      padding: const EdgeInsets.only(right: 12),
+                      padding: const EdgeInsets.only(right: QCopySpacing.space3),
                       child: Text(
                         title,
                         style: theme.textTheme.titleSmall?.copyWith(

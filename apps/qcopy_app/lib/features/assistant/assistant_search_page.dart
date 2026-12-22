@@ -337,7 +337,7 @@ class _AssistantSearchPageState extends ConsumerState<AssistantSearchPage>
                               ),
                             )
                           : ListView(
-                              padding: EdgeInsets.only(bottom: ime + 8),
+                              padding: EdgeInsets.only(bottom: ime + QCopySpacing.space2),
                               children: [
                                 if (pinned.isNotEmpty) ...[
                                   _groupHeader(l10n.shellTabFavorites),

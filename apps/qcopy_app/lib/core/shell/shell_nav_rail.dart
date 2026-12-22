@@ -148,7 +148,7 @@ class ShellNavRail extends ConsumerWidget {
                   _buildBrandRow(context, ref),
                   Padding(
                     padding: _collapsed
-                        ? const EdgeInsets.fromLTRB(8, 8, 8, 8)
+                        ? const EdgeInsets.fromLTRB(QCopySpacing.space2, QCopySpacing.space2, QCopySpacing.space2, QCopySpacing.space2)
                         : const EdgeInsets.fromLTRB(10, 8, 10, 8),
                     child: _SearchTrigger(
                       collapsed: _collapsed,
@@ -251,7 +251,7 @@ class ShellNavRail extends ConsumerWidget {
       // the rail brand row owns the dot on every band).
       return Padding(
         key: const Key('shell_brand_row'),
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+        padding: const EdgeInsets.fromLTRB(QCopySpacing.space2, QCopySpacing.space3, QCopySpacing.space2, QCopySpacing.space1),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -772,7 +772,7 @@ class _CollapsedSyncStatusButton extends ConsumerWidget {
     final line = l10n.syncStatusLine(online, offline);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space2, vertical: QCopySpacing.space1),
       child: Semantics(
         button: true,
         label: line,

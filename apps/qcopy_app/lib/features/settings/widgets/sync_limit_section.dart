@@ -170,7 +170,7 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
                         // sync_limit_section_test.dart「custom input styling」。
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: QCopySpacing.space2,
-                          vertical: 4,
+                          vertical: QCopySpacing.space1,
                         ),
                         hintText: '1–50',
                       ),
