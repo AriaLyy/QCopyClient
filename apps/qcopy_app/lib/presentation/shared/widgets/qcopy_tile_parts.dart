@@ -271,7 +271,7 @@ class _KeyCap extends StatelessWidget {
       child: Text(
         label,
         style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 10.5,
+          fontSize: QCopyTypography.badge,
           height: 1.1,
           color: scheme.onSurfaceVariant,
         ),

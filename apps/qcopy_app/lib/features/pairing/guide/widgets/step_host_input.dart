@@ -350,7 +350,7 @@ class _StepHostInputState extends ConsumerState<StepHostInput> {
               index == 0 ? const [AutofillHints.oneTimeCode] : null,
           style: const TextStyle(
             fontFamily: QCopyTypography.monoFontFamily,
-            fontSize: 20,
+            fontSize: QCopyGuideDimens.codeDigitSize,
           ),
           decoration: InputDecoration(
             contentPadding: EdgeInsets.zero,

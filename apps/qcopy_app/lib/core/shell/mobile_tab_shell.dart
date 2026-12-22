@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/shell/mobile_tab.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/features/files/file_view_options.dart';
@@ -169,7 +170,7 @@ class _TabButton extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: QCopyTypography.caption,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 color: color,
               ),

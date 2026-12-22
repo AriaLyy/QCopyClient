@@ -331,10 +331,10 @@ Future<void> _loadFont(String family, List<String> assets) async {
 
 void main() {
   setUpAll(() async {
-    await _loadFont('Inter', [
-      'assets/fonts/Inter-Regular.ttf',
-      'assets/fonts/Inter-Medium.ttf',
-      'assets/fonts/Inter-SemiBold.ttf',
+    await _loadFont('MiSans', [
+      'assets/fonts/MiSans-Regular.ttf',
+      'assets/fonts/MiSans-Medium.ttf',
+      'assets/fonts/MiSans-Demibold.ttf',
     ]);
     await _loadFont('JetBrains Mono', [
       'assets/fonts/JetBrainsMono-Regular.ttf',

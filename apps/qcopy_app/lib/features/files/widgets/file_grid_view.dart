@@ -248,7 +248,7 @@ class _GridCard extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10.5,
+                fontSize: QCopyTypography.badge,
                 color: scheme.onSurfaceVariant,
               ),
             ),

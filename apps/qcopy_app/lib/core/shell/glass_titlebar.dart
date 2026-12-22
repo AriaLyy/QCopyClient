@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:qcopy_app/core/shell/window_control.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/presentation/shared/icons/lucide_icons.dart';
 
 /// The unified title bar (T-10, design 红区/黄区): the whole strip is the
@@ -52,7 +53,7 @@ class _GlassTitleBarState extends State<GlassTitleBar> {
                   child: Text(
                     widget.title,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: QCopyTypography.titleLg,
                       fontWeight: FontWeight.w600,
                       color: scheme.onSurface.withValues(alpha: .85),
                     ),
@@ -173,7 +174,7 @@ class _WinButtonState extends State<_WinButton> {
     final Color background;
     final Color iconColor;
     if (_hover && widget.danger) {
-      background = const Color(0xFFE5484D);
+      background = QCopyColors.windowCloseHover;
       iconColor = Colors.white;
     } else if (_hover) {
       background = scheme.onSurface.withValues(alpha: .10);

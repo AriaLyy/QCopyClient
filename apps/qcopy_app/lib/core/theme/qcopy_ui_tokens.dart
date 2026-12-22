@@ -213,6 +213,12 @@ abstract final class QCopyColors {
   /// Info — dark mode.
   static const Color infoDark = Color(0xFF38BDF8);
 
+  /// Favorite accent amber, theme-independent (kit `--fav`).
+  static const Color favAmber = Color(0xFFF59E0B);
+
+  /// Window-close hover red in the title bar (destructive affordance).
+  static const Color windowCloseHover = Color(0xFFE5484D);
+
   // -- File-type colour coding (2026-10) --
   // Document blue / image violet / archive orange — four distinguishable
   // hues that never collide with the status set (green/amber/red). Paired
@@ -310,15 +316,20 @@ abstract final class QCopyTypography {
   /// Monospace family for fingerprints, host:port, filenames.
   static const String monoFontFamily = 'JetBrains Mono';
 
-  // Desktop type-scale (design spec §3.1). Mobile density lives in
-  // QCopyTypographyCompact.
-  static const double displaySm = 24;
+  // Desktop type-scale, tuned to the glass-B final kit ladder
+  // (docs/design/previews/qcopy-glass-kit.css: 30/17/16/14.5/14/12/11.5/13).
+  // Mobile density lives in QCopyTypographyCompact.
+  static const double displaySm = 30;
   static const double bodyMd = 14;
   static const double bodySm = 12;
-  static const double caption = 11;
-  static const double titleLg = 20;
+  static const double caption = 11.5;
+  static const double titleLg = 17;
   static const double titleMd = 16;
-  static const double titleSm = 14;
+  static const double titleSm = 14.5;
+
+  /// Count badges and tile captions — the kit's smallest text role
+  /// (kit badge styles 9.5–11px, unified here).
+  static const double badge = 10.5;
   static const double monoMd = 13;
 }
 
@@ -327,11 +338,11 @@ abstract final class QCopyTypography {
 /// Same token names as the desktop scale (spec §3.1) with mobile density
 /// values; body baseline is 16sp (spec §11).
 abstract final class QCopyTypographyCompact {
-  /// display-sm: 26sp / w600 — pairing success heading, empty-state title.
-  static const double displaySm = 26;
+  /// display-sm: 34sp / w600 — mobile large title (kit `.ltitle`).
+  static const double displaySm = 34;
 
-  /// title-lg: 22sp / w600 — settings section title.
-  static const double titleLg = 22;
+  /// title-lg: 17sp / w600 — mobile centered page title (kit `.mtitle`).
+  static const double titleLg = 17;
 
   /// title-md: 17sp / w600 — list item primary, section header.
   static const double titleMd = 17;
@@ -717,6 +728,9 @@ abstract final class QCopyGuideDimens {
 
   /// Diameter of the status glyph on result screens.
   static const double resultGlyphSize = 72;
+
+  /// Mono digit size in the pairing code input cells (kit `.fpblk`).
+  static const double codeDigitSize = 19;
 }
 
 // ---------------------------------------------------------------------------

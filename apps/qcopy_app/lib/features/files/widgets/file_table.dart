@@ -378,7 +378,7 @@ class _NameMarkers extends StatelessWidget {
             child: Text(
               l10n.sensitiveMarker,
               style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10.5,
+                fontSize: QCopyTypography.badge,
                 color: scheme.onSurfaceVariant,
               ),
             ),

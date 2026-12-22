@@ -17,8 +17,10 @@ import 'package:flutter/material.dart';
 
 import 'package:qcopy_sync/qcopy_sync.dart';
 
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+
 /// The unified favorite accent (orange) — one color for every surface.
-const Color kFavoriteOrange = Color(0xFFF59E0B);
+const Color kFavoriteOrange = QCopyColors.favAmber;
 
 /// How big to draw the mark (UI design §6 size tiers).
 enum FavoriteMarkSize {

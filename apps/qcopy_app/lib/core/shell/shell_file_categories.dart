@@ -192,7 +192,7 @@ class _CountBadge extends StatelessWidget {
       child: Text(
         '$count',
         style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 10.5,
+          fontSize: QCopyTypography.badge,
           fontFamily: QCopyTypography.monoFontFamily,
           color: accent ?? scheme.onSurfaceVariant,
         ),
