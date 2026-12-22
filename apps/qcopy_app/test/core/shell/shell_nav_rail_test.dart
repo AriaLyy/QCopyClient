@@ -157,7 +157,7 @@ void main() {
   // The rail carries metric-sensitive intrinsic widgets (the pairing card's
   // verify chip + 16-hex fingerprint). The default widget-test font draws
   // every glyph ~1em wide, which overflows any narrow band regardless of
-  // production truth — load the bundled Inter/JetBrains Mono so layout
+  // production truth — load the bundled MiSans/JetBrains Mono so layout
   // checks run on the metrics the desktop shell actually ships.
   setUpAll(() async {
     Future<void> load(String family, List<String> assets) async {
@@ -168,10 +168,10 @@ void main() {
       await loader.load();
     }
 
-    await load('Inter', [
-      'assets/fonts/Inter-Regular.ttf',
-      'assets/fonts/Inter-Medium.ttf',
-      'assets/fonts/Inter-SemiBold.ttf',
+    await load('MiSans', [
+      'assets/fonts/MiSans-Regular.ttf',
+      'assets/fonts/MiSans-Medium.ttf',
+      'assets/fonts/MiSans-Demibold.ttf',
     ]);
     await load('JetBrains Mono', [
       'assets/fonts/JetBrainsMono-Regular.ttf',
