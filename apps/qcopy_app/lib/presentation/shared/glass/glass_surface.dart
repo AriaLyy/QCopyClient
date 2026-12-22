@@ -132,7 +132,6 @@ class _GlassSurfaceState extends State<GlassSurface> {
               ),
             ),
             Positioned.fill(
-<<<<<<< HEAD
               // Kit rim is a vertical gradient: bright top edge, dimmer
               // sides, dimmest bottom. A Border.all painted the top stop on
               // all four sides (harsh bright side lines in dark mode), but a
@@ -146,14 +145,6 @@ class _GlassSurfaceState extends State<GlassSurface> {
                   mid: spec.rimHighlightMid,
                   bottom: spec.rimHighlightBottom,
                 ),
-=======
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.radius),
-                  border: Border.all(color: spec.rimHighlightTop, width: 1),
-                ),
-                child: const SizedBox.expand(),
->>>>>>> feature/glass-b
               ),
             ),
             // 5) Pointer shine.
@@ -410,7 +401,6 @@ class GlassInset extends StatelessWidget {
     );
   }
 }
-<<<<<<< HEAD
 
 /// The 1px inner rim ring as a gradient-stroked rounded rect: the kit paints
 /// the rim as a vertical gradient (`--glass-edge-top/mid/bot`), and Flutter's
@@ -455,5 +445,3 @@ class _RimRingPainter extends CustomPainter {
       oldDelegate.mid != mid ||
       oldDelegate.bottom != bottom;
 }
-=======
->>>>>>> feature/glass-b
