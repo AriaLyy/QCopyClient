@@ -42,6 +42,7 @@ import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart'
     show QCopyGlassDimens;
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/features/assistant/assistant_search_page.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_input_bar.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
@@ -373,6 +374,11 @@ Future<_Harness> _pump(
       records: [], finalCursor: 0, fullRefetchTriggered: false, success: true),
   // The delete-undo window (UI design §3: 3s). Shortened by the expiry test.
   Duration undoWindow = const Duration(seconds: 3),
+  // Swap the mounted page (the dedicated mobile search page pumps
+  // standalone — it is a pushed route, not shell chrome).
+  Widget? home,
+  // Extra container overrides (e.g. a never-ready store for loading states).
+  List<Override> extraOverrides = const [],
 }) async {
   final store = FakeLocalStore(items)..failGetRecent = failStore;
   final push = ScriptedPush();
@@ -408,11 +414,14 @@ Future<_Harness> _pump(
       resync.calls++;
       return resync.result;
     }),
+    ...extraOverrides,
   ]);
   addTearDown(container.dispose);
 
   await tester.pumpWidget(_app(container,
-      shellMode: shellMode, withSearchOpener: withSearchOpener));
+      shellMode: shellMode,
+      withSearchOpener: withSearchOpener,
+      home: home));
   await tester.pump();
   await tester.pump();
   return _Harness(
@@ -421,13 +430,15 @@ Future<_Harness> _pump(
 
 /// The test app around the chat page: the SmartDialog host the search popup
 /// needs, the shell band ([QCopyShellScope]) and — for the phone flow — a
-/// stand-in for the shell's search circle. The phone band carries no AppBar
-/// search icon: the shell's bottom-right circle runs `openSearchPanel(ref)`
-/// from its own ref, and [_SearchOpener] makes that identical call.
+/// stand-in for the shell's search-circle entry path (the rail / shortcut
+/// calls `openSearchPanel(ref)` from its own ref; [_SearchOpener] makes that
+/// identical call). [home] swaps the mounted page (the dedicated mobile
+/// search page pumps standalone — it is a route, not shell chrome).
 Widget _app(
   ProviderContainer container, {
   QCopyShellMode shellMode = QCopyShellMode.none,
   bool withSearchOpener = false,
+  Widget? home,
 }) =>
     UncontrolledProviderScope(
       container: container,
@@ -443,28 +454,33 @@ Widget _app(
         // shell mounts.
         navigatorObservers: [FlutterSmartDialog.observer],
         builder: FlutterSmartDialog.init(),
-        home: QCopyShellScope(
-          mode: shellMode,
-          child: withSearchOpener
-              ? Stack(
-                  children: const [
-                    AssistantPage(),
-                    Positioned(
-                      left: 12,
-                      bottom: 160,
-                      child: Material(
-                        color: Colors.transparent,
-                        child: _SearchOpener(),
-                      ),
-                    ),
-                  ],
-                )
-              : const AssistantPage(),
-        ),
+        home: home ??
+            QCopyShellScope(
+              mode: shellMode,
+              child: withSearchOpener
+                  ? Stack(
+                      children: const [
+                        AssistantPage(),
+                        Positioned(
+                          left: 12,
+                          bottom: 160,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: _SearchOpener(),
+                          ),
+                        ),
+                      ],
+                    )
+                  : const AssistantPage(),
+            ),
       ),
     );
 
-/// The shell's `onOpenSearch` body, verbatim.
+/// A stand-in for the desktop/tablet entries that call `openSearchPanel`
+/// (the rail field, the shortcut, the AppBar toggle): same call, own ref.
+/// The PHONE entry is different now — the shell's search circle pushes the
+/// dedicated search page (2026-12-22) — so the panel tests below exercise
+/// the tablet/desktop contract only.
 class _SearchOpener extends ConsumerWidget {
   const _SearchOpener();
 
@@ -1212,47 +1228,164 @@ void main() {
         expect(bubble('t2'), findsNothing);
         expect(activeQuery(harness), 'quarterly');
       }));
+    });
 
-      testWidgets(
-          'leaving the chat page ends the search (a tab switch on the phone '
-          'shell unmounts the page)',
-          (tester) => phoneCase(tester, (harness) async {
-        await searchFor(tester, 'quarterly');
-        await tapBlank(tester);
-        expect(activeQuery(harness), 'quarterly');
+    // 2026-12-22 用户决定「移动端增加专门的搜索页面处理搜索」: the phone's
+    // search moved off the floating panel into a dedicated pushed page (kit
+    // `S.pg === 'search'`). The results are the page's OWN list — entering
+    // it never filters the chat stream, and the query dies with the page
+    // (× or back), so there is no kept filter to indicate and no dismissal
+    // semantics to explain.
+    group('the dedicated mobile search page', () {
+      final field = find.byKey(const Key('assistant_search_field'));
+      final pageClose = find.byKey(const Key('assistant_search_page_close'));
+      Finder resultRow(String hash) => find.byKey(Key('search_result_$hash'));
 
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump();
+      Future<_Harness> pumpSearchPage(WidgetTester tester,
+              {List<RecentItem> items = const []}) =>
+          _pump(tester, items: items, home: const AssistantSearchPage());
 
-        expect(activeQuery(harness), isEmpty,
-            reason: 'no filter may wait on a page nobody is looking at');
-      }));
+      testWidgets('an empty query shows the bare page (field, no list)',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, newerTextItem]);
 
-      testWidgets(
-          'a query left on the notifier while the chat page was away is not '
-          'applied when the page comes back',
-          (tester) => phoneCase(tester, (harness) async {
-        // The search circle sits on EVERY phone tab, but filters the chat
-        // page's notifier: typing in it on another tab leaves a query behind
-        // on a page that is not mounted.
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump();
-        harness.container
-            .read(assistantNotifierProvider.notifier)
-            .search('quarterly');
+        expect(field, findsOneWidget);
+        expect(resultRow('t1'), findsNothing);
+        expect(resultRow('t2'), findsNothing);
+        expect(find.text('1 result'), findsNothing);
+      });
+
+      testWidgets('a query lists matches with the count in the field row',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, newerTextItem]);
+
+        await tester.enterText(field, 'quarterly');
+        // Past the query's 200ms debounce (the skeleton holds until then).
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump();
-        expect(activeQuery(harness), 'quarterly');
 
-        await tester.pumpWidget(
-            _app(harness.container, shellMode: QCopyShellMode.mobile));
+        expect(find.text('1 result'), findsOneWidget,
+            reason: 'kit `.sp-cnt`: the count rides the field row');
+        expect(find.text('quarterly report'), findsOneWidget,
+            reason: 'the match, as its own result row');
+        expect(resultRow('t2'), findsNothing);
+      });
+
+      testWidgets(
+          'pinned matches group under favorites, the rest under recent',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, pinnedItem]);
+
+        await tester.enterText(field, 'r'); // matches both payloads
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.text('Favorites'), findsOneWidget);
+        expect(find.text('Recent'), findsOneWidget);
+        expect(
+          tester.getTopLeft(resultRow('p1')).dy,
+          lessThan(tester.getTopLeft(resultRow('t1')).dy),
+          reason: 'the pinned group lists first',
+        );
+        expect(find.text('2 results'), findsOneWidget);
+      });
+
+      testWidgets('tapping a text result copies it and says so',
+          (tester) async {
+        final harness = await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.enterText(field, 'quarterly');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+        await tester.tap(resultRow('t1'));
         await tester.pump();
         await tester.pump();
 
-        expect(bubble('t2'), findsOneWidget,
-            reason: 'the transcript arrives unfiltered');
-        expect(activeQuery(harness), isEmpty);
-      }));
+        expect(harness.clipboard.written, ['quarterly report']);
+        expect(find.text('Copied'), findsOneWidget);
+      });
+
+      testWidgets('a non-matching query shows the no-match copy',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.enterText(field, 'zzz-nothing');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.text('No matches found'), findsOneWidget);
+        expect(find.text('0 results'), findsOneWidget);
+      });
+
+      testWidgets('the close button pops the page', (tester) async {
+        await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.tap(pageClose);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AssistantSearchPage), findsNothing);
+      });
+
+      // 2026-12-22 用户要求「搜索页面你需要做骨骼屏动效」: the skeleton rule
+      // (决策④ 列表加载必须有骨架屏、占满列表高度) covers the search page —
+      // while the store loads AND through the query's debounce window.
+      testWidgets('the skeleton fills the page while the store loads',
+          (tester) async {
+        await _pump(
+          tester,
+          home: const AssistantSearchPage(),
+          extraOverrides: [
+            // Never ready: the notifier stays in AsyncLoading.
+            assistantStoreReadyProvider.overrideWith(
+                (ref) => Completer<LocalStore>().future),
+          ],
+        );
+
+        expect(find.byKey(const Key('mobile_search_skeleton')),
+            findsOneWidget);
+        expect(find.byKey(const Key('assistant_search_field')),
+            findsOneWidget,
+            reason: 'the field is up while the list loads');
+      });
+
+      testWidgets(
+          'typing holds the skeleton through the debounce, then results land',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, newerTextItem]);
+
+        await tester.enterText(field, 'quarterly');
+        await tester.pump();
+
+        expect(find.byKey(const Key('mobile_search_skeleton')),
+            findsOneWidget,
+            reason: 'the applied query lags the field by the 200ms debounce');
+        expect(resultRow('t1'), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.byKey(const Key('mobile_search_skeleton')), findsNothing);
+        expect(resultRow('t1'), findsOneWidget);
+        expect(find.text('1 result'), findsOneWidget);
+      });
+
+      testWidgets('clearing the query empties the list at once (no skeleton)',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.enterText(field, 'quarterly');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+        expect(resultRow('t1'), findsOneWidget);
+
+        await tester.enterText(field, '');
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byKey(const Key('mobile_search_skeleton')), findsNothing,
+            reason: 'clearing is applied immediately');
+        expect(resultRow('t1'), findsNothing);
+      });
     });
 
     testWidgets('the TitleBar carries the status dot and no wordmark',

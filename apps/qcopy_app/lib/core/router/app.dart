@@ -48,6 +48,7 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/queue/queue_page.dart';
 import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
+import 'package:qcopy_app/features/assistant/assistant_search_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart'
     show settingsLocaleProvider, themeModeProvider;
@@ -227,6 +228,8 @@ Widget _favoritesPage(BuildContext context) =>
 Widget _queuePage(BuildContext context) => const QueuePage();
 Widget _settingsPage(BuildContext context) => const SettingsPage();
 
+Widget _assistantSearchPage(BuildContext context) => const AssistantSearchPage();
+
 /// The top-level MaterialApp for QCopy mobile.
 class QCopyApp extends ConsumerWidget {
   /// Constructs the app. Typically wrapped in a [ProviderScope] by main().
@@ -337,13 +340,18 @@ class QCopyApp extends ConsumerWidget {
           ? (settings) {
               final builder = settings.name == Routes.settings
                   ? _settingsPage
-                  : _tabPages[settings.name];
+                  : settings.name == Routes.assistantSearch
+                      ? _assistantSearchPage
+                      : _tabPages[settings.name];
+              final pushed =
+                  settings.name == Routes.settings ||
+                      settings.name == Routes.assistantSearch;
               return builder == null
                   ? null
-                  : settings.name == Routes.settings
+                  : pushed
                       // Pushed chrome page: the sequenced dip
                       // ([mobilePushRoute]) — the covered tab dissolves
-                      // first, then settings materialises over the bare
+                      // first, then the page materialises over the bare
                       // aurora (2026-12-20 device recording: a plain fade
                       // stacked the settings rows and the chat bubbles in
                       // the same frames).

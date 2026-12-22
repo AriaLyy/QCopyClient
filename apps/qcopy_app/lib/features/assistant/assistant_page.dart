@@ -138,48 +138,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
   /// first sheet down and reports it as a failure.
   bool _shareInFlight = false;
 
-  /// The notifier behind the stream, held from [initState]: on a touch host
-  /// the page's lifetime bounds the search ([_endSearchIfTouch]).
-  late final AssistantNotifier _notifier =
-      ref.read(assistantNotifierProvider.notifier);
-
-  /// Read once, in [initState]: the host does not change under a mounted
-  /// page. Held in a field so the dispose path never touches `ref`.
-  late final bool _touchHost = !ref.read(isDesktopHostProvider);
-
-  /// Ends the search on a touch host only.
-  ///
-  /// On a phone the search panel's query survives its dismissal (mask tap /
-  /// back key keep the results), so the query now outlives the PANEL — the
-  /// page is the thing that must not carry it across. A query left on the
-  /// notifier while the page is away (the search circle sits on every phone
-  /// tab but filters THIS page's notifier) must not start filtering the
-  /// moment the page comes back either. A desktop host resets the query on
-  /// every dismissal already and keeps its focus-hand-back; untouched.
-  void _endSearchIfTouch() {
-    if (_touchHost) _notifier.endSearch();
-  }
-
-  /// The leave-path variant: ends the search OUTSIDE the unmount pass.
-  ///
-  /// `endSearch` writes the notifier's state and riverpod notifies listeners
-  /// SYNCHRONOUSLY with the write. During the page's own unmount that
-  /// notification can never reach a build-legal target: from dispose() the
-  /// element is already defunct (markNeedsBuild's defunct assert), and from
-  /// deactivate() the subtree has already been detached — deactivateChild
-  /// nulls the parent chain BEFORE the State hook runs — so the notification
-  /// lands on an element that is active but no longer a descendant of the
-  /// current build target ("setState() or markNeedsBuild() called during
-  /// build"; 2026-12-21 test log, both shapes observed, the teardown of every
-  /// test pumping a fresh root included). A microtask runs after the unmount
-  /// has finished: the page's subscription is closed and the notification
-  /// finds no dead listener (flutter_test's asyncBarrier drains it before the
-  /// pending-timer checks, and on the device it drains at the next event).
-  void _endSearchOnLeave() {
-    if (!_touchHost) return;
-    scheduleMicrotask(_notifier.endSearch);
-  }
-
   @override
   void dispose() {
     _focusResetTimer?.cancel();
@@ -191,7 +149,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
     _downloadWaiters.clear();
     _rowKeys.clear();
     WidgetsBinding.instance.removeObserver(this);
-    _endSearchOnLeave();
     super.dispose();
   }
 
@@ -199,12 +156,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Direct, not deferred: the page IS the element being built here — the
-    // notification lands while it is already dirty, which markNeedsBuild
-    // folds into the build in progress. On a phone shell this wipes a query
-    // left on the notifier while the page was away, so the transcript
-    // arrives unfiltered (and cannot flash one filtered frame).
-    _endSearchIfTouch();
   }
 
   /// The keyboard came or went: rebuild, so the mobile stream's bottom

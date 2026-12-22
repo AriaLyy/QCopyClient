@@ -262,3 +262,92 @@ class _BubblePlaceholder extends StatelessWidget {
     );
   }
 }
+
+/// Phone search-page skeleton (2026-12-22 用户要求「搜索页面你需要做骨骼屏
+/// 动效」): result-row placeholders where the search page's rows land —
+/// icon dot, title bar, meta bar (kit `.sp-body` shape, the dedicated
+/// mobile search page's list).
+///
+/// It FILLS the height it is given (the chat skeleton's 2026-12-20 rule
+/// 「骨骼要占满列表高度」): rows repeat until the next one would not fit, and
+/// the remainder spreads between them.
+class MobileSearchSkeleton extends StatelessWidget {
+  /// Creates the skeleton.
+  const MobileSearchSkeleton({super.key});
+
+  /// Title-bar width factors of the repeating row pattern.
+  static const List<double> _titleFactors = [0.62, 0.45, 0.7, 0.38, 0.55, 0.5];
+
+  static const double _padV = 10;
+  static const double _titleHeight = 14;
+  static const double _lineGap = 4;
+  static const double _metaHeight = 10;
+  static const double _iconSize = 20;
+
+  /// Vertical extent of one row placeholder.
+  static double get _rowExtent =>
+      2 * _padV + _titleHeight + _lineGap + _metaHeight;
+
+  /// Sanity cap on rows one screen may hold.
+  static const int _maxRows = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassSkeletonPulse(
+      child: (context, ink) => LayoutBuilder(
+        builder: (context, constraints) {
+          final height = constraints.maxHeight;
+          final rows = height.isFinite && height > 0
+              ? (height / _rowExtent).floor().clamp(1, _maxRows)
+              : 6;
+          final spread =
+              height.isFinite && rows > 1 && rows * _rowExtent < height;
+          return Padding(
+            key: const Key('mobile_search_skeleton'),
+            padding: const EdgeInsets.only(top: 4),
+            child: Column(
+              mainAxisAlignment: spread
+                  ? MainAxisAlignment.spaceBetween
+                  : MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < rows; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: _padV),
+                    child: Row(
+                      children: [
+                        GlassSkeletonBlock(
+                          width: _iconSize,
+                          height: _iconSize,
+                          radius: 6,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              GlassSkeletonLine(
+                                widthFactor: _titleFactors[i % _titleFactors.length],
+                                height: _titleHeight,
+                                radius: 4,
+                              ),
+                              const SizedBox(height: _lineGap),
+                              GlassSkeletonLine(
+                                widthFactor: 0.35,
+                                height: _metaHeight,
+                                radius: 4,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

@@ -499,6 +499,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchClear => '清空搜索';
 
   @override
+  String searchResultCount(int count) {
+    return '$count 条结果';
+  }
+
+  @override
+  String get searchGroupRecent => '近期';
+
+  @override
   String get filterAll => '全部';
 
   @override

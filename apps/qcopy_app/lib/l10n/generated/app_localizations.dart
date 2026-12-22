@@ -1022,6 +1022,18 @@ abstract class AppLocalizations {
   /// **'Clear search'**
   String get searchClear;
 
+  /// Result count shown inside the mobile search page's field row (kit `.sp-cnt`; 2026-12-22 专门搜索页).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} result} other{{count} results}}'**
+  String searchResultCount(int count);
+
+  /// Mobile search page: group header for non-pinned matches (kit `.sp-grp` 近期).
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get searchGroupRecent;
+
   /// Filter chip: no type/pin restriction (UI §4.1).
   ///
   /// In en, this message translates to:

@@ -695,6 +695,20 @@
   "@searchClear": {
     "description": "Semantic label for the search field clear button."
   },
+  "searchResultCount": "{count} 条结果",
+  "@searchResultCount": {
+    "description": "Result count shown inside the mobile search page's field row (kit `.sp-cnt`; 2026-12-22 专门搜索页).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "searchGroupRecent": "近期",
+  "@searchGroupRecent": {
+    "description": "Mobile search page: group header for non-pinned matches (kit `.sp-grp` 近期)."
+  },
   "filterAll": "全部",
   "@filterAll": {
     "description": "Filter chip: no type/pin restriction (UI §4.1)."

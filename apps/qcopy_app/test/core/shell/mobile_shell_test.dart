@@ -489,7 +489,9 @@ void main() {
 
       expect(tracker.top, Routes.settings);
       expect(find.byKey(_pill), findsOneWidget);
-      expect(find.byKey(_fab), findsOneWidget);
+      // The search circle lives on the chat tab only (2026-12-22 用户决定
+      // 「只在聊天页显示圆钮」): a pushed route is no tab at all.
+      expect(find.byKey(_fab), findsNothing);
       for (var i = 0; i < 4; i++) {
         expect(_tab(i), findsOneWidget);
       }
@@ -518,6 +520,35 @@ void main() {
       expect(find.byKey(_pill), findsNothing);
       expect(find.byKey(_fab), findsNothing);
       expect(_tab(0), findsNothing);
+    });
+
+    testWidgets(
+        'the search circle lives on the chat tab only (2026-12-22 用户决定'
+        ': 只在聊天页显示圆钮)', (tester) async {
+      await pumpApp(tester);
+
+      expect(find.byKey(_fab), findsOneWidget);
+
+      // On any other tab the circle only filters the (unmounted) chat
+      // stream — a button with no visible effect has no place there.
+      await tester.tap(_tab(1)); // files
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tracker.top, Routes.files);
+      expect(find.byKey(_fab), findsNothing);
+
+      await tester.tap(_tab(0)); // chat
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tracker.top, Routes.assistant);
+      expect(find.byKey(_fab), findsOneWidget);
+
+      // The circle is the entry to the dedicated search page (2026-12-22
+      // 用户决定「移动端增加专门的搜索页面处理搜索」).
+      await tester.tap(find.byKey(_fab));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tracker.top, Routes.assistantSearch);
     });
 
     testWidgets('AC-2: the persisted tab steers the startup landing, once',
@@ -623,7 +654,9 @@ void main() {
       // (pushing it again would stack a second copy).
       expect(find.byKey(_pill), findsOneWidget);
       expect(find.byKey(_settings), findsNothing);
-      expect(find.byKey(_fab), findsOneWidget);
+      // The search circle lives on the chat tab only (2026-12-22 用户决定):
+      // a pushed route is no tab at all.
+      expect(find.byKey(_fab), findsNothing);
 
       // A tab tap from settings lands back on the flat tab root.
       await tester.tap(_tab(0));
