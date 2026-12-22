@@ -19,6 +19,8 @@ import 'dart:async' show unawaited;
 import 'dart:io' show Platform, exit;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_notifier/local_notifier.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,17 +36,18 @@ import 'package:qcopy_app/core/router/app.dart'
 import 'package:qcopy_app/core/router/routes.dart' show Routes;
 import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
+import 'package:qcopy_app/core/shell/shell_mode.dart'
+    show kQCopyShellTabletBreakpoint;
 import 'package:qcopy_app/platform/desktop/dock_icon.dart';
 import 'package:qcopy_app/platform/desktop/login_launch.dart';
 import 'package:qcopy_app/platform/desktop/windows_start_menu_shortcut.dart';
 import 'package:qcopy_app/services/window_preferences.dart'
     show minimizeToTraySetting;
 
-/// Default window size for the boot window. Sized to land on the desktop
-/// shell band (>= 1000) so the two-pane frame is visible from the first
-/// launch; real surfaces (history panel, settings, files) manage their own
-/// geometry.
-const Size _kDefaultWindowSize = Size(1180, 760);
+/// Default window size for the boot window. Matches the B-final design
+/// frame (qcopy-glass-B-final.html: 1280×800 desktop canvas); real surfaces
+/// (history panel, settings, files) manage their own geometry.
+const Size _kDefaultWindowSize = Size(1280, 800);
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,6 +75,7 @@ Future<void> main(List<String> arguments) async {
     // Not awaited: it decides the NEXT login's behaviour, not this boot's.
     unawaited(_ensureSilentLoginStart());
   }
+  if (Platform.isAndroid) unawaited(_initAndroidPhoneEdgeToEdge());
 
   // Not const: the overrides list replaces the kernel's placeholder
   // connection-status stream with the live session stream (US-T11 AC2/AC3)
@@ -84,14 +88,35 @@ Future<void> main(List<String> arguments) async {
   );
 }
 
+/// FR-3 mobile glass shell: edge-to-edge on PHONES, on every Android
+/// release. Android 15+ forces it at targetSdk 35 anyway (the status and
+/// nav bars draw over the app); opting in explicitly makes older releases
+/// behave the same, so the shell's inset handling has ONE model. Larger
+/// touch hosts (the tablet rail band) keep whatever the release defaults to.
+Future<void> _initAndroidPhoneEdgeToEdge() async {
+  try {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final logicalWidth = view.physicalSize.width / view.devicePixelRatio;
+    if (logicalWidth >= kQCopyShellTabletBreakpoint) return;
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+    ));
+    logPipeline('boot', 'edge-to-edge armed (phone host, ${logicalWidth}dp)');
+  } on Object catch (e, st) {
+    logPipelineError('boot.edgeToEdge', e, st);
+  }
+}
+
 /// Resident window semantics (UI design §4.2): close hides to tray; quit
 /// goes through the tray menu.
 Future<void> _initDesktopWindow() async {
   try {
     // The persisted choice must reach the notifier before any close can
     // happen — the listener below reads it, and it is the only reader.
-    minimizeToTraySetting.value =
-        await windowPreferences.loadMinimizeToTray();
+    minimizeToTraySetting.value = await windowPreferences.loadMinimizeToTray();
     await windowManager.ensureInitialized();
     // Windows ONLY: the plugin creates its ITaskbarList COM object here, and
     // `setSkipTaskbar` (the ⌘K strip hides the taskbar entry) dereferences it
@@ -102,6 +127,33 @@ Future<void> _initDesktopWindow() async {
       await windowManager.waitUntilReadyToShow();
     }
     await windowManager.setSize(_kDefaultWindowSize);
+    // 液态玻璃 B (2026-12): frameless window — the unified in-app title bar
+    // (48px, page title + round window buttons) replaces the native one on
+    // every desktop surface. The ⌘K strip path already ran hidden-titlebar
+    // sessions; restyleMain must now restore HIDDEN, not normal.
+    try {
+      await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+      // 液态玻璃 B (2026-12-17): fully frameless. `hidden` alone keeps an
+      // 8px invisible resize inset around the client (window_manager's
+      // NCCALCSIZE branch), so the sheet's rounded corners sat INSIDE an
+      // outer square window rim — the double-corner artifact. setAsFrameless
+      // zeroes that client inset while keeping WS_THICKFRAME, so edge
+      // resizing still works (window_manager leaves hit-testing to
+      // DefWindowProc when resizable).
+      await windowManager.setAsFrameless();
+    } on Object {
+      // Headless / unsupported — the native title bar stays.
+    }
+    // 液态玻璃 B (2026-12): the window clear color must be OPAQUE on the
+    // main surface. A transparent clear color (left over by a ⌘K strip
+    // session or set by default on some runner paths) puts the whole
+    // Flutter surface into per-pixel-alpha composition — on the Windows
+    // runner that rendered EVERYTHING at ~60% alpha over the black HWND
+    // backdrop: the reported 「灰蒙蒙的一片」. The main window paints the
+    // aurora full-bleed; it never wants a see-through clear color.
+    if (Platform.isWindows) {
+      await windowManager.setBackgroundColor(Colors.black);
+    }
     await windowManager.setTitle('QCopy');
     await windowManager.setPreventClose(true);
     windowManager.addListener(_ResidentWindowListener());
@@ -109,16 +161,18 @@ Future<void> _initDesktopWindow() async {
     // reached the window delegate is exactly 「✕ quits the resident app」, and
     // the Dart-side call alone cannot tell those two apart.
     final nativePreventClose = await windowManager.isPreventClose();
-    logPipeline('boot',
+    logPipeline(
+        'boot',
         'window manager ready (close hides to tray='
-        '${minimizeToTraySetting.value} nativePreventClose=$nativePreventClose)');
+            '${minimizeToTraySetting.value} nativePreventClose=$nativePreventClose)');
     // TEMP diagnostic (strip verification): what the window_manager actually
     // sees at boot.
     final diagVisible = await windowManager.isVisible();
     final diagBounds = await windowManager.getBounds();
-    logPipeline('boot.window.diag',
+    logPipeline(
+        'boot.window.diag',
         'visible=$diagVisible bounds=${diagBounds.left},${diagBounds.top} '
-        '${diagBounds.width}x${diagBounds.height}');
+            '${diagBounds.width}x${diagBounds.height}');
   } catch (e, st) {
     // Headless / unsupported environment — skip window setup.
     logPipelineError('boot.window', e, st);
@@ -141,8 +195,8 @@ Future<void> _ensureSilentLoginStart() async {
         .read(autostartProvider)
         .ensureCurrentCommand(executablePath: Platform.resolvedExecutable);
     if (updated) {
-      logPipeline('boot.autostart',
-          'login entry updated → silent start next login');
+      logPipeline(
+          'boot.autostart', 'login entry updated → silent start next login');
     }
   } catch (e, st) {
     logPipelineError('boot.autostart', e, st);
@@ -274,7 +328,10 @@ class _ResidentWindowListener implements WindowListener {
     // between close and hide is diagnosable from the log. The resize/move
     // family is skipped: a drag would flood the file with hundreds of lines.
     if (const {
-      'resize', 'resized', 'move', 'moved',
+      'resize',
+      'resized',
+      'move',
+      'moved',
     }.contains(eventName)) return;
     logPipeline('window.event', eventName);
   }

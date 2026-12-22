@@ -21,7 +21,10 @@ import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
 
 /// The revoked-device explanation page.
 class RevokedPage extends ConsumerStatefulWidget {
@@ -79,57 +82,80 @@ class _RevokedPageState extends ConsumerState<RevokedPage> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final danger = qcopyToneColor(QCopyTone.danger, theme.brightness);
+    // 液态玻璃 B (focus shell): on the shell bands the notice is a glass
+    // card over the focus sheet; the phone band keeps the legacy flat page.
+    final inShellBand = QCopyShellScope.modeOf(context) != QCopyShellMode.none;
 
     return PopScope(
       // Full-screen modal (§5.8): the page cannot be dismissed.
       canPop: false,
       child: Scaffold(
+        backgroundColor:
+            inShellBand ? Colors.transparent : theme.scaffoldBackgroundColor,
         body: SafeArea(
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(QCopySpacing.space6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.gpp_bad, size: QCopyIconSize.xl, color: danger),
-                  SizedBox(height: QCopySpacing.space4),
-                  Text(l10n.revokedTitle, style: theme.textTheme.headlineSmall),
-                  SizedBox(height: QCopySpacing.space3),
-                  Text(
-                    l10n.revokedBody,
-                    style: theme.textTheme.bodyMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  SizedBox(height: QCopySpacing.space2),
-                  Text(
-                    l10n.revokedHint,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+              child: Builder(
+                builder: (context) {
+                  final rows = <Widget>[
+                    Icon(Icons.gpp_bad, size: QCopyIconSize.xl, color: danger),
+                    SizedBox(height: QCopySpacing.space4),
+                    Text(l10n.revokedTitle,
+                        style: theme.textTheme.headlineSmall),
+                    SizedBox(height: QCopySpacing.space3),
+                    Text(
+                      l10n.revokedBody,
+                      style: theme.textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                  SizedBox(height: QCopySpacing.space6),
-                  // The non-destructive way back sits first; re-pairing is
-                  // the heavier exit below it.
-                  OutlinedButton(
-                    key: const ValueKey('revoked-retry'),
-                    onPressed: _retrying ? null : _retry,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: QCopySpacing.space4),
-                      child: Text(l10n.revokedRetry),
+                    SizedBox(height: QCopySpacing.space2),
+                    Text(
+                      l10n.revokedHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                  ),
-                  SizedBox(height: QCopySpacing.space2),
-                  FilledButton(
-                    onPressed: () => _repair(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: QCopySpacing.space4),
-                      child: Text(l10n.revokedRepairAction),
+                    SizedBox(height: QCopySpacing.space6),
+                    // The non-destructive way back sits first; re-pairing is
+                    // the heavier exit below it.
+                    OutlinedButton(
+                      key: const ValueKey('revoked-retry'),
+                      onPressed: _retrying ? null : _retry,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: QCopySpacing.space4),
+                        child: Text(l10n.revokedRetry),
+                      ),
                     ),
-                  ),
-                ],
+                    SizedBox(height: QCopySpacing.space2),
+                    FilledButton(
+                      onPressed: () => _repair(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: QCopySpacing.space4),
+                        child: Text(l10n.revokedRepairAction),
+                      ),
+                    ),
+                  ];
+                  // Glass band: the notice is a glass card (kit `.guide`
+                  // radius); phone band: the legacy flat column, verbatim.
+                  final column = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: rows,
+                  );
+                  return inShellBand
+                      ? GlassPanel(
+                          radius: QCopyGlassDimens.focusCardRadius,
+                          child: Padding(
+                            padding:
+                                const EdgeInsets.all(QCopySpacing.space6),
+                            child: column,
+                          ),
+                        )
+                      : column;
+                },
               ),
             ),
           ),

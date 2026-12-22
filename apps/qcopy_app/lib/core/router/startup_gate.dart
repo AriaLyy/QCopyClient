@@ -22,9 +22,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/di/app_startup.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/core/shell/shell_scaffold.dart'
+    show mobileShellInForce;
+import 'package:qcopy_app/data/glass/glass_providers.dart'
+    show glassPrefsProvider;
+import 'package:qcopy_app/features/assistant/widgets/assistant_placeholders.dart'
+    show MobileChatSkeleton;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
+import 'package:qcopy_app/presentation/shared/glass/aurora_background.dart'
+    show AuroraBackground;
 import 'package:qcopy_app/services/app_startup.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -149,8 +157,7 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
     // surface): landing on the history popup made the app look like it quits
     // on launch, because the popup hides on blur (D-F03) — the popup stays
     // reachable as a SUMMON surface via tray / Ctrl+K.
-    final target =
-        widget.needsPairing ? Routes.onboarding : Routes.assistant;
+    final target = widget.needsPairing ? Routes.onboarding : Routes.assistant;
     final creds = widget.applyResult?.credentials;
     logPipeline(
       'startup.gate',
@@ -176,11 +183,46 @@ class _RouteRedirectState extends ConsumerState<_RouteRedirect> {
 }
 
 /// Minimal localized boot placeholder shown while the gate resolves.
-class _BootView extends StatelessWidget {
+///
+/// On the phone shell (FR-3) it is the chat page's own loading frame — the
+/// glass background plus the bubble skeleton in the transcript zone — so
+/// boot → /assistant loading → content reads as ONE continuous screen
+/// instead of a text card that flashes and swaps (2026-12-19 用户要求「列表
+/// 加载增加骨架屏」). Every other band keeps the text placeholder.
+class _BootView extends ConsumerWidget {
   const _BootView();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (mobileShellInForce(context, ref)) {
+      final media = MediaQuery.of(context);
+      return Scaffold(
+        key: const Key('boot_skeleton'),
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            AuroraBackground(
+              preset: ref.watch(glassPrefsProvider),
+              brightness: Theme.of(context).brightness,
+            ),
+            Padding(
+              // The stream's own zone under the phone chrome.
+              padding: EdgeInsets.only(
+                top: media.padding.top + QCopyGlassDimens.mobileContentTop,
+                bottom:
+                    media.padding.bottom + QCopyGlassDimens.mobileChatBottom,
+              ),
+              child: const Align(
+                alignment: AlignmentDirectional.topCenter,
+                child: MobileChatSkeleton(),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 

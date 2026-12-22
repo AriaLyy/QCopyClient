@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中枢配对卡 · 4 方案预览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ===== QCopy "Neutral Transit" tokens(qcopy_ui_tokens.dart)===== */
+  :root {
+    --bg-window: #F5F7FA;
+    --surface: #FFFFFF;
+    --sc-low: #F8FAFC;
+    --sc: #F1F5F9;
+    --sc-high: #E9EEF5;
+    --fg: #0F172A;
+    --fg2: #475569;
+    --fg3: #5B6B7E;
+    --fg-dis: #94A3B8;
+    --border: #E4E8EE;
+    --border-strong: #7D8DA1;
+    --brand: #2563EB;
+    --brand-cont: #BFDBFE;
+    --on-brand-cont: #1E3A8A;
+    --success: #15803D;
+    --success-soft: rgba(21, 128, 61, 0.08);
+    --accent-soft: #E7EEFD;
+    --shadow-1: 0 1px 2px rgba(0,0,0,0.06);
+  }
+  body.dark {
+    --bg-window: #0D1117;
+    --surface: #161C24;
+    --sc-low: #131922;
+    --sc: #1A212B;
+    --sc-high: #1F2833;
+    --fg: #E6EBF2;
+    --fg2: #9DA7B4;
+    --fg3: #8792A1;
+    --fg-dis: #525D6B;
+    --border: #262E38;
+    --border-strong: #6B7684;
+    --brand: #2563EB;
+    --brand-cont: #1E3A8A;
+    --on-brand-cont: #C9DCFF;
+    --success: #4ADE80;
+    --success-soft: rgba(74, 222, 128, 0.12);
+    --accent-soft: #1E2A45;
+    --shadow-1: 0 1px 2px rgba(0,0,0,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg-window);
+    color: var(--fg);
+    transition: background .2s, color .2s;
+    padding: 32px 24px 64px;
+  }
+  .mono { font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; }
+
+  /* ===== 页头 ===== */
+  .page-head { max-width: 1060px; margin: 0 auto 28px; display: flex; align-items: center; justify-content: space-between; }
+  .page-head h1 { font-size: 20px; font-weight: 700; }
+  .page-head p { font-size: 13px; color: var(--fg2); margin-top: 4px; }
+  .mode-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg2);
+    border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .mode-btn:hover { border-color: var(--border-strong); }
+
+  .note { max-width: 1060px; margin: 0 auto 24px; font-size: 12px; color: var(--fg3);
+    background: var(--accent-soft); border-radius: 8px; padding: 10px 14px; line-height: 1.6; }
+
+  /* ===== 方案区块 ===== */
+  .variant { max-width: 1060px; margin: 0 auto 36px; display: flex; gap: 28px; align-items: flex-start; }
+  .variant .stage {
+    /* 真实 rail 宽度:236 − 两侧 8px 边距 = 卡片 220px */
+    flex: 0 0 252px; background: var(--bg-window); border: 1px dashed var(--border-strong);
+    border-radius: 12px; padding: 16px; display: flex; justify-content: center;
+  }
+  .variant .desc { flex: 1; padding-top: 2px; }
+  .variant .desc h2 { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+  .variant .desc h2 .tag { font-size: 11px; font-weight: 600; color: var(--brand); background: var(--accent-soft);
+    border-radius: 999px; padding: 3px 10px; margin-left: 8px; vertical-align: 2px; }
+  .variant .desc ul { list-style: none; }
+  .variant .desc li { font-size: 13px; color: var(--fg2); line-height: 1.55; padding-left: 16px; position: relative; margin-bottom: 4px; }
+  .variant .desc li::before { content: ''; position: absolute; left: 2px; top: 9px; width: 5px; height: 5px;
+    border-radius: 50%; background: var(--border-strong); }
+  .variant .desc li b { color: var(--fg); font-weight: 600; }
+
+  /* ===== 卡片公共(宽度 = rail 真实 220px)===== */
+  .card {
+    width: 220px; background: var(--sc-low); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px; box-shadow: var(--shadow-1);
+  }
+  .divider { height: 1px; background: var(--border); border: 0; margin: 10px 0; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 500;
+    color: var(--success); background: var(--success-soft); white-space: nowrap;
+  }
+  .chip svg { width: 10px; height: 10px; }
+  .chip.off { color: var(--fg2); background: var(--surface); border: 1px solid var(--border); }
+
+  .lbl { font-size: 11px; color: var(--fg3); font-weight: 400; }
+
+  /* ---------- 方案 A:现状精修 ---------- */
+  .a-addr { font-size: 13px; font-weight: 600; color: var(--fg); letter-spacing: -0.2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  .a-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; }
+  .a-row .v { font-size: 12px; color: var(--fg); font-weight: 500; }
+  .a-fp { font-size: 12px; color: var(--fg); margin-top: 3px; letter-spacing: 0.3px; }
+
+  /* ---------- 方案 B:图标头部 + 键值行 ---------- */
+  .b-head { display: flex; align-items: center; gap: 8px; }
+  .b-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--brand);
+    display: flex; align-items: center; justify-content: center; flex: 0 0 30px; }
+  .b-icon svg { width: 16px; height: 16px; }
+  .b-title { font-size: 13px; font-weight: 600; color: var(--fg); }
+  .b-sub { font-size: 11px; color: var(--fg3); margin-top: 1px; }
+  .b-addr { font-size: 12px; color: var(--fg); margin-top: 10px; letter-spacing: -0.2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kv { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+  .kv .k { font-size: 11px; color: var(--fg3); display: flex; align-items: center; gap: 5px; }
+  .kv .k svg { width: 12px; height: 12px; color: var(--fg-dis); }
+  .kv .v { font-size: 12px; color: var(--fg); font-weight: 500; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 8px; }
+  .grid2 .kv { margin-top: 0; }
+
+  /* ---------- 方案 C:指纹主角 ---------- */
+  .c-fp {
+    margin-top: 10px; background: var(--success-soft); border-radius: 8px;
+    padding: 8px 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .c-fp svg { width: 14px; height: 14px; color: var(--success); flex: 0 0 14px; }
+  .c-fp .fp { font-size: 12px; font-weight: 600; color: var(--fg); letter-spacing: 0.4px; flex: 1; }
+  .c-copy { border: 0; background: transparent; color: var(--fg3); cursor: pointer; padding: 2px;
+    border-radius: 4px; display: flex; }
+  .c-copy:hover { color: var(--fg); background: rgba(128,128,128,0.12); }
+  .c-copy svg { width: 13px; height: 13px; }
+  .c-meta { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; color: var(--fg3); }
+  .c-meta .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--fg-dis); flex: 0 0 3px; }
+  .c-meta .v { color: var(--fg2); font-weight: 500; }
+
+  /* ---------- 方案 D:头部带 + 分区 ---------- */
+  .d-band {
+    margin: -12px -12px 10px; padding: 8px 12px; background: var(--accent-soft);
+    border-radius: 10px 10px 0 0; display: flex; align-items: center; justify-content: space-between;
+  }
+  .d-band .t { font-size: 12px; font-weight: 600; color: var(--fg); }
+  .d-addr { font-size: 12.5px; font-weight: 600; color: var(--fg); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .d-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+  .d-row + .d-row { border-top: 1px solid var(--border); }
+  .d-row .k { font-size: 11px; color: var(--fg3); }
+  .d-row .v { font-size: 12px; color: var(--fg); font-weight: 500; }
+  .d-row .v.mono { letter-spacing: 0.3px; }
+
+  /* 页脚:chip 状态一览 */
+  .footer { max-width: 1060px; margin: 8px auto 0; display: flex; gap: 12px; align-items: center;
+    font-size: 12px; color: var(--fg3); }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <div>
+    <h1>中枢配对卡 · 4 方案</h1>
+    <p>卡片按 rail 真实宽度渲染(236 − 两侧 8px 边距 = 220px),颜色/圆角/字号全部取自 qcopy_ui_tokens.dart</p>
+  </div>
+  <button class="mode-btn" onclick="document.body.classList.toggle('dark')">切换 亮 / 暗</button>
+</div>
+
+<div class="note">
+  现状问题(对照截图):① 四行文字全部同级灰度、无主次;② 地址用了 w600 但截断成「qcopy-f4fffff6e4a1f...」既读不完也无复制入口;
+  ③ 「当前信任指纹 (前 8 字节)」标签过长;④ 版本 / 终端两行纯文本无结构。四个方案都保留:中枢 + 已校验 chip、地址、指纹、版本、终端数,数据一个不少。
+</div>
+
+<!-- ========= 方案 A ========= -->
+<div class="variant">
+  <div class="stage">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="lbl">中枢</span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>已校验</span>
+      </div>
+      <div class="a-addr mono">qcopy-f4fffff6e4a1f...</div>
+      <hr class="divider">
+      <div class="a-row"><span class="lbl">信任指纹 · 前 8 字节</span></div>
+      <div class="a-fp mono">c99593bedd8c3d38</div>
+      <div class="a-row"><span class="lbl">中枢版本</span><span class="v mono">0.1.15</span></div>
+      <div class="a-row"><span class="lbl">终端</span><span class="v">1 台</span></div>
+    </div>
+  </div>
+  <div class="desc">
+    <h2>方案 A · 现状精修<span class="tag">最小改动</span></h2>
+    <ul>
+      <li>结构不动,只调<b>层级</b>:地址保持唯一 w600 主信息;版本 / 终端改成<b>左标签右值</b>的紧凑行,行数从 6 减到 4。</li>
+      <li>标签缩短:「当前信任指纹 (前 8 字节)」→「信任指纹 · 前 8 字节」。</li>
+      <li>地址与指纹之间加一条 hairline 分隔,把「身份」和「安全信息」分成两组。</li>
+      <li>改动最小,Flutter 侧基本只动 Column 的行结构,测试改动面最小。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ========= 方案 B ========= -->
+<div class="variant">
+  <div class="stage">
+    <div class="card">
+      <div class="b-head">
+        <div class="b-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg></div>
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="b-title">中枢</span>
+            <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>已校验</span>
+          </div>
+          <div class="b-sub">配对信息</div>
+        </div>
+      </div>
+      <div class="b-addr mono">qcopy-f4fffff6e4a1f...</div>
+      <hr class="divider">
+      <div class="kv">
+        <span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 3-9.6 9.6"/><path d="m15.5 8.5 3 3"/></svg>信任指纹</span>
+        <span class="v mono" style="letter-spacing:0.3px;">c99593bedd8c3d38</span>
+      </div>
+      <div class="grid2">
+        <div class="kv"><span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6a2 2 0 0 0-1.4-.6H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r="0.5" fill="currentColor"/></svg>版本</span><span class="v mono">0.1.15</span></div>
+        <div class="kv"><span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>终端</span><span class="v">1 台</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="desc">
+    <h2>方案 B · 图标头部 + 键值行<span class="tag">信息架构</span></h2>
+    <ul>
+      <li>加一个 30px <b>服务器图标头</b>(accentSoft 底 + brand 色),和 rail 里其它卡片的头部语言一致,一眼可辨。</li>
+      <li>指纹 / 版本 / 终端全部变成<b>带小图标的键值行</b>,值右对齐;版本和终端是短值,合并成一行两列,省一行高度。</li>
+      <li>图标 + 文字双编码,符合设计规范「tone 永远配图标,不裸靠颜色」。</li>
+      <li>注意:右侧指纹值在 220px 里放不下完整 16 位,示例截成了 12 位 —— 若要完整 16 位,得换成方案 A 的独立一行。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ========= 方案 C ========= -->
+<div class="variant">
+  <div class="stage">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="lbl">中枢</span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>已校验</span>
+      </div>
+      <div class="a-addr mono">qcopy-f4fffff6e4a1f...</div>
+      <div class="c-fp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span class="fp mono">c99593bedd8c3d38</span>
+        <button class="c-copy" title="复制指纹"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+      </div>
+      <div class="c-meta">
+        <span>v<b class="v mono">0.1.15</b></span>
+        <span class="dot"></span>
+        <span><b class="v">1 台</b> 终端</span>
+        <span class="dot"></span>
+        <span>指纹前 8 字节</span>
+      </div>
+    </div>
+  </div>
+  <div class="desc">
+    <h2>方案 C · 指纹主角<span class="tag">安全优先</span></h2>
+    <ul>
+      <li>信任指纹是这张卡<b>唯一需要人眼核对的东西</b>,把它做成 success 色调的锚点条 + 复制按钮,视觉权重最高。</li>
+      <li>版本 / 终端 / 注释降级成底部一行 <b>meta 碎片</b>(圆点分隔),卡片从 6 行减到 3 行,是四个方案里最矮的。</li>
+      <li>复制入口顺带解决地址/指纹「看得到拿不走」的问题(地址也可同样加)。</li>
+      <li>风险:meta 行信息密度较高,若以后加字段(如延迟、上次同步)要重新安排;「指纹前 8 字节」这个说明放 meta 里可能不够显眼。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ========= 方案 D ========= -->
+<div class="variant">
+  <div class="stage">
+    <div class="card" style="padding: 0 12px 4px;">
+      <div class="d-band">
+        <span class="t">中枢</span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>已校验</span>
+      </div>
+      <div class="d-addr mono">qcopy-f4fffff6e4a1f...</div>
+      <hr class="divider" style="margin:8px 0 2px;">
+      <div class="d-row"><span class="k">信任指纹 · 前 8 字节</span><span class="v mono">c99593be…</span></div>
+      <div class="d-row"><span class="k">中枢版本</span><span class="v mono">0.1.15</span></div>
+      <div class="d-row"><span class="k">终端</span><span class="v">1 台</span></div>
+    </div>
+  </div>
+  <div class="desc">
+    <h2>方案 D · 头部带 + 分区行<span class="tag">结构最强</span></h2>
+    <ul>
+      <li>卡片顶部加一条 <b>accentSoft 头部带</b>(中枢 + chip),标题区和数据区彻底分离,和设置页分组卡是同一套语言。</li>
+      <li>数据区全部是<b>通栏键值行</b>,行间 hairline 分隔,扫读性最好;指纹右侧截断展示(完整值靠点击/复制查看)。</li>
+      <li>头部带是四个方案里视觉变化最大的,如果 rail 里未来还有别的卡(如「本机」),头部带可以成为统一范式。</li>
+      <li>代价:头部带占掉约 30px 高度,卡片整体最高;且 accentSoft 底色和 rail 选中态同色,要注意不误导「可点击」。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="footer">
+  <span class="chip off">未校验态:chip 变灰底描边「未校验」</span>
+  <span>终端数当前 hub 协议不上报,现渲染「—」;示例以 1 台示意真实观感。</span>
+</div>
+
+</body>
+</html>

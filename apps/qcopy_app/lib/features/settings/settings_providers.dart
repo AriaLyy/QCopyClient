@@ -47,7 +47,12 @@ import 'package:qcopy_app/services/sync_session.dart';
 /// reads it for `themeMode`. Previously declared in app.dart (T-25) — moved
 /// here with T-36 to mirror the desktop layout and keep the dependency
 /// direction one-way (settings module never imports the shell).
-final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
+///
+/// 液态玻璃 B: the default is LIGHT — the B-final reference (晨光 pal=0) is
+/// a light aurora, and a system-dark host rendered the glass recipe's dark
+/// tier over it, which read as "black app". The settings 外观 segment still
+/// switches to system / dark explicitly.
+final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 
 /// Language choices for the language section (UI §6).
 enum AppLanguageChoice {
