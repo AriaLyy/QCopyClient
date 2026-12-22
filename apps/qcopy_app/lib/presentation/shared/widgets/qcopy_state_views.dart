@@ -108,8 +108,13 @@ class _QCopySkeletonListState extends State<QCopySkeletonList>
     }
     // Fill the list's height: derive enough rows from the constraints, then
     // overdraw a couple so short-row rounds never show a void underneath.
+    // Unbounded height (direct Column child, inside a scroll view) falls
+    // back to the fixed count — Infinity.ceil() would throw.
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (!constraints.maxHeight.isFinite) {
+          return list(widget.rowCount);
+        }
         final rowExtent = widget.rowHeight + QCopySpacing.space3;
         final rows =
             (constraints.maxHeight / rowExtent).ceil() + 2;
