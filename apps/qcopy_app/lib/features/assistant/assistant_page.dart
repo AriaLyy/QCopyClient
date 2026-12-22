@@ -24,15 +24,14 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show imagePreviewStoreProvider, openClipProvider, StoreUnavailableError;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_effects.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/assistant/assistant_state.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_sending_section.dart'
@@ -41,8 +40,9 @@ import 'package:qcopy_app/features/assistant/widgets/assistant_filter_dropdown.d
 import 'package:qcopy_app/features/assistant/widgets/assistant_input_bar.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_undo_bar.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_placeholders.dart';
-import 'package:qcopy_app/features/assistant/widgets/assistant_search_dialog.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/shell/mobile_shell.dart' show MobileLargeTitle;
+import 'package:qcopy_app/core/shell/search_panel.dart' show openSearchPanel;
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
@@ -67,16 +67,50 @@ class AssistantPage extends ConsumerStatefulWidget {
   /// Constructs the page.
   const AssistantPage({super.key});
 
+  /// Bottom inset of the composer on the FR-3 mobile shell for a keyboard
+  /// inset of [imeInset] and a navigation inset of [navInset] (dp): kit
+  /// `.composer.mob{bottom:86px}` with the keyboard down, 8px above it
+  /// while it is up — and never below its own resting place while the
+  /// keyboard recedes (see [AssistantInputBar.mobileBottomInsetFor]).
+  static double composerBottomInsetFor({
+    required double imeInset,
+    required double navInset,
+  }) =>
+      AssistantInputBar.mobileBottomInsetFor(
+        imeInset: imeInset,
+        navInset: navInset,
+      );
+
+  /// Bottom clearance of the mobile stream for a composer inset: the
+  /// composer's inset + the composer itself + the kit's gap to the newest
+  /// bubble (158 − 86 − 52 = 20px with the keyboard down), following the
+  /// composer while the keyboard is up — otherwise ~100px of blank aurora
+  /// stays under the last bubble.
+  static double mobileStreamBottomPaddingFor({
+    required double composerBottomInset,
+  }) =>
+      composerBottomInset +
+      QCopyGlassDimens.mobileComposerHeight +
+      (QCopyGlassDimens.mobileChatBottom -
+          QCopyGlassDimens.mobileComposerBottom -
+          QCopyGlassDimens.mobileComposerHeight);
+
   @override
   ConsumerState<AssistantPage> createState() => _AssistantPageState();
 }
 
-class _AssistantPageState extends ConsumerState<AssistantPage> {
+class _AssistantPageState extends ConsumerState<AssistantPage>
+    with WidgetsBindingObserver {
   // -- Entrance fade for freshly arrived messages (A10 chat equivalent) -------
 
   bool _streamPrimed = false;
   Set<String> _knownHashes = {};
   Set<String> _freshHashes = {};
+
+  /// The keyboard inset (dp) at the previous metrics change — tracked as a
+  /// VALUE, not a yes/no: the platform reports a receding keyboard in
+  /// shrinking steps, and the composer follows each one.
+  double _imeInset = 0;
 
   // -- Notification-tap focus (AC-T34-2: 跳文件助手并定位) --------------------
 
@@ -104,6 +138,48 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// first sheet down and reports it as a failure.
   bool _shareInFlight = false;
 
+  /// The notifier behind the stream, held from [initState]: on a touch host
+  /// the page's lifetime bounds the search ([_endSearchIfTouch]).
+  late final AssistantNotifier _notifier =
+      ref.read(assistantNotifierProvider.notifier);
+
+  /// Read once, in [initState]: the host does not change under a mounted
+  /// page. Held in a field so the dispose path never touches `ref`.
+  late final bool _touchHost = !ref.read(isDesktopHostProvider);
+
+  /// Ends the search on a touch host only.
+  ///
+  /// On a phone the search panel's query survives its dismissal (mask tap /
+  /// back key keep the results), so the query now outlives the PANEL — the
+  /// page is the thing that must not carry it across. A query left on the
+  /// notifier while the page is away (the search circle sits on every phone
+  /// tab but filters THIS page's notifier) must not start filtering the
+  /// moment the page comes back either. A desktop host resets the query on
+  /// every dismissal already and keeps its focus-hand-back; untouched.
+  void _endSearchIfTouch() {
+    if (_touchHost) _notifier.endSearch();
+  }
+
+  /// The leave-path variant: ends the search OUTSIDE the unmount pass.
+  ///
+  /// `endSearch` writes the notifier's state and riverpod notifies listeners
+  /// SYNCHRONOUSLY with the write. During the page's own unmount that
+  /// notification can never reach a build-legal target: from dispose() the
+  /// element is already defunct (markNeedsBuild's defunct assert), and from
+  /// deactivate() the subtree has already been detached — deactivateChild
+  /// nulls the parent chain BEFORE the State hook runs — so the notification
+  /// lands on an element that is active but no longer a descendant of the
+  /// current build target ("setState() or markNeedsBuild() called during
+  /// build"; 2026-12-21 test log, both shapes observed, the teardown of every
+  /// test pumping a fresh root included). A microtask runs after the unmount
+  /// has finished: the page's subscription is closed and the notification
+  /// finds no dead listener (flutter_test's asyncBarrier drains it before the
+  /// pending-timer checks, and on the device it drains at the next event).
+  void _endSearchOnLeave() {
+    if (!_touchHost) return;
+    scheduleMicrotask(_notifier.endSearch);
+  }
+
   @override
   void dispose() {
     _focusResetTimer?.cancel();
@@ -114,7 +190,38 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     }
     _downloadWaiters.clear();
     _rowKeys.clear();
+    WidgetsBinding.instance.removeObserver(this);
+    _endSearchOnLeave();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Direct, not deferred: the page IS the element being built here — the
+    // notification lands while it is already dirty, which markNeedsBuild
+    // folds into the build in progress. On a phone shell this wipes a query
+    // left on the notifier while the page was away, so the transcript
+    // arrives unfiltered (and cannot flash one filtered frame).
+    _endSearchIfTouch();
+  }
+
+  /// The keyboard came or went: rebuild, so the mobile stream's bottom
+  /// clearance follows the composer.
+  ///
+  /// The keyboard state is read off the FlutterView, and `View.of(context)`
+  /// never notifies for an inset change (same view instance) — the Scaffold
+  /// re-lays the body out, but nothing rebuilt THIS page: with the keyboard
+  /// up the composer had already moved down to its 8px inset while the
+  /// stream kept the 158px clearance of the tab-bar layout, leaving ~100px
+  /// of blank aurora under the newest bubble (2026-12-19 手机截图).
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final view = View.of(context);
+    final inset = view.viewInsets.bottom / view.devicePixelRatio;
+    if (inset != _imeInset) setState(() => _imeInset = inset);
   }
 
   /// Consumes [assistantFocusKeyProvider]: matches it against the loaded
@@ -188,13 +295,22 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     // search, filter and settings below all live strictly in the phone band.
     final shellMode = QCopyShellScope.modeOf(context);
     final hasRail = shellMode != QCopyShellMode.none;
+    // FR-3 mobile shell: ONE source for the composer's bottom inset and the
+    // stream's clearance under it — both follow the keyboard
+    // ([_AssistantPageState.didChangeMetrics]).
+    final composerBottom = AssistantPage.composerBottomInsetFor(
+      imeInset: _imeInset,
+      navInset: MediaQuery.viewPaddingOf(context).bottom,
+    );
 
     _consumeFocus(focusKey);
     return QCopyStyleScope.fluent(
       child: Scaffold(
-        // Liquid-glass B (T-5): the glass panel + aurora behind the shell are
-        // the page surface — the scaffold paints nothing opaque on any band.
-        backgroundColor: Colors.transparent,
+        // 液态玻璃 B: with a glass shell mounted (desktop bands AND the
+        // FR-3 mobile shell) the page must let the aurora show through —
+        // the compact theme's scaffold colour is opaque and would hide it
+        // on a phone. The `none` band keeps the theme colour.
+        backgroundColor: hasRail ? Colors.transparent : null,
         // Shell band: NO AppBar at all — `null` lets the body take the full
         // pane height (no empty title strip above the bubbles). The phone
         // band keeps the full legacy AppBar, untouched.
@@ -243,77 +359,160 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                   ),
                 ],
               ),
-        body: Column(
-          children: [
-            const MissedFilesBanner(),
-            asyncState.when(
-              loading: () => const Expanded(child: AssistantSkeleton()),
-              error: (error, _) => Expanded(
-                // 桌面端允许未配对: the unpaired graph is a supported state —
-                // surface the pairing CTA, not a fake cache error. Every
-                // other failure keeps the honest retryable placeholder.
-                child: error is StoreUnavailableError && error.unpaired
-                    ? QCopyUnpairedState(
-                        onPair: () => Navigator.of(context)
-                            .pushNamed(Routes.pairingGuide),
-                      )
-                    : AssistantErrorPlaceholder(
-                        onRetry: () => ref
-                            .read(assistantNotifierProvider.notifier)
-                            .reload(),
+        // 液态玻璃 B (vB chat stage): on the shell band the stream runs
+        // FULL-BLEED and the composer block FLOATS over it (kit chat stage)
+        // — the bottom fade then softens content genuinely passing under
+        // the glass. The phone band keeps the flow Column verbatim (AC5):
+        // its composer rides the keyboard resize in flow.
+        body: QCopyShellScope.modeOf(context) != QCopyShellMode.none
+            ? Stack(
+                children: [
+                  Positioned.fill(
+                    child: asyncState.when(
+                      loading: () => _loadingSkeleton(),
+                      error: (error, _) => _betweenMobileChrome(
+                        // 桌面端允许未配对: the unpaired graph is a
+                        // supported state — surface the pairing CTA, not a
+                        // fake cache error. Every other failure keeps the
+                        // honest retryable placeholder.
+                        error is StoreUnavailableError && error.unpaired
+                            ? QCopyUnpairedState(
+                                onPair: () => Navigator.of(context)
+                                    .pushNamed(Routes.pairingGuide),
+                              )
+                            : AssistantErrorPlaceholder(
+                                onRetry: () => ref
+                                    .read(assistantNotifierProvider.notifier)
+                                    .reload(),
+                              ),
                       ),
-              ),
-              data: (state) => Expanded(
-                child:
-                    _buildStream(context, l10n, state, myDeviceId, downloads),
-              ),
-            ),
-            // The composer lives INSIDE the body on purpose: Scaffold only
-            // shrinks the body by the keyboard and leaves bottomNavigationBar
-            // pinned at the screen bottom — on a phone the IME covered it
-            // completely. As a body row it rides the resize and stays above
-            // the keyboard (desktop has no IME; layout is unchanged there).
-            //
-            // A4 sending partition pinned above the composer so in-flight
-            // sends stay visible even with an empty cache (chat "sending…"
-            // position). AnimatedSize: the partition grows/shrinks with every
-            // send — animating it keeps the composer from jumping (the
-            // reported send "flash").
-            AnimatedSize(
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeOut,
-              alignment: Alignment.bottomCenter,
-              child: assistantData == null
-                  ? const SizedBox(width: double.infinity)
-                  : AssistantSendingSection(
-                      entries: assistantData.sending,
-                      onRetry: ref
-                          .read(assistantNotifierProvider.notifier)
-                          .retrySend,
+                      data: (state) => _buildStream(
+                          context, l10n, state, myDeviceId, downloads),
                     ),
-            ),
-            // Delete-undo strip (2026-12): the snackbar replacement, pinned
-            // above the composer INSIDE the body — it rides the keyboard
-            // resize like the composer itself and can never cover it.
-            AnimatedSize(
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeOut,
-              alignment: Alignment.bottomCenter,
-              child: assistantData?.canUndo ?? false
-                  ? AssistantUndoBar(
-                      onUndo: () => unawaited(ref
-                          .read(assistantNotifierProvider.notifier)
-                          .undoDelete()),
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
-            AssistantInputBar(
-              onSend: _sendText,
-              onSendImages: _sendImages,
-              onSendFiles: _sendFiles,
-            ),
-          ],
-        ),
+                  ),
+                  // FR-3 mobile shell: the banner sits below the top chrome
+                  // (the stream passes under the chrome; the banner must not
+                  // collide with the hub pill / title).
+                  Positioned(
+                    top:
+                        QCopyShellScope.modeOf(context) == QCopyShellMode.mobile
+                            ? QCopyGlassDimens.mobileContentTop
+                            : 0,
+                    left: 0,
+                    right: 0,
+                    child: const MissedFilesBanner(),
+                  ),
+                  // The floating bottom block: A4 sending partition + the
+                  // delete-undo strip + the composer, all glass panels over
+                  // the stream.
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOut,
+                          alignment: Alignment.bottomCenter,
+                          child: assistantData == null
+                              ? const SizedBox(width: double.infinity)
+                              : AssistantSendingSection(
+                                  entries: assistantData.sending,
+                                  onRetry: ref
+                                      .read(assistantNotifierProvider.notifier)
+                                      .retrySend,
+                                ),
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOut,
+                          alignment: Alignment.bottomCenter,
+                          child: assistantData?.canUndo ?? false
+                              ? AssistantUndoBar(
+                                  onUndo: () => unawaited(ref
+                                      .read(assistantNotifierProvider.notifier)
+                                      .undoDelete()),
+                                )
+                              : const SizedBox(width: double.infinity),
+                        ),
+                        AssistantInputBar(
+                          onSend: _sendText,
+                          onSendImages: _sendImages,
+                          onSendFiles: _sendFiles,
+                          bottomInset: shellMode == QCopyShellMode.mobile
+                              ? composerBottom
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                children: [
+                  const MissedFilesBanner(),
+                  asyncState.when(
+                    loading: () => const Expanded(child: AssistantSkeleton()),
+                    error: (error, _) => Expanded(
+                      // 桌面端允许未配对: the unpaired graph is a supported
+                      // state — surface the pairing CTA, not a fake cache
+                      // error. Every other failure keeps the honest
+                      // retryable placeholder.
+                      child: error is StoreUnavailableError && error.unpaired
+                          ? QCopyUnpairedState(
+                              onPair: () => Navigator.of(context)
+                                  .pushNamed(Routes.pairingGuide),
+                            )
+                          : AssistantErrorPlaceholder(
+                              onRetry: () => ref
+                                  .read(assistantNotifierProvider.notifier)
+                                  .reload(),
+                            ),
+                    ),
+                    data: (state) => Expanded(
+                      child: _buildStream(
+                          context, l10n, state, myDeviceId, downloads),
+                    ),
+                  ),
+                  // The composer lives INSIDE the body on purpose: Scaffold
+                  // only shrinks the body by the keyboard and leaves
+                  // bottomNavigationBar pinned at the screen bottom — on a
+                  // phone the IME covered it completely. As a body row it
+                  // rides the resize and stays above the keyboard.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 150),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.bottomCenter,
+                    child: assistantData == null
+                        ? const SizedBox(width: double.infinity)
+                        : AssistantSendingSection(
+                            entries: assistantData.sending,
+                            onRetry: ref
+                                .read(assistantNotifierProvider.notifier)
+                                .retrySend,
+                          ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 150),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.bottomCenter,
+                    child: assistantData?.canUndo ?? false
+                        ? AssistantUndoBar(
+                            onUndo: () => unawaited(ref
+                                .read(assistantNotifierProvider.notifier)
+                                .undoDelete()),
+                          )
+                        : const SizedBox(width: double.infinity),
+                  ),
+                  AssistantInputBar(
+                    onSend: _sendText,
+                    onSendImages: _sendImages,
+                    onSendFiles: _sendFiles,
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -343,14 +542,16 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
     if (!state.hasVisibleItems) {
       if (hasQueryOrFilter) {
-        return AssistantNoResultsPlaceholder(
-          onClear: () {
-            notifier.search('');
-            notifier.applyFilter(AssistantFilter.all);
-          },
+        return _betweenMobileChrome(
+          AssistantNoResultsPlaceholder(
+            onClear: () {
+              notifier.search('');
+              notifier.applyFilter(AssistantFilter.all);
+            },
+          ),
         );
       }
-      return const AssistantEmptyPlaceholder();
+      return _betweenMobileChrome(const AssistantEmptyPlaceholder());
     }
 
     // Entrance fade: bubbles that arrived after the initial stream load
@@ -387,14 +588,125 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           SnackBar(content: Text(l10n.syncedSnackbar)),
         );
       },
+      // 液态玻璃 B §3.3: on the shell band the composer FLOATS over the
+      // stream, so the list reserves the composer zone (chatPaddingBottom)
+      // and fades through the glass edge (bottom band only — the title bar
+      // is in flow, nothing passes under it). The phone band is plain flow:
+      // no glass over the content, no fade.
+      //
+      // FR-3 mobile shell: [_mobileStream] (full-bleed stream + large title).
+      // The composer inset is recomputed here from the same rule the page's
+      // own build uses — a single source for both.
+      child: QCopyShellScope.modeOf(context) == QCopyShellMode.mobile
+          ? _mobileStream(
+              l10n,
+              merged,
+              myDeviceId,
+              downloads,
+              AssistantPage.composerBottomInsetFor(
+                imeInset: _imeInset,
+                navInset: MediaQuery.viewPaddingOf(context).bottom,
+              ),
+            )
+          : QCopyShellScope.modeOf(context) != QCopyShellMode.none
+              ? GlassScrollFade.bottom(
+                  child: ListView.builder(
+                    key: const Key('assistant_history_list'),
+                    reverse: true,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(
+                      bottom: QCopyGlassDimens.chatPaddingBottom,
+                    ),
+                    itemCount: merged.length,
+                    itemBuilder: (context, index) => _dismissible(
+                        context, l10n, merged[index], myDeviceId, downloads),
+                  ),
+                )
+              : ListView.builder(
+                  key: const Key('assistant_history_list'),
+                  reverse: true,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  itemCount: merged.length,
+                  itemBuilder: (context, index) => _dismissible(
+                      context, l10n, merged[index], myDeviceId, downloads),
+                ),
+    );
+  }
+
+  /// FR-3 mobile shell stream (kit `.frame.mobile .chat{padding:66px 14px
+  /// 158px}`): the list spans the FULL window — older bubbles pass under
+  /// the top chrome, the newest ones under the composer and tab bar (fading
+  /// through the glass edge). The large title (kit `.ltitle`) sits at the
+  /// very top of the scrolling content, i.e. the LAST index of a reverse
+  /// list; the capsule title is always revealed on this page (pinned to the
+  /// newest message = "scrolled").
+  Widget _mobileStream(
+    AppLocalizations l10n,
+    List<RecentItem> merged,
+    String? myDeviceId,
+    Map<String, DownloadState> downloads,
+    double composerBottom,
+  ) {
+    return GlassScrollFade.bottom(
+      // kit `.frame.mobile .chat{mask-image:linear-gradient(180deg,#000
+      // calc(100% - 178px),rgba(0,0,0,.2) calc(100% - 126px))}`.
+      near: QCopyGlassDimens.mobileChatFadeNear,
+      far: QCopyGlassDimens.mobileChatFadeFar,
+      floor: QCopyGlassDimens.mobileChatFadeFloor,
       child: ListView.builder(
         key: const Key('assistant_history_list'),
         reverse: true,
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: merged.length,
-        itemBuilder: (context, index) =>
-            _dismissible(context, l10n, merged[index], myDeviceId, downloads),
+        padding: EdgeInsets.fromLTRB(
+          QCopyGlassDimens.mobileChatSide,
+          QCopyGlassDimens.mobileContentTop,
+          QCopyGlassDimens.mobileChatSide,
+          // kit 158px with the keyboard down (86 + 52 + 20); the same
+          // composer + gap measured from the keyboard while it is up.
+          AssistantPage.mobileStreamBottomPaddingFor(
+            composerBottomInset: composerBottom,
+          ),
+        ),
+        itemCount: merged.length + 1,
+        itemBuilder: (context, index) => index == merged.length
+            ? MobileLargeTitle(l10n.shellTabChat)
+            : _dismissible(context, l10n, merged[index], myDeviceId, downloads),
       ),
+    );
+  }
+
+  /// Keeps a centred non-stream state (loading / error / unpaired) between
+  /// the mobile chrome zones instead of the full-window centre — the page
+  /// body spans the whole window under the floating chrome there. A no-op on
+  /// every other band.
+  Widget _betweenMobileChrome(Widget child) =>
+      QCopyShellScope.modeOf(context) == QCopyShellMode.mobile
+          ? Padding(
+              padding: const EdgeInsets.only(
+                top: QCopyGlassDimens.mobileContentTop,
+                bottom: QCopyGlassDimens.mobileTabBarBottom +
+                    QCopyGlassDimens.mobileTabBarHeight,
+              ),
+              child: child,
+            )
+          : child;
+
+  /// The loading state. On the phone shell (2026-12-19 用户要求「列表加载
+  /// 增加骨架屏」) it is bubble-shaped placeholders laid out in the
+  /// transcript's own zone — the same top / bottom insets as the stream —
+  /// so the real bubbles land on an identical frame; every other band keeps
+  /// the stock row skeleton.
+  Widget _loadingSkeleton() {
+    if (QCopyShellScope.modeOf(context) != QCopyShellMode.mobile) {
+      return const AssistantSkeleton();
+    }
+    return const Padding(
+      key: Key('assistant_mobile_skeleton'),
+      padding: EdgeInsets.only(
+        top: QCopyGlassDimens.mobileContentTop,
+        bottom: QCopyGlassDimens.mobileChatBottom,
+      ),
+      child: MobileChatSkeleton(),
     );
   }
 
@@ -475,8 +787,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     final label = clipBubbleDisplayLabel(item);
     final isFile = item.type == ClipItemType.fileSmall ||
         item.type == ClipItemType.fileLarge;
-    final List<int>? previewBytes =
-        (preview != null && preview.isNotEmpty) ? preview : null;
+    final previewBytes = stablePreviewBytes(preview);
     final status = download == null
         ? null
         : switch (download.status) {
@@ -518,8 +829,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       primary: label,
       // 长文本 (2026-11-28 卡死报告): 气泡只渲染截断串（排版预算有界），
       // 超限条目点击打开滚动查看器看全文；复制入口保留在右键菜单与查看器内。
-      opensTextViewer:
-          item.type == ClipItemType.text &&
+      opensTextViewer: item.type == ClipItemType.text &&
           clipTextExceedsBubbleCap(item.payload ?? ''),
       // The bubble meta line carries the time only — the sender identity
       // stays in the screen-reader label.
@@ -532,8 +842,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           FileMetadata.fromItem(item).kind,
         ClipItemType.text => FileClipKind.other,
       },
-      imagePreview:
-          previewBytes == null ? null : Uint8List.fromList(previewBytes),
+      imagePreview: previewBytes,
       imageLabel: label.isEmpty ? null : label,
       status: status,
       primaryAction: primaryAction,
@@ -614,17 +923,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   /// Opens the SmartDialog search popup above the transcript.
   ///
   /// Dismissal clears the active query: the field is gone with the dialog, so
-  /// a filter nobody can see would leave the stream looking empty.
-  Future<void> _openSearchDialog() {
-    final notifier = ref.read(assistantNotifierProvider.notifier);
-    return SmartDialog.show(
-      alignment: Alignment.topCenter,
-      onDismiss: () => notifier.search(''),
-      builder: (context) => AssistantSearchDialog(
-        onChanged: notifier.search,
-      ),
-    );
-  }
+  /// a filter nobody can see would leave the stream looking empty. The page's
+  /// toggle shares the shell's one opener with it (2026-12-20): the rail, the
+  /// shortcut and this button cannot drift apart, and closing the popup
+  /// releases the soft keyboard on a touch host instead of raising it again
+  /// over the page (see [openSearchPanel]).
+  Future<void> _openSearchDialog() => openSearchPanel(ref);
 
   /// Save/open name of [item]: the real filename for file clips (whose
   /// payload is metadata JSON), the hash when nothing name-like came through.

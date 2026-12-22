@@ -56,8 +56,9 @@ final connectionDetailProvider = Provider<ConnectionDetail>((ref) {
   return ConnectionDetail(
     hubAddress: '${config.host}:${config.port}',
     deviceId: config.deviceId,
-    queuedCount:
-        store == null ? null : ref.watch(syncSessionProvider).pendingQueueLength,
+    queuedCount: store == null
+        ? null
+        : ref.watch(syncSessionProvider).pendingQueueLength,
   );
 });
 
@@ -127,6 +128,28 @@ final connectionRetryProvider = Provider<VoidCallback>((ref) {
   final detail = ref.watch(connectionDetailProvider);
   final (label, color) = _statusVisual(l10n, status, detail, brightness);
   return (status, detail, label, color);
+}
+
+/// Opens the connection detail drawer (retry / re-pair live there) for a
+/// caller that holds a [WidgetRef] — the mobile shell's hub pill, which
+/// lives above the Navigator. The sheet reads the same live snapshot the
+/// strip / dot render.
+Future<void> openConnectionDetailSheet(
+  BuildContext context,
+  WidgetRef ref, {
+  required VoidCallback onRetry,
+  required VoidCallback onRepair,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  final (status, detail, _, _) =
+      _statusOf(ref, l10n, Theme.of(context).brightness);
+  return _openDetailSheet(
+    context,
+    status,
+    detail,
+    onRetry: onRetry,
+    onRepair: onRepair,
+  );
 }
 
 /// Opens the connection detail drawer (retry / re-pair live there).
@@ -353,8 +376,8 @@ class ConnectionStatusStrip extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
                       ),
                     ),
                   ),
@@ -368,7 +391,6 @@ class ConnectionStatusStrip extends ConsumerWidget {
     );
   }
 }
-
 
 class _ConnectionDetailSheet extends ConsumerWidget {
   const _ConnectionDetailSheet({
@@ -403,8 +425,11 @@ class _ConnectionDetailSheet extends ConsumerWidget {
               style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: QCopySpacing.space4),
-            _DetailRow(label: l10n.drawerHubAddress, value: detail.hubAddress ?? unknown),
-            _DetailRow(label: l10n.drawerDeviceId, value: detail.deviceId ?? unknown),
+            _DetailRow(
+                label: l10n.drawerHubAddress,
+                value: detail.hubAddress ?? unknown),
+            _DetailRow(
+                label: l10n.drawerDeviceId, value: detail.deviceId ?? unknown),
             _DetailRow(
               value: detail.queuedCount == null
                   ? unknown

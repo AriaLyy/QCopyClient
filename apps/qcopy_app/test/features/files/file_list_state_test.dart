@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart'
+    show FileCategoryNav;
 import 'package:qcopy_sync/qcopy_sync.dart';
 
 // ---------------------------------------------------------------------------
@@ -341,6 +343,37 @@ void main() {
       expect(state.recentFileItems.map((i) => i.dedupHash), ['f2']);
     });
 
+    test('a text clip is lowercased once, however often the views are read',
+        () {
+      // 2026-12-20: visibleItems and every sidebar countFor(category) re-run
+      // the match on each read, and the match lowercased the clip's WHOLE
+      // payload — with 400k-char text clips in the "all" category every
+      // rebuild of the window paid for them again (the file window's twin of
+      // the phone's keyboard stall).
+      debugSearchHaystackBuilds = 0;
+      final items = [
+        _textItem(hash: 't1', text: 'FN config'),
+        _textItem(hash: 't2', text: 'plain'),
+        _fileLargeItem(hash: 'f1', filename: 'fn-notes.pdf'),
+      ];
+      final state = FileListViewState(items: items, query: 'fn');
+
+      for (var round = 0; round < 3; round++) {
+        state.visibleItems;
+        for (final category in FileCategoryNav.values) {
+          state.countFor(category);
+        }
+        state.hasNoVisibleItems;
+        state.filteredFileItems;
+      }
+
+      expect(debugSearchHaystackBuilds, 2, reason: 'once per TEXT clip');
+      expect(
+        state.visibleItems.map((i) => i.dedupHash),
+        containsAll(['t1', 'f1']),
+      );
+    });
+
     test('isEmpty is true when no file items', () {
       final state = FileListViewState(items: [_textItem(hash: 't1')]);
       expect(state.isEmpty, isTrue);
@@ -406,15 +439,15 @@ void main() {
     });
 
     test('focusKey is preserved for notification jump (AC-T24-5)', () {
-      const state = FileListViewState(
-        items: [],
+      final state = FileListViewState(
+        items: const [],
         focusKey: 'target_hash',
       );
       expect(state.focusKey, 'target_hash');
     });
 
     test('copyWith updates only specified fields', () {
-      const original = FileListViewState(items: []);
+      final original = FileListViewState(items: const []);
       final updated = original.copyWith(
         query: 'test',
         isOffline: true,
@@ -425,7 +458,8 @@ void main() {
     });
 
     test('copyWith clearError resets error to null', () {
-      const original = FileListViewState(items: [], error: 'boom');
+      final original = FileListViewState(
+          items: const [], error: 'boom');
       final updated = original.copyWith(clearError: true);
       expect(updated.error, isNull);
     });

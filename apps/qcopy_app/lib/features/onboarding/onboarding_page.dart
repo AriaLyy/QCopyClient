@@ -15,6 +15,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/onboarding/widgets/onboarding_scenes.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -105,9 +107,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
     ];
 
     return Scaffold(
-      // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
-      // are the page surface.
-      backgroundColor: Colors.transparent,
+      // 液态玻璃 B (focus shell): on the shell bands the slides sit directly
+      // on the focus glass — transparent; the phone band keeps the legacy
+      // opaque window (zero regression).
+      backgroundColor: QCopyShellScope.modeOf(context) != QCopyShellMode.none
+          ? Colors.transparent
+          : (theme.brightness == Brightness.light
+              ? QCopyColors.bgWindowLight
+              : QCopyColors.bgWindowDark),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -538,8 +538,9 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('desktop width: the picker sits BETWEEN input and 上传, '
-        'icon is "+", and the a11y contract survives', (tester) async {
+    testWidgets('desktop width: 液态玻璃 B composer — the "+" picker leads '
+        'the input, the send circle closes the row, and the a11y contract '
+        'survives', (tester) async {
       await pumpBar(tester, 900);
 
       final input = tester.getCenter(find
@@ -549,21 +550,28 @@ void main() {
       final upload = tester
           .getCenter(find.byKey(const Key('assistant_upload_button')));
 
-      expect(input.dx, lessThan(picker.dx),
-          reason: 'B2: the 「文件」 picker moved to the RIGHT of the input');
-      expect(picker.dx, lessThan(upload.dx),
-          reason: 'B2: …and to the LEFT of the 上传 button — '
-              '[输入域][+][上传]');
+      // B-final composer (kit `.composer.desk`): [round "+"][field]
+      // [status dot][brand send circle] — the picker moved to the LEFT of
+      // the input.
+      expect(picker.dx, lessThan(input.dx),
+          reason: '液态玻璃 B: the 「文件」 picker leads the input');
+      expect(input.dx, lessThan(upload.dx),
+          reason: '液态玻璃 B: …and the send circle closes the row');
 
-      final pickerButton = tester.widget<IconButton>(
+      final pickerButton = tester.widget<Material>(
         find.byKey(const Key('assistant_upload_file_button')),
       );
-      expect((pickerButton.icon as Icon).icon, Icons.add,
-          reason: 'B2: the picker carries the "+" glyph (not the paperclip)');
+      final pickerIcon = (pickerButton.child! as InkWell).child!
+          as SizedBox;
+      expect(pickerIcon.child, isA<Icon>().having(
+        (icon) => icon.icon,
+        'glyph',
+        Icons.add,
+      ), reason: '液态玻璃 B: the picker carries the "+" glyph');
 
-      // a11y contract: key + tooltip + explicit labelled button.
+      // a11y contract: key + explicit labelled button (the glass round
+      // ghost drops the Tooltip — the Semantics label is the contract).
       final l10n = _capturedL10n!;
-      expect(find.byTooltip(l10n.uploadBarFile), findsOneWidget);
       final semWrapper = tester.widget<Semantics>(
         find.ancestor(
           of: find.byKey(const Key('assistant_upload_file_button')),
@@ -574,20 +582,26 @@ void main() {
           reason: 'PRD §5: the picker reads as an explicit labelled button');
       expect(semWrapper.properties.label, l10n.uploadBarFile);
 
-      // The upload action is the FilledButton 上传: disabled while the
+      // The send action is the brand circle (B-final): disabled while the
       // composer is empty, enabled once text is typed.
-      FilledButton uploadButton = tester.widget<FilledButton>(
-        find.byKey(const Key('assistant_upload_button')),
+      InkWell sendLink = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(const Key('assistant_upload_button')),
+          matching: find.byType(InkWell),
+        ).first,
       );
-      expect(uploadButton.onPressed, isNull,
-          reason: 'the empty composer must not offer a no-op upload');
+      expect(sendLink.onTap, isNull,
+          reason: 'the empty composer must not offer a no-op send');
       await tester.enterText(
           find.byKey(const Key('assistant_input_field')), 'hello');
       await tester.pump();
-      uploadButton = tester.widget<FilledButton>(
-        find.byKey(const Key('assistant_upload_button')),
+      sendLink = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(const Key('assistant_upload_button')),
+          matching: find.byType(InkWell),
+        ).first,
       );
-      expect(uploadButton.onPressed, isNotNull);
+      expect(sendLink.onTap, isNotNull);
     });
 
     testWidgets('phone width 360: the legacy composer is untouched '
@@ -779,13 +793,16 @@ void main() {
                 'one dot (the 2026-10-24 icon-rail patch made this true on '
                 'the collapsed band too)');
 
-        // Whole-band census: brand-row dot, plus the expanded pinned status
-        // row's own dot (the collapsed band's sync affordance is a GLYPH, so
-        // it adds no dot).
-        final expectedDots = entry.key == QCopyShellMode.iconRail ? 1 : 2;
+        // Whole-band census: brand-row dot + the B-final composer's own
+        // status dot (kit `.composer.desk` carries one on every rail band),
+        // plus the expanded pinned status row's dot (the collapsed band's
+        // sync affordance is a GLYPH, so it adds no dot).
+        final expectedDots =
+            entry.key == QCopyShellMode.iconRail ? 2 : 3;
         expect(_statusDotCount(tester), expectedDots,
             reason: '${entry.key}: whole-band 8×8 status-dot census '
-                '(brand row${expectedDots == 2 ? ' + status row' : ''})');
+                '(brand row + composer dot'
+                '${expectedDots == 3 ? ' + status row' : ''})');
         expect(tester.takeException(), isNull, reason: '${entry.key}');
       }
     });

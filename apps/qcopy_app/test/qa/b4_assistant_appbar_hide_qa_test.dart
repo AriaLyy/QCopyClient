@@ -441,12 +441,14 @@ void main() {
       expect(find.byKey(const Key('assistant_filter_toggle')), findsNothing);
       expect(find.byTooltip(l10n.assistantFilterTooltip), findsNothing);
 
-      // Pane order is [banner][stream] and nothing between them.
+      // 液态玻璃 B (float chat stage): the stream runs full-bleed — the
+      // banner floats over its top edge, the list stays at the pane top.
       final streamTop = tester.getTopLeft(
         find.byKey(const Key('assistant_history_list')),
       ).dy;
-      expect(streamTop, greaterThanOrEqualTo(bannerRect.bottom - 1),
-          reason: 'the stream starts right below the A12 banner');
+      expect(streamTop, lessThan(1),
+          reason: 'the stream stays at the pane top under the floating '
+              'banner (stream=$streamTop, banner.bottom=${bannerRect.bottom})');
     });
   });
 
@@ -708,9 +710,20 @@ void main() {
         final streamTop = tester.getTopLeft(
           find.byKey(const Key('assistant_history_list')),
         ).dy;
-        expect(streamTop, moreOrLessEquals(bannerRect.bottom, epsilon: 0.6),
-            reason: '$mode: the stream starts right below the banner '
-                '(stream=$streamTop, banner.bottom=${bannerRect.bottom})');
+        if (isPhoneBand) {
+          // Phone flow layout: the stream starts right below the banner.
+          expect(streamTop, greaterThanOrEqualTo(bannerRect.bottom - 1),
+              reason: 'none: the stream starts right below the banner '
+                  '(stream=$streamTop, banner.bottom=${bannerRect.bottom})');
+        } else {
+          // 液态玻璃 B (float chat stage): the stream runs FULL-BLEED and
+          // the banner FLOATS over its top edge — the stream stays at the
+          // pane top regardless of the banner's height.
+          expect(streamTop, moreOrLessEquals(0.0, epsilon: 0.6),
+              reason: '$mode: the stream stays at the pane top under the '
+                  'floating banner (stream=$streamTop, '
+                  'banner.bottom=${bannerRect.bottom})');
+        }
         expect(tester.takeException(), isNull, reason: '$mode');
       });
     }

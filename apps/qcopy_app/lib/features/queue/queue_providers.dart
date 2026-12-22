@@ -23,7 +23,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcopy_app/core/di/debug_log.dart'
     show logPipeline, logPipelineError;
-import 'package:qcopy_app/core/di/desktop_providers.dart' show windowPreferences;
+import 'package:qcopy_app/core/di/desktop_providers.dart'
+    show windowPreferences;
 import 'package:qcopy_app/core/di/share_providers.dart' as share_di;
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
@@ -56,7 +57,8 @@ enum QueuePhase {
 /// runtime [QueuePhase] overlay.
 @immutable
 class TransferQueueRow {
-  const TransferQueueRow({required this.transfer, this.phase = QueuePhase.idle});
+  const TransferQueueRow(
+      {required this.transfer, this.phase = QueuePhase.idle});
 
   final QueuedTransfer transfer;
   final QueuePhase phase;
@@ -115,14 +117,24 @@ class TransferQueueController extends ChangeNotifier
   /// Current queue rows (persisted state + runtime phases). Unmodifiable.
   List<TransferQueueRow> get rows => List.unmodifiable(_rows);
 
+  bool _restored = false;
+
+  /// Whether [restore] has read the persisted rows. Until then an empty
+  /// [rows] means "not read yet", NOT "nothing queued": pages show a
+  /// skeleton rather than the 「队列已全部处理完毕」 empty state, which used
+  /// to flash on the first visit before the file read landed (2026-12-19).
+  bool get isRestored => _restored;
+
   /// Rows whose persisted status is `pending` (waiting for a decision).
-  int get pendingCount =>
-      _rows.where((r) => r.transfer.status == QueuedTransferStatus.pending).length;
+  int get pendingCount => _rows
+      .where((r) => r.transfer.status == QueuedTransferStatus.pending)
+      .length;
 
   /// Rows whose persisted status is `confirmed` (uploading/queued runtime
   /// refinements included) — the nav-rail 「N 传」 badge source.
-  int get activeCount =>
-      _rows.where((r) => r.transfer.status == QueuedTransferStatus.confirmed).length;
+  int get activeCount => _rows
+      .where((r) => r.transfer.status == QueuedTransferStatus.confirmed)
+      .length;
 
   /// Fires for every capture (merge included) — the cross-page banner (T-7)
   /// consumes this.
@@ -136,7 +148,8 @@ class TransferQueueController extends ChangeNotifier
           ? [..._rows, TransferQueueRow(transfer: transfer)]
           : [
               for (final r in _rows)
-                if (identical(r, existing) || r.transfer.id == existing.transfer.id)
+                if (identical(r, existing) ||
+                    r.transfer.id == existing.transfer.id)
                   r.withTransfer(transfer)
                 else
                   r,
@@ -210,6 +223,7 @@ class TransferQueueController extends ChangeNotifier
   Future<void> restore() async {
     final persisted = await _repository.load();
     _rows = [for (final t in persisted) TransferQueueRow(transfer: t)];
+    _restored = true;
     _notify();
     final limit = await _loadLimitMb?.call();
     if (limit != null) syncSizeLimitChanged(limit);
@@ -322,8 +336,8 @@ class TransferQueueController extends ChangeNotifier
           persist: true,
           reason: 'failed',
         );
-        logPipeline(_tag,
-            'row ${current.transfer.name} failed code=${result.code}');
+        logPipeline(
+            _tag, 'row ${current.transfer.name} failed code=${result.code}');
     }
   }
 
@@ -339,7 +353,10 @@ class TransferQueueController extends ChangeNotifier
     };
     _rows = [
       for (final r in _rows)
-        if (identical(r, current) || r.transfer.id == id) r.withPhase(phase) else r,
+        if (identical(r, current) || r.transfer.id == id)
+          r.withPhase(phase)
+        else
+          r,
     ];
     _notify();
   }
@@ -349,8 +366,7 @@ class TransferQueueController extends ChangeNotifier
     required bool persist,
     required String reason,
   }) async {
-    final index =
-        _rows.indexWhere((r) => r.transfer.id == row.transfer.id);
+    final index = _rows.indexWhere((r) => r.transfer.id == row.transfer.id);
     _rows = index < 0
         ? [..._rows, row]
         : [
@@ -363,8 +379,7 @@ class TransferQueueController extends ChangeNotifier
 
   Future<void> _remove(String id, {required String reason}) async {
     final before = _rows.length;
-    _rows =
-        _rows.where((r) => r.transfer.id != id).toList(growable: false);
+    _rows = _rows.where((r) => r.transfer.id != id).toList(growable: false);
     if (_rows.length == before) return;
     logPipeline(_tag, 'row removed ($reason): $id');
     await _persist(reason);
@@ -446,7 +461,8 @@ final captureBannerEnabledProvider = StateProvider<bool>((_) => true);
 /// restore (the watcher provider watches it, and the watcher provider is
 /// resolved eagerly at startup) — confirmed rows resubmit (A-6) without any
 /// dedicated startup hook.
-final transferQueueControllerProvider = Provider<TransferQueueController>((ref) {
+final transferQueueControllerProvider =
+    Provider<TransferQueueController>((ref) {
   final controller = TransferQueueController(
     repository: TransferQueueStore(
       resolveBaseDir: getApplicationSupportDirectory,

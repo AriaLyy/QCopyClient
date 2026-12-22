@@ -7,7 +7,6 @@
 /// accent border for the ←/→ keyboard selection.
 library;
 
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,14 +77,22 @@ class SummaryCard extends ConsumerWidget {
             key: Key('summary_card_${item.dedupHash}'),
             duration: QCopyMotion.fast,
             decoration: BoxDecoration(
+              // 液态玻璃 B: unselected cards are the glass card wash on the
+              // panel; selection keeps the accent contract.
               color: selected
                   ? (theme.brightness == Brightness.light
                       ? QCopyColors.accentSoftLight
                       : QCopyColors.accentSoftDark)
-                  : scheme.surface,
+                  : (theme.brightness == Brightness.light
+                      ? QCopyGlassColors.cardLight
+                      : QCopyGlassColors.cardDark),
               borderRadius: BorderRadius.circular(style.cardRadius),
               border: Border.all(
-                color: selected ? scheme.primary : scheme.outlineVariant,
+                color: selected
+                    ? scheme.primary
+                    : (theme.brightness == Brightness.light
+                        ? QCopyGlassColors.hairLight
+                        : QCopyGlassColors.hairDark),
                 width: selected ? 1.5 : 1,
               ),
             ),
@@ -293,9 +300,7 @@ class _ImagePreview extends StatelessWidget {
       builder: (context, ref, _) {
         final bytes =
             ref.watch(bubblePreviewProvider(item)).valueOrNull;
-        final image = (bytes == null || bytes.isEmpty)
-            ? null
-            : Uint8List.fromList(bytes);
+        final image = stablePreviewBytes(bytes);
         // Decode at CARD size, not source size (2026-10-31 Windows crash):
         // an uncached Image.memory rasterises every photo at full resolution
         // — a strip of 200 phone pictures OOMs the process right after

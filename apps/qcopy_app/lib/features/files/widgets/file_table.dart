@@ -110,6 +110,17 @@ class _FileTableState extends State<FileTable> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final brightness = theme.brightness;
+    // 液态玻璃 B: hairlines and row washes come from the glass tokens —
+    // the table sits directly on the sheet, not on a Material surface.
+    final hair = brightness == Brightness.light
+        ? QCopyGlassColors.hair2Light
+        : QCopyGlassColors.hair2Dark;
+    final hoverFill = brightness == Brightness.light
+        ? QCopyGlassColors.hoverLight
+        : QCopyGlassColors.hoverDark;
+    final selectedFill = brightness == Brightness.light
+        ? QCopyGlassColors.washLight
+        : QCopyGlassColors.dropletDark;
     final columns = widget.columns;
 
     return Column(
@@ -121,7 +132,7 @@ class _FileTableState extends State<FileTable> {
               const BoxConstraints(minHeight: QCopyFilePalette.headerHeight),
           padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space4),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+            border: Border(bottom: BorderSide(color: hair)),
           ),
           child: Row(
             children: [
@@ -164,12 +175,12 @@ class _FileTableState extends State<FileTable> {
                       ),
                       decoration: BoxDecoration(
                         color: selected
-                            ? QCopyFilePalette.selectionFill(brightness)
+                            ? selectedFill
                             : hovered
-                                ? QCopyFilePalette.hoverFill(brightness)
+                                ? hoverFill
                                 : Colors.transparent,
                         border: Border(
-                          bottom: BorderSide(color: scheme.outlineVariant),
+                          bottom: BorderSide(color: hair),
                         ),
                       ),
                       child: Row(

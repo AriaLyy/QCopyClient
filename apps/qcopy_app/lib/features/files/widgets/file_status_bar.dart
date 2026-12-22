@@ -44,16 +44,13 @@ class FileStatusBar extends StatelessWidget {
             '${l10n.fileStatusBarSelected(selectedCount, selectedSizeLabel)}'
         : l10n.fileStatusBarTotal(total);
 
+    // 液态玻璃 B (kit `.fstatus`): text sits directly on the sheet glass —
+    // no own fill, no hairline. The page owns the height and the
+    // left/right insets (24 / 524 in the vB sheet).
     return Container(
       key: const Key('file_status_bar'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: QCopySpacing.space4,
-        vertical: QCopySpacing.space2,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(top: BorderSide(color: scheme.outlineVariant)),
-      ),
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(vertical: QCopySpacing.space2),
       child: Row(
         children: [
           Expanded(

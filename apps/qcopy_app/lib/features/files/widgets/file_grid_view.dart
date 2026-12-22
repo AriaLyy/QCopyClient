@@ -10,7 +10,6 @@
 /// cursor share it instead of re-deriving it and drifting apart.
 library;
 
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -155,9 +154,7 @@ class _GridCard extends ConsumerWidget {
     final bytes = isImage
         ? ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull
         : null;
-    final preview = bytes == null || bytes.isEmpty
-        ? null
-        : Uint8List.fromList(bytes);
+    final preview = stablePreviewBytes(bytes);
 
     return Container(
       key: Key('file_tile_${item.dedupHash}'),

@@ -235,6 +235,27 @@ class QCopyItemRow extends StatefulWidget {
   State<QCopyItemRow> createState() => _QCopyItemRowState();
 }
 
+/// Decoded-size ceiling of a row preview (thumbnail / image bubble), in
+/// device pixels.
+///
+/// Previews are drawn in a 120×90dp box with `BoxFit.cover`, so the decoded
+/// image only ever has to cover that box. Left at the source resolution a
+/// desktop screenshot (2860×1620) became an 18MB texture for a 120dp bubble
+/// — memory pressure and upload hitches when it scrolled into view
+/// (2026-12-19 真机实测: 26–28ms frames on the chat stream). Three times
+/// the box in each direction covers every aspect ratio from 9:20 to 4:1
+/// without upscaling (`ResizeImagePolicy.fit` never scales a smaller source
+/// up; the fullscreen viewer decodes its own full-resolution copy).
+({int width, int height}) previewDecodeCeilingFor(double devicePixelRatio) {
+  int px(double dp) => (dp * _kPreviewHeadroom * devicePixelRatio).ceil();
+  return (
+    width: px(QCopyCompactDimens.bubbleImageWidth),
+    height: px(QCopyCompactDimens.bubbleImageHeight),
+  );
+}
+
+const double _kPreviewHeadroom = 3;
+
 class _QCopyItemRowState extends State<QCopyItemRow>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entrance = AnimationController(
@@ -284,7 +305,15 @@ class _QCopyItemRowState extends State<QCopyItemRow>
     if (bytes == null || bytes.isEmpty) return null;
     if (_previewProvider == null || !identical(_previewSource, bytes)) {
       _previewSource = bytes;
-      _previewProvider = MemoryImage(bytes);
+      final ceiling = previewDecodeCeilingFor(
+        MediaQuery.devicePixelRatioOf(context),
+      );
+      _previewProvider = ResizeImage(
+        MemoryImage(bytes),
+        width: ceiling.width,
+        height: ceiling.height,
+        policy: ResizeImagePolicy.fit,
+      );
     }
     return _previewProvider;
   }
@@ -313,8 +342,7 @@ class _QCopyItemRowState extends State<QCopyItemRow>
 
   /// Opens the row's context menu at [position] (the bubble's centre when
   /// the menu is triggered without a pointer position — accessibility).
-  void _openContextMenu(Offset position) =>
-      widget.onLongPress?.call(position);
+  void _openContextMenu(Offset position) => widget.onLongPress?.call(position);
 
   /// The row's centre in global coordinates (the accessibility long-press
   /// path carries no pointer position).
@@ -445,17 +473,34 @@ class _QCopyItemRowState extends State<QCopyItemRow>
     final mine = widget.direction == QCopyItemDirection.mine;
 
     // Tail-side corner is smaller (chat tail); everything else full radius.
-    final fullRadius = style.bubbleRadius;
+    // 液态玻璃 B (B-final kit `.bub`): full radius 20, and the TAIL lives on
+    // the BOTTOM corner now (`.msg.in .bub{border-bottom-left-radius:7}` /
+    // `.msg.out{border-bottom-right-radius:7}`), not the top.
+    final fullRadius = QCopyGlassChat.bubbleRadius;
     final radius = BorderRadius.only(
-      topLeft: Radius.circular(mine ? fullRadius : QCopyRadius.xs),
-      topRight: Radius.circular(mine ? QCopyRadius.xs : fullRadius),
-      bottomLeft: Radius.circular(fullRadius),
-      bottomRight: Radius.circular(fullRadius),
+      topLeft: Radius.circular(fullRadius),
+      topRight: Radius.circular(fullRadius),
+      bottomLeft:
+          Radius.circular(mine ? fullRadius : QCopyGlassChat.bubbleTail),
+      bottomRight:
+          Radius.circular(mine ? QCopyGlassChat.bubbleTail : fullRadius),
     );
-    final onBubble = mine ? scheme.onPrimaryContainer : scheme.onSurface;
-    final metaColor = mine
-        ? scheme.onPrimaryContainer.withValues(alpha: QCopyAlpha.accentMuted)
-        : scheme.onSurfaceVariant;
+    final onBubble = mine ? Colors.white : scheme.onSurface;
+    final metaColor =
+        mine ? QCopyGlassChat.bubbleOutMetaLight : scheme.onSurfaceVariant;
+    // 液态玻璃 B bubble material (kit `--bubble-in` / `--bubble-in-sh` and
+    // the out-bubble glow), resolved per brightness.
+    final isLight = theme.brightness == Brightness.light;
+    final bubbleInFill = isLight
+        ? QCopyGlassColors.bubbleInLight
+        : QCopyGlassColors.bubbleInDark;
+    final bubbleInBorder = isLight
+        ? QCopyGlassChat.bubbleInBorderLight
+        : QCopyGlassChat.bubbleInBorderDark;
+    final bubbleInShadow = isLight
+        ? QCopyGlassChat.bubbleInShadowLight
+        : QCopyGlassChat.bubbleInShadowDark;
+    final bubbleOutShadow = QCopyGlassChat.bubbleOutShadowLight;
 
     final seed = widget.keySeed;
     final meta = Text(
@@ -486,15 +531,37 @@ class _QCopyItemRowState extends State<QCopyItemRow>
         children: [
           Container(
             key: seed == null ? null : Key('bubble_$seed'),
-            width: style.bubbleMaxWidth,
+            constraints: BoxConstraints(
+              minWidth: QCopyGlassChat.fileBubbleMinWidth,
+              maxWidth: style.bubbleMaxWidth,
+            ),
             padding: const EdgeInsets.symmetric(
-              horizontal: QCopySpacing.space3,
-              vertical: QCopySpacing.space3,
+              horizontal: QCopyGlassChat.bubblePadX,
+              vertical: QCopyGlassChat.bubblePadY,
             ),
             decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(style.cardRadius),
-              border: Border.all(color: scheme.outlineVariant),
+              // 液态玻璃 B (kit `.filebub`): both directions render the
+              // same glass-wash card, radius 18 with the tail corner.
+              color: bubbleInFill,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(QCopyGlassChat.fileBubbleRadius),
+                topRight:
+                    const Radius.circular(QCopyGlassChat.fileBubbleRadius),
+                bottomLeft: Radius.circular(mine
+                    ? QCopyGlassChat.fileBubbleRadius
+                    : QCopyGlassChat.bubbleTail),
+                bottomRight: Radius.circular(mine
+                    ? QCopyGlassChat.bubbleTail
+                    : QCopyGlassChat.fileBubbleRadius),
+              ),
+              border: Border.all(color: bubbleInBorder),
+              boxShadow: [
+                BoxShadow(
+                  offset: const Offset(0, 1),
+                  blurRadius: 2,
+                  color: bubbleInShadow,
+                ),
+              ],
             ),
             child: _FileCardCell(data: data, onAction: _fireAction),
           ),
@@ -509,14 +576,43 @@ class _QCopyItemRowState extends State<QCopyItemRow>
           maxWidth: style.bubbleMaxWidth,
         ),
         padding: const EdgeInsets.symmetric(
-          horizontal: QCopySpacing.space3,
-          vertical: QCopySpacing.space2,
+          horizontal: QCopyGlassChat.bubblePadX,
+          vertical: QCopyGlassChat.bubblePadY,
         ),
         decoration: BoxDecoration(
-          // No hardcoded hex — surfaceContainerHigh for received,
-          // primary container for this device's sends.
-          color: mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+          // 液态玻璃 B (B-final kit `.msg.in .bub` / `.msg.out .bub`):
+          // incoming = the translucent glass wash with a white hairline;
+          // outgoing = the brand gradient (#3B76F6 → #2563EB) with the
+          // brand glow. No hardcoded hex — the colours are glass tokens.
+          gradient: mine
+              ? const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    QCopyGlassColors.bubbleOutTopLight,
+                    QCopyGlassColors.bubbleOutBottomLight,
+                  ],
+                )
+              : null,
+          color: mine ? null : bubbleInFill,
           borderRadius: radius,
+          border: mine ? null : Border.all(color: bubbleInBorder),
+          boxShadow: mine
+              ? [
+                  BoxShadow(
+                    offset: const Offset(0, 8),
+                    blurRadius: 18,
+                    spreadRadius: -8,
+                    color: bubbleOutShadow,
+                  ),
+                ]
+              : [
+                  BoxShadow(
+                    offset: const Offset(0, 1),
+                    blurRadius: 2,
+                    color: bubbleInShadow,
+                  ),
+                ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1260,10 +1356,10 @@ class _SelectableBubbleTextState extends State<_SelectableBubbleText> {
 
     if (!_delegatingContextMenu) {
       _delegatingContextMenu = true;
-      final position = _lastTriggerWasSecondaryClick &&
-              _lastSecondaryDownPosition != null
-          ? _lastSecondaryDownPosition!
-          : selectableRegionState.contextMenuAnchors.primaryAnchor;
+      final position =
+          _lastTriggerWasSecondaryClick && _lastSecondaryDownPosition != null
+              ? _lastSecondaryDownPosition!
+              : selectableRegionState.contextMenuAnchors.primaryAnchor;
       final clearAutoSelection =
           _lastTriggerWasSecondaryClick && !_hadSelectionAtSecondaryDown;
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -7,7 +7,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:qcopy_app/features/settings/widgets/appearance_section.dart';
-import 'package:qcopy_app/features/settings/widgets/glass_background_section.dart';
+import 'package:qcopy_app/features/settings/widgets/background_section.dart';
 import 'package:qcopy_app/features/settings/widgets/language_section.dart';
 import 'package:qcopy_app/features/settings/widgets/notification_section.dart';
 import 'package:qcopy_app/features/settings/widgets/settings_section.dart';
@@ -31,7 +31,8 @@ class PreferencesSection extends StatelessWidget {
       children: [
         if (showNotifications) const NotificationSection(),
         const AppearanceSection(),
-        const GlassBackgroundSection(),
+        // 液态玻璃 B (T-2 AA-4): the four aurora presets (晨光/苔原/暮色/墨色).
+        const BackgroundSection(),
         const LanguageSection(),
       ],
     );

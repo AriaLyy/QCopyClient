@@ -1,0 +1,204 @@
+{
+  "proto": "flutter_tdd_a2a/v2",
+  "from": "arch",
+  "to": "eng",
+  "hid": "7f2c1a44-9d5b-4b0e-a0c6-2e13d8f5b7a1",
+  "ts": "2026-12-13T00:00:00+08:00",
+  "tech": {
+    "title": "液态玻璃B全页面技术方案",
+    "tech_doc_path": "docs/design/ui-glass-b-2026-12/05-技术方案.md",
+    "prd_sum": "全局 UI 重设计（液态玻璃 B）：整窗玻璃面板换肤全部页面 + 手机底部标签栏 + 内置极光背景（4 预设）+ 磨砂/背景折射档位（无 Impeller）+ 桌面 <900px 窄窗紧凑壳；对比度/性能预算(≥55fps)/数据零迁移为硬验收。FR-1~FR-11，AC-1~AC-10 详见 docs/design/ui-glass-b-2026-12/02-PRD.md。",
+    "ui_sum": "视觉定稿基准 docs/design/previews/qcopy-glass-B-sheet.html（含宽窗/窄窗开关）。令牌与配方见 03-设计规范.md；页面清单/新结构交互/动画见 04-UI设计.md。UA-1~5、AS-1~8 全部经用户确认。",
+    "api": "无网络 API。本地契约：新增偏好键 qcopy.glass.backgroundPreset:string(enum aurora-dawn|tundra|dusk|ink, default aurora-dawn) 与 qcopy.glass.mobileTab:string(route name, default chat)，均走现有偏好存储机制（与设置页其余项同路径），读写经 GlassPrefsRepository{read(),write()}，零迁移不改既有键。",
+    "arch": {
+      "domain": "core/glass：GlassMaterialSpec(panel/overlay/bar 三配方常量组)、GlassPreset(enum)、GlassPrefsRepository(接口)、NarrowBreakpoint(900)",
+      "data": "data/glass：PrefsGlassPrefsRepository 实现（现有偏好机制）、glassPrefsProvider/mobileTabProvider(Riverpod StateNotifier)",
+      "presentation": "presentation/shared/glass：GlassPanel/GlassOverlay/GlassBar/GlassDroplet/AuroraBackground/GlassScrollFade；core/shell：面板壳/图标坞/窄窗布局/MobileTabBarShell；features/* 各页材质映射（逻辑零改动）"
+    },
+    "err": "偏好读写失败回退默认预设(晨光)并记日志；渲染降级按 NFR-2 降磨砂层数（无用户开关，AS-7）；异常态页面信息结构零改动仅换材质，由既有门控测试保护。",
+    "diagrams": "@startuml\ntitle 组件图：液态玻璃 B\npackage \"presentation\" {\n  [features/* 页面] --> [shared/glass 部件库]\n  [core/shell 壳] --> [shared/glass 部件库]\n}\npackage \"core(glass)\" {\n  [GlassMaterialSpec / AuroraPreset]\n  [shared/glass 部件库] --> [GlassMaterialSpec]\n}\npackage \"data\" {\n  [data/glass prefs 实现] --> [GlassPrefsRepository 接口]\n}\n[features/* 页面] --> [glassPrefsProvider]\n@enduml"
+  },
+  "scope": {
+    "platform": "flutter",
+    "features": [
+      "玻璃材质系统（tokens+部件：GlassPanel/Overlay/Bar/Droplet/AuroraBackground 含呼吸动画[AA-4 进验收]/ScrollFade）",
+      "背景预设 4 套持久化与设置页入口（即时生效）",
+      "手机底部标签栏（聊天/文件/收藏/队列，液滴选中，状态保持）",
+      "桌面面板壳宽窗玻璃化 + <900px 窄窗紧凑壳（64px 图标坞/压缩工具条/隐藏文件预览浮层，无动画切换）",
+      "14 页面 + 全部浮层材质映射（信息结构零改动）",
+      "对比度基线验证 / 真机性能实测 / 零迁移升级验证 / 全量回归"
+    ],
+    "non_goals": [
+      "全量真折射（边缘弯折真实内容）/ Impeller 依赖",
+      "真色散、壁纸背景、桌面自绘标题栏、图标坞侧栏（宽窗档）",
+      "平板/折叠屏专属布局、hub(Rust)/仪表板(Vue) 改动",
+      "数据层 schema 变更与迁移"
+    ]
+  },
+  "constraints": [
+    "TDD：先测试再实现（RED→GREEN）",
+    "Clean Architecture + Riverpod",
+    "令牌铁律：widget 禁裸色值/字号/时长/圆角，新值先进 qcopy_ui_tokens.dart（glass 令牌并入该文件）",
+    "代码注释英文",
+    "Material 3 + 响应式（桌面/手机密度沿用 style guide §3）",
+    "窗口行为不变量：⌘K 浮条三种窗口状态既有门控测试必须全绿"
+  ],
+  "tests": {
+    "accept": [
+      "AC-1 全部页面四态按 B 定稿稿呈现（分页面组：T-5/T-6/T-7）",
+      "AC-2 手机标签栏四入口/液滴/状态保持（T-3）",
+      "AC-3 窄窗紧凑布局（T-4）",
+      "AC-4 背景预设即时生效且重启保持（T-2）",
+      "AC-5 磨砂+背景折射 Skia 可用（T-1）",
+      "AC-6 对比度不低于现状（T-8）",
+      "AC-7 真机 ≥55fps 帧率预算（T-8）",
+      "AC-8 数据零迁移（T-2 键域 + T-8 升级模拟）",
+      "AC-9 全量测试绿（各任务 + T-8 汇总）",
+      "AC-10 ⌘K 三种窗口状态不变量（T-7）"
+    ],
+    "scenarios": [
+      "AuroraBackground 呼吸动画运行态 + disableAnimations 静置 → test/glass/",
+      "glass 材质配方参数/液滴位移/极光色板/渐隐带 → test/glass/",
+      "prefs 读写往返 + 升级模拟（旧键集合不变）→ data/glass 测试",
+      "手机 tab 切换/重启保持 → shell widget 测试",
+      "900px 阈值两档布局断言（侧栏宽/预览浮层存在性/无过渡动画）→ shell widget 测试",
+      "每页四态渲染断言（页面组×T-5/6/7）→ features 各测试",
+      "⌘K 条形会话既有门控套件 → 原路径全绿",
+      "对比度计算脚本 + 真机 profiling 记录 → T-8 证据"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "T-1",
+      "task_name": "玻璃材质系统基础",
+      "module": "core/theme + core/glass + presentation/shared/glass",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T1-1 Skia 后端磨砂+背景折射可用",
+        "AC-T1-2 玻璃部件门控测试绿",
+        "AC-T1-3 呼吸动画门控+reduced-motion 静置"
+      ]
+    },
+    {
+      "task_id": "T-2",
+      "task_name": "背景预设与主题接入",
+      "module": "core/theme + data/glass + provider",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T2-1 背景切换即时生效且重启保持",
+        "AC-T2-2 新增偏好键零迁移"
+      ]
+    },
+    {
+      "task_id": "T-3",
+      "task_name": "手机底部标签栏",
+      "module": "core/shell",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T3-1 四入口/液滴正确",
+        "AC-T3-2 切后台/重启状态保持"
+      ]
+    },
+    {
+      "task_id": "T-4",
+      "task_name": "桌面面板壳与窄窗紧凑壳",
+      "module": "core/shell",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T4-1 900px 阈值两档布局按定稿"
+      ]
+    },
+    {
+      "task_id": "T-5",
+      "task_name": "核心页玻璃化",
+      "module": "features/assistant + files + queue",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T5-1 聊天/文件/收藏/队列四态呈现"
+      ]
+    },
+    {
+      "task_id": "T-6",
+      "task_name": "其余页玻璃化",
+      "module": "features/settings + pairing + onboarding + revoked + viewer",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T6-1 五页面四态呈现"
+      ]
+    },
+    {
+      "task_id": "T-7",
+      "task_name": "浮层玻璃化",
+      "module": "core/shell + history popup + presentation/shared",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T7-1 ⌘K 不变量全绿",
+        "AC-T7-2 浮层组 overlay 配方四态"
+      ]
+    },
+    {
+      "task_id": "T-8",
+      "task_name": "达标验证与全量回归",
+      "module": "全局验证",
+      "stack": "flutter",
+      "acceptance_checklist": [
+        "AC-T8-1 对比度",
+        "AC-T8-2 真机帧率",
+        "AC-T8-3 零迁移升级",
+        "AC-T8-4 全量绿"
+      ]
+    }
+  ],
+  "task_dag": {
+    "T-1": [],
+    "T-2": [
+      "T-1"
+    ],
+    "T-3": [
+      "T-1"
+    ],
+    "T-4": [
+      "T-1",
+      "T-2"
+    ],
+    "T-5": [
+      "T-2",
+      "T-4"
+    ],
+    "T-6": [
+      "T-2",
+      "T-4"
+    ],
+    "T-7": [
+      "T-1",
+      "T-2"
+    ],
+    "T-8": [
+      "T-5",
+      "T-6",
+      "T-7"
+    ]
+  },
+  "del": {
+    "paths": [
+      "apps/qcopy_app/lib/core/theme/qcopy_ui_tokens.dart",
+      "apps/qcopy_app/lib/core/glass/",
+      "apps/qcopy_app/lib/data/glass/",
+      "apps/qcopy_app/lib/presentation/shared/glass/",
+      "apps/qcopy_app/lib/core/shell/",
+      "apps/qcopy_app/lib/features/*（材质映射）",
+      "apps/qcopy_app/test/glass/"
+    ],
+    "tests": [
+      "apps/qcopy_app/test/glass/",
+      "既有 shell/条形会话门控套件",
+      "全量 flutter test -j 5"
+    ]
+  },
+  "risk": [
+    "深磨砂第二层 BackdropFilter 若后端不渲染则降级分区磨砂（AA-3）",
+    "手机多处磨砂性能：不达标降层数（AS-7/NFR-2）",
+    "AC-T8-2 真机证据需用户配合装机"
+  ],
+  "open": []
+}

@@ -226,10 +226,17 @@ class PanelWindowSession {
     try {
       await windowManager.setSkipTaskbar(false);
       await windowManager.setAlwaysOnTop(false);
-      // Liquid-glass B (T-10): the restored main window stays frameless —
-      // the unified title bar inside the panel is its chrome.
+      // 液态玻璃 B: the app is frameless everywhere now — the reveal path
+      // restores the HIDDEN title bar (the in-app 48px bar owns the chrome),
+      // never the native one.
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden,
           windowButtonVisibility: false);
+      // ⌘K staging set the clear color transparent (per-pixel alpha for the
+      // strip's rounded corners). On the Windows runner that surface mode
+      // composited the WHOLE main window at ~60% alpha onto the black HWND
+      // backdrop — the reported 「灰蒙蒙的一片」. The main window paints its
+      // aurora full-bleed, so it needs the opaque default clear color back.
+      await windowManager.setBackgroundColor(Colors.black);
       final bounds = _savedBounds;
       if (bounds != null) await windowManager.setBounds(bounds);
     } catch (_) {

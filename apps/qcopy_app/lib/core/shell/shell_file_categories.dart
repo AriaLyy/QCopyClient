@@ -61,8 +61,8 @@ class ShellFileCategories extends ConsumerWidget {
 }
 
 /// One sub-item: tinted glyph, label and a count badge, indented under the
-/// parent tab. The active row carries the accent wash + the 2px leading bar —
-/// the same selection language as the rail tabs above it.
+/// parent tab. The active row carries the SAME droplet as the rail tabs —
+/// primary wash @ 14%, radius 10, 3px leading bar — one selection language.
 class _FileCategoryItem extends StatelessWidget {
   const _FileCategoryItem({
     required this.category,
@@ -89,9 +89,7 @@ class _FileCategoryItem extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    final brightness = theme.brightness;
     final label = _label(l10n);
-    final accent = QCopyFilePalette.forCategory(brightness, category);
 
     return Padding(
       // Indented past the tab glyph so the tree reads at a glance.
@@ -104,13 +102,17 @@ class _FileCategoryItem extends StatelessWidget {
         selected: selected,
         label: '$label · $count',
         child: Material(
+          // 液态玻璃 B: the sub-item's selection is the SAME droplet as the
+          // rail tabs (primary wash @ 14%, radius 10, 3px leading bar) —
+          // the old Fluent selectionFill + 2px bar + per-category hue read
+          // as a different language from the tab above it.
           color: selected
-              ? QCopyFilePalette.selectionFill(brightness)
+              ? scheme.primary.withValues(alpha: 0.14)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          borderRadius: BorderRadius.circular(10),
           child: InkWell(
             key: Key('file_nav_${category.name}'),
-            borderRadius: BorderRadius.circular(QCopyRadius.sm),
+            borderRadius: BorderRadius.circular(10),
             onTap: onTap,
             child: Stack(
               children: [
@@ -125,7 +127,7 @@ class _FileCategoryItem extends StatelessWidget {
                         Icon(
                           QCopyFilePalette.iconForCategory(category),
                           size: QCopyIconSize.sm,
-                          color: selected ? accent : scheme.onSurfaceVariant,
+                          color: selected ? scheme.primary : scheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: QCopySpacing.space2),
                         Expanded(
@@ -134,27 +136,32 @@ class _FileCategoryItem extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: selected ? accent : scheme.onSurface,
+                              color: selected ? scheme.primary : scheme.onSurface,
                               fontWeight:
                                   selected ? FontWeight.w600 : FontWeight.w400,
                             ),
                           ),
                         ),
                         const SizedBox(width: QCopySpacing.space1),
-                        _CountBadge(count: count, accent: selected ? accent : null),
+                        _CountBadge(
+                          count: count,
+                          accent: selected ? scheme.primary : null,
+                        ),
                       ],
                     ),
                   ),
                 ),
+                // The 3px leading bar — identical to the rail tabs' (kit
+                // `.sn.on::before`), so both levels read as one language.
                 if (selected)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Container(
-                      width: QCopyFilePalette.selectionBarWidth,
-                      height: QCopyShellDimens.railSubItemHeight,
+                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      width: 3,
                       decoration: BoxDecoration(
                         color: scheme.primary,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),

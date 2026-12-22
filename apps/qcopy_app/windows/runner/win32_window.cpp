@@ -144,6 +144,16 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  // Liquid-glass B (2026-12-17): request the Windows 11 system corner
+  // rounding (~8px). Frameless windows are NOT auto-rounded by DWM, so
+  // apps with a custom frame must opt in (Microsoft's documented path for
+  // rounded corners on desktop apps). The in-app sheet fills the window
+  // square, so there is exactly ONE curve: the system's.
+  constexpr DWORD DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+  constexpr DWORD DWMWCP_ROUND = 2;
+  DWORD preference = DWMWCP_ROUND;
+  ::DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &preference,
+                          sizeof(preference));
   UpdateTheme(window);
 
   return OnCreate();

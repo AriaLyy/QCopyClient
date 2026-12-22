@@ -12,6 +12,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:qcopy_app/domain/usecases/file_clip_kind.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
@@ -32,6 +33,59 @@ String clipDisplayLabel(RecentItem item) {
   return FileMetadata.fromItem(item).filename;
 }
 
+/// Test seam: how many clip search texts [clipSearchHaystack] has built
+/// since process start — one per [RecentItem] instance that was ever
+/// searched, never one per read.
+int debugSearchHaystackBuilds = 0;
+
+final Expando<String> _searchHaystacks =
+    Expando<String>('clipSearchHaystack');
+
+/// The lowercased search text of a clip — `clipDisplayLabel(item)
+/// .toLowerCase()`, what every "find this clip" box matches against (the
+/// chat transcript, the history popup / summary panel, the file window).
+///
+/// A pure function of the item's immutable fields, so it is built ONCE per
+/// [RecentItem] instance: the Expando holds it weakly, exactly as long as
+/// the item object, and a record that lands again as a new instance gets a
+/// fresh one. The price is one extra lowercase copy of each searched clip's
+/// text while it stays loaded; the alternative is lowercasing every payload
+/// again on every read — the whole cost of a pass (2026-12-20: the 200-row
+/// windows held four 380-500k-char clips among ≈ 1.7M characters, ≈ 20 ms
+/// per pass, three passes per frame on the phone — 70 ms of an 87 ms frame).
+String clipSearchHaystack(RecentItem item) {
+  final cached = _searchHaystacks[item];
+  if (cached != null) return cached;
+  final built = clipDisplayLabel(item).toLowerCase();
+  debugSearchHaystackBuilds++;
+  _searchHaystacks[item] = built;
+  return built;
+}
+
+final Expando<Uint8List> _typedPreviewBuffers =
+    Expando<Uint8List>('typedPreviewBuffer');
+
+/// The `Uint8List` the UI draws a preview from — STABLE for a given buffer.
+///
+/// The preview seams hand bytes out as `List<int>`; every producer behind
+/// them (the preview store, `File.readAsBytes`, the base64 decoders) returns
+/// a `Uint8List` that is complete and never mutated again. The display
+/// widgets used to "convert" it with `Uint8List.fromList`, which COPIES — on
+/// every rebuild of the bubble, the file row, the grid tile, the preview
+/// pane and the summary card. A fresh buffer is a fresh `MemoryImage`, and a
+/// fresh image-cache key: the picture went back through decode on every
+/// rebuild (2026-12-20, the phone's keyboard-inset steps with a picture
+/// bubble in view).
+///
+/// Already-typed buffers are returned as they are (no copy, nothing to
+/// lose); an untyped buffer gets one typed copy, kept as long as the buffer
+/// itself.
+Uint8List? stablePreviewBytes(List<int>? bytes) {
+  if (bytes == null || bytes.isEmpty) return null;
+  if (bytes is Uint8List) return bytes;
+  return _typedPreviewBuffers[bytes] ??= Uint8List.fromList(bytes);
+}
+
 /// 聊天气泡的文本上限 (2026-11-28 用户报告: 复制几千行长文本聊天页卡死).
 ///
 /// 上限有两把尺: 行数是视觉上限 ([kClipBubbleMaxLines]), 字符数是排版预算
@@ -40,15 +94,34 @@ String clipDisplayLabel(RecentItem item) {
 const int kClipBubbleMaxLines = 20;
 const int kClipBubbleMaxChars = 1200;
 
+/// How much of an over-budget payload [capBubbleText] inspects. The cap is a
+/// PREFIX of the normalised text (first [kClipBubbleMaxLines] lines, then the
+/// first [kClipBubbleMaxChars] characters), so nothing past the window can
+/// reach the bubble: 2 × [kClipBubbleMaxChars] raw characters always cover
+/// the first [kClipBubbleMaxChars] normalised ones (a CRLF pair shrinks to
+/// one), and the line cap's breaks cost at most one extra CR each.
+const int _kBubbleScanWindow =
+    2 * kClipBubbleMaxChars + 2 * kClipBubbleMaxLines + 2;
+
 /// Bubbles' display text: file clips resolve the filename; TEXT clips are
 /// capped to the bubble budget above. The full payload never rides the
 /// transcript — the tap opens the viewer with [RecentItem.payload] intact.
+///
+/// The work is bounded by the budget, not by the payload: a 400k-char clip
+/// contributes exactly the same [kClipBubbleScanWindow] characters as a
+/// 3k-char one (2026-12-20 真机报告「搜索中，输入文字后，再隐藏输入框特别慢
+/// 特别卡」: the cap used to normalise and split the WHOLE payload — ~10k line
+/// objects per call — twice per rebuild of its bubble, on every keyboard
+/// inset step).
 String capBubbleText(String text) {
-  final lines = text.split('\n');
-  final overLines = lines.length > kClipBubbleMaxLines;
-  var capped = overLines
-      ? lines.take(kClipBubbleMaxLines).join('\n')
+  final head = text.length > _kBubbleScanWindow
+      ? text.substring(0, _kBubbleScanWindow)
       : text;
+  final normalized = normalizeBubbleText(head);
+  final lines = normalized.split('\n');
+  final overLines = lines.length > kClipBubbleMaxLines;
+  var capped =
+      overLines ? lines.take(kClipBubbleMaxLines).join('\n') : normalized;
   final overChars = capped.length > kClipBubbleMaxChars;
   if (overChars) {
     capped = capped.substring(0, kClipBubbleMaxChars);
@@ -57,6 +130,20 @@ String capBubbleText(String text) {
     capped = '$capped…';
   }
   return capped;
+}
+
+/// The form of a clip's text a bubble shows: CRLF (and a lone CR) collapse
+/// to one `\n`, and trailing whitespace is dropped. A Windows "copy" ends in
+/// CRLF — rendered raw that is TWO blank lines under the text (气泡尾部一大
+/// 块空白, 2026-12-19 手机截图). The stored payload is untouched: only the
+/// display copy is normalized, copying still yields the original bytes.
+String normalizeBubbleText(String text) {
+  // Past the char cap the tail is cut off anyway — skip the trim there.
+  var out = text.length <= kClipBubbleMaxChars ? text.trimRight() : text;
+  if (out.contains('\r')) {
+    out = out.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  }
+  return out;
 }
 
 /// Whether the payload needs the 全文 viewer (anything the bubble caps cut).
@@ -120,7 +207,8 @@ List<int>? imagePreviewOfClip(BroadcastClipPayload payload) {
 /// both ask this one question, so they cannot drift apart.
 bool isImageShapedClip(RecentItem item) => switch (item.type) {
       ClipItemType.image => true,
-      ClipItemType.fileSmall || ClipItemType.fileLarge =>
+      ClipItemType.fileSmall ||
+      ClipItemType.fileLarge =>
         FileMetadata.fromItem(item).kind == FileClipKind.image,
       ClipItemType.text => false,
     };
@@ -172,9 +260,7 @@ String clipExportFilename(
   var header = headerBytes;
   if (header == null && sourcePath != null) {
     final ext = fileExtensionOf(base);
-    final needsSniff = isImage
-        ? !kImageExtensions.contains(ext)
-        : ext.isEmpty;
+    final needsSniff = isImage ? !kImageExtensions.contains(ext) : ext.isEmpty;
     if (needsSniff) {
       header = readFileHeaderBytesSync(sourcePath);
     }

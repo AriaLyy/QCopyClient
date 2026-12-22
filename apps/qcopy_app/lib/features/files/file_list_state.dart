@@ -182,7 +182,7 @@ class FileDownloadState {
 /// Immutable view-state for the file list page (T-24).
 class FileListViewState {
   /// Creates a file list state snapshot.
-  const FileListViewState({
+  FileListViewState({
     required this.items,
     this.downloadStates = const {},
     this.query = '',
@@ -231,39 +231,20 @@ class FileListViewState {
   final String? focusKey;
 
   /// Initial empty state.
-  factory FileListViewState.initial() => const FileListViewState(
-        items: [],
+  factory FileListViewState.initial() => FileListViewState(
+        items: const [],
         isLoading: true,
       );
 
   // -- Computed views ------------------------------------------------------
 
   /// Only file-class items (file_small + file_large), excluding text/image.
-  List<RecentItem> get fileItems {
-    return items
-        .where((i) =>
-            i.type == ClipItemType.fileLarge ||
-            i.type == ClipItemType.fileSmall)
-        .toList();
-  }
+  List<RecentItem> get fileItems => _fileItems;
 
   /// File items after applying [query] + [filter], ordered by serverTs DESC.
-  List<RecentItem> get filteredFileItems {
-    final q = query.trim().toLowerCase();
-    var matched = fileItems;
-    if (q.isNotEmpty) {
-      matched = matched.where((item) => _matches(item, q)).toList();
-    }
-    if (filter != FileFilterType.all) {
-      matched = matched.where((item) {
-        return FileFilterType.fromClipKind(FileMetadata.fromItem(item).kind) ==
-            filter;
-      }).toList();
-    }
-    final sorted = [...matched]
-      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
-    return sorted;
-  }
+  ///
+  /// Resolved once per snapshot (see [visibleItems]).
+  List<RecentItem> get filteredFileItems => _filteredFiles;
 
   /// Pinned file items after filtering.
   List<RecentItem> get pinnedFileItems =>
@@ -279,6 +260,12 @@ class FileListViewState {
   /// This is the single source the desktop table, the grid and the keyboard
   /// cursor read — the three can never disagree about what "the next row"
   /// means.
+  ///
+  /// Resolved once per snapshot AND category, on the first read. One page
+  /// build reads the row list several times plus one [countFor] per sidebar
+  /// category; each read used to re-filter and re-sort (and re-lowercase
+  /// every text clip's whole payload while a query was active) — the file
+  /// window's twin of the 2026-12-20 phone stall.
   List<RecentItem> get visibleItems => _select(category);
 
   /// How many rows [category] would show under the CURRENT [query] +
@@ -364,7 +351,10 @@ class FileListViewState {
   // -- Selection -----------------------------------------------------------
 
   /// The rows of [category] after the query / type filter, in [sort] order.
-  List<RecentItem> _select(FileCategoryNav category) {
+  List<RecentItem> _select(FileCategoryNav category) =>
+      _selections[category] ??= _selectFor(category);
+
+  List<RecentItem> _selectFor(FileCategoryNav category) {
     final q = query.trim().toLowerCase();
     var matched = items.where((item) => _matchesCategory(item, category));
     if (q.isNotEmpty) {
@@ -382,6 +372,35 @@ class FileListViewState {
     final sorted = matched.toList()..sort(_comparator);
     return sorted;
   }
+
+  late final List<RecentItem> _fileItems = items
+      .where((i) =>
+          i.type == ClipItemType.fileLarge || i.type == ClipItemType.fileSmall)
+      .toList();
+
+  late final List<RecentItem> _filteredFiles = _filterFiles();
+
+  List<RecentItem> _filterFiles() {
+    final q = query.trim().toLowerCase();
+    var matched = fileItems;
+    if (q.isNotEmpty) {
+      matched = matched.where((item) => _matches(item, q)).toList();
+    }
+    if (filter != FileFilterType.all) {
+      matched = matched.where((item) {
+        return FileFilterType.fromClipKind(FileMetadata.fromItem(item).kind) ==
+            filter;
+      }).toList();
+    }
+    final sorted = [...matched]
+      ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
+    return sorted;
+  }
+
+  /// [visibleItems] per category, memoised for this snapshot (its query,
+  /// filter and sort are final, so a category's rows cannot change under it).
+  final Map<FileCategoryNav, List<RecentItem>> _selections =
+      <FileCategoryNav, List<RecentItem>>{};
 
   /// Order comparator for the active [sort].
   int Function(RecentItem, RecentItem) get _comparator => comparatorFor(sort);
@@ -427,13 +446,22 @@ class FileListViewState {
   /// Searches across filename, mime, source-device and (for text clips) the
   /// payload itself (UI §7.6.4 search).
   static bool _matches(RecentItem item, String q) {
+    // A text clip has no real filename/mime: [FileMetadata.fromItem]'s
+    // fallback filename for a plain payload is (a tail of) the payload
+    // itself, so the meta checks would lowercase 400k chars only to match
+    // what the haystack already covers — clipDisplayLabel passes a text
+    // payload through untouched, so the haystack IS the payload lowercased.
+    if (item.type == ClipItemType.text) {
+      final device = item.sourceDevice?.toLowerCase() ?? '';
+      return device.contains(q) || clipSearchHaystack(item).contains(q);
+    }
     final meta = FileMetadata.fromItem(item);
     if (meta.filename.toLowerCase().contains(q)) return true;
     if (meta.mime.toLowerCase().contains(q)) return true;
     final device = item.sourceDevice?.toLowerCase() ?? '';
     if (device.contains(q)) return true;
-    final payload = (item.payload ?? '').toLowerCase();
-    if (payload.contains(q)) return true;
-    return false;
+    // Every non-text payload (a file's metadata JSON, an image's storage
+    // key) is a short string — lowercasing it per snapshot is fine.
+    return (item.payload ?? '').toLowerCase().contains(q);
   }
 }

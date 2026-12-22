@@ -83,7 +83,7 @@ dependencies:
   # 3.41.10-ohos/Dart 3.11 via pub.flutter-io.cn 2026-12-06). Pin-exact per
   # the release-pipeline discipline (see receive_sharing_intent 1.8.1 note).
   home_widget: 0.10.0
-  path_drawing: 1.0.1
+  liquid_glass_renderer: ^0.2.0-dev.4
 
 dev_dependencies:
   flutter_test:
@@ -102,6 +102,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/icons/win/
+    - assets/shaders/
 
   # Fonts referenced by QCopyTypography (core/theme/qcopy_ui_tokens.dart).
   # MiSans w400–w700 covers the whole type scale (Latin + CJK, one family);
