@@ -31,32 +31,6 @@ jobs:
     container:
       image: pragent/pr-agent:0.51.0
     steps:
-      - name: Run PR-Agent review
-        env:
-          EVENT: ${{ gitea.event_name }}
-          # PR URL 经 env 传递,避免模板表达式直拼 run: 造成 CI 模板注入
-          PR_URL: ${{ gitea.event.pull_request.html_url }}
-          # 模型/接口地址/钥匙/行为开关全部来自 runner 全局 env(env_file,实例级一份),
-          # 仓库内不配置任何模型或凭据;换模型只需改 runner 配置文件并重启 runner。
-          # 注意:PR_REVIEWER__ 前缀的键(如 REQUIRE_MERGE_RECOMMENDATION)不能再加 CONFIG__ 前缀
-          # runner 宿主机带全局代理(7890),LLM 大请求走代理会被挂死到超时;智谱/Gitea 均可直连
-          http_proxy: ""
-          https_proxy: ""
-          HTTP_PROXY: ""
-          HTTPS_PROXY: ""
-          all_proxy: ""
-          ALL_PROXY: ""
-          no_proxy: "*"
-          NO_PROXY: "*"
-        run: |
-          if [ "$EVENT" != "pull_request_target" ]; then
-            echo "非评审事件,跳过"
-            exit 0
-          fi
-          unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
-          # CLI 命令不带斜杠(review 而非 /review);--json-output 必须放在命令前
-          pr-agent --pr_url "$PR_URL" --json-output /tmp/review.json review
-
       - name: 门禁提示置为评审中(先占位,防止上一轮结论残留误导)
         env:
           EVENT: ${{ gitea.event_name }}
@@ -106,6 +80,31 @@ jobs:
               api("POST", "/issues/" + number + "/comments", {"body": body})
               print("门禁提示已创建(评审中)")
           '
+      - name: Run PR-Agent review
+        env:
+          EVENT: ${{ gitea.event_name }}
+          # PR URL 经 env 传递,避免模板表达式直拼 run: 造成 CI 模板注入
+          PR_URL: ${{ gitea.event.pull_request.html_url }}
+          # 模型/接口地址/钥匙/行为开关全部来自 runner 全局 env(env_file,实例级一份),
+          # 仓库内不配置任何模型或凭据;换模型只需改 runner 配置文件并重启 runner。
+          # 注意:PR_REVIEWER__ 前缀的键(如 REQUIRE_MERGE_RECOMMENDATION)不能再加 CONFIG__ 前缀
+          # runner 宿主机带全局代理(7890),LLM 大请求走代理会被挂死到超时;智谱/Gitea 均可直连
+          http_proxy: ""
+          https_proxy: ""
+          HTTP_PROXY: ""
+          HTTPS_PROXY: ""
+          all_proxy: ""
+          ALL_PROXY: ""
+          no_proxy: "*"
+          NO_PROXY: "*"
+        run: |
+          if [ "$EVENT" != "pull_request_target" ]; then
+            echo "非评审事件,跳过"
+            exit 0
+          fi
+          unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+          # CLI 命令不带斜杠(review 而非 /review);--json-output 必须放在命令前
+          pr-agent --pr_url "$PR_URL" --json-output /tmp/review.json review
 
       - name: 阻断门禁(严重/阻断问题 -> 状态失败,挡住合并)
         env:
