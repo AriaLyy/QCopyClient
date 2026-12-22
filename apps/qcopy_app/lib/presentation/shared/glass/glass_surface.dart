@@ -133,9 +133,18 @@ class _GlassSurfaceState extends State<GlassSurface> {
             ),
             Positioned.fill(
               child: DecoratedBox(
+                // Kit rim is a vertical gradient: bright top edge, dimmer
+                // sides, dimmest bottom — a uniform Border.all painted the
+                // top stop on all four sides and turned the side rims into
+                // harsh bright lines in dark mode.
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(widget.radius),
-                  border: Border.all(color: spec.rimHighlightTop, width: 1),
+                  border: Border(
+                    top: BorderSide(color: spec.rimHighlightTop, width: 1),
+                    left: BorderSide(color: spec.rimHighlightMid, width: 1),
+                    right: BorderSide(color: spec.rimHighlightMid, width: 1),
+                    bottom: BorderSide(color: spec.rimHighlightBottom, width: 1),
+                  ),
                 ),
                 child: const SizedBox.expand(),
               ),

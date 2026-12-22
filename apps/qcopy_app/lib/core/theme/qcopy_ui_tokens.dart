@@ -786,6 +786,35 @@ abstract final class QCopySettingsDimens {
 /// Two densities share every colour and shape token (style guide §3): mobile
 /// builds from [QCopyTypographyCompact] (48dp touch floor), the desktop window
 /// from [QCopyTypography] (32px hit floor, 40px buttons).
+/// Kit `pgin` page transition: a short 10px rise with a fade — never the
+/// desktop-default zoom (centre-scale reads gimmicky inside the glass shell).
+class QCopyFadeRiseTransitionsBuilder extends PageTransitionsBuilder {
+  const QCopyFadeRiseTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: curved.drive(
+          Tween<Offset>(begin: const Offset(0, .015), end: Offset.zero),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 abstract final class QCopyTheme {
   /// Light-mode theme (mobile density).
   static ThemeData get lightTheme => _buildTheme(Brightness.light);
@@ -900,6 +929,17 @@ abstract final class QCopyTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
+      // Kit `pgin`: pages rise in with a short fade — never the desktop-default
+      // zoom (centre-scale reads gimmicky inside the glass shell).
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.windows: QCopyFadeRiseTransitionsBuilder(),
+          TargetPlatform.linux: QCopyFadeRiseTransitionsBuilder(),
+          TargetPlatform.macOS: QCopyFadeRiseTransitionsBuilder(),
+          TargetPlatform.android: QCopyFadeRiseTransitionsBuilder(),
+          TargetPlatform.iOS: QCopyFadeRiseTransitionsBuilder(),
+        },
+      ),
       scaffoldBackgroundColor:
           // 液态玻璃 B: desktop surfaces sit INSIDE the glass sheet — their
           // scaffolds must be transparent so the aurora + glass show

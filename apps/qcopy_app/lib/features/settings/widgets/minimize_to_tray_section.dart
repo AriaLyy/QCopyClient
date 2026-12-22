@@ -71,7 +71,7 @@ class _MinimizeToTraySectionState extends ConsumerState<MinimizeToTraySection> {
               ? l10n.settingsMinimizeToTrayHintOn
               : l10n.settingsMinimizeToTrayHintOff,
           icon: Icons.close,
-          iconTone: QCopyTone.neutral,
+          iconTone: QCopyTone.brand,
           trailing: Switch(
             value: enabled,
             onChanged: _toggle,

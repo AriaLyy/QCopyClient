@@ -214,6 +214,7 @@ class _ConnectionSectionState extends ConsumerState<ConnectionSection> {
           key: const ValueKey('connection-device-row'),
           title: l10n.settingsDeviceIdLabel,
           icon: Icons.badge_outlined,
+          iconTone: QCopyTone.brand,
           // The value chip carries an Expanded inside — it must sit in the
           // tile's full-width child slot, never inside a trailing Row
           // (unbounded flex crash).
@@ -233,6 +234,7 @@ class _ConnectionSectionState extends ConsumerState<ConnectionSection> {
           SettingsTile(
             title: l10n.settingsQueuedLabel,
             icon: Icons.schedule_outlined,
+            iconTone: QCopyTone.brand,
             trailing: SettingsValueChip(value: '${detail.queuedCount}'),
           ),
         SettingsTile(
