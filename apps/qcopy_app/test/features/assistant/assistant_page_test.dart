@@ -24,6 +24,8 @@ import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
 import 'package:qcopy_app/services/clip_ledger.dart';
 import 'package:qcopy_app/services/outbox_sync.dart';
+import 'package:qcopy_app/core/shell/search_panel.dart'
+    show kSearchPanelTag, openSearchPanel;
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/domain/seams/file_opener.dart';
@@ -36,8 +38,11 @@ import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/domain/usecases/resume_clip_reader.dart';
 import 'package:qcopy_app/domain/usecases/send_clip.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart'
+    show QCopyGlassDimens;
 import 'package:qcopy_app/features/assistant/assistant_page.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
+import 'package:qcopy_app/features/assistant/assistant_search_page.dart';
 import 'package:qcopy_app/features/assistant/widgets/assistant_input_bar.dart';
 import 'package:qcopy_app/presentation/shared/widgets/image_viewer.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
@@ -362,10 +367,18 @@ Future<_Harness> _pump(
   // the whole AppBar). Defaults to `none` — the unscoped, pre-shell pump
   // every legacy case runs on.
   QCopyShellMode shellMode = QCopyShellMode.none,
+  // Mounts the stand-in for the phone shell's search circle (see [_app]) —
+  // the phone flow, which has no AppBar search icon to tap.
+  bool withSearchOpener = false,
   CursorReplayResult replay = const CursorReplayResult(
       records: [], finalCursor: 0, fullRefetchTriggered: false, success: true),
   // The delete-undo window (UI design §3: 3s). Shortened by the expiry test.
   Duration undoWindow = const Duration(seconds: 3),
+  // Swap the mounted page (the dedicated mobile search page pumps
+  // standalone — it is a pushed route, not shell chrome).
+  Widget? home,
+  // Extra container overrides (e.g. a never-ready store for loading states).
+  List<Override> extraOverrides = const [],
 }) async {
   final store = FakeLocalStore(items)..failGetRecent = failStore;
   final push = ScriptedPush();
@@ -401,10 +414,32 @@ Future<_Harness> _pump(
       resync.calls++;
       return resync.result;
     }),
+    ...extraOverrides,
   ]);
   addTearDown(container.dispose);
 
-  await tester.pumpWidget(
+  await tester.pumpWidget(_app(container,
+      shellMode: shellMode,
+      withSearchOpener: withSearchOpener,
+      home: home));
+  await tester.pump();
+  await tester.pump();
+  return _Harness(
+      container, store, push, downloads, picker, clipboard, pinChannel, resync);
+}
+
+/// The test app around the chat page: the SmartDialog host the search popup
+/// needs, the shell band ([QCopyShellScope]) and — for the phone flow — a
+/// stand-in for the shell's search-circle entry path (the rail / shortcut
+/// calls `openSearchPanel(ref)` from its own ref; [_SearchOpener] makes that
+/// identical call). [home] swaps the mounted page (the dedicated mobile
+/// search page pumps standalone — it is a route, not shell chrome).
+Widget _app(
+  ProviderContainer container, {
+  QCopyShellMode shellMode = QCopyShellMode.none,
+  bool withSearchOpener = false,
+  Widget? home,
+}) =>
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
@@ -419,17 +454,42 @@ Future<_Harness> _pump(
         // shell mounts.
         navigatorObservers: [FlutterSmartDialog.observer],
         builder: FlutterSmartDialog.init(),
-        home: QCopyShellScope(
-          mode: shellMode,
-          child: const AssistantPage(),
-        ),
+        home: home ??
+            QCopyShellScope(
+              mode: shellMode,
+              child: withSearchOpener
+                  ? Stack(
+                      children: const [
+                        AssistantPage(),
+                        Positioned(
+                          left: 12,
+                          bottom: 160,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: _SearchOpener(),
+                          ),
+                        ),
+                      ],
+                    )
+                  : const AssistantPage(),
+            ),
       ),
-    ),
-  );
-  await tester.pump();
-  await tester.pump();
-  return _Harness(
-      container, store, push, downloads, picker, clipboard, pinChannel, resync);
+    );
+
+/// A stand-in for the desktop/tablet entries that call `openSearchPanel`
+/// (the rail field, the shortcut, the AppBar toggle): same call, own ref.
+/// The PHONE entry is different now — the shell's search circle pushes the
+/// dedicated search page (2026-12-22) — so the panel tests below exercise
+/// the tablet/desktop contract only.
+class _SearchOpener extends ConsumerWidget {
+  const _SearchOpener();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => IconButton(
+        key: const Key('test_search_opener'),
+        onPressed: () => unawaited(openSearchPanel(ref)),
+        icon: const Icon(Icons.search),
+      );
 }
 
 const textItem = RecentItem(
@@ -510,11 +570,11 @@ const unpairedLocalItem = RecentItem(
 class _RecordingOutbox extends OutboxSync {
   _RecordingOutbox(LocalStore store)
       : super(
-    localStore: store,
-    ledger: ClipLedger(),
-    transport: _NeverTransport(),
-    removeItem: RemoveItem(localStore: store, ledger: ClipLedger()),
-  );
+          localStore: store,
+          ledger: ClipLedger(),
+          transport: _NeverTransport(),
+          removeItem: RemoveItem(localStore: store, ledger: ClipLedger()),
+        );
 
   int flushes = 0;
 
@@ -533,7 +593,8 @@ class _NeverTransport implements ControlTransport {
   Future<MessageEnvelope?> request(
     MessageEnvelope envelope, {
     required Duration timeout,
-  }) async => null;
+  }) async =>
+      null;
 }
 
 void main() {
@@ -664,6 +725,42 @@ void main() {
     });
 
     testWidgets(
+        'REGRESSION: a page rebuild keeps the same picture (the preview is '
+        'not decoded again)', (tester) async {
+      // 2026-12-20: the bubble's row data COPIED the preview bytes on every
+      // build (`Uint8List.fromList`). A fresh buffer is a fresh MemoryImage
+      // and a fresh image-cache key, so the picture went back through decode
+      // on every rebuild of the page — on the phone on every keyboard-inset
+      // step while the bubble was in view.
+      final previews = ImagePreviewStore(
+        resolveBaseDir: () async =>
+            throw StateError('memory-only store in widget tests'),
+      );
+      await previews.write(
+          'i1',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+            '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          ));
+      await _pump(tester,
+          items: const [imageItem],
+          previews: previews,
+          shellMode: QCopyShellMode.mobile);
+      final before = tester.widget<Image>(find.byType(Image)).image;
+
+      // Keyboard inset steps: the page rebuilds, the stored bytes do not
+      // change — the widget must keep resolving the SAME image.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 120);
+      await tester.pump();
+
+      final after = tester.widget<Image>(find.byType(Image)).image;
+      expect(after, equals(before),
+          reason: 'a rebuilt page must hand the Image the same provider');
+    });
+
+    testWidgets(
         'the no-preview placeholder keeps the filename as the only '
         'identification', (tester) async {
       // A fresh store without bytes for i1 — the honest degradation path.
@@ -773,7 +870,7 @@ void main() {
   group('AC-T31-1 assistant page data + UE states', () {
     testWidgets(
         'the AppBar search icon opens the SmartDialog popup; a '
-        'non-matching query filters the stream, dismissal restores it',
+        'non-matching query filters the stream, the close button restores it',
         (tester) async {
       final harness = await _pump(tester, items: const [textItem]);
 
@@ -794,17 +891,21 @@ void main() {
 
       expect(find.byKey(const Key('assistant_search_field')), findsNothing);
       expect(find.text('quarterly report'), findsOneWidget);
-      // The query the dialog owned is cleared on the way out — no invisible
-      // filter left over the stream.
+      // The close button ENDS the search: the query the dialog owned is
+      // cleared on the way out — no invisible filter left over the stream.
+      // (Putting the panel away with a mask tap / the back key keeps it on a
+      // touch host — the group below.)
       expect(
         harness.container.read(assistantNotifierProvider).value!.activeQuery,
         isEmpty,
       );
     });
 
-    testWidgets('a mask tap dismisses the search popup too (query reset)',
-        (tester) async {
-      final harness = await _pump(tester, items: const [textItem]);
+    testWidgets(
+        'a mask tap puts the search popup away and keeps the query '
+        '(touch host)', (tester) async {
+      final harness =
+          await _pump(tester, items: const [textItem, newerTextItem]);
 
       await tester.tap(find.byKey(const Key('assistant_search_toggle')));
       await tester.pumpAndSettle();
@@ -818,10 +919,473 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+      // 2026-12-21 用户反馈「搜索到东西后，点击空白区域关闭弹窗，搜索结果
+      // 又被清空回退了」: hiding the panel is not ending the search.
+      expect(
+        harness.container.read(assistantNotifierProvider).value!.activeQuery,
+        'quarterly',
+      );
+      expect(find.byKey(const Key('bubble_t1')), findsOneWidget);
+      expect(find.byKey(const Key('bubble_t2')), findsNothing,
+          reason: 'the stream stays filtered by the kept query');
+    });
+
+    testWidgets('a desktop host still resets the query on a mask tap',
+        (tester) async {
+      // flutter_smart_dialog debounces a mask tap (500ms) on the WALL CLOCK,
+      // in a process-wide table: step past the previous case's tap.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 540)),
+      );
+      final harness = await _pump(
+          tester, items: const [textItem, newerTextItem], desktopHost: true);
+
+      await tester.tap(find.byKey(const Key('assistant_search_toggle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const Key('assistant_search_field')), 'quarterly');
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bubble_t2')), findsNothing);
+
+      await tester.tapAt(const Offset(200, 560));
+      await tester.pumpAndSettle();
+
+      // No soft keyboard there: the dialog gone means the search is over.
       expect(
         harness.container.read(assistantNotifierProvider).value!.activeQuery,
         isEmpty,
       );
+      expect(find.byKey(const Key('bubble_t2')), findsOneWidget);
+    });
+
+    // 2026-12-20 用户反馈「搜索中，输入文字后，再隐藏输入框特别慢特别卡」.
+    // The device recording showed the sequence: the keyboard was dismissed
+    // while the search popup was up, the popup was closed — and the keyboard
+    // slid back in by itself, because Flutter hands focus back to the last
+    // focused node of the scope (the chat composer, tapped once earlier)
+    // when the popup's field is removed. On a touch host the popup therefore
+    // releases the keyboard on its way out, through every dismissal path.
+    group('closing the search popup never raises the soft keyboard', () {
+      Iterable<EditableText> focusedFields(WidgetTester tester) => tester
+          .widgetList<EditableText>(find.byType(EditableText))
+          .where((field) => field.focusNode.hasFocus);
+
+      /// The composer holds the focus history (it was used before the
+      /// search), then the search popup opens over it with a typed query.
+      Future<void> searchOverUsedComposer(WidgetTester tester,
+          {bool desktopHost = false}) async {
+        // flutter_smart_dialog debounces a dialog's opening (300ms) and its
+        // mask tap (500ms) on the WALL CLOCK, in a process-wide table: the
+        // cases above run faster than that in real time, so step past both
+        // windows before this case opens its own popup.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 540)),
+        );
+        await _pump(tester,
+            items: const [textItem], desktopHost: desktopHost);
+        await tester.tap(find.byKey(const Key('assistant_input_field')));
+        await tester.pump();
+        expect(focusedFields(tester), hasLength(1),
+            reason: 'the composer is the last focused field');
+
+        await tester.tap(find.byKey(const Key('assistant_search_toggle')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+            find.byKey(const Key('assistant_search_field')), 'quarterly');
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<EditableText>(find.descendant(
+                  of: find.byKey(const Key('assistant_search_field')),
+                  matching: find.byType(EditableText)))
+              .focusNode
+              .hasFocus,
+          isTrue,
+          reason: 'the search field owns the focus',
+        );
+      }
+
+      testWidgets('close button: no field is focused afterwards',
+          (tester) async {
+        await searchOverUsedComposer(tester);
+
+        await tester
+            .tap(find.byKey(const Key('assistant_search_dialog_close')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+        expect(focusedFields(tester), isEmpty,
+            reason: 'the composer must not take the focus back');
+      });
+
+      testWidgets('mask tap: no field is focused afterwards',
+          (tester) async {
+        await searchOverUsedComposer(tester);
+
+        // The far bottom of the page — outside the top-anchored card.
+        await tester.tapAt(const Offset(200, 560));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+        expect(focusedFields(tester), isEmpty,
+            reason: 'the composer must not take the focus back');
+      });
+
+      testWidgets('back: no field is focused afterwards', (tester) async {
+        await searchOverUsedComposer(tester);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+        expect(focusedFields(tester), isEmpty,
+            reason: 'the composer must not take the focus back');
+      });
+
+      testWidgets(
+          'a desktop host keeps the focus hand-back (no soft keyboard '
+          'there: typing resumes where it left off)', (tester) async {
+        await searchOverUsedComposer(tester, desktopHost: true);
+
+        await tester
+            .tap(find.byKey(const Key('assistant_search_dialog_close')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('assistant_search_field')), findsNothing);
+        expect(focusedFields(tester), hasLength(1));
+        expect(
+          tester
+              .widget<EditableText>(find.descendant(
+                  of: find.byKey(const Key('assistant_input_field')),
+                  matching: find.byType(EditableText)))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
+      });
+    });
+
+    // 2026-12-21 用户反馈「手机端还存在一个，搜索到东西后，点击空白区域关闭
+    // 弹窗，搜索结果又被清空回退了」.
+    //
+    // The panel's `onDismiss` reset the query on EVERY close path — a
+    // desktop-era rule (the field is gone with the dialog, so a filter nobody
+    // can see would leave the stream looking empty). On a phone the keyboard
+    // and the panel cover half the screen: tapping the blank area means "put
+    // them away, let me look at the results". On a touch host only the
+    // explicit close button ends the search; the results otherwise stay,
+    // and never outlive the chat page that was searched.
+    group('a dismissed search panel keeps its results on a touch host', () {
+      const opener = Key('test_search_opener');
+      final field = find.byKey(const Key('assistant_search_field'));
+      final close = find.byKey(const Key('assistant_search_dialog_close'));
+      Finder bubble(String hash) => find.byKey(Key('bubble_$hash'));
+
+      /// Steps past flutter_smart_dialog's WALL-CLOCK debounces (process
+      /// wide): the 500ms mask-tap window of the case before, and the one
+      /// between two openings.
+      Future<void> pastDebounces(WidgetTester tester) => tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 540)));
+
+      /// The phone: touch host, FR-3 mobile shell band, search circle mounted,
+      /// on a phone-sized window (the panel picks its skin from the window
+      /// width — it renders above the shell, where the scope is invisible).
+      Future<_Harness> pumpPhone(WidgetTester tester) async {
+        await pastDebounces(tester);
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        return _pump(
+          tester,
+          items: const [textItem, newerTextItem],
+          shellMode: QCopyShellMode.mobile,
+          withSearchOpener: true,
+        );
+      }
+
+      /// The panel field's text (the contract key sits on either skin's
+      /// widget, so read the one EditableText underneath it).
+      String fieldText(WidgetTester tester) => tester
+          .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)))
+          .controller
+          .text;
+
+      /// …and its caret offset.
+      int? fieldCaret(WidgetTester tester) => tester
+          .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)))
+          .controller
+          .selection
+          .baseOffset;
+
+      /// Search circle → type [query] → the stream shows the match only.
+      Future<void> searchFor(WidgetTester tester, String query) async {
+        await tester.tap(find.byKey(opener));
+        await tester.pumpAndSettle();
+        expect(field, findsOneWidget, reason: 'the panel is up');
+        expect(find.byKey(const Key('assistant_search_panel')), findsOneWidget,
+            reason: 'the phone skin (kit `.g.sp.mob`)');
+        await tester.enterText(field, query);
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pumpAndSettle();
+        expect(bubble('t1'), findsOneWidget);
+        expect(bubble('t2'), findsNothing, reason: 'filtered by "$query"');
+      }
+
+      String activeQuery(_Harness harness) => harness.container
+          .read(assistantNotifierProvider)
+          .value!
+          .activeQuery;
+
+      /// Taps the blank area below the panel — outside the top-anchored card.
+      Future<void> tapBlank(WidgetTester tester) async {
+        await tester.tapAt(const Offset(200, 560));
+        await tester.pumpAndSettle();
+      }
+
+      /// Runs one phone case and closes the panel before handing over: a
+      /// case that ends with the panel up — passing or failing — would leave
+      /// it in flutter_smart_dialog's process-wide queue, and every later
+      /// case's `openSearchPanel` would then be a silent no-op.
+      Future<void> phoneCase(
+        WidgetTester tester,
+        Future<void> Function(_Harness harness) body,
+      ) async {
+        final harness = await pumpPhone(tester);
+        try {
+          await body(harness);
+        } finally {
+          if (SmartDialog.checkExist(tag: kSearchPanelTag)) {
+            // Not awaited: the dismiss Future completes when the fade-out
+            // has run its course, and only the pump below advances it.
+            unawaited(SmartDialog.dismiss<void>(tag: kSearchPanelTag));
+            await tester.pumpAndSettle();
+          }
+        }
+      }
+
+      testWidgets(
+          'REGRESSION: a tap on the blank area hides the panel and keeps the '
+          'results',
+          (tester) => phoneCase(tester, (harness) async {
+            await searchFor(tester, 'quarterly');
+
+            await tapBlank(tester);
+
+            expect(field, findsNothing, reason: 'the panel is gone');
+            expect(bubble('t1'), findsOneWidget, reason: 'the result stays');
+            expect(bubble('t2'), findsNothing,
+                reason: 'the stream is still filtered by the query');
+            expect(activeQuery(harness), 'quarterly');
+          }));
+
+      testWidgets(
+          'reopening the panel shows the query the results are filtered by',
+          (tester) => phoneCase(tester, (_) async {
+        await searchFor(tester, 'quarterly');
+        await tapBlank(tester);
+
+        await pastDebounces(tester);
+        await tester.tap(find.byKey(opener));
+        await tester.pumpAndSettle();
+
+        expect(fieldText(tester), 'quarterly',
+            reason: 'an empty field over a filtered stream cannot be edited '
+                'back into shape');
+        expect(fieldCaret(tester), 'quarterly'.length,
+            reason: 'typing continues after the query');
+      }));
+
+      testWidgets('the close button is what ends the search',
+          (tester) => phoneCase(tester, (harness) async {
+        await searchFor(tester, 'quarterly');
+
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(field, findsNothing);
+        expect(bubble('t1'), findsOneWidget);
+        expect(bubble('t2'), findsOneWidget,
+            reason: 'the whole transcript is back');
+        expect(activeQuery(harness), isEmpty);
+      }));
+
+      testWidgets(
+          'the back key hides the panel and keeps the results as well '
+          '(it is a dismissal, not the close button)',
+          (tester) => phoneCase(tester, (harness) async {
+        await searchFor(tester, 'quarterly');
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(field, findsNothing, reason: 'the panel is gone');
+        expect(bubble('t1'), findsOneWidget);
+        expect(bubble('t2'), findsNothing);
+        expect(activeQuery(harness), 'quarterly');
+      }));
+    });
+
+    // 2026-12-22 用户决定「移动端增加专门的搜索页面处理搜索」: the phone's
+    // search moved off the floating panel into a dedicated pushed page (kit
+    // `S.pg === 'search'`). The results are the page's OWN list — entering
+    // it never filters the chat stream, and the query dies with the page
+    // (× or back), so there is no kept filter to indicate and no dismissal
+    // semantics to explain.
+    group('the dedicated mobile search page', () {
+      final field = find.byKey(const Key('assistant_search_field'));
+      final pageClose = find.byKey(const Key('assistant_search_page_close'));
+      Finder resultRow(String hash) => find.byKey(Key('search_result_$hash'));
+
+      Future<_Harness> pumpSearchPage(WidgetTester tester,
+              {List<RecentItem> items = const []}) =>
+          _pump(tester, items: items, home: const AssistantSearchPage());
+
+      testWidgets('an empty query shows the bare page (field, no list)',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, newerTextItem]);
+
+        expect(field, findsOneWidget);
+        expect(resultRow('t1'), findsNothing);
+        expect(resultRow('t2'), findsNothing);
+        expect(find.text('1 result'), findsNothing);
+      });
+
+      testWidgets('a query lists matches with the count in the field row',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, newerTextItem]);
+
+        await tester.enterText(field, 'quarterly');
+        // Past the query's 200ms debounce (the skeleton holds until then).
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.text('1 result'), findsOneWidget,
+            reason: 'kit `.sp-cnt`: the count rides the field row');
+        expect(find.text('quarterly report'), findsOneWidget,
+            reason: 'the match, as its own result row');
+        expect(resultRow('t2'), findsNothing);
+      });
+
+      testWidgets(
+          'pinned matches group under favorites, the rest under recent',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, pinnedItem]);
+
+        await tester.enterText(field, 'r'); // matches both payloads
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.text('Favorites'), findsOneWidget);
+        expect(find.text('Recent'), findsOneWidget);
+        expect(
+          tester.getTopLeft(resultRow('p1')).dy,
+          lessThan(tester.getTopLeft(resultRow('t1')).dy),
+          reason: 'the pinned group lists first',
+        );
+        expect(find.text('2 results'), findsOneWidget);
+      });
+
+      testWidgets('tapping a text result copies it and says so',
+          (tester) async {
+        final harness = await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.enterText(field, 'quarterly');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+        await tester.tap(resultRow('t1'));
+        await tester.pump();
+        await tester.pump();
+
+        expect(harness.clipboard.written, ['quarterly report']);
+        expect(find.text('Copied'), findsOneWidget);
+      });
+
+      testWidgets('a non-matching query shows the no-match copy',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.enterText(field, 'zzz-nothing');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.text('No matches found'), findsOneWidget);
+        expect(find.text('0 results'), findsOneWidget);
+      });
+
+      testWidgets('the close button pops the page', (tester) async {
+        await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.tap(pageClose);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AssistantSearchPage), findsNothing);
+      });
+
+      // 2026-12-22 用户要求「搜索页面你需要做骨骼屏动效」: the skeleton rule
+      // (决策④ 列表加载必须有骨架屏、占满列表高度) covers the search page —
+      // while the store loads AND through the query's debounce window.
+      testWidgets('the skeleton fills the page while the store loads',
+          (tester) async {
+        await _pump(
+          tester,
+          home: const AssistantSearchPage(),
+          extraOverrides: [
+            // Never ready: the notifier stays in AsyncLoading.
+            assistantStoreReadyProvider.overrideWith(
+                (ref) => Completer<LocalStore>().future),
+          ],
+        );
+
+        expect(find.byKey(const Key('mobile_search_skeleton')),
+            findsOneWidget);
+        expect(find.byKey(const Key('assistant_search_field')),
+            findsOneWidget,
+            reason: 'the field is up while the list loads');
+      });
+
+      testWidgets(
+          'typing holds the skeleton through the debounce, then results land',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem, newerTextItem]);
+
+        await tester.enterText(field, 'quarterly');
+        await tester.pump();
+
+        expect(find.byKey(const Key('mobile_search_skeleton')),
+            findsOneWidget,
+            reason: 'the applied query lags the field by the 200ms debounce');
+        expect(resultRow('t1'), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.byKey(const Key('mobile_search_skeleton')), findsNothing);
+        expect(resultRow('t1'), findsOneWidget);
+        expect(find.text('1 result'), findsOneWidget);
+      });
+
+      testWidgets('clearing the query empties the list at once (no skeleton)',
+          (tester) async {
+        await pumpSearchPage(tester, items: const [textItem]);
+
+        await tester.enterText(field, 'quarterly');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+        expect(resultRow('t1'), findsOneWidget);
+
+        await tester.enterText(field, '');
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byKey(const Key('mobile_search_skeleton')), findsNothing,
+            reason: 'clearing is applied immediately');
+        expect(resultRow('t1'), findsNothing);
+      });
     });
 
     testWidgets('the TitleBar carries the status dot and no wordmark',
@@ -1162,8 +1726,7 @@ void main() {
 
     testWidgets(
         'long-press opens the context menu; favoriting keeps the bubble '
-        'at its conversation position (2026-12-07 用户决定:收藏不置顶)',
-        (tester) async {
+        'at its conversation position (2026-12-07 用户决定:收藏不置顶)', (tester) async {
       final harness = await _pump(
         tester,
         items: const [textItem, newerTextItem],
@@ -1186,8 +1749,7 @@ void main() {
 
       // Local-first (T-14): no frame leaves the toggle; the row carries
       // pinned + pending and rides the outbox flush.
-      final row =
-          harness.store.items.firstWhere((i) => i.dedupHash == 't1');
+      final row = harness.store.items.firstWhere((i) => i.dedupHash == 't1');
       expect(row.pinned, isTrue);
       expect(row.pinSync, PinSync.pending);
 
@@ -1393,7 +1955,8 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a share tap that could not get the file onto the device '
+    testWidgets(
+        'a share tap that could not get the file onto the device '
         'names that cause, not the share sheet', (tester) async {
       final share = _RecordingNearbyShare();
       final harness = await _pump(
@@ -1411,8 +1974,8 @@ void main() {
       await tester.pump();
 
       expect(share.shared, isEmpty);
-      expect(find.textContaining("Couldn't bring this file down"),
-          findsOneWidget);
+      expect(
+          find.textContaining("Couldn't bring this file down"), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
@@ -1455,7 +2018,9 @@ void main() {
 
       expect(
         opener.materialised,
-        ['clipboard-image.png|img-no-ext|/sandbox/qcopy_downloads/sk-img-no-ext'],
+        [
+          'clipboard-image.png|img-no-ext|/sandbox/qcopy_downloads/sk-img-no-ext'
+        ],
       );
       expect(share.shared, ['/sandbox/qcopy_open/clipboard-image.png']);
     });
@@ -1646,8 +2211,7 @@ void main() {
         pickedFiles: const [PickedFile(path: '/tmp/a.pdf', name: 'a.pdf')],
       );
 
-      await tester.tap(
-          find.byKey(const Key('assistant_upload_file_button')));
+      await tester.tap(find.byKey(const Key('assistant_upload_file_button')));
       await tester.pumpAndSettle();
 
       expect(harness.picker.pickCalls, 1);
@@ -1686,8 +2250,7 @@ void main() {
       // The bar loads the picked PNG with real file IO — tap inside the
       // real-async window so the pick→read→send chain completes.
       await tester.runAsync(() async {
-        await tester.tap(
-            find.byKey(const Key('assistant_upload_file_button')));
+        await tester.tap(find.byKey(const Key('assistant_upload_file_button')));
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await tester.pumpAndSettle();
@@ -1780,8 +2343,7 @@ void main() {
         expect(find.byKey(const Key('assistant_attach_menu')), findsOneWidget);
         expect(find.byKey(const Key('assistant_upload_file_button')),
             findsNothing);
-        expect(
-            find.byKey(const Key('assistant_upload_button')), findsNothing);
+        expect(find.byKey(const Key('assistant_upload_button')), findsNothing);
       });
     });
 
@@ -1886,18 +2448,15 @@ void main() {
 
       expect(find.byType(AppBar), findsOneWidget);
       expect(find.byKey(const Key('connection_dot_button')), findsOneWidget);
-      expect(find.byKey(const Key('assistant_search_toggle')),
-          findsOneWidget);
-      expect(find.byKey(const Key('assistant_filter_toggle')),
-          findsOneWidget);
+      expect(find.byKey(const Key('assistant_search_toggle')), findsOneWidget);
+      expect(find.byKey(const Key('assistant_filter_toggle')), findsOneWidget);
       expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
     });
 
     testWidgets(
         'every rail mode renders NO AppBar at all — search, settings and the '
         'type filter vanish with it (rail duplicates the first two; B4 user '
-        'report rejected relocating the filter)',
-        (tester) async {
+        'report rejected relocating the filter)', (tester) async {
       for (final mode in const [
         QCopyShellMode.iconRail,
         QCopyShellMode.tablet,
@@ -2103,6 +2662,246 @@ void main() {
       expect(find.bySemanticsLabel('More ways to send'), findsOneWidget);
       expect(find.bySemanticsLabel('Files'), findsNothing);
       handle.dispose();
+    });
+  });
+
+  group('FR-3 mobile shell: the stream clearance follows the keyboard', () {
+    final capsuleBottomEdge = find.byKey(const Key('assistant_upload_button'));
+    double capsuleBottom(WidgetTester tester) =>
+        tester.getRect(capsuleBottomEdge).bottom + 6;
+    double streamPadBottom(WidgetTester tester) => tester
+        .widget<ListView>(find.byKey(const Key('assistant_history_list')))
+        .padding!
+        .resolve(TextDirection.ltr)
+        .bottom;
+
+    testWidgets(
+        'REGRESSION: opening the keyboard AFTER the first build shrinks the '
+        'clearance under the newest bubble with the composer', (tester) async {
+      // 2026-12-19 手机截图: `View.of(context)` never notifies for an inset
+      // change, so the page kept the tab-bar layout's 158px clearance while
+      // the composer had already dropped to its 8px keyboard inset — ~100px
+      // of blank aurora between the last bubble and the composer.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await _pump(
+        tester,
+        items: const [textItem, newerTextItem],
+        shellMode: QCopyShellMode.mobile,
+      );
+
+      // Keyboard down: kit `.composer.mob{bottom:86px}` / `.chat{…158px}`.
+      expect(capsuleBottom(tester), 844 - 86);
+      expect(streamPadBottom(tester), 158);
+
+      // The keyboard comes up.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
+      expect(capsuleBottom(tester), 844 - 300 - 8,
+          reason: 'the composer hugs the keyboard');
+      // clearance = 8 (inset) + 52 (composer) + 20 (gap)
+      expect(streamPadBottom(tester), 80);
+      // Exactly the kit's gap between the newest BUBBLE (its outer edge, not
+      // the text line inside) and the composer top — no blank band.
+      final newestBubble = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('newer text').first,
+              matching: find.byType(Dismissible),
+            )
+            .first,
+      );
+      final composerTop = capsuleBottom(tester) - 52;
+      expect(composerTop - newestBubble.bottom, closeTo(20, 0.5));
+
+      // …and goes away again.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 0);
+      await tester.pump();
+      expect(capsuleBottom(tester), 844 - 86);
+      expect(streamPadBottom(tester), 158);
+    });
+
+    testWidgets(
+        'REGRESSION: a keyboard receding in steps never drags the composer '
+        'below its own resting place (no drop-to-bottom and spring back)',
+        (tester) async {
+      // 2026-12-20 用户反馈: on close the platform reports the inset in
+      // shrinking steps; with a yes/no "keyboard open" test the composer kept
+      // following the keyboard to the bottom of the screen and only sprang
+      // back to its resting place when the inset hit zero.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await _pump(
+        tester,
+        items: const [textItem, newerTextItem],
+        shellMode: QCopyShellMode.mobile,
+      );
+      final resting = 844 - 86;
+
+      // Keyboard up, then receding step by step (what the platform reports).
+      for (final inset in const [
+        346.0,
+        300.0,
+        160.0,
+        120.0,
+        78.0,
+        40.0,
+        12.0,
+        0.0
+      ]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pump();
+        final bottom = capsuleBottom(tester);
+        expect(bottom, lessThanOrEqualTo(resting + 0.01),
+            reason: 'inset $inset: the composer never drops below its rest');
+        // Still high enough to clear the keyboard by its 8px…
+        final expected = inset > 78 ? 844 - inset - 8 : resting;
+        expect(bottom, closeTo(expected, 0.01), reason: 'inset $inset');
+        // …and the stream clearance tracks the same inset (no blank band).
+        expect(
+          streamPadBottom(tester),
+          closeTo(844 - inset - bottom + 52 + 20, 0.01),
+          reason: 'inset $inset',
+        );
+      }
+      expect(capsuleBottom(tester), resting);
+      expect(streamPadBottom(tester), 158);
+    });
+
+    test('the two insets derive from one rule (kit 158 / 86 / 52 / 20)', () {
+      double insetFor(double ime, [double nav = 0]) =>
+          AssistantPage.composerBottomInsetFor(imeInset: ime, navInset: nav);
+      // Keyboard down / fully up.
+      expect(insetFor(0), 86);
+      expect(insetFor(346.6), 8);
+      // Receding: follows the keyboard only until the resting place.
+      expect(insetFor(120), 8);
+      expect(insetFor(78), 8, reason: '78 + 8 = 86: exactly the resting spot');
+      expect(insetFor(40), 46);
+      expect(insetFor(1), 85);
+      expect(insetFor(0), 86);
+      // With a navigation inset the body only rises past it.
+      expect(insetFor(30, 30), 86,
+          reason: 'keyboard no higher than the nav bar');
+      expect(insetFor(130, 30), 8);
+      expect(insetFor(100, 30), 16);
+
+      expect(
+        AssistantPage.mobileStreamBottomPaddingFor(composerBottomInset: 86),
+        QCopyGlassDimens.mobileChatBottom,
+      );
+      expect(
+        AssistantPage.mobileStreamBottomPaddingFor(composerBottomInset: 8),
+        80,
+      );
+    });
+  });
+
+  group('keyboard inset steps with an active search query', () {
+    // 2026-12-20 真机报告「搜索中，输入文字后，再隐藏输入框特别慢特别卡」
+    // (复现步骤: 点搜索 → 输入 fn → 点输入法的收起键). The page rebuilds on
+    // every inset step, and with a query active each build re-ran the search
+    // three times over every clip's WHOLE payload — ≈ 70 ms per frame on the
+    // phone for the whole keyboard animation (an empty query short-circuits,
+    // which is why only a typed query stalled). The search now resolves once
+    // per snapshot and lowercases each clip once per item instance; the
+    // counter pins that an inset step adds no search work at all.
+    //
+    // The clips mirror the real sync db: the newest `fn` hits are three
+    // 13-char texts followed by 380-500k-char config texts, so the oversized
+    // bubble sits in the visible set throughout.
+    const configBlock = '''
+mixed-port: 7890
+allow-lan: true
+mode: Rule
+log-level: info
+external-controller: 0.0.0.0:9090
+# 配置 WEB UI 目录，使用 http://{{external-controller}}/ui 访问
+fake-ip-filter:
+  - "+.lan"
+  - "+.fnos.local"
+''';
+
+    String configOf(int chars) {
+      final buffer = StringBuffer();
+      while (buffer.length < chars) {
+        buffer.write(configBlock);
+      }
+      return buffer.toString();
+    }
+
+    RecentItem clip(String hash, String payload, int ts) => RecentItem(
+          dedupHash: hash,
+          type: ClipItemType.text,
+          payload: payload,
+          serverTs: ts,
+          clientTs: ts,
+          sourceDevice: 'watcher-pc',
+          sourceApp: 'watcher',
+        );
+
+    List<RecentItem> stallItems() => [
+          for (var i = 0; i < 40; i++)
+            clip('p$i', 'path /vol$i/1000/Cache/Gitea item $i', 2000 + i),
+          for (var g = 0; g < 4; g++)
+            clip(
+              'giant$g',
+              configOf(const [384769, 393639, 495754, 417967][g]),
+              3000 + g,
+            ),
+          clip('small1', 'fnos_t_1.11.1', 4001),
+          clip('small2', 'fnos_t_1.11.2', 4002),
+          clip('small3', 'fnos_t_1.11.3', 4003),
+        ];
+
+    testWidgets(
+        'REGRESSION: an inset step with a typed query resolves no search work',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      debugSearchHaystackBuilds = 0;
+      final items = stallItems();
+      final harness =
+          await _pump(tester, items: items, shellMode: QCopyShellMode.mobile);
+
+      // The keyboard is up and the query has been typed (the 200ms debounce
+      // has applied it) — the exact state the keyboard close starts from.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 346);
+      await tester.pump();
+      harness.container.read(assistantNotifierProvider.notifier).search('fn');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+
+      expect(find.byKey(const Key('dismiss_small3')), findsOneWidget);
+      expect(find.byKey(const Key('dismiss_giant3')), findsOneWidget,
+          reason: 'the oversized clip sits right above the three short ones');
+      expect(debugSearchHaystackBuilds, items.length,
+          reason: 'one haystack per clip, built by the query itself');
+      final snapshot = harness.container
+          .read(assistantNotifierProvider)
+          .valueOrNull!;
+      final resolved = snapshot.visibleItems;
+
+      // The keyboard recedes step by step (what the platform reports).
+      for (final inset
+          in const [300.0, 250.0, 200.0, 150.0, 100.0, 50.0, 0.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pump();
+      }
+
+      expect(debugSearchHaystackBuilds, items.length,
+          reason: 'every inset step rebuilds the page; '
+              'none may re-run the search');
+      expect(
+        identical(snapshot.visibleItems, resolved),
+        isTrue,
+        reason: 'the inset steps produce no new snapshot — the transcript '
+            'must still be the ONE list resolved for the typed query',
+      );
+      expect(find.byKey(const Key('dismiss_giant3')), findsOneWidget);
     });
   });
 }

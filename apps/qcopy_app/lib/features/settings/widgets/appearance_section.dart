@@ -36,7 +36,9 @@ class AppearanceSection extends ConsumerWidget {
           child: SettingsControlBox(
           child: SegmentedButton<ThemeMode>(
             selected: {mode},
-            showSelectedIcon: true,
+            // 2026-12-20 用户指令「移除对勾」：选中态由高亮表达，不再画 ✓
+            // （对勾还挤得窄段标签换行——背景主题的「暮色」就折成了两行）。
+            showSelectedIcon: false,
             segments: [
               // Labels only: three icons plus "Follow system" truncates inside
               // a phone-width segment.

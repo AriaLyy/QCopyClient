@@ -27,6 +27,7 @@ import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/core/router/app.dart' show ShellRouteTracker;
 import 'package:qcopy_app/core/router/routes.dart';
+import 'package:qcopy_app/core/shell/mobile_shell.dart' show MobileLargeTitle;
 import 'package:qcopy_app/core/shell/shell_mode.dart';
 import 'package:qcopy_app/core/shell/shell_nav_rail.dart';
 import 'package:qcopy_app/core/shell/shell_scaffold.dart';
@@ -41,7 +42,10 @@ import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/domain/usecases/open_clip.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
-    show bubblePreviewProvider, downloadCacheStoreProvider, mobileDownloadServiceProvider;
+    show
+        bubblePreviewProvider,
+        downloadCacheStoreProvider,
+        mobileDownloadServiceProvider;
 import 'package:qcopy_app/features/files/file_list_page.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/toggle_favorite.dart';
@@ -131,10 +135,8 @@ class _FakeLocalStore implements LocalStore, FavoriteStore {
       ..sort((a, b) => b.serverTs.compareTo(a.serverTs));
     final favorites2 =
         sorted.where((i) => i.pinned).take(favoriteLimit).toList();
-    final unpinned = sorted
-        .where((i) => !i.pinned)
-        .take(unpinnedLimit)
-        .toList();
+    final unpinned =
+        sorted.where((i) => !i.pinned).take(unpinnedLimit).toList();
     return [...favorites2, ...unpinned];
   }
 }
@@ -226,17 +228,19 @@ class _OfflineTransport implements ControlTransport {
   Future<MessageEnvelope?> request(
     MessageEnvelope envelope, {
     required Duration timeout,
-  }) async => null;
+  }) async =>
+      null;
 }
 
 /// Records flush requests; nothing leaves the device.
 class _RecordingOutboxSync extends OutboxSync {
-  _RecordingOutboxSync(LocalStore store) : super(
-    localStore: store,
-    ledger: ClipLedger(),
-    transport: _OfflineTransport(),
-    removeItem: RemoveItem(localStore: store, ledger: ClipLedger()),
-  );
+  _RecordingOutboxSync(LocalStore store)
+      : super(
+          localStore: store,
+          ledger: ClipLedger(),
+          transport: _OfflineTransport(),
+          removeItem: RemoveItem(localStore: store, ledger: ClipLedger()),
+        );
 
   int flushes = 0;
 
@@ -508,7 +512,8 @@ List<Override> _baseOverrides({
         .overrideWithValue(download ?? _CacheWritingDownloadService(cache)),
     downloadCacheStoreProvider.overrideWithValue(cache),
     imagePreviewStoreProvider.overrideWithValue(_previewStore()),
-    mobileDownloadServiceProvider.overrideWithValue(FakeMobileDownloadService()),
+    mobileDownloadServiceProvider
+        .overrideWithValue(FakeMobileDownloadService()),
     filePickerProvider.overrideWithValue(picker ?? _RecordingPicker()),
     fileOpenerProvider.overrideWithValue(openRecorder),
     openClipProvider.overrideWithValue(
@@ -552,13 +557,14 @@ bool paneShows(WidgetTester tester, String name) => find
     .isNotEmpty;
 
 /// What the page's search box shows (its controller's text).
-String _searchText(WidgetTester tester) => tester
-    .widget<TextField>(find.descendant(
-      of: find.byKey(const Key('file_list_toolbar')),
-      matching: find.byType(TextField),
-    ))
-    .controller
-    ?.text ??
+String _searchText(WidgetTester tester) =>
+    tester
+        .widget<TextField>(find.descendant(
+          of: find.byKey(const Key('file_list_toolbar')),
+          matching: find.byType(TextField),
+        ))
+        .controller
+        ?.text ??
     '';
 
 /// Whether the row of [hash] renders [text] — the table's size cell shows a
@@ -615,8 +621,8 @@ List<String> rowNames(WidgetTester tester, List<String> candidates) {
 /// loader future and photo_view's decode — each needs real event-loop time.
 Future<void> _drainViewer(WidgetTester tester) async {
   for (var round = 0; round < 4; round++) {
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await tester.pump();
   }
   await tester.pumpAndSettle();
@@ -700,7 +706,8 @@ void main() {
   // 需求 3 — white surface + 名称/大小/时间 three columns
   // =========================================================================
 
-  testWidgets('the shell surface is white (#FFFFFF)', (tester) async {
+  testWidgets('the shell surface is transparent (glass sheet beneath)',
+      (tester) async {
     _desktopViewport(tester);
     final cache = _cacheStore();
     await tester.pumpWidget(_shellApp(
@@ -716,9 +723,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, QCopyTheme.lightTheme.colorScheme.surface);
-    expect(scaffold.backgroundColor, const Color(0xFFFFFFFF),
-        reason: '需求 3: the rail bands render the white design surface');
+    // 液态玻璃 B: the shell band page is transparent — the aurora and the
+    // full-bleed glass sheet beneath ARE the design surface.
+    expect(scaffold.backgroundColor, Colors.transparent);
     expect(scaffold.backgroundColor,
         isNot(QCopyTheme.lightTheme.scaffoldBackgroundColor),
         reason: '…not the phone band window grey');
@@ -752,8 +759,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final l10n = AppLocalizations.of(
-        tester.element(find.byType(FileListPage)))!;
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
     expect(find.text(l10n.fileColumnName), findsOneWidget);
     expect(find.text(l10n.fileColumnType), findsOneWidget,
         reason: '方案 B: the 类型 column is back');
@@ -767,12 +774,14 @@ void main() {
 
     // Both numeric columns are hard 110px boxes.
     final sizeBox = tester.getSize(
-      find.ancestor(of: find.text('512.0 KB'), matching: find.byType(SizedBox))
+      find
+          .ancestor(of: find.text('512.0 KB'), matching: find.byType(SizedBox))
           .first,
     );
     expect(sizeBox.width, 110.0);
     final timeBox = tester.getSize(
-      find.ancestor(of: find.text('just now'), matching: find.byType(SizedBox))
+      find
+          .ancestor(of: find.text('just now'), matching: find.byType(SizedBox))
           .first,
     );
     expect(timeBox.width, 110.0);
@@ -784,8 +793,7 @@ void main() {
     expect(sizeLeft - nameLeft, greaterThan(110.0));
 
     // Right-aligned numeric cells.
-    final sizeText =
-        tester.widget<Text>(find.text('512.0 KB'));
+    final sizeText = tester.widget<Text>(find.text('512.0 KB'));
     expect(sizeText.textAlign, TextAlign.end);
   });
 
@@ -812,9 +820,8 @@ void main() {
     final row = find.byKey(const Key('file_row_f2'));
     final decoration =
         tester.widget<Container>(row).decoration as BoxDecoration;
-    expect(decoration.color,
-        QCopyFilePalette.selectionFill(Brightness.light),
-        reason: '方案 B: the selected row fills with the light-blue wash');
+    expect(decoration.color, QCopyGlassColors.washLight,
+        reason: '液态玻璃 B: the selected row fills with the glass wash');
 
     final bars = tester
         .widgetList<SizedBox>(find.descendant(
@@ -826,7 +833,7 @@ void main() {
         reason: '方案 B: a 2px leading selection bar marks the row');
   });
 
-  testWidgets('the tablet band DOCKS the detail pane beside the list',
+  testWidgets('the tablet band FLOATS the detail pane over the list column',
       (tester) async {
     _tabletViewport(tester);
     final cache = _cacheStore();
@@ -848,18 +855,54 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('file_preview_pane')), findsOneWidget);
-    // 方案 B: the pane is a docked column, not an overlay — no scrim, and
-    // the list keeps every pixel it had.
+    // 液态玻璃 B: the pane is a glass float pinned right:16 / top:12 /
+    // bottom:54 — no scrim, and the list keeps every pixel it had (the
+    // reserved column is padding, not a docked sibling).
     expect(find.byKey(const Key('file_preview_scrim')), findsNothing);
     expect(tester.getRect(find.byType(FileTable)).width,
         closeTo(listBefore.width, 1));
-    // 2026-11: the 480 column only docks when the list still clears its
-    // 360px minimum without it — this page does not, so the compact 240
-    // column takes over.
+    // 2026-11 width ladder unchanged: this viewport still gets the compact
+    // 240 column, now as the float's width.
     expect(
       tester.getRect(find.byKey(const Key('file_preview_pane'))).width,
       closeTo(QCopyFilePalette.previewPaneCompactWidth, 1),
     );
+  });
+
+  testWidgets(
+      'tapping a row maps the preview content to THAT row '
+      '(click↔preview consistency)', (tester) async {
+    _desktopViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.desktop,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _fileItem(hash: 'f1', filename: 'alpha.pdf', mime: 'application/pdf'),
+          _fileItem(hash: 'f2', filename: 'beta.zip', mime: 'application/zip'),
+          _fileItem(hash: 'f3', filename: 'gamma.txt', mime: 'text/plain'),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> expectPreviewShows(String filename, Key row) async {
+      await tester.tap(find.byKey(row));
+      await tester.pumpAndSettle();
+      final inPane = find.descendant(
+        of: find.byKey(const Key('file_preview_pane')),
+        matching: find.text(filename),
+      );
+      // The filename can legitimately appear twice (header + facts).
+      expect(inPane, findsWidgets,
+          reason: 'tapping $row must preview "$filename"');
+    }
+
+    await expectPreviewShows('gamma.txt', const Key('file_row_f3'));
+    await expectPreviewShows('beta.zip', const Key('file_row_f2'));
+    await expectPreviewShows('alpha.pdf', const Key('file_row_f1'));
   });
 
   // =========================================================================
@@ -892,8 +935,8 @@ void main() {
     await tester.tap(find.byKey(const Key('file_row_img2')));
     await tester.pumpAndSettle();
 
-    final l10n = AppLocalizations.of(
-        tester.element(find.byType(FileListPage)))!;
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
     expect(find.text(l10n.openFailedSnackbar), findsNothing);
     expect(find.byType(ImageViewerPage), findsNothing);
     expect(find.byKey(const Key('file_preview_pane')), findsOneWidget);
@@ -907,8 +950,7 @@ void main() {
     );
   });
 
-  testWidgets(
-      'a DOUBLE tap on a picture opens the fullscreen viewer on it',
+  testWidgets('a DOUBLE tap on a picture opens the fullscreen viewer on it',
       (tester) async {
     _desktopViewport(tester);
     final cache = _cacheStore();
@@ -935,8 +977,8 @@ void main() {
     await tester.pump();
     await _drainViewer(tester);
 
-    final l10n = AppLocalizations.of(
-        tester.element(find.byType(FileListPage)))!;
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
     expect(find.text(l10n.openFailedSnackbar), findsNothing);
     expect(find.byType(ImageViewerPage), findsOneWidget);
     // 需求 5: the tapped picture is the starting page; the gallery spans the
@@ -984,8 +1026,8 @@ void main() {
     // photo_view still needs its decode pass before the picture shows.
     await _drainViewer(tester);
 
-    final l10n = AppLocalizations.of(
-        tester.element(find.byType(FileListPage)))!;
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
     expect(find.text(l10n.openFailedSnackbar), findsNothing);
     expect(find.byType(ImageViewerPage), findsOneWidget);
     // The gallery orders newest-first (the list's serverTs DESC): the tapped
@@ -1081,8 +1123,8 @@ void main() {
 
     // No viewer for a document; the download landed and the open fired.
     expect(find.byType(ImageViewerPage), findsNothing);
-    final l10n = AppLocalizations.of(
-        tester.element(find.byType(FileListPage)))!;
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(FileListPage)))!;
     expect(find.text(l10n.openFailedSnackbar), findsNothing);
     expect(opener.opened, hasLength(1));
     expect(opener.opened.single.endsWith('doc.pdf'), isTrue);
@@ -1175,8 +1217,7 @@ void main() {
   // 不再有整窗蒙层（蒙层只在双击打开全屏查看器时出现，那是查看器自己的层）。
   // =========================================================================
 
-  testWidgets(
-      'the workbench is 侧栏 · 列表 · 右栏, and no scrim is involved',
+  testWidgets('the workbench is 侧栏 · 列表 · 右栏, and no scrim is involved',
       (tester) async {
     _desktopViewport(tester);
     final cache = _cacheStore();
@@ -1252,7 +1293,8 @@ void main() {
 
     expect(find.byKey(const Key('file_preview_pane')), findsOneWidget);
     expect(find.byKey(const Key('file_preview_scrim')), findsNothing);
-    expect(tester.getRect(find.byType(FileTable)).width, closeTo(body.width, 1));
+    expect(
+        tester.getRect(find.byType(FileTable)).width, closeTo(body.width, 1));
     expect(
       tester.getRect(find.byKey(const Key('file_preview_pane'))).width,
       closeTo(QCopyFilePalette.previewPaneWidth, 1),
@@ -1437,8 +1479,7 @@ void main() {
 
     expect(filter.center.dy, closeTo(search.center.dy, 2),
         reason: 'F 预览①: 搜索与筛选同一行（.tools 单行）');
-    expect(filter.left, greaterThan(search.right),
-        reason: 'F 预览①: 筛选在搜索框右侧');
+    expect(filter.left, greaterThan(search.right), reason: 'F 预览①: 筛选在搜索框右侧');
     // F 预览①: the toolbar field carries the same shortcut caps as the rail —
     // and they sit INSIDE the field box (the old filled chip had no height of
     // its own, so the decorator's 48px suffix box dropped it below the border).
@@ -1446,8 +1487,7 @@ void main() {
       of: find.byKey(const Key('file_list_toolbar')),
       matching: find.byType(QCopyKeyHint),
     );
-    expect(hint, findsOneWidget,
-        reason: 'F 预览①: .fsearch 尾部有 ⌘K / Ctrl K 键帽');
+    expect(hint, findsOneWidget, reason: 'F 预览①: .fsearch 尾部有 ⌘K / Ctrl K 键帽');
     expect(QCopyKeyHint.searchShortcutKeys.length, 2,
         reason: 'one cap for the modifier, one for K');
     final hintRect = tester.getRect(hint);
@@ -1880,6 +1920,7 @@ void main() {
     expect(h.tracker.topRouteName, Routes.files);
     expect(_tableRows(tester, names), names);
   });
+
   /// AC-T15-5 / E19: the LAST favorite leaving lands on the favorites
   /// empty state in place — no navigation away, no error.
   testWidgets(
@@ -1918,7 +1959,7 @@ void main() {
 
       await _unfavoriteViaPane(tester, 'only');
 
-        expect(find.byType(QCopyEmptyState), findsOneWidget);
+      expect(find.byType(QCopyEmptyState), findsOneWidget);
       expect(find.text(l10n.emptyPinnedTitle), findsOneWidget);
       expect(h.tracker.topRouteName, Routes.favorites,
           reason: 'E19: the page stays put');
@@ -1928,6 +1969,7 @@ void main() {
       expect(_tableRows(tester, names), names);
     },
   );
+
   /// P2-1: at the favorite load limit the header shows the cap hint.
   testWidgets(
     'favorite_cap_hint_shows_at_the_limit',
@@ -2088,8 +2130,16 @@ void main() {
       mode: QCopyShellMode.desktop,
       overrides: _baseOverrides(
         store: _FakeLocalStore([
-          _fileItem(hash: 'f1', filename: 'one.pdf', mime: 'application/pdf', serverTs: 1000),
-          _fileItem(hash: 'f2', filename: 'two.zip', mime: 'application/pdf', serverTs: 2000),
+          _fileItem(
+              hash: 'f1',
+              filename: 'one.pdf',
+              mime: 'application/pdf',
+              serverTs: 1000),
+          _fileItem(
+              hash: 'f2',
+              filename: 'two.zip',
+              mime: 'application/pdf',
+              serverTs: 2000),
           _fileItem(
             hash: 'f3',
             filename: 'three.png',
@@ -2178,10 +2228,26 @@ void main() {
       mode: QCopyShellMode.desktop,
       overrides: _baseOverrides(
         store: _FakeLocalStore([
-          _fileItem(hash: 'f1', filename: 'one.pdf', mime: 'application/pdf', serverTs: 1000),
-          _fileItem(hash: 'f2', filename: 'two.pdf', mime: 'application/pdf', serverTs: 2000),
-          _fileItem(hash: 'f3', filename: 'three.pdf', mime: 'application/pdf', serverTs: 3000),
-          _fileItem(hash: 'f4', filename: 'four.pdf', mime: 'application/pdf', serverTs: 4000),
+          _fileItem(
+              hash: 'f1',
+              filename: 'one.pdf',
+              mime: 'application/pdf',
+              serverTs: 1000),
+          _fileItem(
+              hash: 'f2',
+              filename: 'two.pdf',
+              mime: 'application/pdf',
+              serverTs: 2000),
+          _fileItem(
+              hash: 'f3',
+              filename: 'three.pdf',
+              mime: 'application/pdf',
+              serverTs: 3000),
+          _fileItem(
+              hash: 'f4',
+              filename: 'four.pdf',
+              mime: 'application/pdf',
+              serverTs: 4000),
         ]),
         cache: cache,
       ),
@@ -2210,5 +2276,228 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(paneShows(tester, 'one.pdf'), isTrue);
+  });
+
+  // =========================================================================
+  // FR-3 (2026-12) — the mobile glass shell's phone files page (kit `.flist`)
+  // =========================================================================
+
+  Finder mobileRow(String hash) => find.byKey(ValueKey('mobile_file_$hash'));
+
+  /// The three clips of the mobile files tests: a document, an image and a
+  /// favourited archive.
+  List<RecentItem> mobileClips() => [
+        _fileItem(hash: 'f1', filename: 'alpha.pdf', mime: 'application/pdf'),
+        _image('i1', 'shot.png', serverTs: 2000),
+        _fileItem(
+          hash: 'p1',
+          filename: 'pin.zip',
+          mime: 'application/zip',
+          pinned: true,
+        ),
+      ];
+
+  testWidgets(
+      'mobile shell: ONE scroller — large title, chip strip, `.mrow` rows, '
+      'no in-page search field', (tester) async {
+    _phoneViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.mobile,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore(mobileClips()),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    // The page scroller spans the WHOLE window — the shell chrome floats
+    // over it (kit `.pages`).
+    expect(
+      tester.getRect(find.byKey(const Key('file_list_mobile_scroll'))),
+      const Rect.fromLTWH(0, 0, 400, 900),
+    );
+    // kit `.frame.mobile .pages>*{padding:66px 16px …}`: the large title
+    // (own 4px inset) sits 66 down and 20 in.
+    final title = tester.getRect(find.byType(MobileLargeTitle));
+    expect(title.top, QCopyGlassDimens.mobileContentTop);
+    expect(title.left, QCopyGlassDimens.mobileContentSide);
+    expect(
+      find.descendant(
+        of: find.byType(MobileLargeTitle),
+        matching: find.text('Files'),
+      ),
+      findsOneWidget,
+    );
+    // The kit's phone files page has NO search field — the shell's search
+    // circle is the global search.
+    expect(find.byType(TextField), findsNothing);
+
+    // The chip strip: 「全部 N」 + one chip per filter value.
+    for (final label in ['All 3', 'Documents', 'Images', 'Archives', 'Other']) {
+      expect(find.byKey(ValueKey('glass_chip_$label')), findsOneWidget,
+          reason: 'chip 「$label」');
+    }
+    expect(
+      find.byKey(const ValueKey('glass_chip_All 3')),
+      findsOneWidget,
+      reason: 'the 「全部」 chip carries the total (kit `全部内容 146`)',
+    );
+
+    // Every clip is a `.mrow`: 64 tall, inset with the page's 16px.
+    for (final hash in ['f1', 'i1', 'p1']) {
+      final rect = tester.getRect(mobileRow(hash));
+      expect(rect.height, QCopyGlassDimens.mobileRowHeight, reason: hash);
+      expect(rect.left, QCopyGlassDimens.mobileContentSide, reason: hash);
+      expect(rect.right, 400 - QCopyGlassDimens.mobileContentSide,
+          reason: hash);
+    }
+    // 文件 keeps its 已收藏 / 近期 section heads.
+    expect(find.byKey(const Key('file_list_pinned_header')), findsOneWidget);
+    expect(find.byKey(const Key('file_list_recent_header')), findsOneWidget);
+    // Only the favourited clip wears the star.
+    expect(
+      find.descendant(of: mobileRow('p1'), matching: find.byIcon(Icons.star)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: mobileRow('f1'), matching: find.byIcon(Icons.star)),
+      findsNothing,
+    );
+  });
+
+  testWidgets('mobile shell: a chip narrows the rows and takes the selection',
+      (tester) async {
+    _phoneViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.mobile,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore(mobileClips()),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('glass_chip_Images')));
+    await tester.pumpAndSettle();
+
+    expect(mobileRow('i1'), findsOneWidget);
+    expect(mobileRow('f1'), findsNothing, reason: 'a document is filtered out');
+    // The chip row is the FR-8 shared selection surface: the tapped chip is
+    // the SELECTED semantics node (InkWell nests its own Semantics inside,
+    // so the chip's node is found by its label).
+    final semantics = tester.widgetList<Semantics>(
+      find.ancestor(
+        of: find.byKey(const ValueKey('glass_chip_Images')),
+        matching: find.byType(Semantics),
+      ),
+    );
+    final chip = semantics.firstWhere((s) => s.properties.label == 'Images');
+    expect(chip.properties.selected, isTrue);
+    expect(chip.properties.button, isTrue);
+  });
+
+  testWidgets('mobile shell: the favourites route is a flat starred list',
+      (tester) async {
+    _phoneViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.mobile,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore(mobileClips()),
+        cache: cache,
+      ),
+      child: const FileListPage(category: FileCategoryNav.favorite),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(MobileLargeTitle),
+        matching: find.text('Favorites'),
+      ),
+      findsOneWidget,
+    );
+    // Kit `FAVS`: every row is a favourite — no section heads.
+    expect(find.byKey(const Key('file_list_pinned_header')), findsNothing);
+    expect(find.byKey(const Key('file_list_recent_header')), findsNothing);
+    expect(mobileRow('p1'), findsOneWidget);
+    expect(mobileRow('f1'), findsNothing);
+    expect(
+      find.descendant(of: mobileRow('p1'), matching: find.byIcon(Icons.star)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'mobile shell: while the store loads, the page frame is already there '
+      'with `.mrow` placeholders in place of the rows', (tester) async {
+    _phoneViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.mobile,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore(mobileClips()),
+        cache: cache,
+      ),
+      child: const FileListPage(),
+    ));
+
+    // First frame — the store read is still in flight.
+    expect(find.byKey(const Key('file_list_mobile_skeleton')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(MobileLargeTitle),
+        matching: find.text('Files'),
+      ),
+      findsOneWidget,
+      reason: 'the large title does not wait for the rows',
+    );
+    expect(
+      find.byKey(const ValueKey('glass_chip_All')),
+      findsOneWidget,
+      reason: 'bare 「全部」 label while the count is unknown',
+    );
+    expect(find.byKey(const ValueKey('glass_chip_Images')), findsOneWidget);
+    // The placeholder list is a lazy sliver: the rows the viewport shows
+    // are built (here ~11 of the 14), the rest materialise on scroll.
+    for (var i = 0; i < 8; i++) {
+      expect(find.byKey(ValueKey('mobile_file_skeleton_$i')), findsOneWidget,
+          reason: 'placeholder row $i');
+    }
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(mobileRow('f1'), findsNothing);
+
+    // Loaded: the placeholders give way to the real rows on the same frame.
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file_list_mobile_skeleton')), findsNothing);
+    expect(mobileRow('f1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('glass_chip_All 3')), findsOneWidget);
+  });
+
+  testWidgets(
+      'mobile shell: empty favourites keeps the large title above the state',
+      (tester) async {
+    _phoneViewport(tester);
+    final cache = _cacheStore();
+    await tester.pumpWidget(_shellApp(
+      mode: QCopyShellMode.mobile,
+      overrides: _baseOverrides(
+        store: _FakeLocalStore([
+          _fileItem(hash: 'f1', filename: 'alpha.pdf', mime: 'application/pdf'),
+        ]),
+        cache: cache,
+      ),
+      child: const FileListPage(category: FileCategoryNav.favorite),
+    ));
+    await tester.pumpAndSettle();
+
+    final title = tester.getRect(find.byType(MobileLargeTitle));
+    final state = tester.getRect(find.text('No favorites yet'));
+    expect(title.top, QCopyGlassDimens.mobileContentTop);
+    expect(state.top, greaterThan(title.bottom));
   });
 }

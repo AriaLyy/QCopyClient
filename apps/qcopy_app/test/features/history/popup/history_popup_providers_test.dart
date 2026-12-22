@@ -16,6 +16,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart'
+    show debugSearchHaystackBuilds;
 import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/domain/usecases/pin_item.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
@@ -245,7 +247,7 @@ class _NeverTransport implements ControlTransport {
 void main() {
   group('ClipHistoryState (pure)', () {
     test('filteredItems is empty when items is empty', () {
-      const state = ClipHistoryState(items: []);
+      final state = ClipHistoryState(items: const []);
       expect(state.filteredItems, isEmpty);
       expect(state.isEmpty, isTrue);
       expect(state.hasNoResults, isFalse);
@@ -298,6 +300,29 @@ void main() {
       final state = ClipHistoryState(items: items);
       expect(state.pinnedItems.map((i) => i.dedupHash), ['c', 'a']);
       expect(state.recentItems.map((i) => i.dedupHash), ['b']);
+    });
+
+    test('the filtered views share one search text per clip (not one per read)',
+        () {
+      // 2026-12-20: filteredItems / pinnedItems / recentItems / hasNoResults
+      // are re-derived on every read, and each read lowercased every clip's
+      // WHOLE payload again — the desktop twin of the phone's keyboard stall
+      // (the 200-row window can hold 400k-char clips).
+      debugSearchHaystackBuilds = 0;
+      final items = [
+        _textItem(hash: 'a', text: 'FN config', clientTs: 1),
+        _textItem(hash: 'b', text: 'plain', clientTs: 2),
+      ];
+      final state = ClipHistoryState(items: items, query: 'fn');
+
+      for (var round = 0; round < 3; round++) {
+        state.filteredItems;
+        state.pinnedItems;
+        state.recentItems;
+        state.hasNoResults;
+      }
+
+      expect(debugSearchHaystackBuilds, items.length);
     });
   });
 

@@ -25,6 +25,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:qcopy_app/core/di/broadcast_providers.dart';
 import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
+import 'package:qcopy_app/core/di/platform_providers.dart'
+    show isDesktopHostProvider;
+import 'package:qcopy_app/core/shell/mobile_shell.dart'
+    show mobilePushRoute, mobileTabRoute;
 import 'package:qcopy_app/platform/desktop/dock_icon.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
@@ -44,6 +48,7 @@ import 'package:qcopy_app/features/pairing/guide/pairing_guide_page.dart';
 import 'package:qcopy_app/features/queue/queue_page.dart';
 import 'package:qcopy_app/features/onboarding/onboarding_page.dart';
 import 'package:qcopy_app/features/revoked/revoked_page.dart';
+import 'package:qcopy_app/features/assistant/assistant_search_page.dart';
 import 'package:qcopy_app/features/settings/settings_page.dart';
 import 'package:qcopy_app/features/settings/settings_providers.dart'
     show settingsLocaleProvider, themeModeProvider;
@@ -202,6 +207,29 @@ class ShellRouteTracker extends NavigatorObserver with ChangeNotifier {
   }
 }
 
+/// The app's tab destinations — the pages the desktop rail and the FR-3
+/// mobile tab bar (`kMobileTabRoutes`, in core/shell/mobile_shell.dart)
+/// switch between, in the same order.
+const Map<String, WidgetBuilder> _tabPages = {
+  Routes.assistant: _assistantPage,
+  Routes.files: _filesPage,
+  // 已收藏 (2026-12): a tab of its own — the same list page with its slice
+  // fixed to the favorited clips.
+  Routes.favorites: _favoritesPage,
+  // 传输队列 (2026-12 同步大小限制): oversized captures awaiting a user
+  // decision; the 传输队列 tab lands here.
+  Routes.transferQueue: _queuePage,
+};
+
+Widget _assistantPage(BuildContext context) => const AssistantPage();
+Widget _filesPage(BuildContext context) => const FileListPage();
+Widget _favoritesPage(BuildContext context) =>
+    const FileListPage(category: FileCategoryNav.favorite);
+Widget _queuePage(BuildContext context) => const QueuePage();
+Widget _settingsPage(BuildContext context) => const SettingsPage();
+
+Widget _assistantSearchPage(BuildContext context) => const AssistantSearchPage();
+
 /// The top-level MaterialApp for QCopy mobile.
 class QCopyApp extends ConsumerWidget {
   /// Constructs the app. Typically wrapped in a [ProviderScope] by main().
@@ -244,6 +272,7 @@ class QCopyApp extends ConsumerWidget {
   /// Assembles the [MaterialApp] for the resolved density. Pure widget
   /// construction — only `ref.read` inside (no listen).
   Widget _buildApp(bool desktop, WidgetRef ref) {
+    final phoneHost = !ref.read(isDesktopHostProvider);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       // PM 决议①: foreground share feedback fires SnackBars from share-intent
@@ -251,6 +280,9 @@ class QCopyApp extends ConsumerWidget {
       // object is stable per container, so read() in build is safe.
       scaffoldMessengerKey: ref.read(scaffoldMessengerKeyProvider),
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+      // No debug banner over the phone shell (and its desktop preview): the
+      // FR-3 chrome fills the top-right corner the banner sits on.
+      debugShowCheckedModeBanner: !phoneHost && !kQCopyForceMobileShell,
       theme: desktop ? QCopyTheme.desktopLightTheme : QCopyTheme.lightTheme,
       darkTheme: desktop ? QCopyTheme.desktopDarkTheme : QCopyTheme.darkTheme,
       themeMode: ref.watch(themeModeProvider),
@@ -267,9 +299,17 @@ class QCopyApp extends ConsumerWidget {
       // FlutterSmartDialog.observer lets an open popup close with the route
       // underneath it (the assistant search dialog).
       navigatorObservers: [shellRouteTracker, FlutterSmartDialog.observer],
+      // FR-3 (mobile glass shell): the four tab destinations of a PHONE host
+      // ride the 150ms fade ([mobileTabRoute], 03-设计规范 §9) — resolved by
+      // `onGenerateRoute` below, so they are absent from this map there (a
+      // `routes` entry always wins over the generator). Every other host
+      // and every other page keeps the stock MaterialPageRoute.
       routes: {
-        Routes.assistant: (_) => const AssistantPage(),
-        Routes.settings: (_) => const SettingsPage(),
+        // FR-3: on a PHONE host /settings pushes via the sequenced dip
+        // (mobilePushRoute, onGenerateRoute below) and the tabs ride the
+        // 150ms fade — instead of a stock zoom between two glass motions
+        // (2026-12-20 用户反馈「进入设置页和退出设置页的效果特别奇怪」).
+        if (!phoneHost) Routes.settings: (_) => const SettingsPage(),
         Routes.revoked: (_) => const RevokedPage(),
         Routes.history: (_) => HistoryPopupPage(
               // D-F03: the popup is a summon surface — closing / copying
@@ -294,15 +334,31 @@ class QCopyApp extends ConsumerWidget {
             ),
         Routes.pairingGuide: (_) => const PairingGuidePage(),
         Routes.onboarding: (_) => const OnboardingPage(),
-        Routes.files: (_) => const FileListPage(),
-        // 已收藏 (2026-12): a rail tab of its own — the same list page with
-        // its slice fixed to the favorited clips.
-        Routes.favorites: (_) =>
-            const FileListPage(category: FileCategoryNav.favorite),
-        // 传输队列 (2026-12 同步大小限制): oversized captures awaiting a
-        // user decision; the rail tab 传输队列 lands here.
-        Routes.transferQueue: (_) => const QueuePage(),
+        if (!phoneHost) ..._tabPages,
       },
+      onGenerateRoute: phoneHost
+          ? (settings) {
+              final builder = settings.name == Routes.settings
+                  ? _settingsPage
+                  : settings.name == Routes.assistantSearch
+                      ? _assistantSearchPage
+                      : _tabPages[settings.name];
+              final pushed =
+                  settings.name == Routes.settings ||
+                      settings.name == Routes.assistantSearch;
+              return builder == null
+                  ? null
+                  : pushed
+                      // Pushed chrome page: the sequenced dip
+                      // ([mobilePushRoute]) — the covered tab dissolves
+                      // first, then the page materialises over the bare
+                      // aurora (2026-12-20 device recording: a plain fade
+                      // stacked the settings rows and the chat bubbles in
+                      // the same frames).
+                      ? mobilePushRoute(builder: builder, settings: settings)
+                      : mobileTabRoute(builder: builder, settings: settings);
+            }
+          : null,
       home: const StartupGate(),
       // The assistant search popup is a SmartDialog, which needs its host
       // mounted above the Navigator (and below Localizations/Theme, which is

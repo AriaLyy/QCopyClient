@@ -33,7 +33,7 @@ class ClipHistoryState {
   final Object? error;
 
   /// Creates a state snapshot.
-  const ClipHistoryState({
+  ClipHistoryState({
     required this.items,
     this.query = '',
     this.isOffline = false,
@@ -42,8 +42,8 @@ class ClipHistoryState {
   });
 
   /// Initial empty state.
-  factory ClipHistoryState.initial() => const ClipHistoryState(
-        items: [],
+  factory ClipHistoryState.initial() => ClipHistoryState(
+        items: const [],
         isLoading: true,
       );
 
@@ -53,14 +53,12 @@ class ClipHistoryState {
   ///
   /// Local fuzzy match: case-insensitive substring on payload text,
   /// source-app, or source-device. An empty query returns all items.
-  List<RecentItem> get filteredItems {
-    final q = query.trim().toLowerCase();
-    final matched = q.isEmpty
-        ? List<RecentItem>.of(items)
-        : items.where((item) => _matches(item, q)).toList();
-    matched.sort((a, b) => b.clientTs.compareTo(a.clientTs));
-    return matched;
-  }
+  ///
+  /// Resolved once per snapshot, on its first read: the derived sections,
+  /// the empty-state probes and the summary panel all read it, and a page
+  /// that rebuilds without a new snapshot must not filter again
+  /// (2026-12-20: every read re-lowercased each clip's whole payload).
+  List<RecentItem> get filteredItems => _filtered;
 
   /// Pinned items after filtering, ordered by client_ts DESC.
   List<RecentItem> get pinnedItems =>
@@ -74,7 +72,19 @@ class ClipHistoryState {
   bool get isEmpty => items.isEmpty;
 
   /// True when items exist but the query filters every one out.
-  bool get hasNoResults => items.isNotEmpty && filteredItems.isEmpty;
+  bool get hasNoResults => items.isNotEmpty && _filtered.isEmpty;
+
+  /// [filteredItems], resolved once per snapshot.
+  late final List<RecentItem> _filtered = _matchAll();
+
+  List<RecentItem> _matchAll() {
+    final q = query.trim().toLowerCase();
+    final matched = q.isEmpty
+        ? List<RecentItem>.of(items)
+        : items.where((item) => _matches(item, q)).toList();
+    matched.sort((a, b) => b.clientTs.compareTo(a.clientTs));
+    return matched;
+  }
 
   /// Copy with partial overrides (immutable update).
   ClipHistoryState copyWith({
@@ -101,8 +111,7 @@ class ClipHistoryState {
   /// Searches across payload text, source-app, and source-device so users
   /// can find clips by content or origin (UI design §3.2 search).
   static bool _matches(RecentItem item, String q) {
-    final payload = clipDisplayLabel(item).toLowerCase();
-    if (payload.contains(q)) return true;
+    if (clipSearchHaystack(item).contains(q)) return true;
     final app = item.sourceApp?.toLowerCase() ?? '';
     if (app.contains(q)) return true;
     final device = item.sourceDevice?.toLowerCase() ?? '';

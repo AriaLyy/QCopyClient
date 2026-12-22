@@ -80,8 +80,8 @@ double _railWidthFor(QCopyShellMode mode) => switch (mode) {
       QCopyShellMode.iconRail => QCopyShellDimens.railIconWidth,
       QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
       QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
-      QCopyShellMode.none => QCopyShellDimens.railDesktopWidth,
-      QCopyShellMode.narrowDock => QCopyShellDimens.railDockWidth,
+      QCopyShellMode.none || QCopyShellMode.mobile =>
+        QCopyShellDimens.railDesktopWidth,
     };
 
 /// Pumps the rail standalone inside a shell scope.
@@ -196,7 +196,7 @@ void main() {
       expect(find.byType(QCopyKeyHint), findsNothing);
 
       // The affordance is still announced: tooltip + Semantics button.
-      expect(find.bySemanticsLabel(l10n.assistantSearchTooltip), findsOneWidget,
+      expect(find.byTooltip(l10n.assistantSearchTooltip), findsOneWidget,
           reason: 'a collapsed icon needs the tooltip to be discoverable');
 
       final handle = tester.ensureSemantics();
@@ -228,7 +228,7 @@ void main() {
       expect(find.byKey(const Key('shell_sync_status_button')), findsOneWidget,
           reason: 'the collapsed band must keep sync status reachable');
       // Same copy the expanded rail prints, carried by the tooltip.
-      expect(find.bySemanticsLabel(l10n.syncStatusLine(0, 1)), findsOneWidget,
+      expect(find.byTooltip(l10n.syncStatusLine(0, 1)), findsOneWidget,
           reason: 'session seam not overridden → offline → 0 online, 1 offline');
       // No second status line / dot: the expanded row is the thing that is
       // collapsed away, replaced (not duplicated) by the glyph button.
@@ -365,7 +365,7 @@ void main() {
       // The bottom entry follows the same snapshot (online glyph + copy).
       expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
       expect(
-          find.bySemanticsLabel(_l10n(tester).syncStatusLine(1, 0)), findsOneWidget);
+          find.byTooltip(_l10n(tester).syncStatusLine(1, 0)), findsOneWidget);
     });
   });
 
@@ -403,22 +403,20 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // 需求 2 (2026-10): the rail's count badges are gone — the chat / files
-  // tabs no longer render 「N」 next to their glyph.
+  // 液态玻璃 B (2026-12, B-final 侧栏): the counts are BACK on the expanded
+  // bands — the 文件 row carries the 全部内容 count and 已收藏 its own
+  // (kit `.cnt`, live from the file list state). The collapsed icon dock
+  // still hides them (64px has no room), and the queue badge keeps its own
+  // tri-state contract (its group below).
   // -------------------------------------------------------------------------
-  group('the rail renders no count badge on any band', () {
+  group('nav-row counts follow the B-final sidebar', () {
     for (final mode in const [
-      QCopyShellMode.iconRail,
       QCopyShellMode.tablet,
       QCopyShellMode.desktop,
     ]) {
-      testWidgets('$mode: no numeric Text rides the tab entries',
-          (tester) async {
+      testWidgets('$mode: 文件 / 已收藏 rows carry live counts', (tester) async {
         await _pumpRail(tester, mode: mode);
 
-        // A count badge was a bare 「3」 / 「2」 Text inside the nav entry.
-        // Every remaining Text in the rail is copy (labels, tooltips, the
-        // status line), never a lone number.
         final texts = tester
             .widgetList<Text>(find.descendant(
               of: find.byType(ShellNavRail),
@@ -426,21 +424,38 @@ void main() {
             ))
             .map((t) => t.data ?? '')
             .toList();
-        expect(
-          texts.where((data) => RegExp(r'^\d+$').hasMatch(data)),
-          isEmpty,
-          reason: '需求 2: the count badge block was removed from the rail',
-        );
+        final numbers =
+            texts.where((data) => RegExp(r'^\d+$').hasMatch(data));
+        // 文件 + 已收藏 = two live counts (harness store is empty → 0).
+        expect(numbers.length, greaterThanOrEqualTo(2),
+            reason: 'B-final sidebar: the 文件 / 已收藏 rows show counts');
 
-        // The tab entries themselves survive — only their badge is gone.
+        // The tab entries themselves survive with their counts.
         expect(find.byKey(const Key('shell_nav_chat')), findsOneWidget);
         expect(find.byKey(const Key('shell_nav_files')), findsOneWidget);
-        expect(find.byKey(const Key('shell_nav_favorites')), findsOneWidget,
-            reason: 'the 已收藏 tab is a top-level entry on every band — and '
-                'carries no count either (it lost the sub-item badge)');
+        expect(find.byKey(const Key('shell_nav_favorites')), findsOneWidget);
         expect(find.byKey(const Key('shell_nav_settings')), findsOneWidget);
       });
     }
+
+    testWidgets('iconRail: counts stay hidden on the 64px dock',
+        (tester) async {
+      await _pumpRail(tester, mode: QCopyShellMode.iconRail);
+
+      final texts = tester
+          .widgetList<Text>(find.descendant(
+            of: find.byType(ShellNavRail),
+            matching: find.byType(Text),
+          ))
+          .map((t) => t.data ?? '')
+          .toList();
+      expect(
+        texts.where((data) => RegExp(r'^\d+$').hasMatch(data)),
+        isEmpty,
+        reason: 'collapsed dock: no room for counts — the badge (tri-state) '
+            'is the only numeric affordance, and it is absent at 0/0',
+      );
+    });
   });
 
   // -------------------------------------------------------------------------

@@ -19,8 +19,7 @@ import 'package:qcopy_app/platform/mobile/download_cache_store.dart';
 import 'package:qcopy_app/platform/mobile/kernel_mobile_download_service.dart';
 import 'package:qcopy_app/core/di/debug_log.dart'
     show logPipeline, logPipelineError;
-import 'package:qcopy_app/core/di/app_startup.dart'
-    show startupAppliedProvider;
+import 'package:qcopy_app/core/di/app_startup.dart' show startupAppliedProvider;
 import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/remove_item.dart';
@@ -413,8 +412,7 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     if (current == null) return;
     state = AsyncData(
       current.copyWith(
-        items:
-            current.items.where((i) => i.dedupHash != dedupHash).toList(),
+        items: current.items.where((i) => i.dedupHash != dedupHash).toList(),
       ),
     );
   }
@@ -428,6 +426,14 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     _debounceTimer = Timer(kSearchDebounce, _applyPendingQuery);
   }
 
+  /// The query the stream filters by — or is about to, while the debounce
+  /// of the last keystroke is still running. What a reopened search panel
+  /// shows in its field: the applied [AssistantState.activeQuery] alone can
+  /// lag one keystroke behind what the stream is about to filter by.
+  String get searchInForce => _debounceTimer?.isActive == true
+      ? _pendingQuery
+      : (state.valueOrNull?.activeQuery ?? '');
+
   void _applyPendingQuery() {
     final current = state.valueOrNull;
     if (current == null || current.activeQuery == _pendingQuery) return;
@@ -438,10 +444,9 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   void applyFilter(AssistantFilter chip) {
     final current = state.valueOrNull;
     if (current == null) return;
-    final next =
-        current.filter == chip && chip != AssistantFilter.all
-            ? AssistantFilter.all
-            : chip;
+    final next = current.filter == chip && chip != AssistantFilter.all
+        ? AssistantFilter.all
+        : chip;
     state = AsyncData(current.copyWith(filter: next));
   }
 
@@ -456,7 +461,8 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     if (current == null) return;
     final updated = await ref.read(toggleFavoriteProvider).toggle(item);
     if (updated == null) return;
-    state = AsyncData(current.copyWith(items: _upsertIn(current.items, updated)));
+    state =
+        AsyncData(current.copyWith(items: _upsertIn(current.items, updated)));
     unawaited(_flushOutbox());
   }
 
@@ -483,8 +489,7 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
   Future<void> deleteItem(RecentItem item) async {
     final current = state.valueOrNull;
     if (current == null) return;
-    final queued =
-        await ref.read(removeItemProvider).deleteLocally(item);
+    final queued = await ref.read(removeItemProvider).deleteLocally(item);
     if (!queued) {
       // Store without the outbox capability (bare fakes): the old
       // immediate delete stands — no queue, no undo of the queue.
@@ -524,8 +529,7 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     if (opened != null) {
       state = AsyncData(opened.copyWith(canUndo: false));
     }
-    final restored =
-        await ref.read(removeItemProvider).undo(stashed);
+    final restored = await ref.read(removeItemProvider).undo(stashed);
     if (restored) return;
     // Store without the outbox capability (bare fakes): the plain upsert.
     await ref.read(syncLocalStoreProvider).upsert(stashed);
@@ -689,9 +693,10 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     state = AsyncData(
       current.copyWith(items: _sorted(_upsertIn(current.items, item))),
     );
-    logPipeline('assistant.echo',
+    logPipeline(
+        'assistant.echo',
         'mirrored own send type=${pushed.type.wireName} hash=$dedupHash '
-        'serverTs=${item.serverTs}');
+            'serverTs=${item.serverTs}');
   }
 
   void _onProgress(SendProgress tick) {
@@ -699,8 +704,8 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     // notifier itself sends sequentially, so at most one is in flight).
     final current = state.valueOrNull;
     if (current == null) return;
-    final index = current.sending
-        .indexWhere((e) => e.status == SendEntryStatus.active);
+    final index =
+        current.sending.indexWhere((e) => e.status == SendEntryStatus.active);
     if (index < 0) return;
     final entry = current.sending[index];
     final next = entry.withStage(tick.stage, fraction: tick.fraction);
@@ -738,10 +743,11 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
     state = AsyncData(
       current.copyWith(items: _sorted(_upsertIn(current.items, landed.item))),
     );
-    logPipeline('assistant.ledger',
+    logPipeline(
+        'assistant.ledger',
         'landed clip type=${landed.item.type.name} '
-        'hash=${landed.item.dedupHash} '
-        'mine=${isOwnClip(landed.item, ref.read(myDeviceIdProvider))}');
+            'hash=${landed.item.dedupHash} '
+            'mine=${isOwnClip(landed.item, ref.read(myDeviceIdProvider))}');
   }
 
   /// Pull-to-refresh: replays missed SYNC records into the cache, then

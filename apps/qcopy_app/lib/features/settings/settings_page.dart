@@ -25,8 +25,11 @@
 /// (200ms, ease-in-out; snaps to zero under reduce-motion).
 library;
 
+import 'dart:async' show Timer, unawaited;
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/shell_mode.dart';
@@ -68,15 +71,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   // selection change — fresh GlobalKeys there would tear down and rebuild
   // every section element mid-gesture, breaking drags and anchor jumps.
   // The spec has at most 4 sections (连接/偏好/桌面/关于).
-  final List<GlobalKey> _sectionKeys =
-      List.generate(4, (_) => GlobalKey());
+  final List<GlobalKey> _sectionKeys = List.generate(4, (_) => GlobalKey());
   final ValueNotifier<int> _currentIndex = ValueNotifier<int>(0);
   DateTime _lastSpyAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// The deferred spy pass of a throttled scroll — so the RESTING position
+  /// is never lost when the last scroll event lands inside the window.
+  Timer? _spyPass;
+
+  /// Set right before an anchor jump starts scrolling: the ScrollStart it
+  /// dispatches is the jump's own, not the user's.
+  bool _jumpInFlight = false;
+
+  /// An anchor jump landed: a tapped anchor IS the current section, so the
+  /// spy keeps its hands off until the user scrolls again.
+  bool _spyHeld = false;
+
   ScrollController? _scrollController;
   int _sectionCount = 0;
 
   @override
   void dispose() {
+    _spyPass?.cancel();
     _scrollController?.dispose();
     _currentIndex.dispose();
     super.dispose();
@@ -86,22 +102,61 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final existing = _scrollController;
     if (existing != null) return existing;
     final controller = ScrollController();
-    controller.addListener(_onScroll);
+    controller.addListener(_scheduleSpy);
     _scrollController = controller;
     return controller;
+  }
+
+  /// Scroll notifications arriving from the list.
+  ///
+  ///   * START — the anchor jump's own start arms the hold; any later one
+  ///     (drag, fling, wheel) is the user's and releases it.
+  ///   * END — the list came to rest: that position is the truth, so the spy
+  ///     settles right away instead of waiting out the throttle window.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification) {
+      if (_jumpInFlight) {
+        _jumpInFlight = false;
+        _spyHeld = true;
+        _spyPass?.cancel();
+        _spyPass = null;
+      } else {
+        _spyHeld = false;
+      }
+    } else if (notification is ScrollEndNotification && !_spyHeld) {
+      _spyPass?.cancel();
+      _spyPass = null;
+      _runSpy();
+    }
+    return false;
+  }
+
+  /// One spy pass at most per [_spyThrottle]; a pass asked for inside the
+  /// window runs when the window ends (a plain throttle would drop the
+  /// scroll's final position on the floor).
+  void _scheduleSpy() {
+    if (_spyHeld || !mounted) return;
+    final remaining = _spyThrottle - DateTime.now().difference(_lastSpyAt);
+    if (remaining > Duration.zero) {
+      _spyPass ??= Timer(remaining, () {
+        _spyPass = null;
+        _runSpy();
+      });
+      return;
+    }
+    _runSpy();
   }
 
   /// Scroll spy: the deepest section whose head has crossed 25% of the
   /// viewport becomes the selected chip. Lazy-built sections (below the
   /// fold) have no context yet and are simply not considered — the first
   /// built section past the threshold stops the walk.
-  void _onScroll() {
-    final now = DateTime.now();
-    if (now.difference(_lastSpyAt) < _spyThrottle) return;
-    _lastSpyAt = now;
+  void _runSpy() {
+    _lastSpyAt = DateTime.now();
+    if (!mounted) return;
 
     final listViewContext = _listViewKey.currentContext;
-    if (listViewContext == null || !mounted) return;
+    if (listViewContext == null) return;
     final listViewBox = listViewContext.findRenderObject() as RenderBox?;
     if (listViewBox == null || !listViewBox.attached) return;
     final viewportTop = listViewBox.localToGlobal(Offset.zero).dy;
@@ -131,13 +186,43 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final context = _sectionKeys[index].currentContext;
     if (context == null) return;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    Scrollable.ensureVisible(
-      context,
-      duration: disableAnimations ? Duration.zero : QCopyMotion.normal,
-      curve: QCopyMotion.easeOut,
-      alignment: 0,
-    );
+    final duration = disableAnimations ? Duration.zero : QCopyMotion.normal;
+
+    // FR-3 phone shell: the anchors strip floats OVER the list, so a section
+    // head must land below it, not at the viewport edge (kit `.sg{scroll-
+    // margin-top:124px}`).
+    final mobile = QCopyShellScope.modeOf(context) == QCopyShellMode.mobile;
+    // The tapped anchor IS the current section from now on; the spy is held
+    // until the user scrolls again (see [_onScrollNotification]) — otherwise
+    // its passes during the jump would vote for whatever passes the threshold
+    // line on the way.
     _currentIndex.value = index;
+    _jumpInFlight = true;
+    final Future<void> jump;
+    if (mobile) {
+      final box = context.findRenderObject() as RenderBox?;
+      final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) {
+        _jumpInFlight = false;
+        return;
+      }
+      final target = (viewport.getOffsetToReveal(box!, 0.0).offset -
+              QCopyGlassDimens.mobileSettingsTop)
+          .clamp(0.0, double.infinity);
+      jump = _ensureController()
+          .animateTo(target, duration: duration, curve: QCopyMotion.easeOut);
+    } else {
+      jump = Scrollable.ensureVisible(
+        context,
+        duration: duration,
+        curve: QCopyMotion.easeOut,
+        alignment: 0,
+      );
+    }
+    // A jump that has nowhere to go (already there) never dispatches a
+    // scroll start: clear the flag when it completes, or the user's next
+    // scroll would be mistaken for the jump's own and silenced.
+    unawaited(jump.whenComplete(() => _jumpInFlight = false));
   }
 
   /// Danger confirm → clear trust → /pairing (AC-T36-2) — the re-pair policy
@@ -254,6 +339,87 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // created once (stable across rebuilds) and sliced to the live count.
     _sectionCount = sections.length;
 
+    final mobile = shellMode == QCopyShellMode.mobile;
+    final anchorSections = [
+      for (final section in sections)
+        SettingsAnchorSection(
+          label: section.label,
+          icon: section.icon,
+          statusColor: section.statusColor,
+        ),
+    ];
+
+    // The scrolling section list (every band shares it). The listener tells
+    // the anchor jump's own start from the user's and settles the spy when
+    // the list rests (see [_onScrollNotification]).
+    final list = NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: QCopySettingsDimens.maxContentWidth,
+          ),
+          child: ValueListenableBuilder<int>(
+            valueListenable: _currentIndex,
+            builder: (context, current, _) {
+              // Settings is a small fixed list: a plain scroll view builds
+              // every section eagerly (the scroll spy walks all heads and
+              // anchor jumps never stall on lazily-built children).
+              return SingleChildScrollView(
+                key: _listViewKey,
+                controller: _ensureController(),
+                // FR-3 phone shell: kit `.frame.mobile .spg{padding:124px 14px
+                // 96px}` — 124 clears the top chrome AND the floating anchors
+                // strip; the page scrolls full-bleed under both.
+                padding: mobile
+                    ? const EdgeInsets.fromLTRB(
+                        QCopyGlassDimens.mobileSettingsSide,
+                        QCopyGlassDimens.mobileSettingsTop,
+                        QCopyGlassDimens.mobileSettingsSide,
+                        QCopyGlassDimens.mobileContentBottom,
+                      )
+                    : const EdgeInsets.fromLTRB(
+                        QCopySpacing.space4,
+                        QCopySpacing.space3,
+                        QCopySpacing.space4,
+                        QCopySpacing.space8,
+                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // AC-T36-5: mismatch warning leads the page (self-hiding).
+                    // On the phone shell it leads the SCROLLING content.
+                    if (mobile)
+                      FingerprintWarningBar(
+                        onRepair: () => _confirmAndRepair(context),
+                      ),
+                    for (var i = 0; i < sections.length; i++) ...[
+                      KeyedSubtree(
+                        key: _sectionKeys[i],
+                        child: sections[i].content,
+                      ),
+                      if (i == 1 && isAndroid) ...[
+                        SizedBox(
+                          height: QCopySettingsDimens.sectionHeaderGap,
+                        ),
+                        const WidgetSection(),
+                        SizedBox(
+                          height: QCopySettingsDimens.sectionHeaderGap,
+                        ),
+                      ],
+                      SizedBox(
+                        height: QCopySettingsDimens.sectionHeaderGap,
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
     return AnimatedTheme(
       data: theme,
       duration: disableAnimations ? Duration.zero : kThemeTransitionDuration,
@@ -262,108 +428,69 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // macOS grouped list, so shared widgets under it take the macos shape.
       child: QCopyStyleScope.macos(
         child: Scaffold(
-          // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
-          // are the page surface; the settings cards stay the foreground.
-          backgroundColor: Colors.transparent,
           // 需求 8: 桌面/平板端由左 rail 承载导航，页内不需要标题栏与返回；
           // 手机（无 rail 的 shell mode）保持 AppBar（AC5 零回归）。
+          // FR-3 mobile shell: the capsule carries the title and the tab bar
+          // stays reachable (kit t-C shot) — no AppBar either.
           appBar: hasAppBar ? AppBar(title: Text(l10n.settingsTitle)) : null,
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // AC-T36-5: mismatch warning leads the page (self-hiding).
-                FingerprintWarningBar(
-                  onRepair: () => _confirmAndRepair(context),
-                ),
-                if (!hasAppBar)
-                  _PaneTitleRow(
-                    title: l10n.settingsTitle,
-                    caption: l10n.settingsInstantApply,
-                  ),
-                // Liquid-glass T-6 scroll-spy fix: the anchor bar MUST live
-                // inside the ValueListenableBuilder — it used to sit outside
-                // and captured `currentIndex` as a plain int at page-build
-                // time, so the selected chip never moved (the spy updated
-                // the notifier but nothing above the scroll view rebuilt).
-                Expanded(
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: _currentIndex,
-                    builder: (context, current, _) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SettingsAnchorBar(
-                            sections: [
-                              for (final section in sections)
-                                SettingsAnchorSection(
-                                  label: section.label,
-                                  icon: section.icon,
-                                  statusColor: section.statusColor,
-                                ),
-                            ],
+          // 液态玻璃 B (desktop shell bands): transparent so the aurora +
+          // full-bleed glass sheet show through; the phone keeps its surface.
+          backgroundColor: hasAppBar ? null : Colors.transparent,
+          body: mobile
+              ? Stack(
+                  children: [
+                    Positioned.fill(child: list),
+                    // Kit `.manchors`: the glass anchors strip floats over
+                    // the page (left / right 14, top 64, 50 tall). It
+                    // LISTENS to the current section — the page itself
+                    // does not rebuild when the scroll spy votes.
+                    Positioned(
+                      left: QCopyGlassDimens.mobileAnchorsSide,
+                      right: QCopyGlassDimens.mobileAnchorsSide,
+                      top: QCopyGlassDimens.mobileAnchorsTop,
+                      height: QCopyGlassDimens.mobileAnchorsHeight,
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: _currentIndex,
+                        builder: (context, current, _) => MobileSettingsAnchors(
+                          sections: anchorSections,
+                          currentIndex: current,
+                          onTap: _scrollToSection,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : SafeArea(
+                  // The mobile shell strips the system insets from its
+                  // subtree (it reserves them itself) — every other band
+                  // keeps the stock SafeArea.
+                  top: true,
+                  bottom: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FingerprintWarningBar(
+                        onRepair: () => _confirmAndRepair(context),
+                      ),
+                      // B-final (desktop shell bands): the page title lives
+                      // in the unified window title bar and the anchor chips
+                      // are dropped entirely (`.vB .ptool .tc-tools{
+                      // display:none!important}`). The phone band keeps the
+                      // chip row (AC5 zero regression).
+                      if (hasAppBar)
+                        ValueListenableBuilder<int>(
+                          valueListenable: _currentIndex,
+                          builder: (context, current, _) => SettingsAnchorBar(
+                            sections: anchorSections,
                             currentIndex: current,
                             onTap: _scrollToSection,
                             iconOnly: iconOnlyChips,
                           ),
-                          Expanded(
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: QCopySettingsDimens.maxContentWidth,
-                                ),
-                                // Settings is a small fixed list: a plain
-                                // scroll view builds every section eagerly
-                                // (the scroll spy walks all heads and anchor
-                                // jumps never stall on lazily-built children).
-                                child: SingleChildScrollView(
-                                  key: _listViewKey,
-                                  controller: _ensureController(),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    QCopySpacing.space4,
-                                    QCopySpacing.space3,
-                                    QCopySpacing.space4,
-                                    QCopySpacing.space8,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (var i = 0; i < sections.length; i++) ...[
-                                        KeyedSubtree(
-                                          key: _sectionKeys[i],
-                                          child: sections[i].content,
-                                        ),
-                                        if (i == 1 && isAndroid) ...[
-                                          SizedBox(
-                                            height: QCopySettingsDimens
-                                                .sectionHeaderGap,
-                                          ),
-                                          const WidgetSection(),
-                                          SizedBox(
-                                            height: QCopySettingsDimens
-                                                .sectionHeaderGap,
-                                          ),
-                                        ],
-                                        SizedBox(
-                                          height: QCopySettingsDimens
-                                              .sectionHeaderGap,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                        ),
+                      Expanded(child: list),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -391,32 +518,4 @@ class _SectionSpec {
   /// The section body — for 连接 this is the ConnectionSection itself (it
   /// renders its own SettingsSection); the other slots are wrapped here.
   final Widget content;
-}
-
-/// The in-pane title row for shell bands (设置 + instant-apply caption).
-class _PaneTitleRow extends StatelessWidget {
-  const _PaneTitleRow({required this.title, required this.caption});
-
-  final String title;
-  final String caption;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QCopySpacing.space4,
-        QCopySpacing.space3,
-        QCopySpacing.space4,
-        0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: theme.textTheme.titleLarge),
-          Text(caption, style: theme.textTheme.bodySmall),
-        ],
-      ),
-    );
-  }
 }

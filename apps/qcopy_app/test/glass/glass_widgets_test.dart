@@ -1,207 +1,133 @@
+/// Widget gating tests for the glass widgets (T-1 / AC-T1-3).
+///
+/// Droplet placement, scroll-fade mask presence, window-button specs and
+/// the aurora breathing gate (runs by default, static under
+/// `disableAnimations`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qcopy_app/core/glass/glass_material.dart';
-import 'package:qcopy_app/presentation/shared/glass/glass_droplet.dart';
-import 'package:qcopy_app/presentation/shared/glass/glass_scroll_fade.dart';
-import 'package:qcopy_app/presentation/shared/glass/glass_surfaces.dart';
+import 'package:qcopy_app/core/glass/glass_preset.dart';
+import 'package:qcopy_app/presentation/shared/glass/aurora_background.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_effects.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_window_buttons.dart';
+import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
-Future<void> _pump(
-  WidgetTester tester,
-  Widget child, {
-  bool disableAnimations = false,
-}) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: ThemeData(brightness: Brightness.dark),
+Widget _host(Widget child, {bool disableAnimations = false}) => MaterialApp(
+      theme: QCopyTheme.desktopLightTheme,
       home: MediaQuery(
         data: MediaQueryData(disableAnimations: disableAnimations),
-        child: Scaffold(body: Center(child: child)),
+        child: Scaffold(body: child),
       ),
-    ),
-  );
-  await tester.pump();
-}
-
-Future<void> _pumpDroplet(WidgetTester tester, Rect target) async {
-  await _pump(
-    tester,
-    Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: 200,
-        height: 44,
-        child: Stack(children: [
-          GlassDroplet(target: target, brightness: Brightness.dark),
-        ]),
-      ),
-    ),
-  );
-}
+    );
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  group('GlassPanel / GlassOverlay / GlassBar', () {
-    testWidgets('panel stacks base frost, deep frost and tint layers',
-        (tester) async {
-      await _pump(
-        tester,
-        SizedBox(
-          width: 400,
-          height: 300,
-          child: GlassPanel(
-            recipe: GlassRecipe.panel,
-            brightness: Brightness.dark,
-            child: const SizedBox.expand(),
-          ),
-        ),
-      );
-      // Base frost + centre deep frost.
-      expect(
-        find.byType(BackdropFilter, skipOffstage: false),
-        findsNWidgets(2),
-      );
-      // Gradient tint layer exists above the frost.
-      expect(find.byType(DecoratedBox, skipOffstage: false), findsWidgets);
-      // Panel radius follows the design token (desktop 28).
-      final clip = tester.widget<ClipRRect>(
-        find.byType(ClipRRect, skipOffstage: false).first,
-      );
-      expect(clip.borderRadius, BorderRadius.circular(28));
-    });
-
-    testWidgets('bar recipe uses the bar radius token', (tester) async {
-      await _pump(
-        tester,
-        SizedBox(
-          width: 300,
-          height: 56,
-          child: GlassBar(
-            brightness: Brightness.light,
-            child: const SizedBox.expand(),
-          ),
-        ),
-      );
-      final clip = tester.widget<ClipRRect>(
-        find.byType(ClipRRect, skipOffstage: false).first,
-      );
-      expect(clip.borderRadius, BorderRadius.circular(22));
-    });
-
-    testWidgets('overlay recipe renders with its own tint',
-        (tester) async {
-      await _pump(
-        tester,
-        SizedBox(
-          width: 300,
-          height: 200,
-          child: GlassOverlay(
-            brightness: Brightness.light,
-            child: const SizedBox.expand(),
-          ),
-        ),
-      );
-      final gradients = tester
-          .widgetList<DecoratedBox>(
-            find.byType(DecoratedBox, skipOffstage: false),
-          )
-          .map((d) => d.decoration)
-          .whereType<BoxDecoration>()
-          .where((d) => d.gradient != null)
-          .toList();
-      expect(gradients, isNotEmpty);
-    });
-  });
-
   group('GlassDroplet', () {
-    testWidgets('animates to the new target with the spec curve/duration',
-        (tester) async {
-      const target = Rect.fromLTWH(0, 0, 44, 44);
-      const moved = Rect.fromLTWH(88, 0, 44, 44);
-      await _pumpDroplet(tester, target);
-      await tester.pumpAndSettle();
-
-      await _pumpDroplet(tester, moved);
-      // Mid-flight: not at target yet.
-      await tester.pump(const Duration(milliseconds: 100));
-      final mid = tester.getTopLeft(find.byType(GlassDroplet));
-      expect(mid.dx, greaterThan(0));
-      expect(mid.dx, lessThan(88));
-
-      // Settled exactly on target.
-      await tester.pumpAndSettle();
-      expect(
-        tester.getTopLeft(find.byType(GlassDroplet)),
-        const Offset(88, 0),
-      );
+    testWidgets('renders at the target rect', (tester) async {
+      await tester.pumpWidget(_host(
+        Stack(
+          children: const [
+            GlassDroplet(target: Rect.fromLTWH(12, 40, 100, 36)),
+          ],
+        ),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      final box = tester.getTopLeft(find.byKey(const Key('glass_droplet')));
+      expect(box, const Offset(12, 40));
+      final size = tester.getSize(find.byKey(const Key('glass_droplet')));
+      expect(size, const Size(100, 36));
     });
 
-    testWidgets('respects reduced motion by jumping instantly',
+    testWidgets('hides without a target (pairing/revoked clear the rail)',
         (tester) async {
-      const target = Rect.fromLTWH(0, 0, 44, 44);
-      const moved = Rect.fromLTWH(88, 0, 44, 44);
-      await _pumpDroplet(tester, target);
-      await tester.pumpAndSettle();
-
-      await _pump(
-        tester,
-        Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 200,
-            height: 44,
-            child: Stack(children: [
-              GlassDroplet(target: moved, brightness: Brightness.dark),
-            ]),
-          ),
+      await tester.pumpWidget(_host(
+        Stack(
+          children: const [GlassDroplet(target: null)],
         ),
-        disableAnimations: true,
-      );
-      await tester.pump();
-      expect(
-        tester.getTopLeft(find.byType(GlassDroplet)),
-        const Offset(88, 0),
-      );
+      ));
+      expect(find.byKey(const Key('glass_droplet')), findsNothing);
     });
   });
 
   group('GlassScrollFade', () {
-    testWidgets('wraps its child in a shader mask', (tester) async {
-      await _pump(
-        tester,
-        SizedBox(
-          width: 300,
-          height: 400,
-          child: GlassScrollFade(
-            edge: GlassFadeEdge.top,
-            child: const SizedBox.expand(),
-          ),
+    testWidgets('wraps the child (mask present, child visible)',
+        (tester) async {
+      await tester.pumpWidget(_host(
+        const GlassScrollFade.both(
+          child: SizedBox(width: 100, height: 400, child: Text('content')),
         ),
-      );
+      ));
+      expect(find.text('content'), findsOneWidget);
+      expect(find.byType(ShaderMask), findsOneWidget);
+    });
+  });
+
+  group('window buttons', () {
+    testWidgets('round trio renders the three controls', (tester) async {
+      await tester.pumpWidget(_host(const Row(children: [
+        GlassTitleWindowButtons(),
+      ])));
+      expect(find.byKey(const Key('win_btn_minimize')), findsOneWidget);
+      expect(find.byKey(const Key('win_btn_maximize')), findsOneWidget);
+      expect(find.byKey(const Key('win_btn_close')), findsOneWidget);
+    });
+
+    testWidgets('win32 trio renders 46×48 controls', (tester) async {
+      await tester.pumpWidget(_host(const Row(children: [
+        GlassWin32WindowButtons(),
+      ])));
+      final close = find.byKey(const Key('win32_btn_close'));
+      expect(close, findsOneWidget);
       expect(
-        find.byType(ShaderMask, skipOffstage: false),
-        findsOneWidget,
+        tester.getSize(close),
+        const Size(QCopyGlassDimens.win32ButtonWidth,
+            QCopyGlassDimens.win32ButtonHeight),
       );
     });
 
-    test('top fade covers the design fade band (84px far / 40px near)',
-        () {
-      final gradient =
-          GlassScrollFade.gradientFor(GlassFadeEdge.top, extent: 400);
-      // Below the near band the mask stays at the faint floor; it ramps to
-      // fully visible across the near→far span, then holds.
-      expect(gradient.stops, [0.0, 40 / 400, 84 / 400]);
-      expect(gradient.colors.first.a, closeTo(0.2, 0.001));
-      expect(gradient.colors[1].a, closeTo(0.2, 0.001));
-      expect(gradient.colors.last.a, 1.0);
+    testWidgets('tapping a control does not throw headless', (tester) async {
+      await tester.pumpWidget(_host(const Row(children: [
+        GlassTitleWindowButtons(),
+      ])));
+      await tester.tap(find.byKey(const Key('win_btn_minimize')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('win_btn_close')));
+      await tester.pump();
+    });
+  });
+
+  group('AuroraBackground', () {
+    testWidgets('mounts and paints (first frame base, image lands later)',
+        (tester) async {
+      await tester.pumpWidget(_host(
+        const AuroraBackground(
+          preset: GlassPreset.auroraDawn,
+          brightness: Brightness.light,
+        ),
+      ));
+      await tester.pump();
+      expect(find.byType(AuroraBackground), findsOneWidget);
+      // Let the async image render + a few breath ticks run without error.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 1));
     });
 
-    test('bottom fade mirrors the band', () {
-      final gradient =
-          GlassScrollFade.gradientFor(GlassFadeEdge.bottom, extent: 400);
-      expect(gradient.stops, [1 - 84 / 400, 1 - 40 / 400, 1.0]);
-      expect(gradient.colors.first.a, 1.0);
-      expect(gradient.colors.last.a, closeTo(0.2, 0.001));
+    testWidgets('breath controller stays static under disableAnimations',
+        (tester) async {
+      await tester.pumpWidget(_host(
+        const AuroraBackground(
+          preset: GlassPreset.auroraDawn,
+          brightness: Brightness.light,
+        ),
+        disableAnimations: true,
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // reduced-motion: the aurora must not keep scheduling frames — at rest
+      // nothing is queued.
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.binding.hasScheduledFrame, isFalse,
+          reason: 'disableAnimations: the breath loop is parked');
     });
   });
 }

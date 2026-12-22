@@ -28,8 +28,11 @@ import 'package:qcopy_app/features/pairing/guide/widgets/step_fingerprint.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_handshake.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_host_input.dart';
 import 'package:qcopy_app/features/pairing/guide/widgets/step_indicator.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
 
 /// The pairing guide page (T-22).
 ///
@@ -134,11 +137,19 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
       if (mounted) _syncPage(targetPage, animated: !reduceMotion);
     });
 
+    // 液态玻璃 B (B-final focus shell): on the shell bands the wizard is a
+    // glass card inside the focus sheet — the page itself is transparent so
+    // the aurora + focus glass show through. The phone band keeps the
+    // legacy opaque window (zero regression).
+    final inShellBand = QCopyShellScope.modeOf(context) != QCopyShellMode.none;
+
     return QCopyStyleScope.macos(
       child: Scaffold(
-        // Liquid-glass B (T-6): transparent — the shell glass panel + aurora
-        // are the page surface.
-        backgroundColor: Colors.transparent,
+        backgroundColor: inShellBand
+            ? Colors.transparent
+            : (theme.brightness == Brightness.light
+                ? QCopyColors.bgWindowLight
+                : QCopyColors.bgWindowDark),
         // The keyboard height is handled explicitly below (viewInsets padding):
         // OEM builds (HyperOS among them) have been seen reporting insets
         // unreliably through the resize path, and owning the number makes the
@@ -164,37 +175,84 @@ class _PairingGuidePageState extends ConsumerState<PairingGuidePage> {
                       maxWidth: QCopyGuideDimens.maxContentWidth +
                           QCopySpacing.space5 * 2,
                     ),
-                    child: Column(
-                      children: [
-                        _GuideTitleBar(title: l10n.pairingGuideTitle),
-                        PairingStepIndicator(
-                          currentStep: state.step,
-                          isFailure: state.step == PairingStep.failure,
-                        ),
-                        Expanded(
-                          child: PageView(
-                            controller: _pageController,
-                            // Swipe is disabled — all transitions go through the
-                            // notifier, so a half-typed form can't be scrolled
-                            // away.
-                            physics: const NeverScrollableScrollPhysics(),
+                    child: inShellBand
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: QCopySpacing.space6,
+                              vertical: QCopySpacing.space6,
+                            ),
+                            child: GlassPanel(
+                              radius: QCopyGlassDimens.focusCardRadius,
+                              child: Column(
+                                children: [
+                                  _GuideTitleBar(title: l10n.pairingGuideTitle),
+                                  PairingStepIndicator(
+                                    currentStep: state.step,
+                                    isFailure:
+                                        state.step == PairingStep.failure,
+                                  ),
+                                  Expanded(
+                                    child: PageView(
+                                      controller: _pageController,
+                                      // Swipe is disabled — all transitions go
+                                      // through the notifier, so a half-typed
+                                      // form can't be scrolled away.
+                                      physics: const
+                                          NeverScrollableScrollPhysics(),
+                                      children: [
+                                        const StepDiscovery(),
+                                        const StepHostInput(),
+                                        const StepFingerprint(),
+                                        StepHandshakeResult(
+                                          key: ValueKey(
+                                            'handshake-${state.step.name}',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  _GuideActions(
+                                    state: state,
+                                    notifier: notifier,
+                                    onDone: () =>
+                                        finishPairingRun(context, ref),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : Column(
                             children: [
-                              const StepDiscovery(),
-                              const StepHostInput(),
-                              const StepFingerprint(),
-                              StepHandshakeResult(
-                                key: ValueKey('handshake-${state.step.name}'),
+                              _GuideTitleBar(title: l10n.pairingGuideTitle),
+                              PairingStepIndicator(
+                                currentStep: state.step,
+                                isFailure: state.step == PairingStep.failure,
+                              ),
+                              Expanded(
+                                child: PageView(
+                                  controller: _pageController,
+                                  // Swipe is disabled — all transitions go through the
+                                  // notifier, so a half-typed form can't be scrolled
+                                  // away.
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  children: [
+                                    const StepDiscovery(),
+                                    const StepHostInput(),
+                                    const StepFingerprint(),
+                                    StepHandshakeResult(
+                                      key:
+                                          ValueKey('handshake-${state.step.name}'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              _GuideActions(
+                                state: state,
+                                notifier: notifier,
+                                onDone: () => finishPairingRun(context, ref),
                               ),
                             ],
                           ),
-                        ),
-                        _GuideActions(
-                          state: state,
-                          notifier: notifier,
-                          onDone: () => finishPairingRun(context, ref),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ),

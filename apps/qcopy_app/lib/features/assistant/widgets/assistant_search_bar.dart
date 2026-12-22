@@ -14,12 +14,27 @@ import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_search_field.dart';
 
+/// A controller holding [text] with the caret at its end: the field of a
+/// reopened search panel starts on the query in force and typing continues
+/// after it.
+TextEditingController searchFieldController(String text) {
+  // This fork's TextEditingController takes no `selection` in its
+  // constructor (upstream 3.41.10-ohos: `TextEditingController({String? text})`).
+  final controller = TextEditingController(text: text);
+  controller.selection = TextSelection.collapsed(offset: text.length);
+  return controller;
+}
+
 /// Search box feeding the notifier's 200ms debounce.
 class AssistantSearchBar extends StatefulWidget {
   /// Creates the search bar.
+  ///
+  /// [initialQuery] is read once, on mount (the popup is rebuilt for every
+  /// opening, never re-queried in place).
   const AssistantSearchBar({
     required this.onChanged,
     this.autofocus = false,
+    this.initialQuery = '',
     super.key,
   });
 
@@ -29,12 +44,16 @@ class AssistantSearchBar extends StatefulWidget {
   /// Grabs keyboard focus on mount (the popup variant).
   final bool autofocus;
 
+  /// The text the field opens on (empty = a fresh search).
+  final String initialQuery;
+
   @override
   State<AssistantSearchBar> createState() => _AssistantSearchBarState();
 }
 
 class _AssistantSearchBarState extends State<AssistantSearchBar> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller =
+      searchFieldController(widget.initialQuery);
 
   @override
   void dispose() {

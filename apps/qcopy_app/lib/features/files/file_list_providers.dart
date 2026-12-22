@@ -402,7 +402,7 @@ class FileListNotifier extends AsyncNotifier<FileListViewState> {
     final prev = state.valueOrNull;
     state = const AsyncLoading();
     state = await AsyncValue.guard(
-        () => _load(prev ?? const FileListViewState(items: [])));
+        () => _load(prev ?? FileListViewState(items: const [])));
   }
 
   // -- Search / filter ----------------------------------------------------

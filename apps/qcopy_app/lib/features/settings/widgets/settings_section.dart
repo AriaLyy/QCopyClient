@@ -8,6 +8,8 @@
 // job via QCopySettingsDimens.sectionHeaderGap.
 
 import 'package:flutter/material.dart';
+import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 
 /// A settings section: header + one merged card of rows.
@@ -49,6 +51,13 @@ class SettingsSection extends StatelessWidget {
     final tertiary =
         isLight ? QCopyColors.fgTertiaryLight : QCopyColors.fgTertiaryDark;
 
+    // 液态玻璃 B (desktop shell bands): the card becomes the B-final
+    // `.scard` — a translucent card wash + hairline ring on the glass sheet,
+    // header reduced to the inline icon + title pair (`.sg h2`). The phone
+    // band (outside the shell) keeps the pre-glass material verbatim
+    // (AC5 zero regression).
+    final glass = QCopyShellScope.modeOf(context) != QCopyShellMode.none;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -59,17 +68,39 @@ class SettingsSection extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: QCopySettingsDimens.sectionGlyphBlock,
-                height: QCopySettingsDimens.sectionGlyphBlock,
-                decoration: BoxDecoration(
-                  color: softAccent,
-                  borderRadius: BorderRadius.circular(QCopyRadius.sm + 1),
+              if (glass) ...[
+                Icon(
+                  icon,
+                  size: QCopyIconSize.sm,
+                  color: isLight
+                      ? QCopyColors.fgSecondaryLight
+                      : QCopyColors.fgSecondaryDark,
                 ),
-                child: Icon(icon, size: QCopyIconSize.sm, color: accent),
+                const SizedBox(width: QCopySpacing.space2),
+              ] else ...[
+                Container(
+                  width: QCopySettingsDimens.sectionGlyphBlock,
+                  height: QCopySettingsDimens.sectionGlyphBlock,
+                  decoration: BoxDecoration(
+                    color: softAccent,
+                    borderRadius: BorderRadius.circular(QCopyRadius.sm + 1),
+                  ),
+                  child: Icon(icon, size: QCopyIconSize.sm, color: accent),
+                ),
+                const SizedBox(width: QCopySpacing.space2 + 2),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  style: glass
+                      ? theme.textTheme.titleSmall?.copyWith(
+                          color: isLight
+                              ? QCopyColors.fgSecondaryLight
+                              : QCopyColors.fgSecondaryDark,
+                        )
+                      : theme.textTheme.titleSmall,
+                ),
               ),
-              const SizedBox(width: QCopySpacing.space2 + 2),
-              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
               // Flexible, not bare: the subtitle yields under width pressure
               // (test-font glyphs are square-wide; a real device never gets
               // this narrow) instead of pushing the header row over.
@@ -88,13 +119,30 @@ class SettingsSection extends StatelessWidget {
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border),
-            boxShadow: isLight
-                ? QCopyElevation.elevation1Light()
-                : QCopyElevation.elevation1Dark(),
+            color: glass
+                ? (isLight
+                    ? QCopyGlassColors.cardLight
+                    : QCopyGlassColors.cardDark)
+                : surface,
+            borderRadius: glass
+                ? BorderRadius.circular(QCopyGlassDimens.settingsCardRadius)
+                : BorderRadius.circular(14),
+            border: Border.all(
+              color: glass
+                  ? (isLight
+                      ? QCopyGlassColors.hairLight
+                      : QCopyGlassColors.hairDark)
+                  : border,
+            ),
+            boxShadow: glass
+                ? null
+                : (isLight
+                    ? QCopyElevation.elevation1Light()
+                    : QCopyElevation.elevation1Dark()),
           ),
+          // B-final `.scard{overflow:hidden}`: rounded corners clip the
+          // status band's wash and the row dividers.
+          clipBehavior: glass ? Clip.antiAlias : Clip.none,
           padding: const EdgeInsets.symmetric(vertical: QCopySpacing.space1),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,7 +152,11 @@ class SettingsSection extends StatelessWidget {
                   Divider(
                     height: 1,
                     indent: QCopySettingsDimens.rowDividerInset,
-                    color: border,
+                    color: glass
+                        ? (isLight
+                            ? QCopyGlassColors.hair2Light
+                            : QCopyGlassColors.hair2Dark)
+                        : border,
                   ),
                 children[i],
               ],

@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
 import 'package:qcopy_app/domain/usecases/transfer_queue.dart';
 import 'package:qcopy_app/features/queue/queue_providers.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
@@ -93,7 +94,6 @@ class _CaptureBannerLayerState extends ConsumerState<CaptureBannerLayer> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final isLight = theme.brightness == Brightness.light;
     final warn = qcopyToneColor(QCopyTone.warning, theme.brightness);
     final sizeMb = (transfer.sizeBytes / (1024 * 1024)).toStringAsFixed(1);
 
@@ -101,18 +101,11 @@ class _CaptureBannerLayerState extends ConsumerState<CaptureBannerLayer> {
       top: QCopySpacing.space3,
       right: QCopySpacing.space4,
       width: 390,
-      child: Material(
+      // 液态玻璃 B: the banner is popup-tier glass (B-final 捕获横幅) —
+      // the 4px amber bar carries the warning tone.
+      child: GlassPopup(
         key: const Key('capture_banner'),
-        color: isLight ? QCopyColors.bgSurfaceLight : QCopyColors.bgSurfaceDark,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(QCopyRadius.md),
-          side: BorderSide(
-            // warnBorder — the mockup's amber outline (warning tone at low
-            // emphasis; the 4px leading bar carries the strong amber).
-            color: warn.withValues(alpha: 0.55),
-          ),
-        ),
+        radius: QCopyRadius.md,
         child: IntrinsicHeight(
           // IntrinsicHeight: the Positioned gives unbounded height; stretch
           // alone would force an infinite constraint on the 4px bar.

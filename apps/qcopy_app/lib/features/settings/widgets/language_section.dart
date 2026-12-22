@@ -50,7 +50,8 @@ class LanguageSection extends ConsumerWidget {
           child: SettingsControlBox(
           child: SegmentedButton<AppLanguageChoice>(
             selected: {choice},
-            showSelectedIcon: true,
+            // 2026-12-20 用户指令「移除对勾」：选中态由高亮表达。
+            showSelectedIcon: false,
             segments: [
               ButtonSegment(
                 value: AppLanguageChoice.system,

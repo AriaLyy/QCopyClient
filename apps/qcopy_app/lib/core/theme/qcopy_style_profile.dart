@@ -158,10 +158,10 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
   /// Rendered width of the shell rail (0 when there is none).
   double get railWidth => switch (shellMode) {
         QCopyShellMode.none => 0,
+        QCopyShellMode.mobile => 0,
         QCopyShellMode.iconRail => QCopyShellDimens.railIconWidth,
         QCopyShellMode.tablet => QCopyShellDimens.railTabletWidth,
         QCopyShellMode.desktop => QCopyShellDimens.railDesktopWidth,
-        QCopyShellMode.narrowDock => QCopyShellDimens.railDockWidth,
       };
 
   /// Chat bubble maximum width, derived from the surface width (P0-3 /
@@ -174,7 +174,8 @@ class QCopyStyleProfile extends ThemeExtension<QCopyStyleProfile> {
       // Narrow window / mobile: keep the pre-2026-10 value.
       return QCopyCompactDimens.bubbleMaxWidth;
     }
-    return relative.clamp(0, 600);
+    // 液态玻璃 B: the B-final chat measure is 640px (kit `.msg`).
+    return relative.clamp(0, QCopyGlassDimens.chatBubbleMaxWidth);
   }
 
   /// List row height — compact where the surface is narrow or touch-driven.

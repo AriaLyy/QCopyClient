@@ -506,25 +506,28 @@ void main() {
     final container = await _pumpSettings(tester);
     final l10n = _l10n(tester);
 
-    await _show(tester, _themeSegment(l10n.settingsThemeSystem));
-    expect(container.read(themeModeProvider), ThemeMode.system);
-    expect(_selectedTheme(tester), ThemeMode.system);
-
-    await tester.tap(_themeSegment(l10n.settingsThemeLight));
-    await tester.pump();
-    expect(container.read(themeModeProvider), ThemeMode.light,
-        reason: 'selection applies with no save step');
+    // 液态玻璃 B: the DEFAULT is light now (the B-final reference is a
+    // light aurora); the segment still flips every mode with no save step.
+    expect(container.read(themeModeProvider), ThemeMode.light);
     expect(_selectedTheme(tester), ThemeMode.light);
 
+    await _show(tester, _themeSegment(l10n.settingsThemeDark));
     await tester.tap(_themeSegment(l10n.settingsThemeDark));
     await tester.pump();
     expect(container.read(themeModeProvider), ThemeMode.dark);
     expect(_selectedTheme(tester), ThemeMode.dark);
 
+    await _show(tester, _themeSegment(l10n.settingsThemeSystem));
     await tester.tap(_themeSegment(l10n.settingsThemeSystem));
     await tester.pump();
     expect(container.read(themeModeProvider), ThemeMode.system);
     expect(_selectedTheme(tester), ThemeMode.system);
+
+    await _show(tester, _themeSegment(l10n.settingsThemeLight));
+    await tester.tap(_themeSegment(l10n.settingsThemeLight));
+    await tester.pump();
+    expect(container.read(themeModeProvider), ThemeMode.light);
+    expect(_selectedTheme(tester), ThemeMode.light);
   });
 
   testWidgets(

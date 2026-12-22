@@ -1,71 +1,86 @@
-/// Shell-mode resolution for the QCopy two-pane frame (scheme E, 2026-10;
-/// liquid-glass two-tier desktop bands, 2026-12 T-4).
+/// Shell-mode resolution for the QCopy two-pane frame (scheme E, 2026-10).
 ///
 /// The shell is a persistent component wrapped around the Navigator (not a
 /// routing system). Which chrome it renders is resolved from the WINDOW width
-/// plus one host fact (pointer-driven desktop vs touch-driven phone):
+/// plus one host fact (pointer-driven desktop vs touch-driven phone) used
+/// ONLY inside the 480–640 gap band, where width alone cannot distinguish a
+/// narrow desktop window from a large phone (style guide §11: width drives
+/// layout; the host fact never forks a screen into two implementations).
 ///
-/// Width bands (logical pixels, liquid-glass 2026-12):
-///   * phone host, ANY width → [QCopyShellMode.none] (mobile tab shell band —
-///     tablets inherit the phone layout per the PRD)
-///   * desktop host `< 900`  → [QCopyShellMode.narrowDock] (64px icon dock)
-///   * desktop host `>= 900` → [QCopyShellMode.desktop] (236px text rail in
-///     the glass panel)
-///
-/// The legacy 480/640/1000 bands and the [QCopyShellMode.iconRail] /
-/// [QCopyShellMode.tablet] values remain for consumers that style by mode
-/// (style profile, settings tiles) but [resolveShellMode] no longer emits
-/// them.
+/// Width bands (logical pixels), 液态玻璃 B (2026-12, 04-UI设计 §2):
+///   * `< 480`            → [QCopyShellMode.none] (mobile layout, zero drift)
+///   * `480 – 639`        → desktop host: [QCopyShellMode.iconRail] (64px
+///                          glass icon dock), phone host: none
+///   * `640 – 899`        → desktop host: [QCopyShellMode.iconRail] (the
+///                          B-final narrow window 档), touch host: tablet
+///   * `>= 900`           → [QCopyShellMode.desktop] (236px glass sidebar)
 library;
 
+import 'package:qcopy_app/core/glass/narrow_breakpoint.dart'
+    show kGlassNarrowBreakpoint;
 import 'package:qcopy_app/core/router/routes.dart';
 
 /// Which chrome the persistent shell renders for the current window.
 enum QCopyShellMode {
-  /// No shell chrome — the Navigator renders full-window inside the mobile
-  /// tab shell (phones and tablets, per the PRD).
+  /// No shell chrome — the Navigator renders full-window. Since FR-3
+  /// (2026-12-17) production phones resolve to [mobile] instead; `none`
+  /// remains for direct mode injection in tests and extreme cases.
   none,
 
-  /// Desktop narrow window: the rail collapses to a 72px icon strip.
-  /// (Legacy band value; the glass shell emits [narrowDock] instead.)
+  /// FR-3 (2026-12-17): the mobile glass shell — top hub capsule (mnav),
+  /// bottom tab bar with the droplet indicator, floating search circle.
+  /// Tab switching swaps the page content without a route stack.
+  mobile,
+
+  /// Desktop narrow window: the rail collapses to a 64px glass icon dock.
   iconRail,
 
-  /// Tablet band of the 2026-10 scheme. (Legacy; no longer resolved.)
+  /// Tablet / small touch window: the full rail at its 212px width.
   tablet,
 
-  /// Full desktop window: the full rail at its 236px width, inside the glass
-  /// panel.
+  /// Full desktop window: the full rail at its 236px width.
   desktop,
-
-  /// Liquid-glass narrow window band (<900px): the panel carries a 64px icon
-  /// dock (UA-2).
-  narrowDock,
 }
 
-/// Window width below which no shell chrome used to be mounted (2026-10
-/// mobile breakpoint; kept for consumers of the legacy bands).
+/// Window width below which no shell is mounted (same value as the mobile
+/// regular breakpoint — the shell simply never shows under it).
 const double kQCopyShellNarrowBreakpoint = 480;
 
-/// Window width where the glass desktop panel collapses to the narrow icon
-/// dock (UA-4 threshold, AS-4 confirmed at 900).
-const double kQCopyShellNarrowDockBreakpoint = 900;
+/// Window width where the shell switches from the icon rail to the full
+/// narrow rail (the "启用" threshold of the 64px icon strip on the phone
+/// host; on the desktop host the icon dock spans 480–899 per B-final).
+const double kQCopyShellTabletBreakpoint = 640;
+
+/// Window width where the glass sidebar widens to the desktop width (B-final
+/// wide-window 档: ≥900; superseded the old 1000 threshold).
+const double kQCopyShellDesktopBreakpoint = kGlassNarrowBreakpoint;
 
 /// Resolves the shell mode for a window [width] on the given host kind.
 QCopyShellMode resolveShellMode(
   double width, {
   required bool isDesktopHost,
 }) {
-  // Tablets run the phone (tab-shell) band at every width (PRD §7).
-  if (!isDesktopHost) return QCopyShellMode.none;
-  if (width < kQCopyShellNarrowDockBreakpoint) {
-    return QCopyShellMode.narrowDock;
+  // FR-3 (2026-12-17): phone hosts ALWAYS get the mobile glass shell (top
+  // hub capsule + bottom tab bar) at any width — large phones and foldables
+  // included. The legacy `none` full-window layout remains reachable only
+  // via direct mode injection (tests).
+  if (!isDesktopHost && width < kQCopyShellTabletBreakpoint) {
+    return QCopyShellMode.mobile;
+  }
+  if (width < kQCopyShellNarrowBreakpoint) return QCopyShellMode.none;
+  if (width < kQCopyShellTabletBreakpoint) {
+    // The 480–640 gap band is the ONLY place the host kind decides: a phone
+    // at this width keeps the bare mobile layout, a desktop window gets the
+    // collapsed icon dock ("窄于阈值时启用", threshold = 640).
+    return isDesktopHost ? QCopyShellMode.iconRail : QCopyShellMode.none;
+  }
+  if (width < kQCopyShellDesktopBreakpoint) {
+    // 640–899: the B-final narrow window 档 on the desktop host (icon dock),
+    // the tablet rail on touch hosts.
+    return isDesktopHost ? QCopyShellMode.iconRail : QCopyShellMode.tablet;
   }
   return QCopyShellMode.desktop;
 }
-
-/// Whether the files preview pane shows for the shell band (UA-3): wide
-/// desktop only — the narrow dock and the mobile band hide it.
-bool filePreviewVisibleFor(QCopyShellMode mode) => mode == QCopyShellMode.desktop;
 
 /// A top-level destination of the shell rail.
 ///
