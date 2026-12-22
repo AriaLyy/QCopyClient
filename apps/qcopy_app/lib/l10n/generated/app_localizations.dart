@@ -3541,6 +3541,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} exceeds the sync limit ({size})'**
   String queueBannerBody(String name, String size);
+
+  /// Label of the glass background preset row (liquid glass T-2).
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get settingsGlassBackgroundLabel;
+
+  /// Name of the aurora-dawn background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Aurora dawn'**
+  String get glassPresetDawn;
+
+  /// Name of the tundra background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Tundra'**
+  String get glassPresetTundra;
+
+  /// Name of the dusk background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Dusk'**
+  String get glassPresetDusk;
+
+  /// Name of the ink background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Ink'**
+  String get glassPresetInk;
 }
 
 class _AppLocalizationsDelegate
