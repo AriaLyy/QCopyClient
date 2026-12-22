@@ -1,0 +1,8 @@
+MiSans
+Copyright (c) Xiaomi Corp.
+
+Free for personal and commercial use (including app bundling/redistribution).
+Source: https://hyperos.mi.com/font
+
+Subsets bundled here: Regular (w400), Medium (w500), Demibold (w600), Bold (w700).
+Replaces Inter as the app-wide sans family (feature/198, issue #198).

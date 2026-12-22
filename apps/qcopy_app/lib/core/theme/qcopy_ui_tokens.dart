@@ -298,13 +298,14 @@ abstract final class QCopyColors {
 // §3  Typography tokens — mobile type scale (UI design §1.2 type-scale-m)
 // ---------------------------------------------------------------------------
 
-/// Font family names — Inter primary, JetBrains Mono for monospace contexts.
+/// Font family names — MiSans primary (Latin + CJK), JetBrains Mono for monospace contexts.
 /// Both families ship as bundled assets (pubspec `fonts:`); weight instances
-/// w400/w500(/w600/w700 for Inter) are declared, anything beyond falls back
+/// w400/w500(/w600/w700 for MiSans) are declared, anything beyond falls back
 /// to the nearest declared instance.
 abstract final class QCopyTypography {
-  /// Primary sans-serif family (Inter), with platform fallbacks.
-  static const String fontFamily = 'Inter';
+  /// Primary sans-serif family (MiSans, Latin + CJK in one family),
+  /// with platform fallbacks.
+  static const String fontFamily = 'MiSans';
 
   /// Monospace family for fingerprints, host:port, filenames.
   static const String monoFontFamily = 'JetBrains Mono';
@@ -981,7 +982,7 @@ abstract final class QCopyTheme {
         style: TextButton.styleFrom(
           foregroundColor: brand,
           // #176: the override must carry the family or TextButton labels
-          // silently fall back to the platform font (design contract: Inter).
+          // silently fall back to the platform font (design contract: MiSans).
           textStyle: const TextStyle(
             fontWeight: FontWeight.w600,
             fontFamily: QCopyTypography.fontFamily,

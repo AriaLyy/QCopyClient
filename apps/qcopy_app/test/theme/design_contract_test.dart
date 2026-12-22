@@ -1,7 +1,7 @@
 // T-9 gate tests (AC-T9-1/AC-T9-2): the design contract's typography and
 // iconography are real, not aspirational.
 //
-// Inter must resolve on EVERY core component (the #176 bug: TextButton's
+// MiSans must resolve on EVERY core component (the #176 bug: TextButton's
 // textStyle override dropped the font family). The Lucide table must match
 // the design's extracted table byte-for-byte (regeneration guard).
 import 'dart:convert';
@@ -16,7 +16,7 @@ import 'package:qcopy_app/presentation/shared/icons/lucide_table.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('Inter resolves on core components (AC-T9-1, #176)', () {
+  group('MiSans resolves on core components (AC-T9-1, #176)', () {
     String? renderedFontFamily(WidgetTester tester, Finder finder) {
       final richTexts = tester.widgetList<RichText>(
         find.descendant(of: finder, matching: find.byType(RichText)),
@@ -28,7 +28,7 @@ void main() {
       return null;
     }
 
-    testWidgets('TextButton label renders Inter in the light theme',
+    testWidgets('TextButton label renders MiSans in the light theme',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(theme: QCopyTheme.lightTheme, home: const Scaffold(
@@ -37,23 +37,23 @@ void main() {
       );
       expect(
         renderedFontFamily(tester, find.byType(TextButton)),
-        'Inter',
-        reason: '#176: the TextButton textStyle override dropped Inter',
+        'MiSans',
+        reason: '#176: the TextButton textStyle override dropped MiSans',
       );
     });
 
-    testWidgets('TextButton label renders Inter in the dark theme',
+    testWidgets('TextButton label renders MiSans in the dark theme',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(theme: QCopyTheme.darkTheme, home: const Scaffold(
           body: Center(child: TextButton(onPressed: null, child: Text('X'))),
         )),
       );
-      expect(renderedFontFamily(tester, find.byType(TextButton)), 'Inter');
+      expect(renderedFontFamily(tester, find.byType(TextButton)), 'MiSans');
     });
 
-    test('the theme font constant is Inter', () {
-      expect(QCopyTypography.fontFamily, 'Inter');
+    test('the theme font constant is MiSans', () {
+      expect(QCopyTypography.fontFamily, 'MiSans');
     });
   });
 
