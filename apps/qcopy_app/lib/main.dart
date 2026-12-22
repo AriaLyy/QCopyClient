@@ -126,6 +126,9 @@ Future<void> _initDesktopWindow() async {
     if (Platform.isWindows) {
       await windowManager.waitUntilReadyToShow();
     }
+    // Liquid-glass B (T-10): the main window is frameless — the unified
+    // title bar inside the panel replaces the system chrome.
+    await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
     await windowManager.setSize(_kDefaultWindowSize);
     // 液态玻璃 B (2026-12): frameless window — the unified in-app title bar
     // (48px, page title + round window buttons) replaces the native one on

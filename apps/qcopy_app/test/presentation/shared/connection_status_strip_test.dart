@@ -312,4 +312,70 @@ void main() {
       handle.dispose();
     });
   });
+
+  group('ConnectionStatusChip (T-10 title bar variant)', () {
+    // Production mount: the chip is rendered by the shell at the
+    // MaterialApp.builder layer — ABOVE the Navigator the key points to.
+    // Tapping must open the sheet from a context below the Navigator
+    // (navigatorKey.currentContext), not from the chip's own context,
+    // or Navigator.of throws.
+    Future<void> pumpChipAtBuilderLayer(
+      WidgetTester tester, {
+      required GlobalKey<NavigatorState> navigatorKey,
+    }) async {
+      final controller = StreamController<ConnectionStatus>.broadcast();
+      addTearDown(controller.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            connectionStatusStreamProvider.overrideWithValue(controller.stream),
+            connectionDetailProvider.overrideWithValue(
+              const ConnectionDetail(hubAddress: '192.168.1.20:8443'),
+            ),
+          ],
+          child: MaterialApp(
+            navigatorKey: navigatorKey,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: SizedBox.shrink()),
+            builder: (context, child) => Material(
+              // The shell provides the Material ancestor at this layer
+              // (GlassTitleBar carries its own) — mirror it here.
+              color: Colors.transparent,
+              child: Column(
+                children: [
+                  ConnectionStatusChip(
+                    navigatorKey: navigatorKey,
+                    onRetry: () {},
+                    onRepair: () {},
+                  ),
+                  Expanded(child: child!),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('tap opens the detail sheet from the navigator context',
+        (tester) async {
+      await pumpChipAtBuilderLayer(
+        tester,
+        navigatorKey: GlobalKey<NavigatorState>(),
+      );
+
+      await tester.tap(find.byType(ConnectionStatusChip));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connection details'), findsOneWidget);
+      expect(find.text('192.168.1.20:8443'), findsOneWidget);
+    });
+  });
 }

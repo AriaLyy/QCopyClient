@@ -819,7 +819,7 @@
   "@clipTextViewerTitle": {
     "description": "Title of the scrollable full-text viewer dialog (2026-11 long-text report)."
   },
-"copiedSnackbar": "Copied",
+  "copiedSnackbar": "Copied",
   "@copiedSnackbar": {
     "description": "SnackBar confirmation after a copy (US-T05 AC3)."
   },
@@ -1216,9 +1216,9 @@
   "@settingsAutostart": {
     "description": "Label for the auto-start toggle switch."
   },
-  "settingsAutostartHint": "Runs in the background after sign-in and keeps syncing your clipboard",
+  "settingsAutostartHint": "Keeps QCopy in the tray after you sign in, so nothing has to be started by hand.",
   "@settingsAutostartHint": {
-    "description": "Row hint inside the auto-start card; the section header above already carries settingsAutostart (the label must not repeat)."
+    "description": "Footer under the desktop auto-start row."
   },
   "settingsWindowSection": "Window",
   "@settingsWindowSection": {
@@ -1969,10 +1969,6 @@
   "@settingsNotificationsHint": {
     "description": "Footer under the notifications group."
   },
-  "settingsAutostartHint": "Keeps QCopy in the tray after you sign in, so nothing has to be started by hand.",
-  "@settingsAutostartHint": {
-    "description": "Footer under the desktop auto-start row."
-  },
   "settingsStartupSection": "Startup",
   "@settingsStartupSection": {
     "description": "Group title for the desktop auto-start row."
@@ -2010,7 +2006,9 @@
   "@queueBadgeActive": {
     "description": "Rail badge when there are no pending rows but confirmed transfers are in flight.",
     "placeholders": {
-      "n": {"type": "int"}
+      "n": {
+        "type": "int"
+      }
     }
   },
   "queueEmptyTitle": "Queue is all caught up",
@@ -2436,65 +2434,137 @@
     "description": "SnackBar shown when requestPinAppWidget is unavailable or refused; guides the user to the manual picker."
   },
   "queueGroupPending": "Pending",
-  "@queueGroupPending": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueGroupPending": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueGroupActive": "Transferring",
-  "@queueGroupActive": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueGroupActive": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueGroupFailed": "Failed",
-  "@queueGroupFailed": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueGroupFailed": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueFilterAll": "All",
-  "@queueFilterAll": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueFilterAll": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionConfirm": "Sync now",
-  "@queueActionConfirm": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionConfirm": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionIgnore": "Ignore",
-  "@queueActionIgnore": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionIgnore": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionRetry": "Retry",
-  "@queueActionRetry": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionRetry": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueActionRemove": "Remove",
-  "@queueActionRemove": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueActionRemove": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueBatchConfirmAll": "Confirm all",
-  "@queueBatchConfirmAll": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueBatchConfirmAll": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueBatchIgnoreAll": "Ignore all",
-  "@queueBatchIgnoreAll": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueBatchIgnoreAll": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueMissingSource": "Source file is gone",
-  "@queueMissingSource": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queueMissingSource": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhaseHashing": "Hashing",
-  "@queuePhaseHashing": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhaseHashing": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhaseUploading": "Uploading",
-  "@queuePhaseUploading": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhaseUploading": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhasePushing": "Pushing",
-  "@queuePhasePushing": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhasePushing": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queuePhaseQueued": "Queued",
-  "@queuePhaseQueued": { "description": "Queue page string (2026-12 size-limit iteration, T-5)." },
+  "@queuePhaseQueued": {
+    "description": "Queue page string (2026-12 size-limit iteration, T-5)."
+  },
   "queueEmptyHint": "Copies over {mb} MB wait here until you confirm them",
   "@queueEmptyHint": {
     "description": "Empty-state hint with the current sync size limit.",
-    "placeholders": { "mb": { "type": "int" } }
+    "placeholders": {
+      "mb": {
+        "type": "int"
+      }
+    }
   },
   "settingsSyncLimitSection": "File sync limit",
-  "@settingsSyncLimitSection": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "@settingsSyncLimitSection": {
+    "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)."
+  },
   "settingsSyncLimitCustom": "Custom",
-  "@settingsSyncLimitCustom": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "@settingsSyncLimitCustom": {
+    "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)."
+  },
   "settingsSyncLimitBanner": "Oversized-capture banner",
-  "@settingsSyncLimitBanner": { "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)." },
+  "@settingsSyncLimitBanner": {
+    "description": "Settings sync-limit string (2026-12 size-limit iteration, T-6)."
+  },
   "settingsSyncLimitRule": "Copies up to {mb} MB sync automatically; larger ones wait in the transfer queue for your confirmation; anything over 50 MB is skipped.",
   "@settingsSyncLimitRule": {
     "description": "Three-part rule line under the preset pills ({mb} = current limit).",
-    "placeholders": { "mb": { "type": "int" } }
+    "placeholders": {
+      "mb": {
+        "type": "int"
+      }
+    }
   },
   "settingsSyncLimitBannerSubtitle": "Show a banner in the top-right corner when a copy exceeds the sync limit.",
   "@settingsSyncLimitBannerSubtitle": {
     "description": "Banner switch subtitle (PRD A-8)."
   },
   "queueBannerGoToConfirm": "Review",
-  "@queueBannerGoToConfirm": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "@queueBannerGoToConfirm": {
+    "description": "Capture banner action (2026-12 size-limit iteration, T-7)."
+  },
   "queueBannerLater": "Later",
-  "@queueBannerLater": { "description": "Capture banner action (2026-12 size-limit iteration, T-7)." },
+  "@queueBannerLater": {
+    "description": "Capture banner action (2026-12 size-limit iteration, T-7)."
+  },
   "queueBannerBody": "{name} exceeds the sync limit ({size})",
   "@queueBannerBody": {
     "description": "Capture banner body (2026-12 size-limit iteration, T-7).",
     "placeholders": {
-      "name": { "type": "String" },
-      "size": { "type": "String" }
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
     }
+  },
+  "settingsGlassBackgroundLabel": "Background",
+  "@settingsGlassBackgroundLabel": {
+    "description": "Label of the glass background preset row (liquid glass T-2)."
+  },
+  "glassPresetDawn": "Aurora dawn",
+  "@glassPresetDawn": {
+    "description": "Name of the aurora-dawn background preset."
+  },
+  "glassPresetTundra": "Tundra",
+  "@glassPresetTundra": {
+    "description": "Name of the tundra background preset."
+  },
+  "glassPresetDusk": "Dusk",
+  "@glassPresetDusk": {
+    "description": "Name of the dusk background preset."
+  },
+  "glassPresetInk": "Ink",
+  "@glassPresetInk": {
+    "description": "Name of the ink background preset."
   }
 }

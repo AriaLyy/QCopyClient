@@ -237,6 +237,79 @@ class ConnectionStatusDot extends ConsumerWidget {
   }
 }
 
+/// The compact status chip for the unified title bar (T-10, design 红区):
+/// status dot + live label, degrading to the offline visual while unpaired.
+/// Tapping opens the same detail sheet as the rail dot.
+class ConnectionStatusChip extends ConsumerWidget {
+  /// Creates the chip; the retry/repair actions match the rail dot's.
+  ///
+  /// [navigatorKey] is the root navigator the title bar mounts ABOVE: the
+  /// chip is rendered at the MaterialApp.builder layer, where its own
+  /// context cannot resolve a Navigator — the detail sheet must open from
+  /// [navigatorKey]'s context instead (Navigator.of accepts the Navigator's
+  /// own element context). Pass null only when the chip mounts inside the
+  /// Navigator (tests).
+  const ConnectionStatusChip({
+    required this.onRetry,
+    required this.onRepair,
+    required this.navigatorKey,
+    super.key,
+  });
+
+  /// Invoked from the detail sheet's "retry now" action.
+  final VoidCallback onRetry;
+
+  /// Invoked from the detail sheet's "re-pair" action.
+  final VoidCallback onRepair;
+
+  /// The root navigator below the title bar (sheet mount point).
+  final GlobalKey<NavigatorState>? navigatorKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final (status, detail, label, color) =
+        _statusOf(ref, l10n, Theme.of(context).brightness);
+    // No Tooltip: the title bar renders ABOVE the Navigator (no Overlay
+    // ancestor) — the label text is already visible (T-4 rail lesson).
+    return InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: () => _openDetailSheet(
+        navigatorKey?.currentContext ?? context,
+        status,
+        detail,
+        onRetry: onRetry,
+        onRepair: onRepair,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+            children: [
+              // Static dot (T-4 gate: no transition wrappers in the shell —
+              // an AnimatedContainer here trips the no-animation gate).
+              Container(
+                width: QCopySpacing.space3,
+                height: QCopySpacing.space3,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The 36dp status strip (UI design §2.2).
 class ConnectionStatusStrip extends ConsumerWidget {
   /// Creates the strip.
