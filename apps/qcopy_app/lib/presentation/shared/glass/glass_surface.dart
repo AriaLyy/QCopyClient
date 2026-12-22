@@ -132,21 +132,19 @@ class _GlassSurfaceState extends State<GlassSurface> {
               ),
             ),
             Positioned.fill(
-              child: DecoratedBox(
-                // Kit rim is a vertical gradient: bright top edge, dimmer
-                // sides, dimmest bottom — a uniform Border.all painted the
-                // top stop on all four sides and turned the side rims into
-                // harsh bright lines in dark mode.
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.radius),
-                  border: Border(
-                    top: BorderSide(color: spec.rimHighlightTop, width: 1),
-                    left: BorderSide(color: spec.rimHighlightMid, width: 1),
-                    right: BorderSide(color: spec.rimHighlightMid, width: 1),
-                    bottom: BorderSide(color: spec.rimHighlightBottom, width: 1),
-                  ),
+              // Kit rim is a vertical gradient: bright top edge, dimmer
+              // sides, dimmest bottom. A Border.all painted the top stop on
+              // all four sides (harsh bright side lines in dark mode), but a
+              // per-edge Border with non-uniform colors cannot carry a
+              // borderRadius — Flutter asserts on that pair during paint.
+              // A gradient-stroked RRect is the kit-faithful ring.
+              child: CustomPaint(
+                painter: _RimRingPainter(
+                  radius: widget.radius,
+                  top: spec.rimHighlightTop,
+                  mid: spec.rimHighlightMid,
+                  bottom: spec.rimHighlightBottom,
                 ),
-                child: const SizedBox.expand(),
               ),
             ),
             // 5) Pointer shine.
@@ -402,4 +400,48 @@ class GlassInset extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The 1px inner rim ring as a gradient-stroked rounded rect: the kit paints
+/// the rim as a vertical gradient (`--glass-edge-top/mid/bot`), and Flutter's
+/// non-uniform `Border` asserts when combined with a borderRadius, so the
+/// ring is stroked with a `LinearGradient` shader instead.
+class _RimRingPainter extends CustomPainter {
+  const _RimRingPainter({
+    required this.radius,
+    required this.top,
+    required this.mid,
+    required this.bottom,
+  });
+
+  final double radius;
+  final Color top;
+  final Color mid;
+  final Color bottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(radius),
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0, 0.26, 0.74, 1],
+        colors: [top, mid, mid, bottom],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_RimRingPainter oldDelegate) =>
+      oldDelegate.radius != radius ||
+      oldDelegate.top != top ||
+      oldDelegate.mid != mid ||
+      oldDelegate.bottom != bottom;
 }

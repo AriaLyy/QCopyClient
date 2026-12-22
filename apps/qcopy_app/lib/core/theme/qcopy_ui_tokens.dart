@@ -316,15 +316,19 @@ abstract final class QCopyTypography {
   static const String monoFontFamily = 'JetBrains Mono';
 
   // Desktop type-scale, tuned to the glass-B final kit ladder
-  // (docs/design/previews/qcopy-glass-kit.css: 30/17/16/14.5/14/12/11.5/13).
+  // (docs/design/previews/qcopy-glass-kit.css: 30/17/16/14.5/14/12/11.5/13)
+  // with two deliberate holds: caption stays 11 (kit 11.5) and titleSm stays
+  // 14 (kit 14.5) — the half-pixel steps overflowed ~44 fixed-width layout
+  // contracts (AppBar trailing slots, empty states at constrained panes) for
+  // an imperceptible gain. Revisit together with a layout-contract pass.
   // Mobile density lives in QCopyTypographyCompact.
   static const double displaySm = 30;
   static const double bodyMd = 14;
   static const double bodySm = 12;
-  static const double caption = 11.5;
+  static const double caption = 11;
   static const double titleLg = 17;
   static const double titleMd = 16;
-  static const double titleSm = 14.5;
+  static const double titleSm = 14;
 
   /// Count badges and tile captions — the kit's smallest text role
   /// (kit badge styles 9.5–11px, unified here).
