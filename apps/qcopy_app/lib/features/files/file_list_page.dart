@@ -61,7 +61,13 @@ import 'package:qcopy_app/features/files/widgets/file_row_meta.dart';
 import 'package:qcopy_app/features/files/widgets/file_status_bar.dart';
 import 'package:qcopy_app/features/files/widgets/file_table.dart';
 import 'package:qcopy_app/features/files/widgets/file_toolbar.dart';
+import 'package:qcopy_app/features/files/widgets/mobile_file_row.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_chips.dart';
+import 'package:qcopy_app/presentation/shared/widgets/glass_skeleton.dart'
+    show GlassSkeletonPulse;
+import 'package:qcopy_app/core/shell/mobile_shell.dart' show MobileLargeTitle;
 import 'package:qcopy_app/features/files/file_list_providers.dart';
 import 'package:qcopy_app/features/files/file_list_state.dart';
 import 'package:qcopy_app/features/files/file_view_options.dart';
@@ -254,8 +260,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
             FileViewMode.grid
         ? QCopyFilePalette.gridCardHeight + kFileGridSpacing
         : QCopyDesktopDimens.fileTileHeight;
-    final target = (index * step)
-        .clamp(0.0, _scrollController.position.maxScrollExtent);
+    final target =
+        (index * step).clamp(0.0, _scrollController.position.maxScrollExtent);
     if (_disableAnimations) {
       _scrollController.jumpTo(target);
     } else {
@@ -414,9 +420,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
       return;
     }
     final store = ref.read(downloadCacheStoreProvider);
-    final landed = await store.has(item.dedupHash)
-        ? true
-        : await _downloadThenAwait(item);
+    final landed =
+        await store.has(item.dedupHash) ? true : await _downloadThenAwait(item);
     if (!landed || !mounted) {
       _showSnack(l10n.fileListCopyUnavailable);
       return;
@@ -522,9 +527,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
   void _moveCursor(List<RecentItem> items, int step) {
     final current = _cursorIndex;
     // No cursor yet → any arrow lands on the first row.
-    final next = current < 0
-        ? 0
-        : (current + step).clamp(0, items.length - 1);
+    final next = current < 0 ? 0 : (current + step).clamp(0, items.length - 1);
     if (next == current) return;
     final item = items[next];
     _setCursor(next);
@@ -595,7 +598,17 @@ class _FileListPageState extends ConsumerState<FileListPage>
     // picks up the same row/menu/control metrics (style guide §11).
     // 2026-10 方案 E：桌面/平板外壳（rail 档）下 tab 切换交给左 rail，
     // 页内不再渲染顶部状态栏；手机档零回归（需求 1 / AC5）。
-    final hasRail = QCopyShellScope.modeOf(context) != QCopyShellMode.none;
+    // 液态玻璃 B: `hasRail` = the glass shell semantics (transparent bg,
+    // no AppBar) — mobile is included. `desktopLayout` splits the toolbar /
+    // workbench choice: mobile keeps the phone compact body and the stacked
+    // filter column even at wide widths (FR-3).
+    final shellMode = QCopyShellScope.modeOf(context);
+    final hasRail = shellMode != QCopyShellMode.none;
+    final desktopLayout = hasRail && shellMode != QCopyShellMode.mobile;
+    // FR-3 mobile shell: the kit's phone files page has NO in-page search
+    // field — the shell's search circle is the global search — and the type
+    // filter is the chip strip that scrolls with the list (kit `.mtool`).
+    final mobileLayout = shellMode == QCopyShellMode.mobile;
     return QCopyStyleScope.fluent(
       child: Focus(
         autofocus: true,
@@ -603,11 +616,11 @@ class _FileListPageState extends ConsumerState<FileListPage>
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: Scaffold(
-            // 需求 3: the rail bands render the white design surface; the
-            // phone band keeps the window grey.
-            backgroundColor: hasRail
-                ? theme.colorScheme.surface
-                : theme.scaffoldBackgroundColor,
+            // 需求 3 / 液态玻璃 B: the shell bands are transparent — the
+            // aurora + full-bleed glass sheet beneath ARE the background;
+            // the phone band keeps the window grey (zero regression).
+            backgroundColor:
+                hasRail ? Colors.transparent : theme.scaffoldBackgroundColor,
             appBar: hasRail
                 ? null
                 : _buildAppBar(l10n, theme, asyncState.valueOrNull, compact),
@@ -618,15 +631,21 @@ class _FileListPageState extends ConsumerState<FileListPage>
                 // gone with the top bar on the rail bands, kept on the
                 // phone.
                 if (!hasRail) _buildHeader(l10n, asyncState.valueOrNull),
-                _buildSearchAndFilters(l10n, hasRail),
+                if (!mobileLayout) _buildSearchAndFilters(l10n, desktopLayout),
                 Expanded(
                   child: asyncState.when(
-                    loading: () => const Column(
-                      children: [
-                        LinearProgressIndicator(),
-                        Expanded(child: FileListSkeleton()),
-                      ],
-                    ),
+                    // FR-3 phone shell: the page frame (large title + chip
+                    // strip) with `.mrow`-shaped placeholders — the rows land
+                    // on an identical frame. Other bands: the stock
+                    // progress bar + skeleton.
+                    loading: () => mobileLayout
+                        ? _buildMobileSkeleton(l10n)
+                        : const Column(
+                            children: [
+                              LinearProgressIndicator(),
+                              Expanded(child: FileListSkeleton()),
+                            ],
+                          ),
                     error: (e, _) =>
                         // 桌面端允许未配对: unpaired graph degrades to the
                         // pairing CTA; a genuinely broken db keeps the
@@ -724,6 +743,13 @@ class _FileListPageState extends ConsumerState<FileListPage>
     // From here on `state` is the slice THIS route shows (see [_view]).
     state = _view(state)!;
     final style = QCopyStyleProfile.of(context);
+    // FR-3: the mobile glass shell gets the kit's phone files page (large
+    // title + chip strip + `.mrow` rows, one scroll view under the chrome).
+    // It owns every state of the page, the empty-favourites one included —
+    // the large title stays on screen whatever the list holds.
+    if (QCopyShellScope.modeOf(context) == QCopyShellMode.mobile) {
+      return _buildMobileBody(state, l10n, theme);
+    }
     // The /favorites route with nothing favorited: the favorites empty
     // state. 「清除筛选」 would be a lie — no search or filter is what
     // emptied the list. The compact band lists file clips only, so for it
@@ -739,6 +765,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
         description: l10n.emptyPinnedBody,
       );
     }
+    // The plain compact band (sub-480 desktop windows) keeps the legacy
+    // body; wider windows get the desktop workbench.
     if (style.density == QCopyAdaptiveDensity.compact) {
       return _buildBody(state, l10n, theme);
     }
@@ -761,7 +789,6 @@ class _FileListPageState extends ConsumerState<FileListPage>
     String? selectedHash,
   ) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final items = state.visibleItems;
 
     return LayoutBuilder(
@@ -784,10 +811,9 @@ class _FileListPageState extends ConsumerState<FileListPage>
             ? -1
             : pictures.indexWhere((i) => i.dedupHash == selected.dedupHash);
         final previousPicture = pictureAt > 0 ? pictures[pictureAt - 1] : null;
-        final nextPicture =
-            pictureAt >= 0 && pictureAt < pictures.length - 1
-                ? pictures[pictureAt + 1]
-                : null;
+        final nextPicture = pictureAt >= 0 && pictureAt < pictures.length - 1
+            ? pictures[pictureAt + 1]
+            : null;
         final isGrid = state.view == FileViewMode.grid;
         final content = isGrid
             ? FileGridView(
@@ -813,10 +839,23 @@ class _FileListPageState extends ConsumerState<FileListPage>
                 controller: _scrollController,
               );
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        // 液态玻璃 B (kit `.vB` files sheet): the scroll area is a reserved
+        // column (content padding 24 / float-width + 44 when the float
+        // shows), the status line is 46px of text directly on the glass,
+        // and the preview is a GlassPanel float pinned right:16 / top:12 /
+        // bottom:54 — no divider, the glass rim is the separator.
+        final rightPad = showPane
+            ? paneWidth +
+                QCopyGlassDimens.previewRightInset +
+                QCopyGlassDimens.previewColGap
+            : QCopyGlassDimens.filesScrollRightPadNarrow;
+        return Stack(
           children: [
-            Expanded(
+            Padding(
+              padding: EdgeInsets.only(
+                left: QCopySpacing.space6,
+                right: rightPad,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -846,51 +885,56 @@ class _FileListPageState extends ConsumerState<FileListPage>
                       ),
                     ),
                   Expanded(child: content),
-                  FileStatusBar(
-                    total: items.length,
-                    selectedCount: selected == null ? 0 : 1,
-                    selectedSizeLabel: selected == null
-                        ? '—'
-                        : (FileListViewState.sizeLabelOf([selected]) ?? '—'),
+                  SizedBox(
+                    height: QCopyGlassDimens.filesStatusHeight,
+                    child: FileStatusBar(
+                      total: items.length,
+                      selectedCount: selected == null ? 0 : 1,
+                      selectedSizeLabel: selected == null
+                          ? '—'
+                          : (FileListViewState.sizeLabelOf([selected]) ?? '—'),
+                    ),
                   ),
                 ],
               ),
             ),
-            if (showPane) ...[
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: scheme.outlineVariant,
-              ),
-              SizedBox(
+            if (showPane)
+              Positioned(
+                right: QCopyGlassDimens.previewRightInset,
+                top: QCopyGlassDimens.previewTopInset,
+                bottom: QCopyGlassDimens.previewBottomInset,
                 width: paneWidth,
-                child: selected == null
-                    ? const FilePreviewEmpty()
-                    : FilePreviewPane(
-                        key: ValueKey('preview_${selected.dedupHash}'),
-                        item: selected,
-                        downloadState: state.downloadStateFor(
-                          selected.dedupHash,
+                child: GlassPanel(
+                  radius: QCopyGlassDimens.previewFloatRadius,
+                  child: selected == null
+                      ? const FilePreviewEmpty()
+                      : FilePreviewPane(
+                          key: ValueKey('preview_${selected.dedupHash}'),
+                          item: selected,
+                          downloadState: state.downloadStateFor(
+                            selected.dedupHash,
+                          ),
+                          canShareNearby: ref.read(nearbyShareProvider) != null,
+                          actions: FilePreviewActions(
+                            onCopy: () => unawaited(_copyItem(selected)),
+                            onOpen: () => unawaited(_openItem(selected)),
+                            onSaveAs: () =>
+                                unawaited(_downloadOrSaveAs(selected)),
+                            onShareNearby: () =>
+                                unawaited(_shareNearby(selected)),
+                            onTogglePin: () => unawaited(_togglePin(selected)),
+                            onDelete: () => unawaited(_deleteItem(selected)),
+                          ),
+                          onClose: _clearSelection,
+                          onShowPrevious: previousPicture == null
+                              ? null
+                              : () => _jumpToRow(previousPicture),
+                          onShowNext: nextPicture == null
+                              ? null
+                              : () => _jumpToRow(nextPicture),
                         ),
-                        canShareNearby: ref.read(nearbyShareProvider) != null,
-                        actions: FilePreviewActions(
-                          onCopy: () => unawaited(_copyItem(selected)),
-                          onOpen: () => unawaited(_openItem(selected)),
-                          onSaveAs: () => unawaited(_downloadOrSaveAs(selected)),
-                          onShareNearby: () => unawaited(_shareNearby(selected)),
-                          onTogglePin: () => unawaited(_togglePin(selected)),
-                          onDelete: () => unawaited(_deleteItem(selected)),
-                        ),
-                        onClose: _clearSelection,
-                        onShowPrevious: previousPicture == null
-                            ? null
-                            : () => _jumpToRow(previousPicture),
-                        onShowNext: nextPicture == null
-                            ? null
-                            : () => _jumpToRow(nextPicture),
-                      ),
+                ),
               ),
-            ],
           ],
         );
       },
@@ -1072,8 +1116,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-                AppLocalizations.of(context)!.fileSaveFailedSnackbar),
+            content: Text(AppLocalizations.of(context)!.fileSaveFailedSnackbar),
           ),
         );
       }
@@ -1162,7 +1205,8 @@ class _FileListPageState extends ConsumerState<FileListPage>
   /// The pictures of [items], in list order — the one run the pane's paging
   /// chevrons and the fullscreen gallery both walk (同一条筛选结果)。
   static List<RecentItem> _picturesOf(List<RecentItem> items) => [
-        for (final item in items) if (isImageShapedClip(item)) item,
+        for (final item in items)
+          if (isImageShapedClip(item)) item,
       ];
 
   /// OS-handler open with the honest 「无法打开该文件」 snackbar (never
@@ -1338,6 +1382,299 @@ class _FileListPageState extends ConsumerState<FileListPage>
     );
   }
 
+  // -- FR-3 mobile glass shell (the kit's phone files page) ---------------
+
+  /// The kit's phone files page: ONE scroll view — large title, the chip
+  /// strip (kit `.mtool`), then `.mrow` rows — spanning the full window
+  /// under the floating chrome (kit `.frame.mobile .pages>*{padding:66px
+  /// 16px 96px}`). 文件 keeps its 已收藏 / 近期 section heads; 已收藏 is flat
+  /// (every row is a favourite — kit `FAVS`).
+  Widget _buildMobileBody(
+    FileListViewState state,
+    AppLocalizations l10n,
+    ThemeData theme,
+  ) {
+    final isFavorites = widget.category == FileCategoryNav.favorite;
+    final pinned = state.pinnedFileItems;
+    final recent = isFavorites ? const <RecentItem>[] : state.recentFileItems;
+
+    // The /favourites tab lists file clips only: "nothing" means no
+    // favourited FILE (same rule as the compact band), and 「清除筛选」
+    // would be a lie there — it is the favourites-empty state.
+    final nothingFavorited = isFavorites && pinned.isEmpty;
+    final Widget? stateChild = state.error != null
+        ? FileListErrorState(
+            onRetry: () =>
+                ref.read(fileListNotifierProvider.notifier).refresh(),
+          )
+        : nothingFavorited
+            ? QCopyEmptyState(
+                icon: Icons.star_border,
+                title: l10n.emptyPinnedTitle,
+                description: l10n.emptyPinnedBody,
+              )
+            : state.isEmpty
+                ? const FileListEmptyState()
+                : state.hasNoResults
+                    ? FileListNoResults(onClear: _resetFilters)
+                    : null;
+
+    final showPinnedHead = !isFavorites && pinned.isNotEmpty;
+    final showRecentHead = recent.isNotEmpty;
+    final itemCount = pinned.length +
+        recent.length +
+        (showPinnedHead ? 1 : 0) +
+        (showRecentHead ? 1 : 0);
+
+    Widget buildItem(BuildContext context, int index) {
+      var cursor = 0;
+      if (showPinnedHead) {
+        if (index == cursor) {
+          return QCopySectionHeader(
+            key: const Key('file_list_pinned_header'),
+            label: l10n.fileListPinnedSection(pinned.length),
+            // P2-1: at the load limit the visible list is a window.
+            trailing: pinned.length >= kFavoriteLoadLimit
+                ? Tooltip(
+                    message: l10n.favoriteCapHint,
+                    child: const Icon(Icons.info_outline, size: 14),
+                  )
+                : null,
+          );
+        }
+        cursor++;
+      }
+      if (index - cursor < pinned.length) {
+        return _buildMobileRow(pinned[index - cursor], state, l10n, theme);
+      }
+      cursor += pinned.length;
+      if (showRecentHead) {
+        if (index == cursor) {
+          return QCopySectionHeader(
+            key: const Key('file_list_recent_header'),
+            label: l10n.fileListRecentSection,
+          );
+        }
+        cursor++;
+      }
+      return _buildMobileRow(recent[index - cursor], state, l10n, theme);
+    }
+
+    // No bottom fade mask here: the kit masks only the chat scroller on
+    // the phone, and a full-window ShaderMask is an offscreen pass of the
+    // whole list every frame (2026-12-19 滑动卡顿).
+    return CustomScrollView(
+      key: const Key('file_list_mobile_scroll'),
+      controller: _scrollController,
+      slivers: [
+        _mobileHeaderSliver(
+          l10n,
+          // With chips below, the title's 12px ride on the chip cell.
+          bottomPadding: stateChild == null ? 0 : null,
+          chips: stateChild == null
+              ? _mobileChips(
+                  l10n,
+                  filter: state.filter,
+                  total: pinned.length + recent.length,
+                )
+              : null,
+        ),
+        if (stateChild != null)
+          SliverFillRemaining(hasScrollBody: false, child: stateChild)
+        else ...[
+          if (state.isOffline)
+            const SliverToBoxAdapter(child: FileListOfflineBar()),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: QCopyGlassDimens.mobileContentSide,
+            ),
+            sliver: SliverList.builder(
+              itemCount: itemCount,
+              itemBuilder: buildItem,
+            ),
+          ),
+        ],
+        _mobileClearanceSliver,
+      ],
+    );
+  }
+
+  /// The phone page while the store is still loading: the SAME frame as
+  /// [_buildMobileBody] — large title, chip strip (counts unknown yet),
+  /// then `.mrow`-shaped placeholders in place of the rows.
+  Widget _buildMobileSkeleton(AppLocalizations l10n) {
+    return GlassSkeletonPulse(
+      child: (context, _) => CustomScrollView(
+        key: const Key('file_list_mobile_skeleton'),
+        physics: const NeverScrollableScrollPhysics(),
+        slivers: [
+          _mobileHeaderSliver(
+            l10n,
+            bottomPadding: 0,
+            chips: _mobileChips(
+              l10n,
+              filter: FileFilterType.all,
+              // Counts are unknown until the rows land.
+              total: null,
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: QCopyGlassDimens.mobileContentSide,
+            ),
+            sliver: SliverList.builder(
+              itemCount: _mobileSkeletonRows,
+              itemBuilder: (_, index) => MobileFileRowSkeleton(index: index),
+            ),
+          ),
+          _mobileClearanceSliver,
+        ],
+      ),
+    );
+  }
+
+  /// Placeholder rows of the loading page (14 × 64px fills a 914dp screen
+  /// under the chrome).
+  static const int _mobileSkeletonRows = 14;
+
+  /// Kit `.frame.mobile .pages>*{padding: … 96px}`: the clearance under the
+  /// last row — the list scrolls under the tab bar's glass.
+  static const Widget _mobileClearanceSliver = SliverToBoxAdapter(
+    child: SizedBox(height: QCopyGlassDimens.mobileContentBottom),
+  );
+
+  /// The page head that never changes between loading and loaded: the large
+  /// title at the kit's 66px / 16px inset, then the chip strip.
+  Widget _mobileHeaderSliver(
+    AppLocalizations l10n, {
+    required double? bottomPadding,
+    required Widget? chips,
+  }) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          QCopyGlassDimens.mobileContentSide,
+          QCopyGlassDimens.mobileContentTop,
+          QCopyGlassDimens.mobileContentSide,
+          0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MobileLargeTitle(
+              widget.category == FileCategoryNav.favorite
+                  ? l10n.shellTabFavorites
+                  : l10n.shellTabFiles,
+              bottomPadding: bottomPadding,
+            ),
+            if (chips != null) chips,
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The type filter as the kit's chip strip (kit `.mtool` + `.chips`); the
+  /// 「全部」 chip carries the total (kit `全部内容 146` / `全部 8`) — while
+  /// the store is still loading ([total] null) it shows the bare label.
+  Widget _mobileChips(
+    AppLocalizations l10n, {
+    required FileFilterType filter,
+    required int? total,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: QCopyGlassDimens.mobileToolPadH,
+      ),
+      child: GlassFilterChips<FileFilterType>(
+        options: [
+          for (final f in FileFilterType.values)
+            QCopyFilterOption(
+              value: f,
+              label: f != FileFilterType.all
+                  ? _filterLabel(f, l10n)
+                  : total == null
+                      ? _filterLabel(f, l10n)
+                      : '${_filterLabel(f, l10n)} $total',
+            ),
+        ],
+        selected: filter,
+        onSelected: _setFilter,
+        // Kit `.ltitle` bottom 12 + `.chips` padding-top 3: together they
+        // are the chip's hit cell (49px ≥ the 48px touch target).
+        topPadding: QCopyGlassDimens.mobileLargeTitlePadBottom +
+            QCopyGlassDimens.chipRowPadV,
+        bottomPadding: QCopyGlassDimens.mobileToolPadBottom,
+      ),
+    );
+  }
+
+  /// One `.mrow`: type token, name, 「类型 · 大小 · 时间 · 来源」, the
+  /// favourite star and the transfer badge. Same tap (primary action) and
+  /// long-press (context menu) contract as every other file row.
+  Widget _buildMobileRow(
+    RecentItem item,
+    FileListViewState state,
+    AppLocalizations l10n,
+    ThemeData theme,
+  ) {
+    final dlState = state.downloadStateFor(item.dedupHash);
+    final meta = FileMetadata.fromItem(item);
+    final status = dlState.status;
+    final fromDevice = (item.sourceDevice ?? '').isEmpty
+        ? null
+        : l10n.fileListFromDevice(_shortDevice(item.sourceDevice!));
+
+    return MobileFileRow(
+      key: ValueKey('mobile_file_${item.dedupHash}'),
+      name: meta.filename,
+      meta: [
+        _filterLabel(_filterForKind(meta.kind), l10n),
+        if (meta.sizeLabel != null) meta.sizeLabel!,
+        fileRelativeTime(item.serverTs, l10n),
+        if (fromDevice != null) fromDevice,
+      ].join(' · '),
+      kind: meta.kind,
+      pinned: item.pinned,
+      badgeIcon: switch (status) {
+        DownloadStatus.downloading || DownloadStatus.queued => Icons.download,
+        DownloadStatus.failed => Icons.error_outline,
+        _ => null,
+      },
+      badgeLabel: switch (status) {
+        DownloadStatus.downloading =>
+          l10n.fileListStatusDownloading((dlState.progress * 100).round()),
+        DownloadStatus.queued => l10n.fileListStatusQueued,
+        DownloadStatus.failed => l10n.fileListStatusFailed,
+        _ => null,
+      },
+      selected: item.dedupHash == _highlightKey,
+      semanticsLabel: [
+        meta.filename,
+        if (meta.sizeLabel != null) meta.sizeLabel!,
+        fileRelativeTime(item.serverTs, l10n),
+        if (fromDevice != null) fromDevice,
+        FileStatusBadge.semanticsLabelFor(dlState, l10n),
+      ].join(', '),
+      // Row tap = the primary action, exactly like the other file rows.
+      onTap: () => switch (status) {
+        DownloadStatus.notDownloaded => _startDownload(item.dedupHash),
+        DownloadStatus.failed when dlState.isRetryable =>
+          _retryDownload(item.dedupHash),
+        DownloadStatus.downloaded => _openItem(item),
+        _ => {},
+      },
+      onLongPress: (position) => unawaited(_openRowMenu(item, position)),
+    );
+  }
+
+  FileFilterType _filterForKind(FileClipKind kind) => switch (kind) {
+        FileClipKind.document => FileFilterType.document,
+        FileClipKind.image => FileFilterType.image,
+        FileClipKind.archive => FileFilterType.archive,
+        FileClipKind.other => FileFilterType.other,
+      };
+
   Widget _buildTile(
     RecentItem item,
     FileListViewState state,
@@ -1402,7 +1739,7 @@ class _FileListPageState extends ConsumerState<FileListPage>
           ].join(' · '),
       primaryMono: true,
       kind: meta.kind,
-      imagePreview: preview == null ? null : Uint8List.fromList(preview),
+      imagePreview: stablePreviewBytes(preview),
       status: status,
       pinned: item.pinned,
       primaryAction: primaryAction,

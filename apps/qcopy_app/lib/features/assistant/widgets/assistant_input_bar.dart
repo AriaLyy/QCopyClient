@@ -30,6 +30,7 @@
 library;
 
 import 'dart:io' show File;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,16 +38,25 @@ import 'package:qcopy_app/core/di/instant_read_providers.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart'
     show filePickerProvider;
 import 'package:qcopy_app/core/shell/shell_mode.dart';
+import 'package:qcopy_app/core/shell/shell_scope.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart'
     show liveConnectionStatusProvider;
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_sync/qcopy_sync.dart' show ConnectionState;
 
 /// Extensions that route a unified pick to the image-bytes send path.
 const Set<String> _kImageExtensions = {
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'heic',
+  'heif',
 };
 
 /// The chat composer pinned above the bottom inset (phone composer on a
@@ -57,6 +67,7 @@ class AssistantInputBar extends ConsumerStatefulWidget {
     required this.onSend,
     required this.onSendImages,
     required this.onSendFiles,
+    this.bottomInset,
     super.key,
   });
 
@@ -70,11 +81,44 @@ class AssistantInputBar extends ConsumerStatefulWidget {
   /// Sends the picked files straight after the pick (发送文件 flow).
   final ValueChanged<List<PickedFile>> onSendFiles;
 
+  /// Bottom inset on the FR-3 mobile shell, handed down by the page so the
+  /// composer and the stream's clearance below it share ONE keyboard-aware
+  /// value. Null = derived here from the keyboard (standalone use).
+  final double? bottomInset;
+
+  /// Bottom inset of the composer on the FR-3 mobile shell when the
+  /// keyboard inset is [imeInset] (dp) and the navigation inset is
+  /// [navInset] (dp), both read off the FlutterView.
+  ///
+  /// Keyboard up: 8px above it (the tab bar is covered). Keyboard coming
+  /// down or going away: the platform reports the inset in shrinking steps,
+  /// and the composer follows it only as far as its OWN resting place — kit
+  /// `.composer.mob{bottom:86px}` — and stops there. A plain "inset > 0"
+  /// test kept the keyboard spacing until the very last step, so the
+  /// capsule dropped to the bottom of the screen and sprang back up when
+  /// the inset hit zero (2026-12-20 用户反馈: 先移到最下面再弹起来).
+  ///
+  /// Geometry: the page body's bottom edge sits `bodyAboveRest` above its
+  /// resting height (the IME inset beyond the navigation inset it covers),
+  /// so the resting inset minus that keeps the capsule's on-screen position
+  /// at exactly where it rests.
+  static double mobileBottomInsetFor({
+    required double imeInset,
+    required double navInset,
+  }) {
+    final bodyAboveRest = math.max(0.0, imeInset - navInset);
+    return math.max(
+      QCopySpacing.space2,
+      QCopyGlassDimens.mobileComposerBottom - bodyAboveRest,
+    );
+  }
+
   @override
   ConsumerState<AssistantInputBar> createState() => _AssistantInputBarState();
 }
 
-class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
+class _AssistantInputBarState extends ConsumerState<AssistantInputBar>
+    with WidgetsBindingObserver {
   final TextEditingController _controller = TextEditingController();
 
   /// The draft sequence already consumed, so one fill is applied once.
@@ -85,9 +129,28 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
   String? _draftText;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
+  }
+
+  /// The keyboard came or went: rebuild so [build] reads the fresh insets.
+  ///
+  /// The keyboard check reads the FlutterView, and `View.of(context)` never
+  /// notifies its dependents for an inset change (same view instance), while
+  /// the Scaffold strips the bottom `viewInsets` from the body's MediaQuery
+  /// — so nothing else in this subtree rebuilds the bar when the keyboard
+  /// opens. Without this the bar kept its pre-keyboard spacing forever.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
   }
 
   // -- Draft fill (resume instant-read → composer, never auto-send) ----------
@@ -275,14 +338,12 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
             key: const Key('assistant_input_field'),
             controller: _controller,
             onSubmitted: (_) => _submit(),
-            style:
-                const TextStyle(fontSize: QCopyTypographyCompact.bodyMd),
+            style: const TextStyle(fontSize: QCopyTypographyCompact.bodyMd),
             decoration: InputDecoration(
               hintText: l10n.inputHint,
               isDense: true,
               border: const OutlineInputBorder(
-                borderRadius:
-                    BorderRadius.all(Radius.circular(QCopyRadius.sm)),
+                borderRadius: BorderRadius.all(Radius.circular(QCopyRadius.sm)),
               ),
             ),
           ),
@@ -317,69 +378,184 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
     );
   }
 
-  /// The persistent upload bar (P0-7, desktop / tablet): text field + the
-  /// 「文件」"+" picker + the「上传」primary button (2026-11 user-report fix:
-  /// the picker moved to the RIGHT of the input — [输入域][+][上传] — and
-  /// re-iconed as "+"; its a11y key/tooltip are unchanged).
+  /// The persistent upload bar (P0-7, desktop / tablet), 液态玻璃 B restyle:
+  /// the B-final composer capsule — a 56px glass bar (radius 28) holding
+  /// [round "+" picker][transparent field][status dot][brand send circle]
+  /// (kit `.composer.desk`). The mobile shell reuses it with the mob dims
+  /// (height 52, radius 26) and the phone send-entry sheet on "+".
+  /// The input keys / semantics labels are the same contract as before; only
+  /// the chrome is glass.
   Widget _uploadBarRow(
     BuildContext context,
     AppLocalizations l10n,
-    bool offline,
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            key: const Key('assistant_input_field'),
-            controller: _controller,
-            onSubmitted: (_) => _submit(),
-            style:
-                const TextStyle(fontSize: QCopyTypographyCompact.bodyMd),
-            decoration: InputDecoration(
-              hintText: l10n.uploadBarHint,
-              isDense: true,
-              border: const OutlineInputBorder(
-                borderRadius:
-                    BorderRadius.all(Radius.circular(QCopyRadius.sm)),
+    bool offline, {
+    double? height,
+    double? radius,
+    VoidCallback? onPlus,
+    bool showStatusDot = true,
+  }) {
+    final composerHeight = height ?? QCopyGlassDimens.composerHeight;
+    final composerRadius = radius ?? QCopyGlassDimens.composerRadius;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isLight = theme.brightness == Brightness.light;
+    final round = QCopyGlassDimens.composerRoundButton;
+
+    Widget roundGhost({
+      required String tooltip,
+      required String testKey,
+      required VoidCallback? onTap,
+      required IconData icon,
+    }) {
+      return Semantics(
+        button: true,
+        label: tooltip,
+        // kit `.ibtn.round`: `--wash2` fill + a 1px `--hair` inset ring. The
+        // ring is a real border, not a boxShadow — on this Flutter fork a
+        // shadow on a filled box paints INTO the box. The contract key stays
+        // on the Material (tests cast it and read its InkWell > SizedBox).
+        child: Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              width: 1,
+              color: isLight
+                  ? QCopyGlassColors.hairLight
+                  : QCopyGlassColors.hairDark,
+            ),
+          ),
+          child: Material(
+            key: Key(testKey),
+            color: isLight
+                ? QCopyGlassColors.wash2Light
+                : QCopyGlassColors.wash2Dark,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              hoverColor: isLight
+                  ? QCopyGlassColors.hoverLight
+                  : QCopyGlassColors.hoverDark,
+              onTap: onTap,
+              child: SizedBox(
+                width: round - 2,
+                height: round - 2,
+                child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
               ),
             ),
           ),
         ),
-        const SizedBox(width: QCopySpacing.space2),
-        // 常驻「文件」picker (P0-7): the desktop/tablet attach entry, now on
-        // the right of the input (left of 上传) with the "+" glyph. The key
-        // and the label (l10n.uploadBarFile) are the a11y contract — kept.
-        // PRD §5: explicit labelled buttons (icon-only affordances) — the
-        // explicit Semantics label mirrors the phone branch's "+" entry.
-        Semantics(
-          button: true,
-          label: l10n.uploadBarFile,
-          child: IconButton(
-            key: const Key('assistant_upload_file_button'),
-            tooltip: l10n.uploadBarFile,
-            icon: const Icon(Icons.add),
-            onPressed: _pickAndSend,
+      );
+    }
+
+    return GlassBar(
+      radius: composerRadius,
+      child: SizedBox(
+        height: composerHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              roundGhost(
+                tooltip: onPlus != null
+                    ? l10n.inputAttachMenuTooltip
+                    : l10n.uploadBarFile,
+                testKey: 'assistant_upload_file_button',
+                onTap: onPlus ?? _pickAndSend,
+                icon: Icons.add,
+              ),
+              // kit `.composer{gap:6px}`.
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  key: const Key('assistant_input_field'),
+                  controller: _controller,
+                  onSubmitted: (_) => _submit(),
+                  // kit `.cfield{font-size:14px}`.
+                  style: TextStyle(
+                    fontSize: QCopyGlassDimens.composerFieldFontSize,
+                    color: scheme.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    // The phone composer carries the keyboard-oriented hint
+                    // (no "Enter uploads" — there is no Enter key there).
+                    hintText:
+                        onPlus != null ? l10n.inputHint : l10n.uploadBarHint,
+                    // kit `.cfield{color:var(--tx3)}`.
+                    hintStyle: TextStyle(
+                      fontSize: QCopyGlassDimens.composerFieldFontSize,
+                      color: isLight
+                          ? QCopyColors.fgTertiaryLight
+                          : QCopyColors.fgTertiaryDark,
+                    ),
+                    isDense: true,
+                    // 液态玻璃 B (kit `.cfield{padding:0 8px}`, borderless
+                    // and transparent): every border slot must be nulled
+                    // EXPLICITLY — the theme's OutlineInputBorder wins over
+                    // a bare `border: none`, which drew a hairline box
+                    // inside the capsule.
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              // kit `.composer.mob` has no `.cstat` — on the phone the live
+              // status already sits in the top hub pill.
+              if (showStatusDot) ...[
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: offline
+                          ? QCopyTheme.statusColor(
+                              ConnectionStatusColor.offline, theme.brightness)
+                          : QCopyTheme.statusColor(
+                              ConnectionStatusColor.online, theme.brightness),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) => Semantics(
+                  button: true,
+                  label: offline ? l10n.inputSendQueued : l10n.uploadBarAction,
+                  child: Material(
+                    key: const Key('assistant_upload_button'),
+                    color: scheme.primary,
+                    shape: const CircleBorder(),
+                    elevation: 0,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _hasSomethingToSend ? _submit : null,
+                      child: SizedBox(
+                        width: round,
+                        height: round,
+                        child: Icon(
+                          Icons.arrow_upward,
+                          size: 18,
+                          color: scheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: QCopySpacing.space2),
-        // Primary「上传」button: text uploads to the hub; offline it
-        // queues (the label follows the connection state). The visible
-        // label IS the semantics label (no wrapper — a duplicated label
-        // would announce twice).
-        ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) => FilledButton(
-            key: const Key('assistant_upload_button'),
-            onPressed: _hasSomethingToSend ? _submit : null,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-            child: Text(
-              offline ? l10n.inputSendQueued : l10n.uploadBarAction,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -407,26 +583,78 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar> {
     // pre-2026-10 phone interaction there; at ≥480 (desktop windows and
     // tablet-and-up touch hosts) the P0-7 persistent upload bar stands. No
     // Platform.isX hard checks — pure width, like [resolveShellMode].
+    // FR-3 (2026-12): the mobile glass shell overrides the width rule — a
+    // phone host at ANY width gets the glass composer capsule
+    // (kit `.composer.mob`: left / right 12, bottom 86, height 52, radius
+    // 26), "+" keeps the phone send-entry sheet.
+    final mobileShell =
+        QCopyShellScope.modeOf(context) == QCopyShellMode.mobile;
     final phoneComposer =
         MediaQuery.sizeOf(context).width < kQCopyShellNarrowBreakpoint;
 
+    // kit `.composer.mob{bottom:86px}` = 12 + 58 (tab bar) + 16 clearance.
+    // The shell already reserves the gesture-nav inset and the body rides
+    // the keyboard resize, so with the IME up the tab bar is covered and the
+    // capsule hugs the keyboard instead. The keyboard is read off the
+    // FlutterView, NOT MediaQuery: the Scaffold strips the bottom viewInsets
+    // from its body before they reach this widget.
+    //
+    // The value is only fresh because this state rebuilds on every metrics
+    // change (see [didChangeMetrics]): `View.of(context)` does not notify
+    // its dependents when only the insets change — the view instance is the
+    // same — so a build-only read would keep the "no keyboard" spacing from
+    // the last build and float the capsule above the open keyboard
+    // (2026-12-19 手机截图: 116dp of aurora between the two).
+    final view = View.of(context);
+    final mobileBottom = widget.bottomInset ??
+        AssistantInputBar.mobileBottomInsetFor(
+          imeInset: view.viewInsets.bottom / view.devicePixelRatio,
+          navInset: view.viewPadding.bottom / view.devicePixelRatio,
+        );
+
     return SafeArea(
       top: false,
+      // The shell owns the bottom spacing on the mobile band (it strips the
+      // nav-bar inset from the subtree) — a nested inset would double it.
+      bottom: !mobileShell,
       child: Padding(
-        // Bottom breathing room: on desktop the SafeArea inset is 0, so the
-        // bar would otherwise sit flush against the window edge.
-        padding: const EdgeInsets.fromLTRB(
-          QCopySpacing.space3,
+        // 液态玻璃 B (vB sheet fix): the composer capsule hugs the pane's
+        // left/right/bottom edges with the 12px inset (the float shell's
+        // 88px dock offset does not apply inside the sheet).
+        padding: EdgeInsets.fromLTRB(
+          mobileShell
+              ? QCopyGlassDimens.mobileComposerInset
+              : phoneComposer
+                  ? QCopySpacing.space3
+                  : QCopyGlassDimens.composerInset,
           0,
-          QCopySpacing.space3,
-          QCopySpacing.space4,
+          mobileShell
+              ? QCopyGlassDimens.mobileComposerInset
+              : phoneComposer
+                  ? QCopySpacing.space3
+                  : QCopyGlassDimens.composerInset,
+          mobileShell
+              ? mobileBottom
+              : phoneComposer
+                  ? QCopySpacing.space4
+                  : QCopyGlassDimens.composerInset,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _draftHint(context, l10n),
-            if (phoneComposer)
+            if (mobileShell)
+              _uploadBarRow(
+                context,
+                l10n,
+                offline,
+                height: QCopyGlassDimens.mobileComposerHeight,
+                radius: QCopyGlassDimens.mobileComposerRadius,
+                onPlus: _openAttachSheet,
+                showStatusDot: false,
+              )
+            else if (phoneComposer)
               _phoneComposerRow(context, l10n, offline)
             else
               _uploadBarRow(context, l10n, offline),

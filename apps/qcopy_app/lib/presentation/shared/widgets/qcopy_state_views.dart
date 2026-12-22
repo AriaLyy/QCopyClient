@@ -15,6 +15,7 @@ class QCopySkeletonList extends StatefulWidget {
     this.rowHeight = QCopyDesktopDimens.historyTileHeight,
     this.leadingSize = QCopyIconSize.lg,
     this.thumbnail = false,
+    this.baseColor,
     super.key,
   });
 
@@ -29,6 +30,10 @@ class QCopySkeletonList extends StatefulWidget {
 
   /// Whether the leading box renders as a rounded thumbnail (image rows).
   final bool thumbnail;
+
+  /// Block colour; null = the theme's `surfaceContainerHighest` (the glass
+  /// surfaces pass their own wash).
+  final Color? baseColor;
 
   @override
   State<QCopySkeletonList> createState() => _QCopySkeletonListState();
@@ -63,25 +68,32 @@ class _QCopySkeletonListState extends State<QCopySkeletonList>
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = Theme.of(context).colorScheme.surfaceContainerHighest;
-    final row = _SkeletonRow(
-      baseColor: baseColor,
-      rowHeight: widget.rowHeight,
-      leadingSize: widget.leadingSize,
-      thumbnail: widget.thumbnail,
-    );
+    final baseColor = widget.baseColor ??
+        Theme.of(context).colorScheme.surfaceContainerHighest;
+    _SkeletonRow row(Color ink) => _SkeletonRow(
+          baseColor: ink,
+          rowHeight: widget.rowHeight,
+          leadingSize: widget.leadingSize,
+          thumbnail: widget.thumbnail,
+        );
+    final rest = row(baseColor);
 
     return ListView.builder(
       padding: EdgeInsets.zero,
       itemCount: widget.rowCount,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (_, __) => _disableAnimations
-          ? row
+          ? rest
+          // The pulse rides the block COLOUR, never an Opacity widget — an
+          // opacity layer per row is an offscreen pass per row per frame,
+          // the wrong price for a screen that is still loading.
           : AnimatedBuilder(
               animation: _controller,
-              builder: (_, child) =>
-                  Opacity(opacity: 0.4 + _controller.value * 0.4, child: child),
-              child: row,
+              builder: (_, __) => row(
+                baseColor.withValues(
+                  alpha: baseColor.a * (0.4 + _controller.value * 0.4),
+                ),
+              ),
             ),
     );
   }

@@ -120,8 +120,7 @@ class FilePreviewPane extends ConsumerWidget {
     final bytes = isImage
         ? ref.watch(previewBytesProvider(item.dedupHash)).valueOrNull
         : null;
-    final preview =
-        bytes == null || bytes.isEmpty ? null : Uint8List.fromList(bytes);
+    final preview = stablePreviewBytes(bytes);
     final dimensions = preview == null ? null : imageSizeOf(item.dedupHash, preview);
     // A text clip carries its body in the payload (the 复制 button reads the
     // very same field), so the preview needs no download and no seam.
@@ -130,7 +129,9 @@ class FilePreviewPane extends ConsumerWidget {
 
     return Container(
       key: const Key('file_preview_pane'),
-      color: scheme.surface,
+      // 液态玻璃 B: the pane rides inside the page's GlassPanel float —
+      // no own fill, the glass recipe beneath provides the surface.
+      color: Colors.transparent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -408,7 +409,8 @@ class FilePreviewEmpty extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Container(
       key: const Key('file_preview_empty'),
-      color: scheme.surface,
+      // 液态玻璃 B: transparent — the float's glass panel is the surface.
+      color: Colors.transparent,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(QCopySpacing.space4),

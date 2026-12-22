@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy · 液态玻璃 B · 自绘标题栏定稿</title>
+<link rel="stylesheet" href="qcopy-glass-kit.css?r=10">
+<style>
+  /* ---- 定稿覆盖：无边框窗 + 全出血面板 + 统一标题栏 ---- */
+  body { background: #101216; }
+  .fit { border-radius: 12px; box-shadow: 0 40px 110px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.06); overflow: hidden; }
+  /* 全出血：面板贴窗，圆角 28 保留，四角由窗体裁切 */
+  .vB .sheet { inset: 0; }
+  /* 统一标题栏：ptool 升级为标题栏（页标题+连接状态+窗口按钮） */
+  .vB .ptool { height: 48px; background: rgba(255,255,255,.04); box-shadow: 0 1px 0 rgba(255,255,255,.07); }
+  /* 2026-12-14 用户修正：搜索框只留侧栏一个；筛选条与右侧重叠——标题栏去掉 */
+  .vB .ptool .tc-tools, .vB .ptool .tsearch { display: none !important; }
+  .vB .ptool h1 { font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+  /* 窗口按钮：Win32 控件化（hover 反白 / 关闭 hover 红） */
+  .vB .fwin { top: 0; right: 0; height: 48px; border-radius: 0; background: transparent;
+    box-shadow: none; --r: 0; padding: 0; gap: 0; display: flex; align-self: flex-start; }
+  .vB .fwin .wb { width: 46px; height: 48px; display: grid; place-items: center; cursor: pointer;
+    color: var(--tx2); background: transparent; border-radius: 0; }
+  .vB .fwin .wb:hover { background: rgba(255,255,255,.10); color: var(--tx); }
+  .vB .fwin .wb.close:hover { background: #E5484D; color: #fff; }
+  /* 拖拽区提示（光标由实现侧 -webkit-app-region: drag 对应） */
+  .vB .ptool { cursor: default; }
+
+  /* 标注层 */
+  .anno { position: fixed; pointer-events: none; z-index: 99; }
+  .anno .box { position: absolute; inset: 0; border: 2px solid; border-radius: 6px; }
+  .anno .tag { position: absolute; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .anno.red .box { border-color: #FF5A5F; }
+  .anno.red .tag { background: #FF5A5F; color: #fff; }
+  .anno.yellow .box { border-color: #F5C400; background: rgba(245,196,0,.16); }
+  .anno.yellow .tag { background: #F5C400; color: #14140A; }
+</style>
+</head>
+<body>
+<div id="pvh"></div>
+<main id="fitwrap"><div class="fit" id="fit"><div class="frame" id="frame"></div></div></main>
+<script src="qcopy-glass-core.js?r=10"></script>
+<script src="qcopy-glass-pages.js?r=10"></script>
+<script>
+QGlass({
+  v: 'B', name: '自绘标题栏定稿', shell: 'sheet',
+  vivid: 1.2, lensMul: 1.15, disp: 0, orb: false,
+  tag: '全出血面板（圆角28贴窗）+ 统一标题栏（右端窗口按钮）+ 无边框窗'
+});
+
+/* 窗口按钮控件化：把 ptool 里的 fwin 三键替换为标准窗口按钮 */
+window.addEventListener('load', function () {
+  var fwin = document.querySelector('.fwin');
+  if (!fwin) return;
+  fwin.innerHTML =
+    '<div class="wb" title="最小化"><svg width="11" height="11" viewBox="0 0 10 10"><rect y="4.4" width="10" height="1.3" fill="currentColor"/></svg></div>' +
+    '<div class="wb" title="最大化"><svg width="11" height="11" viewBox="0 0 10 10"><rect x="0.7" y="0.7" width="8.6" height="8.6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.25"/></svg></div>' +
+    '<div class="wb close" title="关闭"><svg width="11" height="11" viewBox="0 0 10 10"><path d="M0.6 0.6 L9.4 9.4 M9.4 0.6 L0.6 9.4" stroke="currentColor" stroke-width="1.35" fill="none"/></svg></div>';
+
+  /* 标注：红=统一标题栏（整条拖拽区），黄=窗口按钮 */
+  function anno(cls, rect, tag, tagPos) {
+    var d = document.createElement('div');
+    d.className = 'anno ' + cls;
+    d.style.left = rect.left + 'px'; d.style.top = rect.top + 'px';
+    d.style.width = rect.width + 'px'; d.style.height = rect.height + 'px';
+    d.innerHTML = '<div class="box"></div><div class="tag" style="' + tagPos + '">' + tag + '</div>';
+    document.body.appendChild(d);
+  }
+  var ptool = document.querySelector('.ptool');
+  if (ptool) {
+    var r = ptool.getBoundingClientRect();
+    anno('red', { left: r.left, top: r.top, width: r.width, height: 48 },
+      '统一标题栏：整条拖拽区 · 左起页标题/筛选/搜索', 'left:14px; top:-26px;');
+  }
+  if (fwin) {
+    var fr = fwin.getBoundingClientRect();
+    anno('yellow', { left: fr.left, top: fr.top, width: fr.width, height: fr.height },
+      '窗口按钮', 'right:6px; top:-26px;');
+  }
+});
+</script>
+</body>
+</html>

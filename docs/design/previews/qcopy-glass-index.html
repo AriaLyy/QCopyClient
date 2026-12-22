@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCopy 液态玻璃重设计 · 三版索引</title>
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap");
+:root{--tx:#0F172A;--tx2:#475569;--tx3:#68778A;--hair:#E4E8EE;--brand:#2563EB}
+*{box-sizing:border-box}
+body{margin:0;background:#F5F7FA;color:var(--tx);font-family:'Inter','Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:36px 20px 72px}
+h1{font-size:24px;font-weight:700;letter-spacing:-.015em;margin:0 0 8px}
+.sub{font-size:13.5px;color:var(--tx2);line-height:1.7;max-width:860px;margin-bottom:22px}
+.sub code{font:500 12px 'JetBrains Mono',Consolas,monospace;background:#E9EDF3;padding:1px 5px;border-radius:5px;color:#1D4ED8}
+.jump{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:40px}
+.jump a{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--hair);border-radius:999px;padding:9px 16px;font-size:13.5px;font-weight:600;color:var(--tx);text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.06);transition:.15s}
+.jump a:hover{border-color:var(--brand);color:var(--brand);transform:translateY(-1px)}
+.jump i{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:var(--brand);border-radius:999px;padding:2px 8px}
+h2{font-size:16px;font-weight:700;margin:48px 0 14px;letter-spacing:-.01em}
+h2 small{font-weight:500;color:var(--tx3);font-size:12.5px;margin-left:10px}
+.ver{display:grid;grid-template-columns:340px 1fr;gap:28px;align-items:start;background:#fff;border:1px solid var(--hair);border-radius:20px;padding:24px;margin-bottom:18px}
+@media (max-width:860px){.ver{grid-template-columns:1fr}}
+.no{display:inline-block;background:#E7EEFD;color:#1D4ED8;font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px;margin-bottom:10px}
+.ver h3{margin:0 0 10px;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.ver h3 a{color:inherit;text-decoration:none;border-bottom:2px solid #CFE0FB}
+.ver h3 a:hover{color:var(--brand);border-color:var(--brand)}
+.ver p{margin:0 0 10px;font-size:13.5px;line-height:1.7;color:var(--tx2)}
+.kv{display:grid;grid-template-columns:52px 1fr;gap:6px 10px;font-size:12.5px;line-height:1.6;margin-top:14px;padding-top:14px;border-top:1px solid var(--hair)}
+.kv b{color:var(--tx3);font-weight:600}
+.kv span{color:var(--tx)}
+.media{min-width:0}
+.shot{position:relative;overflow:hidden;border-radius:14px;background:#0B0D12;box-shadow:0 0 0 1px rgba(15,23,42,.08),0 14px 30px -16px rgba(15,23,42,.4)}
+.shot.desk{aspect-ratio:1280/800}
+.shot img{display:block;width:100%;height:auto}
+.media .row{display:flex;gap:14px;align-items:flex-start;margin-top:14px}
+.media .row .light{flex:1;min-width:0}
+.media .row .phone{flex:none;width:158px;box-shadow:0 0 0 4px #fff,0 0 0 5px rgba(15,23,42,.1),0 14px 30px -16px rgba(15,23,42,.4)}
+.cap{font-size:11.5px;color:var(--tx3);margin-top:6px}
+.shot.phone{flex:none;width:46%;aspect-ratio:390/844}
+.figs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.phonec{position:relative;overflow:hidden;border-radius:12px;height:91%;aspect-ratio:390/844;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+.phonec img{display:block;width:100%;height:auto}
+@media (max-width:860px){.figs{grid-template-columns:1fr}}
+figure{margin:0}
+figure{min-width:0}
+figure .shot{aspect-ratio:1280/800}
+
+figcaption{font-size:12px;color:var(--tx3);margin-top:6px;line-height:1.5}
+figure.wide{grid-column:span 1}
+.note{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:18px 20px;font-size:13.5px;line-height:1.75;color:var(--tx2)}
+.note+.note{margin-top:12px}
+.note b{color:var(--tx)}
+.note ul{margin:6px 0 0;padding-left:20px}
+.note li{margin:5px 0}
+.note li::marker{color:#B4BECC}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--hair);border-radius:16px;overflow:hidden;font-size:13px;line-height:1.55}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--hair)}
+th{background:#F8FAFC;font-size:12.5px;color:var(--tx2);font-weight:600;white-space:nowrap}
+td:first-child{color:var(--tx3);width:132px;font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td b{color:var(--tx)}
+.ask{display:inline-block;font-size:11px;font-weight:700;color:#B45309;background:#FEF3C7;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:1px}
+.tier{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:16px 20px;background:#fff;border:1px solid var(--hair);border-radius:16px;font-size:13.5px;line-height:1.7;color:var(--tx2)}
+.tier+.tier{margin-top:12px}
+.tier b:first-child{display:block;font-size:13.5px;margin-bottom:4px}
+.tier b{color:var(--tx)}
+.tl em{display:inline-block;font-style:normal;font-size:12px;font-weight:700;border-radius:999px;padding:3px 11px;white-space:nowrap}
+.tl span{display:block;margin-top:6px;font-size:12px;color:var(--tx3);line-height:1.5}
+.t1 em{color:#15803D;background:#DCFCE7}.t2 em{color:#B45309;background:#FEF3C7}.t3 em{color:#1D4ED8;background:#E7EEFD}.tn em{color:#475569;background:#EEF1F5}
+ol.steps{margin:8px 0 0;padding-left:22px;font-size:13.5px;line-height:1.8;color:var(--tx2)}
+ol.steps li::marker{color:var(--brand);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>QCopy · 液态玻璃重设计 · 三版预览</h1>
+  <div style="font-size:12px;color:#68778A;margin:-2px 0 10px"><a href="qcopy-settings-index.html" style="color:#2563EB;text-decoration:none">上一轮：设置页重设计（三版样式稿）</a></div>
+  <div class="sub">
+    目标：把全部页面换成液态玻璃（Liquid Glass）的语言——通透的镜片材质、边缘把背后的内容弯折、一圈高光描边、控件浮在内容之上，选中态是一颗会流动的液滴。<br>
+    三版共用同一套材质引擎和同一份页面内容，只在<b>「外壳形态」</b>和<b>「材质通透度」</b>上不同。每页顶部的工具条可以切换 桌面 / 手机、浅色 / 深色、4 套背景色、全部页面，还有「边缘折射」开关用来对比有无折射。
+  </div>
+  <div class="jump">
+    <a href="qcopy-glass-A-islands.html#dev=desktop&amp;th=dark&amp;pg=chat"><i>A</i>浮岛 · 只有操作件是玻璃</a>
+    <a href="qcopy-glass-B-sheet.html#dev=desktop&amp;th=dark&amp;pg=settings"><i>B</i>悬浮面板 · 整窗一张玻璃</a>
+    <a href="qcopy-glass-C-liquid.html#dev=desktop&amp;th=dark&amp;pg=chat"><i>C</i>液滴 · 最通透、折射最强</a>
+  </div>
+
+  <h2>三版</h2>
+
+  <section class="ver">
+    <div>
+      <span class="no">版本 A</span>
+      <h3><a href="qcopy-glass-A-islands.html">浮岛</a></h3>
+      <p>内容直接铺在背景上，只有「操作件」是玻璃：导航坞、标题栏、输入舱、标签栏像几块镜片浮在内容上。这是 iOS 26 最典型的做法，界面最轻、最开阔。</p>
+      <p><b>代价</b>：内容没有面板承托，可读性依赖背景足够柔和；对现状的改动也最大（见下方「需要你拍板的改动」）。</p>
+      <p><b>手机</b>：顶部一行是中枢状态胶囊 + 标题 + 搜索圆钮，底部是悬浮标签栏，输入舱浮在它上方。</p>
+      <div class="kv">
+        <b>适合</b><span>想要「一眼就是新一代」的观感，愿意为它调整桌面窗口形态</span>
+        <b>材质</b><span>边缘清晰折射，中心磨砂中等；背景饱和度默认</span>
+        <b>改动量</b><span>大</span>
+      </div>
+    </div>
+    <div>
+      <div class="media">
+        <div class="shot desk"><img src="glass-shots/t-A-desktop-dark-chat.jpg" alt="版本 A 桌面端深色聊天"></div>
+        <div class="row"><div class="shot desk light"><img src="glass-shots/t-A-desktop-light-files.jpg" alt="版本 A 桌面端浅色文件"></div><div class="shot phone"><img src="glass-shots/t-A-mobile-light-chat.jpg" alt="版本 A 手机端浅色聊天"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ver">
+    <div>
+      <span class="no">版本 B</span>
+      <h3><a href="qcopy-glass-B-sheet.html">悬浮面板</a></h3>
+      <p>整个窗口是一张带大圆角的玻璃面板，侧栏、配对卡、浮层都落在这张面板里。导航结构、窗口形态基本沿用现状，主要是把材质换成玻璃。</p>
+      <p><b>代价</b>：「液态感」是三版里最弱的——大面积承载文字，面板中心必须磨砂才读得清，玻璃感主要留在四周边缘。</p>
+      <p><b>手机</b>：面板铺满全屏，只在顶部和底部留出圆角；设置页保留刚定稿的锚点条和单列分区。</p>
+      <div class="kv">
+        <b>适合</b><span>想稳妥换肤、不打乱现有导航和窗口结构</span>
+        <b>材质</b><span>整面磨砂，中心更实；背景饱和度略提</span>
+        <b>改动量</b><span>小</span>
+      </div>
+    </div>
+    <div>
+      <div class="media">
+        <div class="shot desk"><img src="glass-shots/t-B-desktop-dark-settings.jpg" alt="版本 B 桌面端深色设置"></div>
+        <div class="row"><div class="shot desk light"><img src="glass-shots/t-B-desktop-light-chat.jpg" alt="版本 B 桌面端浅色聊天"></div><div class="shot phone"><img src="glass-shots/t-B-mobile-dark-chat.jpg" alt="版本 B 手机端深色聊天"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ver">
+    <div>
+      <span class="no">版本 C</span>
+      <h3><a href="qcopy-glass-C-liquid.html">液滴</a></h3>
+      <p>外壳和 A 一样是浮岛，但镜片近乎全透、折射最强，边缘带一圈很细的光谱色，选中态是染成品牌蓝的液滴。背景也最艳。视觉冲击力最强，最接近苹果发布会里的效果。</p>
+      <p><b>代价</b>：对背景和性能要求最高；承载文字的大面板（搜索、配对、⌘K、分享工作表）要单独加深磨砂，否则背后的字会透上来。</p>
+      <p><b>手机</b>：左上角的圆钮就是中枢状态，锚点分段控件和分组卡片都是玻璃。外壳和材质可以拆开选——比如「A 的外壳 + C 的材质」。</p>
+      <div class="kv">
+        <b>适合</b><span>把「液态玻璃」本身当成这一版的视觉主角</span>
+        <b>材质</b><span>几乎全透 + 最强折射 + 光谱色边缘；背景饱和度最高</span>
+        <b>改动量</b><span>大</span>
+      </div>
+    </div>
+    <div>
+      <div class="media">
+        <div class="shot desk"><img src="glass-shots/t-C-desktop-dark-chat.jpg" alt="版本 C 桌面端深色聊天"></div>
+        <div class="row"><div class="shot desk light"><img src="glass-shots/t-C-desktop-light-files.jpg" alt="版本 C 桌面端浅色文件"></div><div class="shot phone"><img src="glass-shots/t-C-mobile-dark-settings.jpg" alt="版本 C 手机端深色设置"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <h2>焦点页与浮层<small>以 A / C 为例，三版都有这些页面</small></h2>
+  <div class="figs">
+    <figure><div class="shot"><img src="glass-shots/t-C-desktop-dark-strip.jpg" alt="⌘K 历史浮条"></div><figcaption><b>⌘K 历史浮条</b> · C 深色。独立的无边框浮窗，搜索框 + 横向卡片流 + 快捷键行。</figcaption></figure>
+    <figure><div class="shot"><img src="glass-shots/t-A-desktop-dark-search.jpg" alt="搜索剪贴板浮层"></div><figcaption><b>搜索剪贴板</b> · A 深色。压在聊天内容上的浮层用更实的材质，背后的内容只留色块。</figcaption></figure>
+    <figure><div class="shot"><img src="glass-shots/t-C-desktop-dark-overlays.jpg" alt="右键菜单、捕获横幅、撤销提示"></div><figcaption><b>右键菜单 / 捕获横幅 / 撤销</b> · C 深色。动作词沿用现状：打开、隔空分享、下载、置顶、复制到剪贴板、删除。</figcaption></figure>
+    <figure><div class="shot"><img src="glass-shots/t-C-desktop-light-onboarding.jpg" alt="首次引导"></div><figcaption><b>首次引导</b> · C 浅色。底部玻璃条里是「扫描配对 / 手动输入」和分页点。</figcaption></figure>
+    <figure><div class="shot" style="display:grid;place-items:center"><div class="phonec"><img src="glass-shots/t-C-mobile-light-share.jpg" alt="手机分享工作表"></div></div><figcaption><b>手机分享工作表</b> · C 浅色。浮在输入舱上方的底部工作表。</figcaption></figure>
+    <figure><div class="shot" style="display:grid;place-items:center;background:#0B0D12"><a href="qcopy-glass-C-liquid.html#dev=desktop&amp;th=dark&amp;pg=lab" style="display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:10px 18px;font-size:13.5px;font-weight:600;text-decoration:none">打开「材质样张」页 →</a></div><figcaption><b>材质样张</b> · 条纹和文字测试图上摆了几块玻璃样件，边缘的弯折一眼可见。</figcaption></figure>
+  </div>
+
+  <h2>三版共同点</h2>
+  <div class="note">
+    <ul>
+      <li><b>产品身份不动</b>：单一强调色 <code>#2563EB</code>、中枢地址与指纹继续用 JetBrains Mono、发丝分隔线，每个页面的主操作都在场。被否决过的「渐变占位块 + 没有身份的大圆角卡」没有回来。</li>
+      <li><b>信息架构和用词不动</b>：页面、入口、动作词都按现状排，没有增删功能（唯一的新增是手机标签栏，见下）。终端仍是纯终端。</li>
+      <li><b>材质分三层</b>：边缘一圈是通透的折射带，往中心过渡到磨砂（羽化、不露硬边），最外是一圈高光描边和投影。</li>
+      <li><b>滚动边缘渐隐</b>：内容滑到标题栏、输入舱底下时先淡出，不会在玻璃边缘被拧成一团乱码。</li>
+      <li><b>选中态是会移动的液滴</b>：导航、标签栏、分段控件共用一个部件。</li>
+      <li><b>浮层用更实的材质</b>：菜单、横幅、搜索、底部工作表直接压在内容上，磨砂和着色都比导航件更重，保证面板里的字读得清。</li>
+      <li><b>覆盖的页面</b>：聊天、文件、已收藏、传输队列、设置、⌘K 浮条、搜索、配对向导、首次引导、设备被吊销、大图查看、右键菜单 / 捕获横幅 / 撤销、手机分享工作表，外加材质样张。</li>
+      <li><b>窗口尺寸</b>：桌面按 1280 × 800，手机按 390 × 844；窄窗口的紧凑布局这轮没有单独出稿。</li>
+    </ul>
+  </div>
+
+  <h2>差异对照</h2>
+  <table>
+    <tr><th></th><th>桌面导航</th><th>标题栏</th><th>内容承载</th><th>中枢状态</th><th>材质</th></tr>
+    <tr><td>A 浮岛</td><td>64px 图标坞；文件子分类挪到标题栏</td><td>自绘玻璃标题栏，贴顶</td><td>直接铺在背景上</td><td>标题栏里的状态胶囊</td><td><b>均衡</b>：边缘折射清晰，中心磨砂中等</td></tr>
+    <tr><td>B 悬浮面板</td><td>保留带文字的侧栏</td><td>面板内的普通工具行</td><td>在面板里</td><td>侧栏里的配对卡</td><td><b>最实</b>：整面磨砂</td></tr>
+    <tr><td>C 液滴</td><td>68px 图标坞，同 A</td><td>自绘玻璃标题栏，细字重大标题</td><td>直接铺在背景上</td><td>左上角圆钮</td><td><b>最透</b>：近乎全透 + 最强折射 + 光谱色边缘</td></tr>
+  </table>
+
+  <h2>相对现状的改动<small>下面每一条都是有意为之，需要你拍板</small></h2>
+  <div class="note">
+    <ul>
+      <li><span class="ask">待确认</span><b>桌面自绘标题栏（A / C）</b>。现状是系统标题栏，只有 ⌘K 浮条是无边框的。A / C 把主窗口也改成自绘：页面标题、筛选、搜索、窗口按钮都落在一块玻璃条里。B 不动。</li>
+      <li><span class="ask">待确认</span><b>桌面侧栏变成图标坞（A / C）</b>。现状是 212px 带文字的侧栏 + 配对卡。A / C 压成 64px 图标坞，文件的四个子分类上移到标题栏，配对卡缩成状态胶囊（A）或圆钮（C），完整的地址和指纹仍在设置页。B 保留侧栏。</li>
+      <li><span class="ask">待确认</span><b>手机新增底部标签栏（三版都有）</b>。现状手机没有任何导航：文件只能从聊天里的意图进入。三版都加了「聊天 / 文件 / 已收藏 / 传输队列」悬浮标签栏。这是产品层面的变化，不只是换肤。</li>
+      <li><span class="ask">待确认</span><b>背景从哪来</b>。玻璃需要背后有东西才成立。预览里是程序生成的「极光」背景。真机上可选：(a) 应用内置一套极光；(b) 取桌面壁纸做底图——Windows 做得到，手机受系统权限限制，多数只能用内置背景。</li>
+      <li><span class="ask">待确认</span><b>⌘K 浮条不进面板</b>。它是屏幕级的独立浮窗，B 版里也没有把它画进窗口面板，三种外壳下形态一致。</li>
+    </ul>
+  </div>
+
+  <h2>落地档位<small>Flutter 实现的把握程度</small></h2>
+  <div class="tier t1"><div class="tl"><em>第一档</em><span>稳，所有后端</span></div><div><b>磨砂玻璃</b>磨砂 + 饱和 + 着色 + 高光描边 + 投影 + 滚动渐隐 + 液滴选中动画。用 BackdropFilter 就能做，所有渲染后端都支持。<br>要盯的是性能：整窗多处磨砂在手机上的开销，需要真机实测。</div></div>
+  <div class="tier t2"><div class="tl"><em>第二档</em><span>有条件</span></div><div><b>真折射</b>让玻璃边缘把它下方的<b>真实内容</b>弯折，需要着色器滤镜。本仓库的 Flutter fork 支持：测试渲染器里已验证，默认关闭，开启 Impeller 后可用。<br><b>各平台发布包默认是否启用 Impeller 还没有逐个核实</b>，Windows / Android / 鸿蒙需要分别确认后才能承诺。</div></div>
+  <div class="tier t3"><div class="tl"><em>第三档</em><span>兜底</span></div><div><b>只折射背景层</b>背景由我们自己绘制，可以带着扭曲重画一遍。Skia 后端也能做，观感上与第二档很接近，差别是真实内容不会被弯折。</div></div>
+  <div class="tier tn"><div class="tl"><em>不做</em><span>放弃的方案</span></div><div><b>真色散</b>预览里试过把红绿蓝三通道分开偏移，渲染不稳定（部分内容会被画在黑色上），已经放弃。C 版边缘的彩色是用一圈光谱色内缘模拟的，落地成本很低。</div></div>
+
+  <h2>预览的局限</h2>
+  <div class="note">
+    <ul>
+      <li>折射是用 SVG 滤镜模拟的，和 Flutter 着色器的最终效果会有差别；这轮看的是<b>方向、外壳和材质取向</b>，不是像素定稿。</li>
+      <li>页面里的数据都是示例：地址、指纹、文件列表、消息内容都不是真实数据。</li>
+      <li>背景色「晨光 / 苔原 / 暮色 / 墨色」四套是为预览配的，真机的背景方案取决于上面那条待确认项。</li>
+    </ul>
+  </div>
+
+  <h2>建议的看图路线</h2>
+  <ol class="steps">
+    <li>先开深色——玻璃在深色背景上最出效果：聊天 → 文件 → 设置。</li>
+    <li>切到「材质样张」页，关掉再打开「边缘折射」，看清材质到底在做什么。</li>
+    <li>看 ⌘K 浮条和搜索浮层：这两处最能分出「通透」和「可读」的取舍。</li>
+    <li>切到手机：聊天、设置、分享。</li>
+  </ol>
+  <div class="note" style="margin-top:14px">
+    <b>下一步</b>：选定一个方向（也可以混搭，比如「A 的外壳 + C 的材质 + B 的侧栏」），并回复上面 5 条待确认。之后我再走正式流程：需求确认 → PRD → UI 设计 → 架构 → TDD 实现。
+  </div>
+</div>
+</body>
+</html>

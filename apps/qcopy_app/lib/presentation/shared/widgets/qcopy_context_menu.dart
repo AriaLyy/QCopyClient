@@ -16,9 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
-import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
-import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -62,15 +61,18 @@ Future<ClipItemAction?> _showDesktopMenu(
       (overlay == null
           ? Offset.zero
           : Offset(overlay.size.width / 2, overlay.size.height / 2));
-  return showMenu<ClipItemAction>(
+  // 液态玻璃 B: the cursor menu is the real overlay-tier glass route
+  // (BackdropFilter against the sheet beneath), keeping the same
+  // action→value contract and the shortcut column.
+  return showGlassMenu<ClipItemAction>(
     context: context,
-    position: RelativeRect.fromLTRB(box.dx, box.dy, box.dx + 1, box.dy + 1),
+    position: box,
     items: [
       for (final action in actions)
-        PopupMenuItem<ClipItemAction>(
+        GlassMenuItem<ClipItemAction>(
           value: action,
-          height: QCopyStyleProfile.of(context).menuItemHeight,
-          child: _MenuRow(action: action, label: _label(l10n, action, item)),
+          label: _label(l10n, action, item),
+          trailing: _shortcutFor(l10n, action),
         ),
     ],
   );
@@ -167,30 +169,3 @@ String? _shortcutFor(AppLocalizations l10n, ClipItemAction action) =>
       ClipItemAction.copyText =>
         null,
     };
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.action, required this.label});
-
-  final ClipItemAction action;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final shortcut = _shortcutFor(l10n, action);
-    return Row(
-      children: [
-        Expanded(child: Text(label)),
-        if (shortcut != null)
-          Text(
-            shortcut,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontFamily: QCopyTypography.monoFontFamily,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-      ],
-    );
-  }
-}

@@ -1,33 +1,21 @@
-/// The persistent left navigation rail (scheme E 五件套, 2026-10).
+/// The persistent left glass sidebar (液态玻璃 B 定稿侧栏, 2026-12).
 ///
-/// Top-to-bottom: brand row (logo + QCopy + connection dot) → top search
-/// field (opens the same SmartDialog search panel as the assistant AppBar,
-/// with a configurable search-shortcut badge (default `Ctrl K`) → chat /
-/// files / 已收藏 tabs (with the 3px leading selection bar; the files tab
-/// carries the four file-category sub-items on the files route, expanded
-/// bands) → the pairing card → pinned-bottom settings tab + sync status line.///
-/// Tab switching is a ROUTE operation: `pushNamedAndRemoveUntil(target,
-/// (r) => r.isFirst)` — pop back to the startup gate, then push the
-/// destination (flat route stack, arch §2). The selected tab is derived from
-/// the live route stack via [ShellRouteTracker]'s `topRouteName` — no shadow
-/// state, so pairing / revoked / history surfaces automatically clear the
-/// selection. Tapping the tab that is ALREADY on top is a no-op (the same
-/// live-stack guard the window-intent layer applies): re-pushing the open
-/// destination tore the page down and rebuilt it (2026-12 「重复点击已选中的
-/// item，右侧页面会重复进入、加载」).
+/// Structure per the B-final preview (`sidebar()` in qcopy-glass-pages.js):
+/// brand row (logo mark + QCopy + live connection dot + overflow button) →
+/// the search field (opens the SmartDialog search panel, Ctrl F badge) →
+/// nav rows 聊天 / 文件 (+ the four file-category sub-items on the files
+/// route) / 已收藏 / 传输队列 (tri-state badge) → spacer → the pairing card
+/// → 设置 → the sync status line.
 ///
-/// [QCopyShellMode.iconRail] collapses the rail to a 72px icon strip: brand
-/// text, the search placeholder, the pairing card and the sync status line
-/// hide; the icons center and the 3px selection bar stays.
+/// Selection (kit `.sn.on`): a translucent brand wash + brand text + the
+/// 3px leading bar. The icon-dock band (narrow window) collapses the same
+/// structure to centered icons — same keys, same routing semantics, one
+/// status affordance per band.
 ///
-/// The collapsed strip still carries ONE entry per capability, so no rail band
-/// loses anything the AppBar removal (B4) made the rail responsible for:
-/// a search icon button (the same [openSearchPanel] panel as the expanded
-/// field), the 8px connection dot under the brand logo (B3: the rail brand row
-/// owns the dot on every rail band), and a bottom status-glyph button whose
-/// tooltip / SmartDialog carries the same sync-status line the expanded rail
-/// prints (`同步已开启 · N 在线 M 离线`). One dot, one status entry — the
-/// collapsed band never renders a second status dot.
+/// Tab switching stays a ROUTE operation: `pushNamedAndRemoveUntil(target,
+/// (r) => r.isFirst)`; the selected tab derives from the live route stack
+/// (no shadow state). Tapping the tab already on top is a no-op (2026-12
+/// 「重复点击已选中的 item」).
 library;
 
 import 'dart:async';
@@ -44,17 +32,20 @@ import 'package:qcopy_app/core/shell/shell_pairing_card.dart';
 import 'package:qcopy_app/core/shell/shell_sync_status.dart';
 import 'package:qcopy_app/core/shell/shell_scrim.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/features/files/file_list_providers.dart';
+import 'package:qcopy_app/features/files/file_view_options.dart';
 import 'package:qcopy_app/features/queue/queue_providers.dart'
     show transferQueueControllerProvider;
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/connection_status_strip.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
+    show QCopyKeyHint;
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_brand_mark.dart';
-import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
-/// The shell's left navigation rail.
+/// The shell's left glass sidebar.
 class ShellNavRail extends ConsumerWidget {
-  /// Constructs the rail.
+  /// Constructs the sidebar.
   const ShellNavRail({
     required this.mode,
     required this.routeListenable,
@@ -64,7 +55,7 @@ class ShellNavRail extends ConsumerWidget {
     super.key,
   });
 
-  /// Resolved shell mode (drives the icon-rail collapse).
+  /// Resolved shell mode (drives the icon-dock collapse).
   final QCopyShellMode mode;
 
   /// The route-stack observer — rebuilt when any route changes.
@@ -76,7 +67,7 @@ class ShellNavRail extends ConsumerWidget {
   /// Root navigator the tab switches drive.
   final GlobalKey<NavigatorState> navigatorKey;
 
-  /// Rendered rail width (236 / 212 / 72).
+  /// Rendered rail width (236 / 212 / 64).
   final double width;
 
   bool get _collapsed => mode == QCopyShellMode.iconRail;
@@ -85,8 +76,7 @@ class ShellNavRail extends ConsumerWidget {
     final target = routeForShellTab(tab);
     // 「已经在最上面」必须问真实路由栈（与 WindowIntentShell 的守卫同一
     // 口径）：切页是无条件的 pushNamedAndRemoveUntil，点**已选中**的 tab 会
-    // 把右侧页面销毁、再重建一份压在上面（用户 2026-12「重复点击已选中的
-    // item，右侧页面会重复进入、加载」）。目标已在最上面 = 这次点击无事可做。
+    // 把右侧页面销毁、再重建一份压在上面。目标已在最上面 = 这次点击无事可做。
     if (topRouteName() == target) {
       logPipeline('rail.tab', 'skipped — $target already on top');
       return;
@@ -99,11 +89,8 @@ class ShellNavRail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
     return Material(
-      color: scheme.surface,
+      color: Colors.transparent,
       // The rail segment of a page popup's mask (half-screen preview): the
       // page dims its own area, this keeps the mask continuous across the
       // whole window. Zero-size while no popup is open.
@@ -117,43 +104,57 @@ class ShellNavRail extends ConsumerWidget {
   }
 
   Widget _buildRailBody(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
     return AnimatedBuilder(
-        animation: routeListenable,
-        builder: (context, _) {
-          final selected = shellTabForRoute(topRouteName());
-          return SafeArea(
-            right: false,
-            child: SizedBox(
-              width: width,
+      animation: routeListenable,
+      builder: (context, _) {
+        final selected = shellTabForRoute(topRouteName());
+        return SafeArea(
+          right: false,
+          child: SizedBox(
+            width: width,
+            child: DecoratedBox(
+              // kit `.side`: the sidebar tint + the 1px inset hairline on
+              // the right edge.
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    light
+                        ? QCopyGlassColors.sideTintTopLight
+                        : QCopyGlassColors.sideTintTopDark,
+                    light
+                        ? QCopyGlassColors.sideTintBottomLight
+                        : QCopyGlassColors.sideTintBottomDark,
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    offset: const Offset(-1, 0),
+                    spreadRadius: -1,
+                    blurRadius: 0,
+                    color: light
+                        ? QCopyGlassColors.hair2Light
+                        : QCopyGlassColors.hair2Dark,
+                  ),
+                ],
+              ),
               child: Column(
+                key: const Key('glass_sidebar'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildBrandRow(context, ref),
-                  // P1-3 / B4: the search entry is NOT collapsed away — the
-                  // AppBar that used to host it is gone on every rail band,
-                  // so the icon rail degrades the field to a search icon
-                  // button opening the very same SmartDialog panel. Only its
-                  // chrome changes; key / tooltip / Semantics do not.
                   Padding(
                     padding: _collapsed
-                        ? const EdgeInsets.fromLTRB(
-                            QCopySpacing.space2,
-                            QCopySpacing.space2,
-                            QCopySpacing.space2,
-                            QCopySpacing.space2,
-                          )
-                        : const EdgeInsets.fromLTRB(
-                            QCopySpacing.space3,
-                            QCopySpacing.space2,
-                            QCopySpacing.space3,
-                            QCopySpacing.space2,
-                          ),
+                        ? const EdgeInsets.fromLTRB(8, 8, 8, 8)
+                        : const EdgeInsets.fromLTRB(10, 8, 10, 8),
                     child: _SearchTrigger(
                       collapsed: _collapsed,
                       onOpen: () => openSearchPanel(ref),
                     ),
                   ),
-                  if (!_collapsed) const SizedBox(height: QCopySpacing.space2),
                   _NavItem(
                     tab: ShellTab.chat,
                     selected: selected == ShellTab.chat,
@@ -169,18 +170,18 @@ class ShellNavRail extends ConsumerWidget {
                     icon: Icons.folder_outlined,
                     selectedIcon: Icons.folder,
                     onTap: () => _selectTab(ShellTab.files),
+                    trailing: selected == ShellTab.files
+                        ? null
+                        : _FileCountBadge(
+                            category: FileCategoryNav.all,
+                            collapsed: _collapsed,
+                          ),
                   ),
                   // 2026-10: the file page's category column lives here as
                   // sub-items of the 文件 tab — expanded bands, files route
-                  // only (the icon rail collapses them with the rest).
+                  // only (the icon dock collapses them with the rest).
                   if (selected == ShellTab.files && !_collapsed)
-                    const ShellFileCategories(),
-                  // 2026-12 用户指令「将已收藏提到和文件同级别的菜单位置」:
-                  // 已收藏 used to be the last sub-item of 文件 — and the
-                  // whole sub-tree collapses away on the icon rail, so the
-                  // entry vanished with it. It is a destination of its own
-                  // now (the list page, slice fixed to 已收藏) and therefore
-                  // rides every band.
+                    const _FileCategoriesIndented(),
                   _NavItem(
                     tab: ShellTab.favorites,
                     selected: selected == ShellTab.favorites,
@@ -188,13 +189,13 @@ class ShellNavRail extends ConsumerWidget {
                     icon: Icons.star_border,
                     selectedIcon: Icons.star,
                     onTap: () => _selectTab(ShellTab.favorites),
+                    trailing: selected == ShellTab.favorites
+                        ? null
+                        : _FileCountBadge(
+                            category: FileCategoryNav.favorite,
+                            collapsed: _collapsed,
+                          ),
                   ),
-                  // 2026-12 同步大小限制: 传输队列 tab — oversized captures
-                  // wait for a decision here. The badge is tri-state
-                  // (AC-12): pending>0 → amber count pill; else confirmed>0
-                  // → primary 「N 传」 pill; empty → no badge. The counts
-                  // come from the live controller so the badge updates
-                  // without any route event.
                   _QueueNavItem(
                     selected: selected == ShellTab.queue,
                     collapsed: _collapsed,
@@ -203,7 +204,7 @@ class ShellNavRail extends ConsumerWidget {
                   const Spacer(),
                   if (!_collapsed) ...[
                     const ShellPairingCard(),
-                    const SizedBox(height: QCopySpacing.space2),
+                    const SizedBox(height: 8),
                   ],
                   _NavItem(
                     tab: ShellTab.settings,
@@ -213,28 +214,24 @@ class ShellNavRail extends ConsumerWidget {
                     selectedIcon: Icons.settings,
                     onTap: () => _selectTab(ShellTab.settings),
                   ),
-                  // Expanded: the full status line sits under a divider.
-                  // Collapsed: the SAME information stays one tap away as a
-                  // status glyph (tooltip + SmartDialog) — no second dot and
-                  // no second status row, so the rail keeps exactly one
-                  // status affordance per band.
-                  if (!_collapsed) ...[
-                    const Divider(height: 1, thickness: 1),
-                    const ShellSyncStatus(),
-                  ] else
+                  // Expanded: the full status line. Collapsed: the SAME
+                  // information as a status glyph (tooltip + SmartDialog) —
+                  // one status affordance per band.
+                  if (!_collapsed)
+                    const ShellSyncStatus()
+                  else
                     const _CollapsedSyncStatusButton(),
                 ],
               ),
             ),
-          );
-        },
+          ),
+        );
+      },
     );
   }
 
-  /// Brand row: logo mark + QCopy + the live connection dot (五件套①).
-  ///
-  /// The collapsed icon rail keeps the same information as a vertical
-  /// composition — mark over dot — because 72px cannot hold the wordmark row.
+  /// Brand row: logo mark + QCopy + the live connection dot + overflow
+  /// button (kit `.brandrow`).
   Widget _buildBrandRow(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -249,80 +246,118 @@ class ShellNavRail extends ConsumerWidget {
       theme.brightness,
     );
 
+    if (_collapsed) {
+      // Collapsed: the logo mark stacked over the live connection dot (B3:
+      // the rail brand row owns the dot on every band).
+      return Padding(
+        key: const Key('shell_brand_row'),
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            QCopyBrandMark(
+              size: 24,
+              color: scheme.primary,
+              knockout: Colors.white,
+            ),
+            const SizedBox(height: 4),
+            Container(
+              key: const Key('shell_status_dot'),
+              width: 8,
+              height: 8,
+              decoration:
+                  BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       key: const Key('shell_brand_row'),
-      padding: EdgeInsets.symmetric(
-        horizontal: _collapsed ? QCopySpacing.space2 : QCopySpacing.space4,
-        vertical: QCopySpacing.space3,
-      ),
-      child: _collapsed
-          // Collapsed: the logo mark stacked over the live connection dot.
-          // B3's "the rail brand row owns the dot" must hold on the icon
-          // rail too — that band has no AppBar dot (AssistantPage renders
-          // none once a rail is mounted), so dropping the dot here left the
-          // 480–640 window with no connection state at all.
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: BorderRadius.circular(QCopyRadius.sm),
-                  ),
-                  child: QCopyBrandMark(
-                    color: scheme.onPrimary,
-                    knockout: scheme.primary,
-                  ),
-                ),
-                const SizedBox(height: QCopySpacing.space1),
-                Container(
-                  key: const Key('shell_status_dot'),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                      color: dotColor, shape: BoxShape.circle),
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: BorderRadius.circular(QCopyRadius.sm),
-                  ),
-                  child: QCopyBrandMark(
-                    color: scheme.onPrimary,
-                    knockout: scheme.primary,
-                  ),
-                ),
-                const SizedBox(width: QCopySpacing.space2),
-                Expanded(
-                  child: Text(
-                    'QCopy',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                Container(
-                  key: const Key('shell_status_dot'),
-                  width: 8,
-                  height: 8,
-                  decoration:
-                      BoxDecoration(color: dotColor, shape: BoxShape.circle),
-                ),
-              ],
+      padding: const EdgeInsets.fromLTRB(10, 12, 6, 4),
+      child: SizedBox(
+        height: QCopyGlassDimens.sideBrandRowHeight,
+        child: Row(
+          children: [
+            QCopyBrandMark(
+              size: 24,
+              color: scheme.primary,
+              knockout: Colors.white,
             ),
+            const SizedBox(width: 10),
+            Text(
+              'QCopy',
+              style: theme.textTheme.titleMedium?.copyWith(fontSize: 15),
+            ),
+            const Spacer(),
+            Container(
+              key: const Key('shell_status_dot'),
+              width: 8,
+              height: 8,
+              decoration:
+                  BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            ),
+            // kit  — spacing sits OUTSIDE
+            // the keyed dot so the contract test measures a true 8×8 circle.
+            const SizedBox(width: 2),
+            _RailIconButton(
+              key: const Key('shell_brand_more'),
+              icon: Icons.more_horiz,
+              tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-/// One rail nav item (chat / files / settings): fluent row with the 3px
-/// leading selection bar and accent-soft selection wash. Collapsed (icon
-/// rail): centered icon, selection bar kept.
+/// One 30px ghost icon button (kit `.ibtn`).
+class _RailIconButton extends StatelessWidget {
+  const _RailIconButton({
+    required this.icon,
+    required this.tooltip,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
+    // No Tooltip here: the rail renders ABOVE the Navigator (no Overlay
+    // ancestor — MaterialApp.builder), so debug builds would assert.
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          hoverColor:
+              light ? QCopyGlassColors.hoverLight : QCopyGlassColors.hoverDark,
+          onTap: () {},
+          child: SizedBox(
+            width: 30,
+            height: 30,
+            child: Icon(
+              icon,
+              size: 16,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One sidebar nav row (chat / files / favorites / queue / settings).
+/// Fluent row with the translucent brand wash + the 3px leading selection
+/// bar (kit `.sn.on`). Collapsed (icon dock): centered icon, bar kept.
 class _NavItem extends StatelessWidget {
   const _NavItem({
     required this.tab,
@@ -331,6 +366,7 @@ class _NavItem extends StatelessWidget {
     required this.icon,
     required this.selectedIcon,
     required this.onTap,
+    this.trailing,
     this.badge,
   });
 
@@ -342,7 +378,10 @@ class _NavItem extends StatelessWidget {
   final IconData selectedIcon;
   final VoidCallback onTap;
 
-  /// Optional tri-state badge (传输队列 only): null = no badge.
+  /// Right-side trailing content (count badge) — expanded bands only.
+  final Widget? trailing;
+
+  /// The 传输队列 badge (from [_queueBadge]); positioned inside the row.
   final Widget? badge;
 
   String _label(AppLocalizations l10n) => switch (tab) {
@@ -366,57 +405,52 @@ class _NavItem extends StatelessWidget {
             children: [
               Icon(
                 selected ? selectedIcon : icon,
-                size: QCopyIconSize.md,
+                size: 18,
                 color: selected ? scheme.primary : scheme.onSurfaceVariant,
               ),
-              // The badge overlays the icon's top-right on the collapsed
-              // strip (AC-12 图标态).
               if (badge != null)
-                Positioned(top: 4, right: 8, child: badge!),
+                Positioned(top: 2, right: 6, child: badge!),
             ],
           )
         : Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QCopySpacing.space3,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
               children: [
                 Icon(
                   selected ? selectedIcon : icon,
-                  size: QCopyIconSize.sm,
+                  size: 18,
                   color: selected ? scheme.primary : scheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: QCopySpacing.space3),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 13.5,
                       color: selected ? scheme.primary : scheme.onSurface,
                     ),
                   ),
                 ),
                 if (badge != null) badge!,
+                if (badge == null && trailing != null) trailing!,
               ],
             ),
           );
 
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: collapsed ? QCopySpacing.space2 : QCopySpacing.space2,
-        vertical: 2,
+        horizontal: collapsed ? 8 : 8,
+        vertical: 1,
       ),
       child: Semantics(
         button: true,
         selected: selected,
         label: label,
         child: collapsed
-            ? Tooltip(
-                message: label,
-                child: _navBody(context, scheme, theme, content),
-              )
-            : _navBody(context, scheme, theme, content),
+            ? _navBody(context, scheme, content)
+            : _navBody(context, scheme, content),
       ),
     );
   }
@@ -424,36 +458,33 @@ class _NavItem extends StatelessWidget {
   Widget _navBody(
     BuildContext context,
     ColorScheme scheme,
-    ThemeData theme,
     Widget content,
   ) {
     return Material(
       color: selected
-          ? (theme.brightness == Brightness.light
-              ? QCopyColors.accentSoftLight
-              : QCopyColors.accentSoftDark)
+          ? scheme.primary.withValues(alpha: 0.14)
           : Colors.transparent,
-      borderRadius: BorderRadius.circular(QCopyRadius.sm),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
         key: Key('shell_nav_${tab.name}'),
-        borderRadius: BorderRadius.circular(QCopyRadius.sm),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Stack(
           children: [
             SizedBox(
-              height: QCopyShellDimens.railNavItemHeight,
+              height: QCopyGlassDimens.sideNavRowHeight,
               child: content,
             ),
-            // 3px leading selection bar (fluent family).
+            // 3px leading selection bar (kit `.sn.on::before`).
             if (selected)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Container(
+                  margin: const EdgeInsets.symmetric(vertical: 10),
                   width: 3,
-                  height: QCopyShellDimens.railNavItemHeight,
                   decoration: BoxDecoration(
                     color: scheme.primary,
-                    borderRadius: BorderRadius.circular(1.5),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
@@ -464,10 +495,52 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// The 传输队列 rail item: a standard fluent [_NavItem] whose badge tracks
-/// the live queue controller (pending > 0 → amber count; else confirmed > 0
-/// → primary 「N 传」; empty → none). Only this item's badge subtree
-/// rebuilds on controller notifications — the rail itself stays static.
+/// The files/favorites sub-item block indented under the 文件 tab (kit
+/// `.ssub`: padding-left 36).
+class _FileCategoriesIndented extends StatelessWidget {
+  const _FileCategoriesIndented();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 28, right: 8),
+      child: const ShellFileCategories(),
+    );
+  }
+}
+
+/// A live count badge in the nav row (kit `.cnt`: mono 11 tertiary). Reads
+/// the file list state so the counts track the current filter.
+class _FileCountBadge extends ConsumerWidget {
+  const _FileCountBadge({
+    required this.category,
+    required this.collapsed,
+  });
+
+  final FileCategoryNav category;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (collapsed) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final state = ref.watch(fileListNotifierProvider).valueOrNull;
+    final count = state?.countFor(category) ?? 0;
+    return Text(
+      '$count',
+      style: theme.textTheme.labelSmall?.copyWith(
+        fontSize: 11,
+        fontFamily: QCopyTypography.monoFontFamily,
+        fontWeight: FontWeight.w500,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+/// The 传输队列 rail item: the tri-state badge tracks the live queue
+/// controller (pending > 0 → amber count; else confirmed > 0 → primary
+/// 「N 传」; empty → none).
 class _QueueNavItem extends ConsumerWidget {
   const _QueueNavItem({
     required this.selected,
@@ -502,12 +575,9 @@ class _QueueNavItem extends ConsumerWidget {
   }
 }
 
-/// The tri-state queue badge (AC-12), 方案 A mockup colours: pending = a
-/// soft amber WASH with amber text and an amber hairline (NOT a solid fill
-/// — 2026-12-08 用户反馈「红色背景不对」, mockup `.navBadge.warn` is
-/// warnBg wash + warn text); active = accentWash + primary text
-/// (`.navBadge.active`). On the collapsed strip the pill shrinks to stay
-/// inside the 72px overlay.
+/// The tri-state queue badge (AC-12), B-final `.bdg` colours: pending = an
+/// amber wash with amber text; active = accent wash + primary text. On the
+/// collapsed dock the pill shrinks to stay inside the 64px strip.
 Widget? _queueBadge(
   BuildContext context, {
   required int pending,
@@ -523,32 +593,23 @@ Widget? _queueBadge(
   final String text;
   final Color background;
   final Color foreground;
-  final Color border;
   if (pending > 0) {
     text = '$pending';
     if (collapsed) {
-      // mockup `.miniDot`: solid amber dot, white numeral.
       background = warn;
       foreground = Colors.white;
-      border = warn;
     } else {
-      // mockup `.navBadge.warn`: amber wash + amber text + amber hairline.
       background = warn.withValues(alpha: isLight ? 0.11 : 0.14);
       foreground = warn;
-      border = warn.withValues(alpha: isLight ? 0.28 : 0.32);
     }
   } else {
     text = AppLocalizations.of(context)!.queueBadgeActive(active);
     if (collapsed) {
       background = scheme.primary;
       foreground = scheme.onPrimary;
-      border = scheme.primary;
     } else {
-      background = isLight
-          ? QCopyColors.accentSoftLight
-          : QCopyColors.accentSoftDark;
+      background = scheme.primary.withValues(alpha: isLight ? 0.12 : 0.16);
       foreground = scheme.primary;
-      border = Colors.transparent;
     }
   }
 
@@ -561,18 +622,14 @@ Widget? _queueBadge(
     constraints: BoxConstraints(
       minWidth: collapsed ? 14 : 18,
       minHeight: 15,
-      // 2026-12-08 装机反馈「提示数字大小异常」：alignment:center 的
-      // Container 落在有界约束里会撑满父约束——expanded 轨道里行高 36，
-      // 胶囊被撑成整行高的竖条（门控测试 shell_nav_rail_test.dart
-      // 「badge is a compact pill」）。maxHeight 把填充封顶在胶囊本高，
-      // 文字居中不丢，高度不再跟随行高。
+      // alignment:center under a bounded constraint would stretch the pill
+      // to the full row height (2026-12-08 装机反馈) — cap the fill height.
       maxHeight: collapsed ? 15 : 18,
     ),
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: background,
       borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: border, width: collapsed ? 0 : 1),
     ),
     child: Text(
       text,
@@ -587,22 +644,15 @@ Widget? _queueBadge(
   );
 }
 
-/// The rail's top search trigger, one widget for both rail widths:
-///
-///  * expanded — a rectangular fluent field (34px) with a search-shortcut
-///    badge (`Ctrl F` / `⌘F`);
-///  * collapsed — the same control degraded to a search icon button, because
-///    a 72px strip has no room for the placeholder / badge but must not lose
-///    the entry (B4 removed the AppBar that hosted it on every rail band).
-///
-/// Either way the tap opens the shared search panel and the widget keeps the
-/// [`Key('shell_search_field')`] contract key plus its tooltip / Semantics.
+/// The sidebar's top search trigger (kit `.side-search`): a `.g2` inset
+/// field with the search-shortcut badge; collapsed → the same entry as an
+/// icon button. Opens the shared SmartDialog search panel either way.
 class _SearchTrigger extends StatelessWidget {
   const _SearchTrigger({required this.onOpen, required this.collapsed});
 
   final Future<void> Function() onOpen;
 
-  /// Icon-rail variant (true) vs. the full field (false).
+  /// Icon-dock variant (true) vs. the full field (false).
   final bool collapsed;
 
   @override
@@ -610,51 +660,58 @@ class _SearchTrigger extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final light = theme.brightness == Brightness.light;
 
     final body = Semantics(
       button: true,
       label: l10n.assistantSearchTooltip,
       child: Material(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(QCopyRadius.sm),
+        key: const Key('shell_search_field'),
+        color: light
+            ? QCopyGlassColors.g2FillLight
+            : QCopyGlassColors.g2FillDark,
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
-          key: const Key('shell_search_field'),
-          borderRadius: BorderRadius.circular(QCopyRadius.sm),
+          borderRadius: BorderRadius.circular(10),
           onTap: onOpen,
           child: Container(
-            height: QCopyShellDimens.railSearchHeight,
-            padding: const EdgeInsets.symmetric(
-              horizontal: QCopySpacing.space2,
+            height: QCopyGlassDimens.sideSearchHeight,
+            padding: EdgeInsets.symmetric(
+              horizontal: collapsed ? 0 : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(QCopyRadius.sm),
-              border: Border.all(color: scheme.outlineVariant),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: light
+                    ? QCopyGlassColors.rimHighlightMidLight
+                    : QCopyGlassColors.rimHighlightMidDark,
+              ),
             ),
             child: collapsed
                 ? Center(
                     child: Icon(
                       Icons.search,
-                      size: QCopyIconSize.sm,
+                      size: 15,
                       color: scheme.onSurfaceVariant,
                     ),
                   )
                 : Row(
                     children: [
                       Icon(Icons.search,
-                          size: QCopyIconSize.sm,
-                          color: scheme.onSurfaceVariant),
-                      const SizedBox(width: QCopySpacing.space2),
+                          size: 15, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           l10n.shellSearchPlaceholder,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 12.5,
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
-                      QCopyKeyHint.search(),
+                      const QCopyKeyHint.search(),
                     ],
                   ),
           ),
@@ -662,21 +719,14 @@ class _SearchTrigger extends StatelessWidget {
       ),
     );
 
-    // Collapsed: no placeholder text to read the affordance from, so the
-    // tooltip carries it (same pattern as the collapsed nav items).
     return collapsed
         ? Tooltip(message: l10n.assistantSearchTooltip, child: body)
         : body;
   }
 }
 
-/// Collapsed-rail sync status: the lowest-cost way to keep the expanded
-/// [ShellSyncStatus] line reachable in a 72px strip.
-///
-/// A status GLYPH (not a second dot — the brand row already owns the only
-/// dot on this band) whose tooltip and tap-to-open SmartDialog both carry the
-/// exact same `syncStatusLine` text the expanded rail prints. Same provider,
-/// same colour mapping, same copy: the two layouts cannot drift.
+/// Collapsed-dock sync status: the same line one tap away as a status glyph
+/// (tooltip + SmartDialog) — no second dot, no second status row.
 class _CollapsedSyncStatusButton extends ConsumerWidget {
   const _CollapsedSyncStatusButton();
 
@@ -722,10 +772,7 @@ class _CollapsedSyncStatusButton extends ConsumerWidget {
     final line = l10n.syncStatusLine(online, offline);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: QCopySpacing.space2,
-        vertical: QCopySpacing.space2,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Semantics(
         button: true,
         label: line,
@@ -733,15 +780,15 @@ class _CollapsedSyncStatusButton extends ConsumerWidget {
           message: line,
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(QCopyRadius.sm),
+            borderRadius: BorderRadius.circular(10),
             child: InkWell(
               key: const Key('shell_sync_status_button'),
-              borderRadius: BorderRadius.circular(QCopyRadius.sm),
+              borderRadius: BorderRadius.circular(10),
               onTap: () => _showStatusLine(context, line),
               child: SizedBox(
-                height: QCopyShellDimens.railNavItemHeight,
+                height: QCopyGlassDimens.sideNavRowHeight,
                 child: Center(
-                  child: Icon(icon, size: QCopyIconSize.md, color: color),
+                  child: Icon(icon, size: 16, color: color),
                 ),
               ),
             ),
@@ -751,4 +798,3 @@ class _CollapsedSyncStatusButton extends ConsumerWidget {
     );
   }
 }
-

@@ -42,3 +42,12 @@ run-android-out.log
 
 # 七牛 OSS 凭证(勿入库)
 oss.txt
+
+# 会话临时目录与本地截图（不入库）
+tmp/
+市场/
+.codegraph/
+.zcode/
+apps/packages/
+apps/qcopy_app/hotreload.channel
+docs/design/previews/glass-shots/

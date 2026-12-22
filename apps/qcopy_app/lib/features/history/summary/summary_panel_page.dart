@@ -34,6 +34,7 @@ import 'package:qcopy_app/core/router/window_shell.dart'
     show panelWindowSession;
 import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
@@ -224,7 +225,11 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     return items;
   }
 
-  /// Groups the visible cards: 置顶 → 今天 · N 条 → 近期 (older than today).
+  /// Groups the visible cards: 今天 · N 条 → 近期 (older than today).
+  /// 用户决定 (2026-12-17): favorited (pinned) items are NOT grouped to the
+  /// top — they flow chronologically like everything else (matching the
+  /// 2026-12-07 chat-page decision). The `pinned` group stays in the record
+  /// shape but is always empty now; its section simply never renders.
   ({List<RecentItem> pinned, List<RecentItem> today, List<RecentItem> older})
       _groups(List<RecentItem> items) {
     final startOfDay = DateTime.now();
@@ -232,13 +237,9 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
         DateTime(startOfDay.year, startOfDay.month, startOfDay.day);
     final todayMs = midnight.millisecondsSinceEpoch;
     return (
-      pinned: items.where((i) => i.pinned).toList(),
-      today: items
-          .where((i) => !i.pinned && i.clientTs >= todayMs)
-          .toList(),
-      older: items
-          .where((i) => !i.pinned && i.clientTs < todayMs)
-          .toList(),
+      pinned: const [],
+      today: items.where((i) => i.clientTs >= todayMs).toList(),
+      older: items.where((i) => i.clientTs < todayMs).toList(),
     );
   }
 
@@ -516,7 +517,6 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final style = QCopyStyleProfile.of(context);
     final asyncState = ref.watch(clipHistoryNotifierProvider);
     final ui = ref.watch(summaryPanelStateProvider);
@@ -534,18 +534,11 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
             position: _slideAnimation,
             child: FadeTransition(
               opacity: _enterController,
-              child: Container(
-                key: const Key('summary_panel'),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(QCopyRadius.lg),
-                  ),
-                  border: const Border(
-                    top: BorderSide(color: Color(0x33FFFFFF)),
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
+              // 液态玻璃 B: the panel body is overlay-tier glass — the strip
+              // window is transparent, so the frosted blur works against
+              // whatever is behind it (the desktop).
+              child: GlassPanel(
+                radius: QCopyRadius.lg,
                 child: Focus(
                   focusNode: _panelFocus,
                   onKeyEvent: _onKeyEvent,
@@ -556,7 +549,9 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
                       Divider(
                           height: 1,
                           thickness: 1,
-                          color: scheme.outlineVariant),
+                          color: theme.brightness == Brightness.light
+                              ? QCopyGlassColors.hairLight
+                              : QCopyGlassColors.hairDark),
                       Expanded(
                         child: asyncState.when(
                           loading: () => const HistorySkeleton(),
@@ -587,7 +582,9 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
                         Divider(
                             height: 1,
                             thickness: 1,
-                            color: scheme.outlineVariant),
+                            color: theme.brightness == Brightness.light
+                                ? QCopyGlassColors.hairLight
+                                : QCopyGlassColors.hairDark),
                         _buildBottomBar(l10n, theme),
                       ],
                     ),
@@ -679,10 +676,11 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     final cursor = ui.cursor.clamp(0, cards.length - 1);
 
     // 2026-10 (Paste 版式): ONE horizontal strip whose cards fill the panel
-    // height. The 置顶 → 今天 → 近期 order survives INSIDE the flow (pinned
-    // first) and every card already carries its own time + pin marker, so the
-    // stacked group rows — which is what made the panel read as a wrapped
-    // grid of short cards — are gone.
+    // height. The 今天 → 近期 order survives INSIDE the flow (favorited
+    // cards flow chronologically — 2026-12-17 用户决定, no pinned-first
+    // grouping) and every card already carries its own time + pin marker,
+    // so the stacked group rows — which is what made the panel read as a
+    // wrapped grid of short cards — are gone.
     return _cardRow(cards, 0, cursor);
   }
 

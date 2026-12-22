@@ -122,7 +122,7 @@ class SendQueueEntry {
 /// Immutable snapshot of the assistant page.
 class AssistantState {
   /// Creates a snapshot.
-  const AssistantState({
+  AssistantState({
     this.items = const [],
     this.activeQuery = '',
     this.filter = AssistantFilter.all,
@@ -155,41 +155,47 @@ class AssistantState {
   /// their conversation position in this list (2026-12-07 用户决定「收藏的
   /// 条目不要置顶」): the star mark expresses the state, the order is not
   /// touched.
-  List<RecentItem> get visibleItems => _matching.toList(growable: false);
+  List<RecentItem> get visibleItems => _visible;
 
   /// Favorited subset of [visibleItems] — a probe for the favorites
   /// pipeline, NOT a UI section (the transcript has no pinned section).
   List<RecentItem> get visiblePinned =>
-      _matching.where((i) => i.pinned).toList(growable: false);
+      _visible.where((i) => i.pinned).toList(growable: false);
 
   /// Non-favorited subset of [visibleItems].
   List<RecentItem> get visibleRecent =>
-      _matching.where((i) => !i.pinned).toList(growable: false);
+      _visible.where((i) => !i.pinned).toList(growable: false);
 
   /// Whether anything survives the current query + filter (drives the
   /// empty / no-results placeholders).
-  bool get hasVisibleItems => visibleItems.isNotEmpty;
+  bool get hasVisibleItems => _visible.isNotEmpty;
+
+  /// [visibleItems], resolved ONCE per snapshot, on its first read. A
+  /// snapshot is immutable, so every reader (the page reads it three times
+  /// per build) shares the one list — and a page that rebuilds without a
+  /// new snapshot (every keyboard-inset step) resolves nothing at all.
+  /// Recomputing per read was the 2026-12-20 device stall: three full
+  /// passes per frame while a query was active.
+  late final List<RecentItem> _visible = _matchAll();
 
   /// Items passing BOTH the content query and the type filter (the chips
   /// AND-stack with the search, UI design §4).
-  Iterable<RecentItem> get _matching {
+  List<RecentItem> _matchAll() {
     final q = activeQuery.toLowerCase();
     return items.where((item) {
       final contentHit = q.isEmpty ||
-          clipDisplayLabel(item).toLowerCase().contains(q) ||
+          clipSearchHaystack(item).contains(q) ||
           (item.sourceDevice ?? '').toLowerCase().contains(q);
       if (!contentHit) return false;
       return switch (filter) {
         AssistantFilter.all => true,
         AssistantFilter.text => item.type == ClipItemType.text,
         AssistantFilter.image => item.type == ClipItemType.image,
-        AssistantFilter.file =>
-          item.type == ClipItemType.fileSmall ||
-              item.type == ClipItemType.fileLarge,
-
+        AssistantFilter.file => item.type == ClipItemType.fileSmall ||
+            item.type == ClipItemType.fileLarge,
         AssistantFilter.favorite => item.pinned,
       };
-    });
+    }).toList(growable: false);
   }
 
   /// Copies the snapshot with selective overrides.

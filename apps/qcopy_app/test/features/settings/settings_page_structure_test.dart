@@ -1,13 +1,14 @@
-// Settings page structure tests (T-2, settings redesign 2026-12, 方案 B).
+// Settings page structure tests (T-2, settings redesign 2026-12, 方案 B;
+// 2026-12 液态玻璃 B revision).
 //
-// The page becomes: [warning bar] → anchor area (title row on shell bands /
-// chip row) → one scrolling list of merged sections (连接 / 偏好 /
-// 桌面·desktop-only / 关于) plus the Android-only widget section. The anchor
-// bar taps scroll to the section head (reduce-motion → instant) and the
-// scroll spy keeps the selected chip in sync while the list scrolls. Width
-// bands: <480 text chips under the AppBar, 480–639 icon-only chips, ≥640
-// text chips under the in-pane title row. No Platform layout forks — only
-// capability forks (desktop section, Android widget section).
+// The page is: [warning bar] → one scrolling list of merged sections
+// (连接 / 偏好 / 桌面·desktop-only / 关于) plus the Android-only widget
+// section. On the desktop shell bands (desktop / iconRail) the B-final
+// drops the anchor chips AND the in-pane title row — the title lives in
+// the unified window title bar (`.vB .ptool .tc-tools` hidden). The phone
+// band keeps AppBar + chip row (AC5 zero regression); the anchor taps
+// scroll to the section head (reduce-motion → instant) and the scroll spy
+// keeps the selected chip in sync there.
 
 import 'dart:async';
 
@@ -93,8 +94,7 @@ Future<ProviderContainer> _pumpStructure(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       theme: QCopyTheme.lightTheme,
-      home:
-          mode == null ? page : QCopyShellScope(mode: mode, child: page),
+      home: mode == null ? page : QCopyShellScope(mode: mode, child: page),
     ),
   ));
   await tester.pump();
@@ -113,33 +113,21 @@ List<String> _sectionTitles(WidgetTester tester) => tester
 
 void main() {
   testWidgets(
-      'AC-T2-1/2 desktop wide band: four sections in order + 4 text chips '
-      'with the connection dot and the in-pane title row', (tester) async {
+      'AC-T2-1/2 desktop wide band (liquid glass B): four sections in '
+      'order, NO anchor chips and NO in-pane title — the title bar owns '
+      'the title', (tester) async {
     await _withPlatform(TargetPlatform.windows, () async {
       await _pumpStructure(tester, mode: QCopyShellMode.desktop, width: 1200);
       final l10n = _l10n(tester);
 
-      // Anchor bar with four labeled chips + the tri-state dot on 连接.
-      expect(find.byType(SettingsAnchorBar), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('settings_anchor_bar')),
-          matching: find.text(l10n.settingsSectionConnection),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('settings_anchor_bar')),
-          matching: find.text(l10n.settingsSectionDesktop),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('anchor_status_dot')), findsOneWidget);
+      // B-final: the anchor chips are dropped on the shell bands entirely.
+      expect(find.byType(SettingsAnchorBar), findsNothing);
+      expect(find.byKey(const Key('anchor_status_dot')), findsNothing);
 
-      // In-pane title row carries the page title (no AppBar on the shell).
+      // The page renders no in-pane title (the shell title bar carries it;
+      // this harness pumps the bare page, so nothing matches).
       expect(find.byType(AppBar), findsNothing);
-      expect(find.text(l10n.settingsTitle), findsOneWidget);
+      expect(find.text(l10n.settingsTitle), findsNothing);
 
       // Sections render in the merged order; the desktop section is present.
       expect(_sectionTitles(tester), [
@@ -151,19 +139,20 @@ void main() {
     });
   });
 
-  testWidgets('AC-T2-3 tapping the 桌面 chip scrolls its section to the top',
-      (tester) async {
-    await _withPlatform(TargetPlatform.windows, () async {
-      await _pumpStructure(tester, mode: QCopyShellMode.desktop, width: 1200);
+  testWidgets(
+      'AC-T2-3 (phone band) tapping the 偏好 chip scrolls its section to '
+      'the top', (tester) async {
+    await _withPlatform(TargetPlatform.android, () async {
+      await _pumpStructure(tester, mode: null, width: 390);
       final l10n = _l10n(tester);
 
       final chip = find.descendant(
         of: find.byKey(const Key('settings_anchor_bar')),
-        matching: find.text(l10n.settingsSectionDesktop),
+        matching: find.text(l10n.settingsSectionPreferences),
       );
-      // The desktop section starts below the fold on a 1200×900 pane.
+      // The preferences section starts below the fold on a 390×900 phone.
       final headerBefore = tester.getRect(
-        find.widgetWithText(SettingsSection, l10n.settingsSectionDesktop),
+        find.widgetWithText(SettingsSection, l10n.settingsSectionPreferences),
       );
       expect(headerBefore.top, greaterThan(400));
 
@@ -171,20 +160,20 @@ void main() {
       await tester.pumpAndSettle();
 
       final headerAfter = tester.getRect(
-        find.widgetWithText(SettingsSection, l10n.settingsSectionDesktop),
+        find.widgetWithText(SettingsSection, l10n.settingsSectionPreferences),
       );
       expect(headerAfter.top, lessThan(200));
     });
   });
 
   testWidgets(
-      'AC-T2-3 reduce-motion: the anchor jump is instant (no animation wait)',
-      (tester) async {
-    await _withPlatform(TargetPlatform.windows, () async {
+      'AC-T2-3 (phone band) reduce-motion: the anchor jump is instant '
+      '(no animation wait)', (tester) async {
+    await _withPlatform(TargetPlatform.android, () async {
       await _pumpStructure(
         tester,
-        mode: QCopyShellMode.desktop,
-        width: 1200,
+        mode: null,
+        width: 390,
         disableAnimations: true,
       );
       final l10n = _l10n(tester);
@@ -193,71 +182,73 @@ void main() {
       // still be mid-flight and the header would sit far below the anchor.
       await tester.tap(find.descendant(
         of: find.byKey(const Key('settings_anchor_bar')),
-        matching: find.text(l10n.settingsSectionDesktop),
+        matching: find.text(l10n.settingsSectionPreferences),
       ));
       await tester.pump();
       await tester.pump();
 
       final headerAfter = tester.getRect(
-        find.widgetWithText(SettingsSection, l10n.settingsSectionDesktop),
+        find.widgetWithText(SettingsSection, l10n.settingsSectionPreferences),
       );
       expect(headerAfter.top, lessThan(200));
     });
   });
 
-  testWidgets('P1-1 scroll spy: scrolling back up re-selects the first chip',
-      (tester) async {
-    await _withPlatform(TargetPlatform.windows, () async {
-      await _pumpStructure(tester, mode: QCopyShellMode.desktop, width: 1200);
+  testWidgets(
+      'P1-1 scroll spy (phone band): scrolling back up re-selects the first '
+      'chip', (tester) async {
+    await _withPlatform(TargetPlatform.android, () async {
+      await _pumpStructure(tester, mode: null, width: 390);
       final l10n = _l10n(tester);
 
       await tester.tap(find.descendant(
         of: find.byKey(const Key('settings_anchor_bar')),
-        matching: find.text(l10n.settingsSectionDesktop),
+        matching: find.text(l10n.settingsSectionPreferences),
       ));
       await tester.pumpAndSettle();
 
+      // The chip row follows the tap: 偏好 is the selected surface. (The
+      // anchor chips LISTEN to the current section — this used to be read
+      // off a stale build, which made the step below pass vacuously.)
+      int selectedChip() => tester
+          .widgetList<Container>(find.byKey(const Key('anchor_chip_surface')))
+          .toList()
+          .indexWhere((c) =>
+              (c.decoration as BoxDecoration).color != null &&
+              (c.decoration as BoxDecoration).color != Colors.transparent);
+      expect(selectedChip(), 1, reason: 'the tapped chip is selected');
+
       // Scroll the list back to the very top: the spy must follow to 连接.
+      // The gesture starts inside the page — the 连接 section itself is
+      // scrolled out above after the jump, so it cannot be the target.
       await tester.fling(
-        find.byType(SettingsSection).first,
+        find.byType(SettingsPage),
         const Offset(0, 1200),
         3000,
       );
       await tester.pumpAndSettle();
 
-      // The selected chip surface is the FIRST chip (连接): its accentSoft
-      // container is the only one wearing a non-transparent decoration.
-      final surfaces = tester
-          .widgetList<Container>(find.byKey(const Key('anchor_chip_surface')))
-          .toList();
-      final selectedIndex = surfaces.indexWhere(
-        (c) =>
-            (c.decoration as BoxDecoration).color != null &&
-            (c.decoration as BoxDecoration).color != Colors.transparent,
-      );
-      expect(selectedIndex, 0);
+      // The selected chip surface is the FIRST chip (连接).
+      expect(selectedChip(), 0);
     });
   });
 
   testWidgets(
-      'AC-T2-4 480–639 band (iconRail): icon-only chips, no horizontal '
-      'overflow', (tester) async {
+      'AC-T2-4 480–639 band (iconRail): liquid glass B drops the anchor '
+      'chips too — sections only, no overflow', (tester) async {
     await _withPlatform(TargetPlatform.windows, () async {
       await _pumpStructure(tester, mode: QCopyShellMode.iconRail, width: 520);
       final l10n = _l10n(tester);
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(SettingsAnchorBar), findsOneWidget);
-      // Labels are hidden on the narrow band…
+      // B-final: no anchor bar on the desktop-window bands at all.
+      expect(find.byType(SettingsAnchorBar), findsNothing);
+      expect(find.byType(Tooltip), findsNothing);
+      // The merged sections still render.
       expect(
-        find.descendant(
-          of: find.byKey(const Key('settings_anchor_bar')),
-          matching: find.text(l10n.settingsSectionConnection),
-        ),
-        findsNothing,
+        find.widgetWithText(SettingsSection, l10n.settingsSectionConnection),
+        findsOneWidget,
       );
-      // …and tooltips carry them instead.
-      expect(find.byType(Tooltip), findsNWidgets(4));
     });
   });
 
@@ -313,7 +304,7 @@ void main() {
 
   testWidgets(
       'AC-T3-5 precondition (kept for T-3): a fingerprint mismatch warning '
-      'stays ABOVE the anchor bar', (tester) async {
+      'still LEADS the page above the section list', (tester) async {
     await _withPlatform(TargetPlatform.windows, () async {
       final events = StreamController<SessionEvent>.broadcast();
       addTearDown(events.close);
@@ -328,11 +319,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      final warningTop =
-          tester.getRect(find.byType(FingerprintWarningBar)).top;
-      final anchorTop =
-          tester.getRect(find.byKey(const Key('settings_anchor_bar'))).top;
-      expect(warningTop, lessThan(anchorTop));
+      final warningTop = tester.getRect(find.byType(FingerprintWarningBar)).top;
+      final sectionTop = tester.getRect(find.byType(SettingsSection).first).top;
+      expect(warningTop, lessThan(sectionTop));
     });
   });
 }

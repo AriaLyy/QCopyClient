@@ -31,14 +31,15 @@ import 'package:qcopy_sync/qcopy_sync.dart';
 
 void main() {
   group('resolveShellMode matrix (AC4/AC5, P1-1)', () {
-    test('below 480 there is never a shell (mobile zero-regression)', () {
+    test('below 480: desktop keeps no shell, phone gets the mobile shell '
+        '(FR-3, 2026-12-17)', () {
       expect(
         resolveShellMode(479, isDesktopHost: true),
         QCopyShellMode.none,
       );
       expect(
         resolveShellMode(479, isDesktopHost: false),
-        QCopyShellMode.none,
+        QCopyShellMode.mobile,
       );
     });
 
@@ -51,28 +52,40 @@ void main() {
         resolveShellMode(639.5, isDesktopHost: true),
         QCopyShellMode.iconRail,
       );
-      // A large phone at the same width keeps the bare mobile layout.
+      // A large phone at the same width gets the mobile glass shell (FR-3):
+      // top capsule + bottom tab bar, whatever the width.
       expect(
         resolveShellMode(639.5, isDesktopHost: false),
-        QCopyShellMode.none,
+        QCopyShellMode.mobile,
+      );
+      expect(
+        resolveShellMode(1000, isDesktopHost: false),
+        QCopyShellMode.desktop,
       );
     });
 
     test('640 opens the tablet rail, 1000 widens to the desktop rail', () {
+      // 液态玻璃 B bands (2026-12, B-final): the desktop host's 640–899 band
+      // is the narrow icon dock; ≥900 is the 236px glass sidebar (the old
+      // 1000 threshold is gone).
       expect(
         resolveShellMode(640, isDesktopHost: true),
-        QCopyShellMode.tablet,
+        QCopyShellMode.iconRail,
       );
       expect(
-        resolveShellMode(999, isDesktopHost: true),
-        QCopyShellMode.tablet,
+        resolveShellMode(899, isDesktopHost: true),
+        QCopyShellMode.iconRail,
+      );
+      expect(
+        resolveShellMode(900, isDesktopHost: true),
+        QCopyShellMode.desktop,
       );
       expect(
         resolveShellMode(1000, isDesktopHost: true),
         QCopyShellMode.desktop,
       );
-      // The tablet band is width-driven on any host (an Android tablet IS
-      // a non-desktop host and still gets the two-pane rail).
+      // Touch hosts keep the tablet rail for the 640–999 band (an Android
+      // tablet IS a non-desktop host and still gets the two-pane rail).
       expect(
         resolveShellMode(800, isDesktopHost: false),
         QCopyShellMode.tablet,
