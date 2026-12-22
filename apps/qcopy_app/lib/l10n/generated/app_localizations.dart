@@ -1022,6 +1022,18 @@ abstract class AppLocalizations {
   /// **'Clear search'**
   String get searchClear;
 
+  /// Result count shown inside the mobile search page's field row (kit `.sp-cnt`; 2026-12-22 专门搜索页).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} result} other{{count} results}}'**
+  String searchResultCount(int count);
+
+  /// Mobile search page: group header for non-pinned matches (kit `.sp-grp` 近期).
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get searchGroupRecent;
+
   /// Filter chip: no type/pin restriction (UI §4.1).
   ///
   /// In en, this message translates to:
@@ -3541,36 +3553,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} exceeds the sync limit ({size})'**
   String queueBannerBody(String name, String size);
-
-  /// Label of the glass background preset row (liquid glass T-2).
-  ///
-  /// In en, this message translates to:
-  /// **'Background'**
-  String get settingsGlassBackgroundLabel;
-
-  /// Name of the aurora-dawn background preset.
-  ///
-  /// In en, this message translates to:
-  /// **'Aurora dawn'**
-  String get glassPresetDawn;
-
-  /// Name of the tundra background preset.
-  ///
-  /// In en, this message translates to:
-  /// **'Tundra'**
-  String get glassPresetTundra;
-
-  /// Name of the dusk background preset.
-  ///
-  /// In en, this message translates to:
-  /// **'Dusk'**
-  String get glassPresetDusk;
-
-  /// Name of the ink background preset.
-  ///
-  /// In en, this message translates to:
-  /// **'Ink'**
-  String get glassPresetInk;
 }
 
 class _AppLocalizationsDelegate

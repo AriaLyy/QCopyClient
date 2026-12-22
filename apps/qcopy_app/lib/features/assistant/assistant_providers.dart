@@ -434,18 +434,6 @@ class AssistantNotifier extends AsyncNotifier<AssistantState> {
       ? _pendingQuery
       : (state.valueOrNull?.activeQuery ?? '');
 
-  /// Ends the search at once — no debounce, nothing left to apply later.
-  ///
-  /// For the chat page going away: a filter must never outlive the page it
-  /// filters (on a touch host a dismissed search panel keeps its query).
-  void endSearch() {
-    _debounceTimer?.cancel();
-    _pendingQuery = '';
-    final current = state.valueOrNull;
-    if (current == null || current.activeQuery.isEmpty) return;
-    state = AsyncData(current.copyWith(activeQuery: ''));
-  }
-
   void _applyPendingQuery() {
     final current = state.valueOrNull;
     if (current == null || current.activeQuery == _pendingQuery) return;

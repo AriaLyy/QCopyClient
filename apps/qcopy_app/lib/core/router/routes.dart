@@ -34,6 +34,10 @@ abstract final class Routes {
   /// Settings (entered from the assistant AppBar gear icon).
   static const String settings = '/settings';
 
+  /// The dedicated mobile search page (2026-12-22 用户决定): the phone shell's
+  /// search circle pushes it above the shell; kit `S.pg === 'search'`.
+  static const String assistantSearch = '/assistant/search';
+
   /// Revoked-device / broken-key explanation page.
   static const String revoked = '/revoked';
 

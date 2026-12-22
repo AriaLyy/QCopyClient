@@ -499,6 +499,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchClear => '清空搜索';
 
   @override
+  String searchResultCount(int count) {
+    return '$count 条结果';
+  }
+
+  @override
+  String get searchGroupRecent => '近期';
+
+  @override
   String get filterAll => '全部';
 
   @override
@@ -1841,19 +1849,4 @@ class AppLocalizationsZh extends AppLocalizations {
   String queueBannerBody(String name, String size) {
     return '$name 超过同步上限（$size）';
   }
-
-  @override
-  String get settingsGlassBackgroundLabel => '背景';
-
-  @override
-  String get glassPresetDawn => '晨光';
-
-  @override
-  String get glassPresetTundra => '苔原';
-
-  @override
-  String get glassPresetDusk => '暮色';
-
-  @override
-  String get glassPresetInk => '墨色';
 }

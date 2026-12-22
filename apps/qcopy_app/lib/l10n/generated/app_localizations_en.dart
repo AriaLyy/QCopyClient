@@ -524,6 +524,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchClear => 'Clear search';
 
   @override
+  String searchResultCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '$count result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchGroupRecent => 'Recent';
+
+  @override
   String get filterAll => 'All';
 
   @override
@@ -1930,19 +1944,4 @@ class AppLocalizationsEn extends AppLocalizations {
   String queueBannerBody(String name, String size) {
     return '$name exceeds the sync limit ($size)';
   }
-
-  @override
-  String get settingsGlassBackgroundLabel => 'Background';
-
-  @override
-  String get glassPresetDawn => 'Aurora dawn';
-
-  @override
-  String get glassPresetTundra => 'Tundra';
-
-  @override
-  String get glassPresetDusk => 'Dusk';
-
-  @override
-  String get glassPresetInk => 'Ink';
 }

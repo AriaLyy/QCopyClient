@@ -345,9 +345,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
       _GroupHeadSkeleton(),
       for (var i = 0; i < 3; i++) _QueueRowSkeleton(index: i),
       _GroupHeadSkeleton(),
-      // Enough rows to fill any window height (the directive: a skeleton
-      // must cover the list's height, not stop at nine rows with a void
-      // underneath); the ListView builds lazily so the extra count is free.
+      // Enough rows to fill any window height; the ListView builds lazily.
       for (var i = 3; i < 24; i++) _QueueRowSkeleton(index: i),
     ];
 

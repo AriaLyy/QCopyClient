@@ -50,7 +50,6 @@ import 'package:qcopy_app/core/di/debug_log.dart' show logPipeline;
 import 'package:qcopy_app/core/glass/glass_material_spec.dart';
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/shell/mobile_tab_store.dart';
-import 'package:qcopy_app/core/shell/search_panel.dart' show openSearchPanel;
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/features/queue/queue_providers.dart'
     show transferQueueControllerProvider;
@@ -395,7 +394,11 @@ class _MobileShellState extends ConsumerState<MobileShell>
                       sysBottom: sysBottom,
                       selectedIndex: shownTabIndex,
                       onSelect: _selectTab,
-                      onOpenSearch: () => unawaited(openSearchPanel(ref)),
+                      // The dedicated mobile search page (2026-12-22 用户决定
+                      // 「移动端增加专门的搜索页面处理搜索」): the circle pushes
+                      // it — no floating panel, no kept filter.
+                      onOpenSearch: () => widget.navigatorKey.currentState
+                          ?.pushNamed(Routes.assistantSearch),
                     ),
                   ],
                 ),
@@ -438,6 +441,9 @@ String _titleFor(String? routeName, AppLocalizations l10n) =>
       Routes.favorites => l10n.shellTabFavorites,
       Routes.transferQueue => l10n.shellTabQueue,
       Routes.settings => l10n.settingsTitle,
+      // Kit TITLE.search = '聊天' — the search page IS the chat page in its
+      // search state (2026-12-22 专门搜索页).
+      Routes.assistantSearch => l10n.shellTabChat,
       _ => '',
     };
 
@@ -783,27 +789,33 @@ class _BottomChrome extends ConsumerWidget {
             onSelect: onSelect,
           ),
         ),
-        Positioned(
-          right: QCopyGlassDimens.mobileTabBarLeft,
-          bottom: sysBottom + QCopyGlassDimens.mobileTabBarBottom,
-          width: QCopyGlassDimens.mobileSearchFabSize,
-          height: QCopyGlassDimens.mobileSearchFabSize,
-          child: _GlassCircle(
-            key: const Key('mobile_search_fab'),
-            size: QCopyGlassDimens.mobileSearchFabSize,
-            radius: QCopyGlassDimens.mobileSearchFabRadius,
-            // Kit `.tbsearch` carries the `bar` lens tier.
-            spec: GlassMaterialSpec.bar(theme.brightness),
-            semanticsLabel:
-                AppLocalizations.of(context)!.assistantSearchTooltip,
-            onTap: onOpenSearch,
-            child: Icon(
-              Icons.search,
-              size: 20,
-              color: theme.colorScheme.onSurface,
+        // The search circle lives on the chat tab only (2026-12-22 用户决定
+        // 「只在聊天页显示圆钮」): it filters the chat stream, so on any other
+        // tab it was a button with no visible effect. The bar keeps its
+        // geometry — the right slot just sits empty there.
+        if (selectedIndex >= 0 &&
+            kMobileTabRoutes[selectedIndex] == Routes.assistant)
+          Positioned(
+            right: QCopyGlassDimens.mobileTabBarLeft,
+            bottom: sysBottom + QCopyGlassDimens.mobileTabBarBottom,
+            width: QCopyGlassDimens.mobileSearchFabSize,
+            height: QCopyGlassDimens.mobileSearchFabSize,
+            child: _GlassCircle(
+              key: const Key('mobile_search_fab'),
+              size: QCopyGlassDimens.mobileSearchFabSize,
+              radius: QCopyGlassDimens.mobileSearchFabRadius,
+              // Kit `.tbsearch` carries the `bar` lens tier.
+              spec: GlassMaterialSpec.bar(theme.brightness),
+              semanticsLabel:
+                  AppLocalizations.of(context)!.assistantSearchTooltip,
+              onTap: onOpenSearch,
+              child: Icon(
+                Icons.search,
+                size: 20,
+                color: theme.colorScheme.onSurface,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
