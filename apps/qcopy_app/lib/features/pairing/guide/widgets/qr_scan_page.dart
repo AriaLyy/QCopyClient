@@ -202,7 +202,7 @@ class _Preview extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 14,
+                  fontSize: QCopyTypographyCompact.bodySm,
                   height: 1.4,
                 ),
               ),
@@ -226,7 +226,7 @@ class _Preview extends StatelessWidget {
                     title,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                        color: Colors.white, fontSize: 15),
+                        color: Colors.white, fontSize: QCopyTypographyCompact.titleLg),
                   ),
                 ),
                 // Keeps the centred title truly centred against the back arrow.
@@ -243,7 +243,7 @@ class _Preview extends StatelessWidget {
             child: Text(
               warning!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: QCopyColors.warningDark, fontSize: 13),
+              style: const TextStyle(color: QCopyColors.warningDark, fontSize: QCopyTypographyCompact.bodySm),
             ),
           ),
       ],

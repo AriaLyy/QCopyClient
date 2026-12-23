@@ -28,7 +28,7 @@ AppLocalizations? capturedL10n;
 /// The overflow gate below only means something with the REAL bundled font
 /// metrics: the default widget-test font draws every glyph ~1em wide, under
 /// which the 16-hex fingerprint overflows any rail-width row regardless of
-/// production truth. Load the bundled Inter + JetBrains Mono so the 220px
+/// production truth. Load the bundled MiSans + JetBrains Mono so the 220px
 /// fit is measured with the fonts the desktop shell actually ships.
 Future<void> _loadFont(String family, List<String> assets) async {
   final loader = FontLoader(family);
@@ -43,7 +43,7 @@ Widget _l10nHost({required Widget child}) {
     // The production shell theme: without it every Text falls back to the
     // Roboto family, which the test runner substitutes with a ~1em-per-glyph
     // test font and the layout gate below stops measuring production truth.
-    // The bundled Inter/JetBrains Mono loaded in setUpAll then carry REAL
+    // The bundled MiSans/JetBrains Mono loaded in setUpAll then carry REAL
     // metrics.
     theme: QCopyTheme.desktopLightTheme,
     localizationsDelegates: const [
@@ -96,10 +96,10 @@ Future<void> _pumpCard(
 
 void main() {
   setUpAll(() async {
-    await _loadFont('Inter', [
-      'assets/fonts/Inter-Regular.ttf',
-      'assets/fonts/Inter-Medium.ttf',
-      'assets/fonts/Inter-SemiBold.ttf',
+    await _loadFont('MiSans', [
+      'assets/fonts/MiSans-Regular.ttf',
+      'assets/fonts/MiSans-Medium.ttf',
+      'assets/fonts/MiSans-Demibold.ttf',
     ]);
     await _loadFont('JetBrains Mono', [
       'assets/fonts/JetBrainsMono-Regular.ttf',

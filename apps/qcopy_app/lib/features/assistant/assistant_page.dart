@@ -294,9 +294,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                   // shell band (desktop / tablet) keeps its chat pane
                   // chrome-free, and filtering there is reachable through the
                   // Ctrl+K summary panel's type tabs.
-                  AssistantFilterDropdown(
-                    filter: assistantData?.filter ?? AssistantFilter.all,
-                    onSelected: _applyFilter,
+                  // Flexible + scale-down: at narrow phone widths the
+                  // toolbar's trailing slot can shrink below the dropdown's
+                  // natural size — scaling beats the striped overflow.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AssistantFilterDropdown(
+                        filter: assistantData?.filter ?? AssistantFilter.all,
+                        onSelected: _applyFilter,
+                      ),
+                    ),
                   ),
                   Semantics(
                     label: l10n.assistantSettingsTooltip,

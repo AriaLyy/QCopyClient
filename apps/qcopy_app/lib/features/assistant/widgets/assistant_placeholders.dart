@@ -304,7 +304,7 @@ class MobileSearchSkeleton extends StatelessWidget {
               height.isFinite && rows > 1 && rows * _rowExtent < height;
           return Padding(
             key: const Key('mobile_search_skeleton'),
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: QCopySpacing.space1),
             child: Column(
               mainAxisAlignment: spread
                   ? MainAxisAlignment.spaceBetween

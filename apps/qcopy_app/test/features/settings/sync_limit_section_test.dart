@@ -45,11 +45,11 @@ void main() {
   // truth — load the bundled Inter and pump under the production theme
   // (same host idiom as shell_nav_rail_test.dart).
   setUpAll(() async {
-    final loader = FontLoader('Inter');
+    final loader = FontLoader('MiSans');
     for (final asset in [
-      'assets/fonts/Inter-Regular.ttf',
-      'assets/fonts/Inter-Medium.ttf',
-      'assets/fonts/Inter-SemiBold.ttf',
+      'assets/fonts/MiSans-Regular.ttf',
+      'assets/fonts/MiSans-Medium.ttf',
+      'assets/fonts/MiSans-Demibold.ttf',
     ]) {
       loader.addFont(rootBundle.load(asset));
     }

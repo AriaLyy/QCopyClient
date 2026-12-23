@@ -157,7 +157,7 @@ class _FileCategoryItem extends StatelessWidget {
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      margin: const EdgeInsets.symmetric(vertical: QCopySpacing.space2),
                       width: 3,
                       decoration: BoxDecoration(
                         color: scheme.primary,
@@ -199,7 +199,7 @@ class _CountBadge extends StatelessWidget {
       child: Text(
         '$count',
         style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 10.5,
+          fontSize: QCopyTypography.badge,
           fontFamily: QCopyTypography.monoFontFamily,
           color: accent ?? scheme.onSurfaceVariant,
         ),

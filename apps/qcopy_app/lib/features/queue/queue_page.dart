@@ -345,7 +345,8 @@ class _QueuePageState extends ConsumerState<QueuePage> {
       _GroupHeadSkeleton(),
       for (var i = 0; i < 3; i++) _QueueRowSkeleton(index: i),
       _GroupHeadSkeleton(),
-      for (var i = 3; i < 12; i++) _QueueRowSkeleton(index: i),
+      // Enough rows to fill any window height; the ListView builds lazily.
+      for (var i = 3; i < 24; i++) _QueueRowSkeleton(index: i),
     ];
 
     if (mode == QCopyShellMode.mobile) {

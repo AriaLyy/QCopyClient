@@ -282,7 +282,7 @@ class ConnectionStatusChip extends ConsumerWidget {
         onRepair: onRepair,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
             children: [

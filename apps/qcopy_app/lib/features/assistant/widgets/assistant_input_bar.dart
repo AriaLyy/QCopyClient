@@ -453,7 +453,7 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar>
       child: SizedBox(
         height: composerHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: QCopySpacing.space2),
           child: Row(
             children: [
               roundGhost(
@@ -497,7 +497,7 @@ class _AssistantInputBarState extends ConsumerState<AssistantInputBar>
                     filled: false,
                     fillColor: Colors.transparent,
                     contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                      horizontal: QCopySpacing.space2,
                     ),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,

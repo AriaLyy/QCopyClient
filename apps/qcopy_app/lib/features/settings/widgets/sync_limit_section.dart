@@ -132,6 +132,7 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
           title: l10n.settingsSyncLimitSection,
           subtitle: l10n.settingsSyncLimitRule(limitMb),
           icon: Icons.upload_file_outlined,
+          iconTone: QCopyTone.brand,
           child: Wrap(
             spacing: QCopySpacing.space2,
             runSpacing: QCopySpacing.space2,
@@ -169,7 +170,7 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
                         // sync_limit_section_test.dart「custom input styling」。
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: QCopySpacing.space2,
-                          vertical: 4,
+                          vertical: QCopySpacing.space1,
                         ),
                         hintText: '1–50',
                       ),
@@ -189,6 +190,7 @@ class _SyncLimitSectionState extends ConsumerState<SyncLimitSection> {
           title: l10n.settingsSyncLimitBanner,
           subtitle: l10n.settingsSyncLimitBannerSubtitle,
           icon: Icons.notifications_active_outlined,
+          iconTone: QCopyTone.brand,
           trailing: Switch(
             value: _banner,
             onChanged: _applyBanner,

@@ -16,11 +16,17 @@ class QCopySkeletonList extends StatefulWidget {
     this.leadingSize = QCopyIconSize.lg,
     this.thumbnail = false,
     this.baseColor,
+    this.fillHeight = true,
     super.key,
   });
 
-  /// Number of placeholder rows.
+  /// Number of placeholder rows. Ignored when [fillHeight] is set — the list
+  /// then derives enough rows to cover its own height (the 2026-12-19
+  /// directive: a skeleton must fill the list's height, not leave a void).
   final int rowCount;
+
+  /// Derive the row count from the available height instead of a fixed count.
+  final bool fillHeight;
 
   /// Height of one row (match the real tile it stands in for).
   final double rowHeight;
@@ -78,23 +84,42 @@ class _QCopySkeletonListState extends State<QCopySkeletonList>
         );
     final rest = row(baseColor);
 
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: widget.rowCount,
-      physics: const NeverScrollableScrollPhysics(),
-      itemBuilder: (_, __) => _disableAnimations
-          ? rest
-          // The pulse rides the block COLOUR, never an Opacity widget — an
-          // opacity layer per row is an offscreen pass per row per frame,
-          // the wrong price for a screen that is still loading.
-          : AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) => row(
-                baseColor.withValues(
-                  alpha: baseColor.a * (0.4 + _controller.value * 0.4),
+    Widget list(int itemCount) => ListView.builder(
+          padding: EdgeInsets.zero,
+          itemCount: itemCount,
+          physics: const NeverScrollableScrollPhysics(),
+          itemBuilder: (_, __) => _disableAnimations
+              ? rest
+              // The pulse rides the block COLOUR, never an Opacity widget — an
+              // opacity layer per row is an offscreen pass per row per frame,
+              // the wrong price for a screen that is still loading.
+              : AnimatedBuilder(
+                  animation: _controller,
+                  builder: (_, __) => row(
+                    baseColor.withValues(
+                      alpha: baseColor.a * (0.4 + _controller.value * 0.4),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+        );
+
+    if (!widget.fillHeight) {
+      return list(widget.rowCount);
+    }
+    // Fill the list's height: derive enough rows from the constraints, then
+    // overdraw a couple so short-row rounds never show a void underneath.
+    // Unbounded height (direct Column child, inside a scroll view) falls
+    // back to the fixed count — Infinity.ceil() would throw.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.maxHeight.isFinite) {
+          return list(widget.rowCount);
+        }
+        final rowExtent = widget.rowHeight + QCopySpacing.space3;
+        final rows =
+            (constraints.maxHeight / rowExtent).ceil() + 2;
+        return list(rows);
+      },
     );
   }
 }

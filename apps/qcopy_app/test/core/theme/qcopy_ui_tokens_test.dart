@@ -59,12 +59,12 @@ void main() {
       test('${entry.key} text theme carries type-scale-m sizes', () {
         final textTheme = theme.textTheme;
 
-        // display-sm: 26 / w600
+        // display-sm: 34 / w600
         expect(textTheme.headlineSmall!.fontSize,
             QCopyTypographyCompact.displaySm);
         expect(textTheme.headlineSmall!.fontWeight, FontWeight.w600);
 
-        // title-lg: 22 / w600
+        // title-lg: 17 / w600
         expect(
             textTheme.titleLarge!.fontSize, QCopyTypographyCompact.titleLg);
         expect(textTheme.titleLarge!.fontWeight, FontWeight.w600);
@@ -98,8 +98,8 @@ void main() {
     }
 
     test('type-scale-m numeric values match the UI design table', () {
-      expect(QCopyTypographyCompact.displaySm, 26);
-      expect(QCopyTypographyCompact.titleLg, 22);
+      expect(QCopyTypographyCompact.displaySm, 34);
+      expect(QCopyTypographyCompact.titleLg, 17);
       expect(QCopyTypographyCompact.titleMd, 17);
       expect(QCopyTypographyCompact.titleSm, 15);
       expect(QCopyTypographyCompact.bodyMd, 16);
