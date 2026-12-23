@@ -10,3 +10,9 @@ dependency_overrides:
   sqlite3: 2.9.4
   sqflite_common_ffi: 2.3.4+4
   sqflite_common: 2.5.4+6
+  # sqflite 2.4.8+ 的 default-open-options 实现要求更新的 sqflite_common(_ffi)
+  # API（DefaultOpenDatabaseOptions / withDefaultOpenOptions），而上一组钉版把
+  # common 钉在 2.5.4+6——CI 无 pubspec.lock（根 gitignore），全新解析拿到
+  # sqflite 2.4.8 后 AOT 编译报「Type not found」(2026-12-23 run #16 实录)。
+  # 钉回本地 lock 实际使用的 2.4.2+1，与上面三行同一套可构建版本集。
+  sqflite: 2.4.2+1
