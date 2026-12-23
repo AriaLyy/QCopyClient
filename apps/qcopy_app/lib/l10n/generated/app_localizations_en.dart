@@ -1944,4 +1944,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String queueBannerBody(String name, String size) {
     return '$name exceeds the sync limit ($size)';
   }
+
+  @override
+  String get settingsGlassBackgroundLabel => 'Background';
+
+  @override
+  String get glassPresetDawn => 'Aurora dawn';
+
+  @override
+  String get glassPresetTundra => 'Tundra';
+
+  @override
+  String get glassPresetDusk => 'Dusk';
+
+  @override
+  String get glassPresetInk => 'Ink';
 }
