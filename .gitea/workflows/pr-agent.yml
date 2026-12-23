@@ -295,11 +295,11 @@ jobs:
               if rec == "changes_required":
                   reasons.append("存在必须修复后才能合并的问题")
           if reasons:
-              verdict, tag, emoji = "❌ 阻断", "red", "no_entry"
+              verdict, tag = "❌ 阻断", "red,no_entry"
           elif review:
-              verdict, tag, emoji = "✅ 通过", "white_check_mark", "large_green_circle"
+              verdict, tag = "✅ 通过", "white_check_mark"
           else:
-              verdict, tag, emoji = "⏳ 未完成", "orange", "hourglass_flowing_sand"
+              verdict, tag = "⏳ 未完成", "orange,hourglass"
           body = verdict + "  " + title[:60] + "\n" + owner_repo + " #" + number + "  by " + author
           for r in reasons:
               body += "\n- " + r
@@ -308,13 +308,17 @@ jobs:
           # HTTP 头只能放 ASCII:标题用 RFC 2047 编码(=?UTF-8?B?…?=,ntfy 会还原成中文),按钮标签用英文。
           # 不能用 email.header.Header —— 中英混排的短字符串它不编码,仍含中文,发送时会报编码错
           encoded_title = "=?UTF-8?B?" + base64.b64encode(("[AI评审] #" + number + " " + title[:50]).encode("utf-8")).decode("ascii") + "?="
+          # 注意:这台 ntfy 的 Icon 头只接受图标 URL,写简写名会报 "icon URL is invalid"(40021);
+          # 图标靠 Tags 里的 emoji 简写(red,no_entry / white_check_mark / orange,hourglass)显示
           opener = build_opener(ProxyHandler({}))  # 直连,不走宿主机代理
+          # push.dddo.top 在 Cloudflare 后面,默认的 Python-urllib 客户端标识会被 Cloudflare 拦掉(HTTP 403, error 1010),
+          # 必须自带一个正常的 User-Agent
           req = Request(base,
                         data=body.encode("utf-8"),
                         headers={"Authorization": "Bearer " + token,
+                                 "User-Agent": "gitea-ai-review/1.0",
                                  "Title": encoded_title,
                                  "Tags": tag,
-                                 "Icon": emoji,
                                  "Priority": "high" if reasons else "default",
                                  "Actions": json.dumps([{"action": "view", "label": "Open PR", "url": pr_url}]),
                                  "Content-Type": "text/plain; charset=utf-8"},
