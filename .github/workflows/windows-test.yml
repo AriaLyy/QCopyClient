@@ -50,13 +50,16 @@ jobs:
       - name: Install ohos Flutter SDK (3.41.10-ohos-1.0.1)
         shell: bash
         run: |
+          # $RUNNER_TEMP 是 Windows 路径,GNU tar 吃不下——bash 侧统一 cygpath 转 MSYS 风格
+          SDK="$(cygpath -u "$RUNNER_TEMP")/flutter-sdk"
+          SDK_WIN="$RUNNER_TEMP/flutter-sdk"
           curl -sSL --retry 5 -o sdk.tar.gz \
             "https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz"
-          mkdir -p "$RUNNER_TEMP/flutter-sdk"
-          tar -xzf sdk.tar.gz -C "$RUNNER_TEMP/flutter-sdk" --strip-components=1
-          (cd "$RUNNER_TEMP/flutter-sdk" && git init -q && git add -A \
+          mkdir -p "$SDK"
+          tar -xzf sdk.tar.gz -C "$SDK" --strip-components=1
+          (cd "$SDK" && git init -q && git add -A \
             && git -c user.email=ci@localhost -c user.name=ci commit -qm "ohos flutter sdk")
-          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+          echo "$SDK_WIN/bin" >> "$GITHUB_PATH"
 
       # bin/cache ~400MB(引擎产物 + Dart SDK + 工具快照)首跑自举后入缓存
       - name: Restore ohos Flutter bin/cache
@@ -70,7 +73,7 @@ jobs:
         run: |
           flutter --version
           flutter config --no-analytics || true
-          impellerc="$(ls "$RUNNER_TEMP/flutter-sdk/bin/cache/artifacts/engine/windows-x64/impellerc.exe" 2>/dev/null || true)"
+          impellerc="$(ls "$(cygpath -u "$RUNNER_TEMP")/flutter-sdk/bin/cache/artifacts/engine/windows-x64/impellerc.exe" 2>/dev/null || true)"
           if [ -n "$impellerc" ]; then
             echo "impellerc: $impellerc"
             ls -la "$impellerc"
