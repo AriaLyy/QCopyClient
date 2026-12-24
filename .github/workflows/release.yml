@@ -177,11 +177,16 @@ jobs:
       - uses: actions/checkout@v4
 
       # windows 与其他平台版本不同:runner 镜像只有 VS 2026,3.41.0 认不出
-      # (CMake 找不到编译器),3.50.1 才支持;android/mac/ios 钉 3.41.0 的原因
-      # 见文件头注释
+      # (CMake 找不到编译器);android/mac/ios 钉 3.41.0 的原因见文件头注释。
+      # 3.50.1 → 3.47.9(2026-12-23 run #17 实录):liquid_glass_renderer
+      # 0.2.0-dev.4 的 .frag(本依赖 glass-b 重设计新增,v1.3.1 尚无)在官方
+      # 3.50.1 的 impellerc 下 --sksl 转换致命失败(loop index initializer
+      # must be a constant expression 等,MSB8066);本地 ohos 3.41.10 fork 的
+      # impellerc 能过。3.47.9 是两者之间最后的稳定线,试探其 impellerc 是否
+      # 兼容;不行则需 fork 补 shader 或等上游。
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.1
+          flutter-version: 3.47.9
           cache: true
 
       - name: Generate qcopy_sync code (build_runner)
