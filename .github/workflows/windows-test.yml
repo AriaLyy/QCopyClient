@@ -1,0 +1,61 @@
+# windows-test — Windows 构建最小试探(workflow_dispatch 手动跑,不入正式发布)。
+#
+# 目的(2026-12-24):liquid_glass_renderer 0.2.0-dev.4 的 .frag 在官方工具链的
+# impellerc --sksl 转换下致命失败(run #16/#17/#18:3.50.1 与 3.47.9 同错),
+# 本地 ohos fork 的 3.41.10 impellerc 能过。本工作流只跑 flutter build
+# windows --release 这一步,去掉 Inno/fastforge 噪音,用于快速试探:
+#   - flutter-version 输入指定版本,试探矩阵:3.41.0(CMake/VS2026 探测是否
+#     仍失败?impellerc 是否与 ohos fork 同源兼容?)→ 其他候选;
+#   - 全绿说明该版本可钉进 release.yml 的 windows job。
+# 探明后本文件可保留作回归探针,或删除。
+name: windows-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      flutter_version:
+        description: '试探的 Flutter 版本'
+        required: false
+        default: '3.41.0'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: flutter build windows (${{ inputs.flutter_version }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/qcopy_app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          cache: true
+
+      - name: Generate qcopy_sync code (build_runner)
+        working-directory: packages/qcopy_sync
+        run: |
+          dart pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Toolchain info (impellerc identity)
+        shell: bash
+        run: |
+          flutter --version
+          impellerc="$(ls bin/cache/artifacts/engine/*/impellerc.exe 2>/dev/null | head -1 || true)"
+          if [ -n "$impellerc" ]; then
+            echo "impellerc: $impellerc"
+            ls -la "$impellerc"
+            "$impellerc" --version 2>&1 | head -3 || true
+          else
+            echo "impellerc 尚未下载(首跑 build 时缓存)"
+          fi
+
+      - name: Probe — flutter build windows --release
+        run: flutter build windows --release
