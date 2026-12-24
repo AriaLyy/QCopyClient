@@ -17,6 +17,14 @@ on:
         description: '试探的 Flutter 版本'
         required: false
         default: '3.41.0'
+  # 分支上的 workflow_dispatch-only 工作流在首次运行前不会被 Actions 登记
+  # (2026-12-24 实录:推送两次 + 重推探针均 404),借自身文件变更的 push
+  # 跑出第一次运行完成登记——这次运行的默认参数(3.41.0)正好就是首个试探。
+  push:
+    branches:
+      - 'releases/20261213/1.6'
+    paths:
+      - '.github/workflows/windows-test.yml'
 
 permissions:
   contents: read
