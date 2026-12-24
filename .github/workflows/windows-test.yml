@@ -1,25 +1,29 @@
 # windows-test — Windows 构建最小试探(workflow_dispatch 手动跑,不入正式发布)。
 #
-# 目的(2026-12-24):liquid_glass_renderer 0.2.0-dev.4 的 .frag 在官方工具链的
-# impellerc --sksl 转换下致命失败(run #16/#17/#18:3.50.1 与 3.47.9 同错),
-# 本地 ohos fork 的 3.41.10 impellerc 能过。本工作流只跑 flutter build
-# windows --release 这一步,去掉 Inno/fastforge 噪音,用于快速试探:
-#   - flutter-version 输入指定版本,试探矩阵:3.41.0(CMake/VS2026 探测是否
-#     仍失败?impellerc 是否与 ohos fork 同源兼容?)→ 其他候选;
-#   - 全绿说明该版本可钉进 release.yml 的 windows job。
-# 探明后本文件可保留作回归探针,或删除。
+# 2026-12-24 路线定版(CI 用 ohos SDK):liquid_glass_renderer 0.2.0-dev.4 的
+# .frag 在官方三个 Flutter 版本(3.41.0/3.47.9/3.50.1,run #16/#17/#18 与
+# windows-test run #1 实录)的 impellerc --sksl 转换下全部致命失败,只有本地
+# ohos fork(CPF-Flutter/flutter_flutter 3.41.10-ohos-1.0.1)的 impellerc
+# 能过——本工作流直接用该 fork 的 SDK 构建,产物与本地一致。
+#
+# SDK 来源:GitHub Release 资产(35MB,不含 .git/bin/cache):
+#   https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz
+# 引擎产物(bin/cache ~400MB)首跑从官方 storage 自举(fork 的自定义引擎
+# hash 42d3d75a... 在 flutter_infra_release 上有分发,2026-12-24 探测 200),
+# 之后由 actions/cache 复用。
+#
+# flutter_version 输入保留但仅做记录用;SDK 即 3.41.10-ohos-1.0.1。
 name: windows-test
 
 on:
   workflow_dispatch:
     inputs:
       flutter_version:
-        description: '试探的 Flutter 版本'
+        description: '仅供记录(实际固定为 ohos SDK 3.41.10)'
         required: false
-        default: '3.41.0'
+        default: '3.41.10-ohos-1.0.1'
   # 分支上的 workflow_dispatch-only 工作流在首次运行前不会被 Actions 登记
-  # (2026-12-24 实录:推送两次 + 重推探针均 404),借自身文件变更的 push
-  # 跑出第一次运行完成登记——这次运行的默认参数(3.41.0)正好就是首个试探。
+  # (2026-12-24 实录),借自身文件变更的 push 保持登记与回归探针。
   push:
     branches:
       - 'releases/20261213/1.6'
@@ -31,9 +35,9 @@ permissions:
 
 jobs:
   probe:
-    name: flutter build windows (${{ inputs.flutter_version }})
+    name: flutter build windows (ohos 3.41.10 SDK)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: apps/qcopy_app
@@ -41,10 +45,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      # SDK 无 .git:flutter 启动脚本用 git rev-parse HEAD 做 compile key,
+      # 解压后补一个哑仓库(含全部文件的提交,~10s),git 由 runner 预装。
+      - name: Install ohos Flutter SDK (3.41.10-ohos-1.0.1)
+        shell: bash
+        run: |
+          curl -sSL --retry 5 -o sdk.tar.gz \
+            "https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/flutter-sdk"
+          tar -xzf sdk.tar.gz -C "$RUNNER_TEMP/flutter-sdk" --strip-components=1
+          (cd "$RUNNER_TEMP/flutter-sdk" && git init -q && git add -A \
+            && git -c user.email=ci@localhost -c user.name=ci commit -qm "ohos flutter sdk")
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+
+      # bin/cache ~400MB(引擎产物 + Dart SDK + 工具快照)首跑自举后入缓存
+      - name: Restore ohos Flutter bin/cache
+        uses: actions/cache@v4
         with:
-          flutter-version: ${{ inputs.flutter_version }}
-          cache: true
+          path: ${{ runner.temp }}/flutter-sdk/bin/cache
+          key: ohos-flutter-3.41.10-ohos-1.0.1-cache-v1
+
+      - name: Flutter bootstrap + toolchain info
+        shell: bash
+        run: |
+          flutter --version
+          flutter config --no-analytics || true
+          impellerc="$(ls "$RUNNER_TEMP/flutter-sdk/bin/cache/artifacts/engine/windows-x64/impellerc.exe" 2>/dev/null || true)"
+          if [ -n "$impellerc" ]; then
+            echo "impellerc: $impellerc"
+            ls -la "$impellerc"
+          else
+            echo "impellerc 在 build 时才落缓存"
+          fi
 
       - name: Generate qcopy_sync code (build_runner)
         working-directory: packages/qcopy_sync
@@ -52,20 +84,5 @@ jobs:
           dart pub get
           dart run build_runner build --delete-conflicting-outputs
 
-      - name: Toolchain info (impellerc identity)
-        shell: bash
-        run: |
-          flutter --version
-          impellerc="$(ls bin/cache/artifacts/engine/*/impellerc.exe 2>/dev/null | head -1 || true)"
-          if [ -n "$impellerc" ]; then
-            echo "impellerc: $impellerc"
-            ls -la "$impellerc"
-            "$impellerc" --version 2>&1 | head -3 || true
-          else
-            echo "impellerc 尚未下载(首跑 build 时缓存)"
-          fi
-
       - name: Probe — flutter build windows --release
         run: flutter build windows --release
-
-# (登记探针:新工作流首推可能错过 Actions 索引,变更本文件触发登记)
