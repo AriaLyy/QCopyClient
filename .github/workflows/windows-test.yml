@@ -59,3 +59,5 @@ jobs:
 
       - name: Probe — flutter build windows --release
         run: flutter build windows --release
+
+# (登记探针:新工作流首推可能错过 Actions 索引,变更本文件触发登记)
