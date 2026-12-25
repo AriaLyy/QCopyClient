@@ -103,6 +103,8 @@ jobs:
             exit 0
           fi
           unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+          # 门禁评审规则来自 runner 全局 env(PR_REVIEWER__EXTRA_INSTRUCTIONS);只打印字数,确认规则真的进了任务
+          echo "门禁评审规则: $(printf %s "${PR_REVIEWER__EXTRA_INSTRUCTIONS:-}" | wc -m) 字"
           # CLI 命令不带斜杠(review 而非 /review);--json-output 必须放在命令前
           pr-agent --pr_url "$PR_URL" --json-output /tmp/review.json review
 
@@ -370,6 +372,11 @@ jobs:
               item = (label + esc(text) + " — " if text else label) + ("`" + where + "`" if where else "")
               issues.append(item.rstrip(" —") or "…")
 
+          # 规则没拦但 AI 留了意见/建议复核:标题写"可合并"而不是"评审通过",免得看着像毫无意见
+          remarks = rec == "needs_review" or bool(raw_issues)
+          if not blocked and review and remarks:
+              verdict = "✅ 可合并"
+
           def compose(sec_limit, max_issues):
               head = ["## " + verdict, "",
                       "> " + re.sub(r"^([#>+\-]|\d+[.)])(?=\s)", r"\\\1", esc(flat(title, 100)) or "(无标题)"), "",
@@ -390,12 +397,15 @@ jobs:
                           "- 对 ZCode 说「**放行 " + repo + " " + number + "**」",
                           "- 或在 NAS 执行 `release-pr.sh " + repo + " " + number + "`"]
               elif review:
-                  # merge_recommendation 取值:no_concerns_found / needs_review / changes_required(后者已在阻断分支处理)
-                  result = ["- 未发现安全问题,**可以合并**" if rec != "needs_review" else "- 未发现安全问题,AI **建议人工看一眼**(不阻断合并)"]
+                  # 规则没拦(无安全问题、非 changes_required),但 AI 留了意见或建议复核:如实标出来
+                  result = ["- 未发现安全问题,**可以合并**"]
                   if raw_issues:
-                      result.append("- 💬 另有 %d 条改进建议(不影响合并)" % len(raw_issues))
+                      result.append("- 💬 AI 留了 %d 条意见(不阻断),建议先看" % len(raw_issues))
+                  elif rec == "needs_review":
+                      result.append("- 👀 AI 建议人工复核(不阻断)")
                   sections.append(("📋 评审结论", result))
-                  todo = ["### 🔀 下一步", "管理员确认后直接点「合并」即可"]
+                  todo = ["### 🔀 下一步",
+                          "建议先看评审意见,确认没问题再点「合并」" if remarks else "管理员确认后直接点「合并」即可"]
               else:
                   sections.append(("⚠️ 说明", ["- AI 评审没有给出结论(模型超时、额度不足或网络异常)"]))
                   logs = gitea + "/" + owner_repo + "/actions" + ("/runs/" + run_id if run_id else "")
@@ -484,7 +494,17 @@ jobs:
                   reasons.append("严重·安全问题: " + sec[:500])
               if rec == "changes_required":
                   reasons.append("阻断: 存在必须修复后才能合并的问题")
-          verdict = "❌ 阻断" if reasons else ("✅ 通过" if review else "⏳ 未完成(模型超时或出错,请在 Actions 重试)")
+          issues = review.get("key_issues_to_review") if isinstance(review.get("key_issues_to_review"), list) else []
+          if reasons:
+              verdict = "❌ 阻断"
+          elif not review:
+              verdict = "⏳ 未完成(模型超时或出错,请在 Actions 重试)"
+          elif rec == "needs_review" or issues:
+              # 规则没拦(无安全问题、不是 changes_required),但 AI 留了意见或建议人工复核:
+              # 如实写成"可合并"并标出意见条数,不再显示成光秃秃的"通过"
+              verdict = "✅ 可合并"
+          else:
+              verdict = "✅ 通过"
           # 结论绑定到被评审的那个提交:推送新提交后、新评审开始前(任务在排队),这里留着的还是旧结论,
           # 带上提交号并写明只对该提交有效,免得把上一个提交的 ✅ 当成新提交的结论
           sha8 = os.environ.get("HEAD_SHA", "")[:8]
@@ -492,8 +512,12 @@ jobs:
                    "当前状态: " + verdict + ("(提交 " + sha8 + ")" if sha8 else "")]
           if sha8:
               lines += ["", "结论只针对这个提交;推送新提交后,以新一次评审的结果为准。"]
-          if reasons:
-              lines += [""] + ["- " + r for r in reasons]
+          notes = ["- " + r for r in reasons]
+          if verdict == "✅ 可合并":
+              notes.append("- AI 留了 %d 条意见(不阻断合并),建议先看评审意见再合并" % len(issues) if issues
+                           else "- AI 建议人工复核(不阻断合并)")
+          if notes:
+              lines += [""] + notes
           lines += ["", "**误判放行(仅管理员)**",
                     "- 在 NAS(或让 ZCode)执行: bash /root/pr-agent-rollout/release-pr.sh <仓库> <PR号>",
                     "- 可附第 3 个参数作为误判说明:将带说明重新评审,按说明重新判定",
