@@ -9,8 +9,15 @@
 # SDK 来源:GitHub Release 资产(35MB,不含 .git/bin/cache):
 #   https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz
 # 引擎产物(bin/cache ~400MB)首跑从官方 storage 自举(fork 的自定义引擎
-# hash 42d3d75a... 在 flutter_infra_release 上有分发,2026-12-24 探测 200),
+# hash 42d3d75a... 在 flutter_infra_release 上有分发,2026-12-24 探测
+# engine_stamp.json/windows-x64/artifacts.zip/windows-x64-release/*.zip 全 200),
 # 之后由 actions/cache 复用。
+#
+# run #3 教训:SDK 的 .gitignore 忽略 bin/internal/engine.version,dummy git
+# 不跟踪它 → update_engine_version.ps1 走 content_aware_hash 分支算出无分发
+# 的垃圾 hash(31a948a...)→ engine_stamp.json 404 → 引导死循环 40min 超时。
+# 双保险:FLUTTER_PREBUILT_ENGINE_VERSION 官方环境变量(最高优先级分支)+
+# git add -f 强制跟踪 engine.version。
 #
 # flutter_version 输入保留但仅做记录用;SDK 即 3.41.10-ohos-1.0.1。
 name: windows-test
@@ -38,6 +45,10 @@ jobs:
     name: flutter build windows (ohos 3.41.10 SDK)
     runs-on: windows-latest
     timeout-minutes: 40
+    env:
+      # update_engine_version.ps1 的最高优先级分支:钉死引擎产物版本,
+      # 防止 content_aware_hash 在哑仓库上算出无分发的 hash
+      FLUTTER_PREBUILT_ENGINE_VERSION: 42d3d75a56efe1a2e9902f52dc8006099c45d937
     defaults:
       run:
         working-directory: apps/qcopy_app
@@ -57,7 +68,10 @@ jobs:
             "https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz"
           mkdir -p "$SDK"
           tar -xzf sdk.tar.gz -C "$SDK" --strip-components=1
+          # engine.version 被 .gitignore 忽略,必须 -f 强制跟踪,让
+          # update_engine_version 走静态文件分支(与上面环境变量双保险)
           (cd "$SDK" && git init -q && git add -A \
+            && git add -f bin/internal/engine.version \
             && git -c user.email=ci@localhost -c user.name=ci commit -qm "ohos flutter sdk")
           echo "$SDK_WIN/bin" >> "$GITHUB_PATH"
 
