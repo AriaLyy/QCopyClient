@@ -299,7 +299,9 @@ jobs:
           review = data.get("review") if isinstance(data, dict) and isinstance(data.get("review"), dict) else {}
 
           def flat(value, limit):
-              return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+              # 压成一行并截短;被截短的结尾用 … 标出来
+              text = re.sub(r"\s+", " ", str(value or "")).strip()
+              return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
           sec, rec = flat(review.get("security_concerns"), 400), flat(review.get("merge_recommendation"), 40)
           blocked = []
@@ -314,8 +316,23 @@ jobs:
           else:
               verdict, tag = "⏳ 评审未完成", "warning,hourglass"
 
-          raw_issues = data.get("issues") if isinstance(data, dict) else []
-          raw_issues = [i for i in (raw_issues or review.get("issues") or []) if isinstance(i, dict)]
+          # 问题清单:这份 PR-Agent 的评审结果里是 review.key_issues_to_review(逐条文字,不分严重度);
+          # 若结果带顶层 issues(有严重度/文件行号)则优先用它。只打印键名和类型,方便以后对结构
+          print("review.json 结构:", json.dumps({k: type(v).__name__ for k, v in (data.items() if isinstance(data, dict) else [])}),
+                "| review:", json.dumps({k: type(v).__name__ for k, v in review.items()}))
+
+          def issue_pool():
+              holders = [data, review] if isinstance(data, dict) else [review]
+              for key in ("issues", "key_issues_to_review"):
+                  for holder in holders:
+                      value = holder.get(key)
+                      value = [value] if isinstance(value, (str, dict)) else (value if isinstance(value, list) else [])
+                      found = [i for i in value if isinstance(i, str) or isinstance(i, dict)]
+                      if found:
+                          return found
+              return []
+
+          raw_issues = issue_pool()
 
           def esc(text):
               # 标题/意见里若带 Markdown 符号(* _ [ ] 等)会打乱排版,转义掉;反引号包住的代码片段保持原样
@@ -329,17 +346,26 @@ jobs:
               return "`".join(segs)
 
           def level(issue):
-              found = re.search(r"\d+", str(issue.get("severity") or ""))
-              return min(int(found.group()), 4) if found else 0
+              # 有严重度的按严重度排(4 最重);纯文字条目没有严重度,记 -1,保持原顺序
+              found = re.search(r"\d+", str(issue.get("severity") or "")) if isinstance(issue, dict) else None
+              return min(int(found.group()), 4) if found else -1
 
           LEVEL = {4: "S4·致命", 3: "S3·高", 2: "S2·中", 1: "S1·低", 0: "S?·一般"}
           issues = []
           for issue in sorted(raw_issues, key=level, reverse=True)[:4]:
+              if isinstance(issue, str):
+                  issues.append(esc(flat(issue, 110)))
+                  continue
+              text = ""
+              for key in ("title", "issue", "problem", "description", "summary", "body"):
+                  text = flat(issue.get(key), 110)
+                  if text:
+                      break
               path = str(issue.get("relevant_file") or issue.get("file") or "").replace("`", "").strip()
               line = re.sub(r"\D", "", str(issue.get("start_line") or ""))
               where = path.rsplit("/", 1)[-1][:48] + (":" + line if line else "")
-              issues.append("**[" + LEVEL.get(level(issue), LEVEL[0]) + "]** "
-                            + esc(flat(issue.get("title") or issue.get("body"), 70))
+              label = "**[" + LEVEL.get(level(issue), LEVEL[0]) + "]** " if level(issue) >= 0 else ""
+              issues.append(label + esc(text)
                             + (" — `" + where + "`" if where else ""))
 
           def compose(sec_limit, max_issues):
