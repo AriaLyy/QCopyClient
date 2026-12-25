@@ -1,4 +1,4 @@
-# windows-test — Windows 构建最小试探(workflow_dispatch 手动跑,不入正式发布)。
+# windows-test — Windows 构建最小试探(push 本文件 / workflow_dispatch 触发,不入正式发布)。
 #
 # 2026-12-24 路线定版(CI 用 ohos SDK):liquid_glass_renderer 0.2.0-dev.4 的
 # .frag 在官方三个 Flutter 版本(3.41.0/3.47.9/3.50.1,run #16/#17/#18 与
@@ -8,16 +8,25 @@
 #
 # SDK 来源:GitHub Release 资产(35MB,不含 .git/bin/cache):
 #   https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz
-# 引擎产物(bin/cache ~400MB)首跑从官方 storage 自举(fork 的自定义引擎
-# hash 42d3d75a... 在 flutter_infra_release 上有分发,2026-12-24 探测
-# engine_stamp.json/windows-x64/artifacts.zip/windows-x64-release/*.zip 全 200),
-# 之后由 actions/cache 复用。
+#
+# 裸源码树分两步引导(官方 SDK zip 是「自带预缓存」的,这里每一步都得自己拉):
+#   1. flutter --version          → Dart SDK(fork 的 OBS 镜像)、工具快照、engine_stamp.json(官方 storage)
+#   2. flutter precache --windows → pkg/sky_engine + flutter_gpu + patched SDK(OBS)、Windows 引擎产物(官方 storage)
+# 之后 bin/cache 整体由 actions/cache 复用。
 #
 # run #3 教训:SDK 的 .gitignore 忽略 bin/internal/engine.version,dummy git
 # 不跟踪它 → update_engine_version.ps1 走 content_aware_hash 分支算出无分发
 # 的垃圾 hash(31a948a...)→ engine_stamp.json 404 → 引导死循环 40min 超时。
 # 双保险:FLUTTER_PREBUILT_ENGINE_VERSION 官方环境变量(最高优先级分支)+
 # git add -f 强制跟踪 engine.version。
+#
+# run #4 教训:fork 的 packages/ 下没有 sky_engine 源码包——它和 flutter_gpu、
+# flutter_patched_sdk*.zip 一样是「产物」,由工具在 precache/首次构建时从 OBS 的
+# ohos 引擎目录下载到 bin/cache/pkg(flutter_tools cache.dart FlutterEngine.updateInner);
+# flutter --version 只拉 Dart SDK,不落它们。codegen 步骤用裸 dart pub get 解析
+# flutter(sdk) → 找不到 sky_engine → "flutter from sdk is forbidden",并级联到
+# sqflite(<2.4.3 依赖 flutter SDK;>=2.4.3 要 Dart 3.12,而 fork 是 3.11.5)。
+# 故 codegen 之前显式 precache。
 #
 # flutter_version 输入保留但仅做记录用;SDK 即 3.41.10-ohos-1.0.1。
 name: windows-test
@@ -44,7 +53,7 @@ jobs:
   probe:
     name: flutter build windows (ohos 3.41.10 SDK)
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       # update_engine_version.ps1 的最高优先级分支:钉死引擎产物版本,
       # 防止 content_aware_hash 在哑仓库上算出无分发的 hash
@@ -56,8 +65,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # SDK 无 .git:flutter 启动脚本用 git rev-parse HEAD 做 compile key,
-      # 解压后补一个哑仓库(含全部文件的提交,~10s),git 由 runner 预装。
       - name: Install ohos Flutter SDK (3.41.10-ohos-1.0.1)
         shell: bash
         run: |
@@ -68,38 +75,65 @@ jobs:
             "https://github.com/AriaLyy/QCopyClient/releases/download/ci-deps%2Fohos-flutter-3.41.10/ohos-flutter-3.41.10-ohos-1.0.1-windows-x64.tar.gz"
           mkdir -p "$SDK"
           tar -xzf sdk.tar.gz -C "$SDK" --strip-components=1
-          # engine.version 被 .gitignore 忽略,必须 -f 强制跟踪,让
-          # update_engine_version 走静态文件分支(与上面环境变量双保险)
-          (cd "$SDK" && git init -q && git add -A \
-            && git add -f bin/internal/engine.version \
-            && git -c user.email=ci@localhost -c user.name=ci commit -qm "ohos flutter sdk")
+          # SDK 无 .git:flutter 启动脚本用 git rev-parse HEAD 做工具快照的 compile key,
+          # 解压后补一个哑仓库。author/committer/日期固定 → 提交哈希每次相同,
+          # 命中缓存时 flutter_tools.stamp 一致,免重建工具快照。
+          # engine.version 被 SDK 自带的 .gitignore 忽略,必须 -f 强制跟踪。
+          (
+            cd "$SDK"
+            git init -q
+            git -c core.autocrlf=false add -A
+            git -c core.autocrlf=false add -f bin/internal/engine.version
+            GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@localhost \
+            GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@localhost \
+            GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' \
+              git -c user.name=ci -c user.email=ci@localhost -c commit.gpgsign=false \
+              commit -qm "ohos flutter sdk"
+          )
+          # shared.bat 见 pubspec.yaml 比 pubspec.lock 新就重建工具快照——保证 lock 更新
+          touch "$SDK/packages/flutter_tools/pubspec.lock"
           echo "$SDK_WIN/bin" >> "$GITHUB_PATH"
 
-      # bin/cache ~400MB(引擎产物 + Dart SDK + 工具快照)首跑自举后入缓存
+      # bin/cache(Dart SDK + 引擎产物 + sky_engine + 工具快照)首跑引导后入缓存。
+      # save-always:后续步骤失败也保存,免得每轮试探都重新下载。
       - name: Restore ohos Flutter bin/cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/flutter-sdk/bin/cache
-          key: ohos-flutter-3.41.10-ohos-1.0.1-cache-v1
+          key: ohos-flutter-3.41.10-ohos-1.0.1-cache-v2
+          restore-keys: ohos-flutter-3.41.10-ohos-1.0.1-cache-
+          save-always: true
 
-      - name: Flutter bootstrap + toolchain info
+      - name: Flutter bootstrap (Dart SDK + tool snapshot)
+        timeout-minutes: 10
         shell: bash
         run: |
           flutter --version
           flutter config --no-analytics || true
-          impellerc="$(ls "$(cygpath -u "$RUNNER_TEMP")/flutter-sdk/bin/cache/artifacts/engine/windows-x64/impellerc.exe" 2>/dev/null || true)"
-          if [ -n "$impellerc" ]; then
-            echo "impellerc: $impellerc"
-            ls -la "$impellerc"
-          else
-            echo "impellerc 在 build 时才落缓存"
-          fi
+          SDK="$(cygpath -u "$RUNNER_TEMP")/flutter-sdk"
+          echo "engine.stamp=$(tr -d '\r\n' < "$SDK/bin/cache/engine.stamp")"
+          echo "engine.ohos.stamp=$(tr -d '\r\n' < "$SDK/bin/cache/engine.ohos.stamp")"
+
+      # 见文件头 run #4 教训:sky_engine / flutter_gpu / patched SDK 是产物不是源码,
+      # flutter --version 不下载它们;显式 --windows 只拉 windows + universal + informative。
+      - name: Precache Windows + universal artifacts (sky_engine, engine binaries)
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          flutter precache --windows
+          SDK="$(cygpath -u "$RUNNER_TEMP")/flutter-sdk"
+          echo "--- bin/cache/pkg ---"; ls "$SDK/bin/cache/pkg"
+          echo "--- artifacts/engine ---"; ls "$SDK/bin/cache/artifacts/engine"
+          ls -la "$SDK/bin/cache/artifacts/engine/windows-x64/impellerc.exe"
+          du -sh "$SDK/bin/cache"
 
       - name: Generate qcopy_sync code (build_runner)
+        timeout-minutes: 10
         working-directory: packages/qcopy_sync
         run: |
           dart pub get
           dart run build_runner build --delete-conflicting-outputs
 
       - name: Probe — flutter build windows --release
+        timeout-minutes: 25
         run: flutter build windows --release
