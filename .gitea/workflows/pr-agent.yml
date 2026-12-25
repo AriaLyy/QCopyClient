@@ -246,6 +246,9 @@ jobs:
       # 评审结果 → ntfy 推送(被拦也推,让管理员第一时间知道)。continue-on-error:推送失败不影响门禁结果。
       # 地址和访问令牌全部来自 runner 全局 env(NTFY_URL / NTFY_TOKEN),仓库内不配置任何凭据。
       # 认证方式:请求头 Authorization: Bearer <令牌>(ntfy 访问令牌,在 ntfy 后台生成,仅授权 gitea 这个 topic 的写入)。
+      # 消息体是 Markdown(Content-Type: text/markdown + X-Markdown: yes,ntfy 服务端 v2.8 起支持):
+      # 手机端/网页端展开后是排好版的卡片(结论 → PR 标题 → 仓库/编号/作者 → 阻断原因 → 主要问题 → 放行办法),
+      # 通知栏里只露前几行,所以结论放在最上面。
       # 未配置 NTFY_TOKEN 时静默跳过(不影响现有流程)。
       - name: 评审结果 → ntfy 推送
         continue-on-error: true
@@ -256,6 +259,8 @@ jobs:
           PR_TITLE: ${{ gitea.event.pull_request.title }}
           PR_AUTHOR: ${{ gitea.event.pull_request.user.login }}
           PR_NUMBER: ${{ gitea.event.pull_request.number }}
+          # 本次运行的 id,用来拼"流水线日志"链接(评审没出结论时管理员要去看日志)
+          RUN_ID: ${{ gitea.run_id }}
           GITEA_URL: https://gitea.dddo.top:666
         run: |
           if [ "$EVENT" != "pull_request_target" ]; then
@@ -268,48 +273,120 @@ jobs:
           fi
           # 代码放在单引号参数里交给 textwrap.dedent 处理缩进;下面的 Python 代码内不要使用单引号
           python3 -c 'import sys, textwrap; exec(textwrap.dedent(sys.argv[1]))' '
-          import base64, json, os
+          import base64, json, os, re
           from urllib.parse import urlparse
           from urllib.request import Request, build_opener, ProxyHandler
 
           pr_url = os.environ["PR_URL"]
           title = (os.environ.get("PR_TITLE") or "").strip()
           author = (os.environ.get("PR_AUTHOR") or "").strip()
-          number = os.environ.get("PR_NUMBER", "").strip()
+          number = (os.environ.get("PR_NUMBER") or "").strip()
+          run_id = (os.environ.get("RUN_ID") or "").strip()
           parts = urlparse(pr_url).path.strip("/").split("/")
           owner_repo = "/".join(parts[:2]) or "gitea"
+          repo = owner_repo.split("/")[-1]
+          gitea = os.environ.get("GITEA_URL", "").rstrip("/")
           base = os.environ["NTFY_URL"].rstrip("/")
           token = os.environ["NTFY_TOKEN"]
 
           # 与门禁步骤同一判定:严重安全问题或 changes_required 即为阻断
-          review, reasons = {}, []
-          if os.path.exists("/tmp/review.json"):
-              try:
-                  review = json.load(open("/tmp/review.json")).get("review") or {}
-              except Exception:
-                  review = {}
-              sec = (review.get("security_concerns") or "").strip()
-              rec = (review.get("merge_recommendation") or "").strip()
-              if sec and sec.lower() != "no":
-                  reasons.append("严重·安全问题: " + sec[:300])
-              if rec == "changes_required":
-                  reasons.append("存在必须修复后才能合并的问题")
-          if reasons:
-              verdict, tag = "❌ 阻断", "red,no_entry"
+          data = {}
+          try:
+              with open("/tmp/review.json", encoding="utf-8") as fh:
+                  data = json.load(fh) or {}
+          except Exception as err:
+              print("评审结果 JSON 读取失败(按未完成处理):", repr(err))
+          review = data.get("review") if isinstance(data, dict) and isinstance(data.get("review"), dict) else {}
+
+          def flat(value, limit):
+              return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+
+          sec, rec = flat(review.get("security_concerns"), 400), flat(review.get("merge_recommendation"), 40)
+          blocked = []
+          if sec and sec.lower() != "no":
+              blocked.append("sec")
+          if rec == "changes_required":
+              blocked.append("rec")
+          if blocked:
+              verdict, tag = "❌ 评审阻断", "red_circle,no_entry"
           elif review:
-              verdict, tag = "✅ 通过", "white_check_mark"
+              verdict, tag = "✅ 评审通过", "white_check_mark"
           else:
-              verdict, tag = "⏳ 未完成", "orange,hourglass"
-          body = verdict + "  " + title[:60] + "\n" + owner_repo + " #" + number + "  by " + author
-          for r in reasons:
-              body += "\n- " + r
-          if reasons:
-              body += "\n误判放行: 对 ZCode 说「放行 " + owner_repo.split("/")[-1] + " " + number + "」,或在 NAS 执行 release-pr.sh"
+              verdict, tag = "⏳ 评审未完成", "warning,hourglass"
+
+          raw_issues = data.get("issues") if isinstance(data, dict) else []
+          raw_issues = [i for i in (raw_issues or review.get("issues") or []) if isinstance(i, dict)]
+
+          def esc(text):
+              # 标题/意见里若带 Markdown 符号(* _ [ ] 等)会打乱排版,转义掉;反引号包住的代码片段保持原样
+              segs = []
+              for n, seg in enumerate(text.split("`")):
+                  if n % 2 == 0:
+                      seg = re.sub(r"([\\*\[\]~|])", r"\\\1", seg)
+                      seg = re.sub(r"(?<!\w)_|_(?!\w)", r"\\_", seg)
+                      seg = re.sub(r"<(?=[A-Za-z/!])", "&lt;", seg)
+                  segs.append(seg)
+              return "`".join(segs)
+
+          def level(issue):
+              found = re.search(r"\d+", str(issue.get("severity") or ""))
+              return min(int(found.group()), 4) if found else 0
+
+          LEVEL = {4: "S4·致命", 3: "S3·高", 2: "S2·中", 1: "S1·低", 0: "S?·一般"}
+          issues = []
+          for issue in sorted(raw_issues, key=level, reverse=True)[:4]:
+              path = str(issue.get("relevant_file") or issue.get("file") or "").replace("`", "").strip()
+              line = re.sub(r"\D", "", str(issue.get("start_line") or ""))
+              where = path.rsplit("/", 1)[-1][:48] + (":" + line if line else "")
+              issues.append("**[" + LEVEL.get(level(issue), LEVEL[0]) + "]** "
+                            + esc(flat(issue.get("title") or issue.get("body"), 70))
+                            + (" — `" + where + "`" if where else ""))
+
+          def compose(sec_limit, max_issues):
+              head = ["## " + verdict, "",
+                      "> " + re.sub(r"^([#>+\-]|\d+[.)])(?=\s)", r"\\\1", esc(flat(title, 100)) or "(无标题)"), "",
+                      "📦 `" + owner_repo + "` · 🔀 **[#" + number + "](" + pr_url + ")** · 👤 " + (esc(flat(author, 40)) or "-")]
+              sections, todo = [], []
+              if blocked:
+                  why = []
+                  if "sec" in blocked:
+                      why.append("- **安全问题**:" + esc(flat(sec, sec_limit)))
+                  if "rec" in blocked:
+                      why.append("- **必须修改**:评审结论为 changes_required,有修完才能合并的问题")
+                  sections.append(("🚨 阻断原因", why))
+                  shown, rest = issues[:max_issues], len(raw_issues) - min(len(raw_issues), max_issues)
+                  if shown:
+                      sections.append(("📌 主要问题", ["%d. %s" % (n, text) for n, text in enumerate(shown, 1)]
+                                       + (["", "*另有 %d 条,详见 PR*" % rest] if rest > 0 else [])))
+                  todo = ["### 🔓 误判放行",
+                          "- 对 ZCode 说「**放行 " + repo + " " + number + "**」",
+                          "- 或在 NAS 执行 `release-pr.sh " + repo + " " + number + "`"]
+              elif review:
+                  result = ["- 未发现安全问题,**可以合并**"]
+                  if raw_issues:
+                      result.append("- 💬 另有 %d 条改进建议(不影响合并)" % len(raw_issues))
+                  sections.append(("📋 评审结论", result))
+                  todo = ["### 🔀 下一步", "管理员确认后直接点「合并」即可"]
+              else:
+                  sections.append(("⚠️ 说明", ["- AI 评审没有给出结论(模型超时、额度不足或网络异常)"]))
+                  logs = gitea + "/" + owner_repo + "/actions" + ("/runs/" + run_id if run_id else "")
+                  todo = ["### 🔍 处理", "- 查看[流水线日志](" + logs + ")找原因,排除后点「重新运行」",
+                          "- 推送新提交也会自动重新评审"]
+              out = "\n".join(head)
+              for heading, items in sections:
+                  out += "\n\n### " + heading + "\n" + "\n".join(items)
+              return out + ("\n\n---\n\n" + "\n".join(todo) if todo else "")
+
+          # ntfy 单条消息上限 4096 字节,超了会被转成附件:超限时先不列问题、再截短原因
+          body = compose(240, 4)
+          if len(body.encode("utf-8")) > 3600:
+              body = compose(80, 0)
+          print("ntfy 消息体:\n" + body)
           # HTTP 头只能放 ASCII:标题用 RFC 2047 编码(=?UTF-8?B?…?=,ntfy 会还原成中文),按钮标签用英文。
           # 不能用 email.header.Header —— 中英混排的短字符串它不编码,仍含中文,发送时会报编码错
           encoded_title = "=?UTF-8?B?" + base64.b64encode(("[AI评审] #" + number + " " + title[:50]).encode("utf-8")).decode("ascii") + "?="
           # 注意:这台 ntfy 的 Icon 头只接受图标 URL,写简写名会报 "icon URL is invalid"(40021);
-          # 图标靠 Tags 里的 emoji 简写(red,no_entry / white_check_mark / orange,hourglass)显示
+          # 图标靠 Tags 里的 emoji 简写(red_circle,no_entry / white_check_mark / warning,hourglass)显示
           opener = build_opener(ProxyHandler({}))  # 直连,不走宿主机代理
           # push.dddo.top 在 Cloudflare 后面,默认的 Python-urllib 客户端标识会被 Cloudflare 拦掉(HTTP 403, error 1010),
           # 必须自带一个正常的 User-Agent
@@ -319,9 +396,11 @@ jobs:
                                  "User-Agent": "gitea-ai-review/1.0",
                                  "Title": encoded_title,
                                  "Tags": tag,
-                                 "Priority": "high" if reasons else "default",
+                                 "Priority": "high" if blocked else "default",
                                  "Actions": json.dumps([{"action": "view", "label": "Open PR", "url": pr_url}]),
-                                 "Content-Type": "text/plain; charset=utf-8"},
+                                 # Markdown 开关(两种写法都带上,任一生效):服务端给消息打上 markdown 标记,客户端才按排版渲染
+                                 "Content-Type": "text/markdown",
+                                 "X-Markdown": "yes"},
                         method="POST")
           with opener.open(req, timeout=20) as resp:
               print("ntfy 推送成功: HTTP", resp.status, "->", verdict)
