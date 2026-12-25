@@ -316,8 +316,8 @@ jobs:
           else:
               verdict, tag = "⏳ 评审未完成", "warning,hourglass"
 
-          # 问题清单:这份 PR-Agent 的评审结果里是 review.key_issues_to_review(逐条文字,不分严重度);
-          # 若结果带顶层 issues(有严重度/文件行号)则优先用它。只打印键名和类型,方便以后对结构
+          # 问题清单:这份 PR-Agent 的评审结果里是 review.key_issues_to_review(每条带文件/行号/标题/正文,不分严重度);
+          # 若结果带顶层 issues(有严重度)则优先用它。只打印键名和类型,方便以后对结构
           print("review.json 结构:", json.dumps({k: type(v).__name__ for k, v in (data.items() if isinstance(data, dict) else [])}),
                 "| review:", json.dumps({k: type(v).__name__ for k, v in review.items()}))
 
@@ -356,17 +356,19 @@ jobs:
               if isinstance(issue, str):
                   issues.append(esc(flat(issue, 110)))
                   continue
+              # 字段名取自 PR-Agent 的 KeyIssuesComponentLink:relevant_file / issue_header / issue_content / start_line
               text = ""
-              for key in ("title", "issue", "problem", "description", "summary", "body"):
+              for key in ("title", "issue_header", "issue", "problem", "description", "summary", "body", "issue_content"):
                   text = flat(issue.get(key), 110)
                   if text:
                       break
               path = str(issue.get("relevant_file") or issue.get("file") or "").replace("`", "").strip()
               line = re.sub(r"\D", "", str(issue.get("start_line") or ""))
-              where = path.rsplit("/", 1)[-1][:48] + (":" + line if line else "")
+              # 位置显示路径的最后两级(如 workflows/pr-agent.yml:12),再长就截短
+              where = "/".join(path.rsplit("/", 2)[-2:])[-48:] + (":" + line if line else "")
               label = "**[" + LEVEL.get(level(issue), LEVEL[0]) + "]** " if level(issue) >= 0 else ""
-              issues.append(label + esc(text)
-                            + (" — `" + where + "`" if where else ""))
+              item = (label + esc(text) + " — " if text else label) + ("`" + where + "`" if where else "")
+              issues.append(item.rstrip(" —") or "…")
 
           def compose(sec_limit, max_issues):
               head = ["## " + verdict, "",
@@ -388,7 +390,8 @@ jobs:
                           "- 对 ZCode 说「**放行 " + repo + " " + number + "**」",
                           "- 或在 NAS 执行 `release-pr.sh " + repo + " " + number + "`"]
               elif review:
-                  result = ["- 未发现安全问题,**可以合并**"]
+                  # merge_recommendation 取值:no_concerns_found / needs_review / changes_required(后者已在阻断分支处理)
+                  result = ["- 未发现安全问题,**可以合并**" if rec != "needs_review" else "- 未发现安全问题,AI **建议人工看一眼**(不阻断合并)"]
                   if raw_issues:
                       result.append("- 💬 另有 %d 条改进建议(不影响合并)" % len(raw_issues))
                   sections.append(("📋 评审结论", result))
@@ -440,6 +443,7 @@ jobs:
         env:
           EVENT: ${{ gitea.event_name }}
           PR_URL: ${{ gitea.event.pull_request.html_url }}
+          HEAD_SHA: ${{ gitea.event.pull_request.head.sha }}
           GITEA_URL: https://gitea.dddo.top:666
         run: |
           if [ "$EVENT" != "pull_request_target" ]; then
@@ -481,10 +485,15 @@ jobs:
               if rec == "changes_required":
                   reasons.append("阻断: 存在必须修复后才能合并的问题")
           verdict = "❌ 阻断" if reasons else ("✅ 通过" if review else "⏳ 未完成(模型超时或出错,请在 Actions 重试)")
+          # 结论绑定到被评审的那个提交:推送新提交后、新评审开始前(任务在排队),这里留着的还是旧结论,
+          # 带上提交号并写明只对该提交有效,免得把上一个提交的 ✅ 当成新提交的结论
+          sha8 = os.environ.get("HEAD_SHA", "")[:8]
           lines = ["<!-- pr-agent:gate:info -->", "**🚦 AI 评审门禁**", "",
-                   "当前状态: " + verdict]
-          for r in reasons:
-              lines.append("- " + r)
+                   "当前状态: " + verdict + ("(提交 " + sha8 + ")" if sha8 else "")]
+          if sha8:
+              lines += ["", "结论只针对这个提交;推送新提交后,以新一次评审的结果为准。"]
+          if reasons:
+              lines += [""] + ["- " + r for r in reasons]
           lines += ["", "**误判放行(仅管理员)**",
                     "- 在 NAS(或让 ZCode)执行: bash /root/pr-agent-rollout/release-pr.sh <仓库> <PR号>",
                     "- 可附第 3 个参数作为误判说明:将带说明重新评审,按说明重新判定",
