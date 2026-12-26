@@ -18,7 +18,7 @@ on:
 jobs:
   review:
     name: AI Code Review
-    runs-on: ubuntu-latest
+    runs-on: ai-review
     timeout-minutes: 20
     container:
       image: pragent/pr-agent:0.51.0
