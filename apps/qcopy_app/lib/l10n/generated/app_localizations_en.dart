@@ -633,6 +633,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t bring this file down to the device — check the hub connection, then share again';
 
   @override
+  String get copyImageFailedSnackbar =>
+      'Couldn\'t copy — this device can\'t write images to the clipboard';
+
+  @override
   String fileSavedTo(Object name) {
     return 'Saved to \"$name\"';
   }
@@ -1634,6 +1638,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contextMenuShortcutDelete => 'Ctrl+Del';
 
   @override
+  String get contextMenuSaveImage => 'Save image';
+
+  @override
+  String get contextMenuCopyImage => 'Copy image';
+
+  @override
   String get fileColumnName => 'Name';
 
   @override
@@ -1944,4 +1954,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String queueBannerBody(String name, String size) {
     return '$name exceeds the sync limit ($size)';
   }
+
+  @override
+  String get settingsGlassBackgroundLabel => 'Background';
+
+  @override
+  String get glassPresetDawn => 'Aurora dawn';
+
+  @override
+  String get glassPresetTundra => 'Tundra';
+
+  @override
+  String get glassPresetDusk => 'Dusk';
+
+  @override
+  String get glassPresetInk => 'Ink';
 }

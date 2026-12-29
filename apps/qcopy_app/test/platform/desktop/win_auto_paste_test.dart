@@ -2,8 +2,11 @@
 // 的时序与失败分支。FFI ops 用伪件记录，测试绝不合成真实按键。
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qcopy_app/platform/desktop/auto_paste.dart';
+import 'package:qcopy_app/platform/desktop/pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/win_auto_paste.dart';
 
 /// 手写记录 ops（record typedef 无法被 implement/extend）。
@@ -110,4 +113,51 @@ void main() {
       '$_vkControl:down', '$_vkV:down', '$_vkV:up', '$_vkControl:up',
     ]);
   });
+
+  // Issue #202: the image write must ride the FFI pasteboard arm on Windows
+  // — the macOS channel it used to fall through to throws
+  // MissingPluginException on this host, so every image selection was a
+  // silent no-op (没法复制进剪贴板 / 无法自动粘贴).
+  test('writeImage routes through the win clipboard arm, not the channel',
+      () async {
+    final clipboard = _RecordingImageClipboard();
+    final seam = AutoPaste(enabled: true, winClipboardArm: clipboard);
+    final png = Uint8List.fromList([137, 80, 78, 71]);
+
+    expect(await seam.writeImage(png), isTrue);
+    expect(clipboard.written, png);
+  });
+
+  test('disabled seam never touches the clipboard arm', () async {
+    final clipboard = _RecordingImageClipboard();
+    final seam = AutoPaste(enabled: false, winClipboardArm: clipboard);
+
+    expect(await seam.writeImage(Uint8List.fromList([1])), isFalse);
+    expect(clipboard.written, isNull);
+  });
+}
+
+class _RecordingImageClipboard implements PasteboardBackend {
+  List<int>? written;
+
+  @override
+  int get changeCount => 0;
+
+  @override
+  String? get text => null;
+
+  @override
+  List<int>? get imageBytes => null;
+
+  @override
+  String? get filePath => null;
+
+  @override
+  void writeText(String value) {}
+
+  @override
+  bool writeImage(List<int> png) {
+    written = png;
+    return true;
+  }
 }

@@ -50,7 +50,9 @@ import 'package:qcopy_app/platform/mobile/kernel_mobile_download_service.dart'
     show downloadStorageKeyOf;
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show
+        ClipImageCopyStatus,
         bubblePreviewProvider,
+        copyClipImageToPasteboard,
         downloadCacheStoreProvider,
         mobileDownloadServiceProvider,
         previewBytesProvider;
@@ -987,11 +989,25 @@ class _FileListPageState extends ConsumerState<FileListPage>
         onOpen: (_) => _openItem(item),
         onShareNearby: (_) => _shareNearby(item),
         onDownload: (_) => _downloadOrSaveAs(item),
+        onSaveImage: (_) => _downloadOrSaveAs(item),
+        onCopyImage: (_) => _copyImage(item),
         onTogglePin: (_) => _togglePin(item),
         onCopyText: (_) => _copyItem(item),
         onDelete: (_) => _deleteItem(item),
       ),
     );
+  }
+
+  /// 复制图片 (#202)：图片进系统剪贴板（与聊天页共用同一条 writeImage 臂）。
+  Future<void> _copyImage(RecentItem item) async {
+    final l10n = AppLocalizations.of(context)!;
+    final status = await copyClipImageToPasteboard(ref, item);
+    if (!mounted) return;
+    _showSnack(switch (status) {
+      ClipImageCopyStatus.copied => l10n.copiedSnackbar,
+      ClipImageCopyStatus.notLocal => l10n.shareNotLocalSnackbar,
+      ClipImageCopyStatus.unsupported => l10n.copyImageFailedSnackbar,
+    });
   }
 
   /// Menu/pane 下载: a downloaded blob offers the save dialog; an

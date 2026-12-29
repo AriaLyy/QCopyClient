@@ -130,7 +130,93 @@ class WinPasteboardBackend implements PasteboardBackend {
     }
   }
 
+  @override
+  bool writeImage(List<int> image) {
+    final encoded = Uint8List.fromList(image);
+    // Decoded by CONTENT, not by the clip's filename: cache blobs arrive
+    // JPEG/WebP/GIF as often as PNG. A payload no decoder can open never
+    // lands — callers must treat false as "nothing on the clipboard".
+    final decoded = img.decodeImage(encoded);
+    final dib = decoded == null ? null : dibFromImage(decoded);
+    if (dib == null) return false;
+    if (!_openWithRetry()) return false;
+    try {
+      EmptyClipboard();
+      // One logical image in two formats: the registered "PNG" keeps
+      // lossless alpha for apps that prefer it (browsers, Office, QCopy
+      // itself — its own reader prefers PNG), CF_DIB is what classic Win32
+      // consumers (WeChat, QQ) paste. Non-PNG sources get re-encoded, so
+      // the registered payload always matches the header magic.
+      final isPng = encoded.length >= 4 &&
+          encoded[0] == 0x89 &&
+          encoded[1] == 0x50 &&
+          encoded[2] == 0x4E &&
+          encoded[3] == 0x47;
+      _setHandleBytes(
+        _pngFormat,
+        isPng ? encoded : Uint8List.fromList(img.encodePng(decoded!)),
+      );
+      return _setHandleBytes(CLIPBOARD_FORMAT.CF_DIB, dib);
+    } finally {
+      CloseClipboard();
+    }
+  }
+
   // -------------------------------------------------------------------------
+
+  /// GlobalAllocs [bytes] and hands it to `SetClipboardData([format])`.
+  ///
+  /// Ownership transfers to the system on success (do NOT GlobalFree);
+  /// false when the alloc or lock fails.
+  static bool _setHandleBytes(int format, Uint8List bytes) {
+    final hMem = GlobalAlloc(
+        GLOBAL_ALLOC_FLAGS.GMEM_MOVEABLE, bytes.lengthInBytes);
+    if (hMem == nullptr) return false;
+    final dst = GlobalLock(hMem).cast<Uint8>();
+    if (dst == nullptr) {
+      GlobalFree(hMem);
+      return false;
+    }
+    try {
+      dst.asTypedList(bytes.length).setAll(0, bytes);
+    } finally {
+      GlobalUnlock(hMem);
+    }
+    SetClipboardData(format, hMem.address);
+    return true;
+  }
+
+  /// Encodes a decoded image as a CF_DIB payload: BITMAPINFOHEADER
+  /// (BI_RGB, 32 bpp) + bottom-up BGRA rows. Public for tests —
+  /// [dibToPng] is the decoder half of this roundtrip.
+  static Uint8List? dibFromImage(img.Image image) => _dibFromImage(image);
+
+  static Uint8List? _dibFromImage(img.Image image) {
+    final width = image.width;
+    final height = image.height;
+    if (width <= 0 || height <= 0) return null;
+    final bd = ByteData(40 + width * height * 4);
+    bd.setUint32(0, 40, Endian.little); // biSize
+    bd.setInt32(4, width, Endian.little); // biWidth
+    bd.setInt32(8, height, Endian.little); // biHeight (positive → bottom-up)
+    bd.setUint16(12, 1, Endian.little); // biPlanes
+    bd.setUint16(14, 32, Endian.little); // biBitCount
+    bd.setUint32(16, 0, Endian.little); // biCompression = BI_RGB
+    bd.setUint32(20, width * height * 4, Endian.little); // biSizeImage
+    // biXPelsPerMeter / biYPelsPerMeter / biClrUsed / biClrImportant stay 0.
+    final pixels = bd.buffer.asUint8List(40);
+    var o = 0;
+    for (var y = height - 1; y >= 0; y--) {
+      for (var x = 0; x < width; x++) {
+        final c = image.getPixel(x, y);
+        pixels[o++] = c.b.toInt();
+        pixels[o++] = c.g.toInt();
+        pixels[o++] = c.r.toInt();
+        pixels[o++] = c.a.toInt();
+      }
+    }
+    return bd.buffer.asUint8List();
+  }
 
   /// Reads the full byte payload of a clipboard memory handle.
   static Uint8List? _readHandleBytes(int handle) {

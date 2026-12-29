@@ -1208,6 +1208,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t bring this file down to the device — check the hub connection, then share again'**
   String get shareNotLocalSnackbar;
 
+  /// SnackBar when the host has no image clipboard write arm (issue #202) — the write landed nothing, never claim a copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy — this device can\'t write images to the clipboard'**
+  String get copyImageFailedSnackbar;
+
   /// SnackBar after a download was copied to the user-chosen location via the system save dialog.
   ///
   /// In en, this message translates to:
@@ -2984,6 +2990,18 @@ abstract class AppLocalizations {
   /// **'Ctrl+Del'**
   String get contextMenuShortcutDelete;
 
+  /// Desktop context-menu entry on image clips: save-as (issue #202).
+  ///
+  /// In en, this message translates to:
+  /// **'Save image'**
+  String get contextMenuSaveImage;
+
+  /// Desktop context-menu entry on picture-bearing clips: write the image to the system clipboard (issue #202).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy image'**
+  String get contextMenuCopyImage;
+
   /// File table column header: name.
   ///
   /// In en, this message translates to:
@@ -3553,6 +3571,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} exceeds the sync limit ({size})'**
   String queueBannerBody(String name, String size);
+
+  /// Label of the glass background preset row (liquid glass T-2).
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get settingsGlassBackgroundLabel;
+
+  /// Name of the aurora-dawn background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Aurora dawn'**
+  String get glassPresetDawn;
+
+  /// Name of the tundra background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Tundra'**
+  String get glassPresetTundra;
+
+  /// Name of the dusk background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Dusk'**
+  String get glassPresetDusk;
+
+  /// Name of the ink background preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Ink'**
+  String get glassPresetInk;
 }
 
 class _AppLocalizationsDelegate

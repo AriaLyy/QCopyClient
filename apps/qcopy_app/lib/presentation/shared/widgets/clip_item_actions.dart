@@ -10,6 +10,12 @@
 ///     the fullscreen viewer)
 ///   * text   = 置顶·取消置顶 / 复制到剪贴板 / 删除
 ///
+/// On hosts with an image clipboard arm (desktop, 2026-12-29 issue #202),
+/// `imageActions` extends the picture-bearing sets:
+///
+///   * image           += 保存图片 / 复制图片 (after 隔空分享)
+///   * image-shaped file += 复制图片 only (下载 already saves the file)
+///
 /// 隔空分享 appears only when the host offers a system share surface
 /// (`nearbyShareProvider != null` — the desktop arms resolve null).
 library;
@@ -27,6 +33,13 @@ enum ClipItemAction {
   /// 下载 — stream to the local cache, then offer the save dialog.
   download,
 
+  /// 保存图片 — image clips' save-as (their counterpart of 下载).
+  saveImage,
+
+  /// 复制图片 — put the picture on the system clipboard (image clipboard
+  /// arm required).
+  copyImage,
+
   /// 置顶 / 取消置顶 — one toggling entry.
   togglePin,
 
@@ -41,19 +54,27 @@ enum ClipItemAction {
 ///
 /// [pinned] does not change the sequence (the single toggle entry flips its
 /// label); it is part of the signature so callers cannot forget which item
-/// the menu is for.
+/// the menu is for. [imageActions] is the host's image-clipboard capability
+/// AND the item being picture-bearing, already folded by the caller (the
+/// shared menu computes `isDesktopHost && isImageShapedClip(item)`).
 List<ClipItemAction> clipItemActionsFor(
   ClipItemType type, {
   required bool canShareNearby,
   required bool pinned,
+  bool imageActions = false,
 }) {
   final isFile =
       type == ClipItemType.fileSmall || type == ClipItemType.fileLarge;
+  final isImage = type == ClipItemType.image;
   return [
     if (isFile) ClipItemAction.open,
     if (type != ClipItemType.text && canShareNearby)
       ClipItemAction.shareNearby,
     if (isFile) ClipItemAction.download,
+    // 保存图片 only on pure image clips — a file clip's 下载 already
+    // offers the save dialog, a second save entry would be noise.
+    if (isImage && imageActions) ClipItemAction.saveImage,
+    if (imageActions && (isImage || isFile)) ClipItemAction.copyImage,
     ClipItemAction.togglePin,
     if (type == ClipItemType.text) ClipItemAction.copyText,
     ClipItemAction.delete,
@@ -71,6 +92,8 @@ class ClipItemActionHandlers {
     required this.onTogglePin,
     required this.onCopyText,
     required this.onDelete,
+    required this.onSaveImage,
+    required this.onCopyImage,
   });
 
   /// 打开 (file clips).
@@ -81,6 +104,12 @@ class ClipItemActionHandlers {
 
   /// 下载 → save-as flow.
   final Future<void> Function(RecentItem item) onDownload;
+
+  /// 保存图片 (image clips).
+  final Future<void> Function(RecentItem item) onSaveImage;
+
+  /// 复制图片 — the image clipboard write (desktop hosts).
+  final Future<void> Function(RecentItem item) onCopyImage;
 
   /// 置顶 / 取消置顶.
   final Future<void> Function(RecentItem item) onTogglePin;

@@ -740,9 +740,49 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
         onOpen: (_) => _openCachedFile(item),
         onShareNearby: (_) => _shareCachedFile(item),
         onDownload: (_) => _startDownload(item),
+        onSaveImage: (_) => _saveImageAs(item),
+        onCopyImage: (_) => _copyImage(item),
         onTogglePin: _togglePin,
         onCopyText: (_) => _selectItem(item),
         onDelete: _deleteItem,
+      ),
+    );
+  }
+
+  /// 保存图片 (#202)：本机已有的缓存副本走系统另存为；还没到本机的条目
+  /// 明说，不假装成功。
+  Future<void> _saveImageAs(RecentItem item) async {
+    final l10n = AppLocalizations.of(context)!;
+    final path =
+        await ref.read(mobileDownloadServiceProvider).localPath(item);
+    if (!mounted) return;
+    if (path == null) {
+      _reportNotLocal(l10n);
+      return;
+    }
+    final exportName = clipExportFilename(item, sourcePath: path);
+    final saved = await ref
+        .read(filePickerProvider)
+        .saveFileAs(fileName: exportName, sourcePath: path);
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.fileSavedTo(exportName))),
+      );
+    }
+  }
+
+  /// 复制图片 (#202)：与聊天页共用同一条 writeImage 臂。
+  Future<void> _copyImage(RecentItem item) async {
+    final l10n = AppLocalizations.of(context)!;
+    final status = await copyClipImageToPasteboard(ref, item);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(switch (status) {
+          ClipImageCopyStatus.copied => l10n.copiedSnackbar,
+          ClipImageCopyStatus.notLocal => l10n.shareNotLocalSnackbar,
+          ClipImageCopyStatus.unsupported => l10n.copyImageFailedSnackbar,
+        }),
       ),
     );
   }

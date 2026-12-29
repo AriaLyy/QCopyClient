@@ -598,6 +598,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareNotLocalSnackbar => '没能把文件取到本机，请确认与中枢的连接后再分享';
 
   @override
+  String get copyImageFailedSnackbar => '复制失败——此设备不支持写入图片剪贴板';
+
+  @override
   String fileSavedTo(Object name) {
     return '已保存到「$name」';
   }
@@ -1550,6 +1553,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contextMenuShortcutDelete => 'Ctrl+Del';
 
   @override
+  String get contextMenuSaveImage => '保存图片';
+
+  @override
+  String get contextMenuCopyImage => '复制图片';
+
+  @override
   String get fileColumnName => '名称';
 
   @override
@@ -1849,4 +1858,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String queueBannerBody(String name, String size) {
     return '$name 超过同步上限（$size）';
   }
+
+  @override
+  String get settingsGlassBackgroundLabel => '背景';
+
+  @override
+  String get glassPresetDawn => '晨光';
+
+  @override
+  String get glassPresetTundra => '苔原';
+
+  @override
+  String get glassPresetDusk => '暮色';
+
+  @override
+  String get glassPresetInk => '墨色';
 }

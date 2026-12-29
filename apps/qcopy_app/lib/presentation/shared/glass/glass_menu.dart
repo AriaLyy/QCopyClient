@@ -61,23 +61,39 @@ Future<T?> showGlassMenu<T>({
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     transitionDuration: QCopyMotion.fast,
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
-      final view = View.of(dialogContext);
-      final viewportSize = Size(
-        view.physicalSize.width / view.devicePixelRatio,
-        view.physicalSize.height / view.devicePixelRatio,
-      );
       final style = QCopyStyleProfile.of(dialogContext);
 
       // Placement: under the anchor (or at the cursor), clamped inside the
       // viewport with an estimated size until the menu measures itself.
-      Offset origin;
-      if (anchorRect != null) {
-        origin = Offset(anchorRect.left, anchorRect.bottom + 4);
+      //
+      // Geometry runs in the ROUTE OVERLAY's local space (2026-12-29 fix):
+      // the desktop glass shell nests the app navigator inside the sheet's
+      // content pane, so that overlay's origin sits at (rail width, title
+      // bar) in window coordinates — feeding raw global coords to the
+      // Positioned below drifted every flyout by exactly that offset (右键
+      // 菜单偏离光标). Convert, and clamp against the overlay's own size
+      // (the visible pane), not the raw window.
+      final windowOrigin = anchorRect != null
+          ? Offset(anchorRect.left, anchorRect.bottom + 4)
+          : position!;
+      final overlayBox =
+          Overlay.of(dialogContext).context.findRenderObject() as RenderBox?;
+      final RenderBox? box =
+          (overlayBox != null && overlayBox.hasSize) ? overlayBox : null;
+      final local = box?.globalToLocal(windowOrigin) ?? windowOrigin;
+      final Size viewportSize;
+      if (box != null) {
+        viewportSize = box.size;
       } else {
-        origin = position!;
+        final view = View.of(dialogContext);
+        viewportSize = Size(
+          view.physicalSize.width / view.devicePixelRatio,
+          view.physicalSize.height / view.devicePixelRatio,
+        );
       }
-      var left = origin.dx;
-      var top = origin.dy;
+
+      var left = local.dx;
+      var top = local.dy;
       if (left + _kEstimatedMenuWidth > viewportSize.width - 8) {
         left = viewportSize.width - _kEstimatedMenuWidth - 8;
       }

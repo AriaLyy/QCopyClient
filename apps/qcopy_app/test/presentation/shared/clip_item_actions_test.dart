@@ -123,4 +123,75 @@ void main() {
       }
     });
   });
+
+  group('image clipboard actions (desktop hosts, issue #202)', () {
+    test('image clips gain 保存图片 / 复制图片 after the share slot', () {
+      expect(
+        clipItemActionsFor(
+          ClipItemType.image,
+          canShareNearby: true,
+          pinned: false,
+          imageActions: true,
+        ),
+        [
+          ClipItemAction.shareNearby,
+          ClipItemAction.saveImage,
+          ClipItemAction.copyImage,
+          ClipItemAction.togglePin,
+          ClipItemAction.delete,
+        ],
+      );
+    });
+
+    test('no share surface → 保存图片 / 复制图片 lead the set', () {
+      expect(
+        clipItemActionsFor(
+          ClipItemType.image,
+          canShareNearby: false,
+          pinned: false,
+          imageActions: true,
+        ),
+        [
+          ClipItemAction.saveImage,
+          ClipItemAction.copyImage,
+          ClipItemAction.togglePin,
+          ClipItemAction.delete,
+        ],
+      );
+    });
+
+    test('image-shaped file cards gain 复制图片 only (下载 already saves)', () {
+      expect(
+        clipItemActionsFor(
+          ClipItemType.fileSmall,
+          canShareNearby: false,
+          pinned: false,
+          imageActions: true,
+        ),
+        [
+          ClipItemAction.open,
+          ClipItemAction.download,
+          ClipItemAction.copyImage,
+          ClipItemAction.togglePin,
+          ClipItemAction.delete,
+        ],
+      );
+    });
+
+    test('text clips are untouched by imageActions', () {
+      expect(
+        clipItemActionsFor(
+          ClipItemType.text,
+          canShareNearby: false,
+          pinned: false,
+          imageActions: true,
+        ),
+        [
+          ClipItemAction.togglePin,
+          ClipItemAction.copyText,
+          ClipItemAction.delete,
+        ],
+      );
+    });
+  });
 }

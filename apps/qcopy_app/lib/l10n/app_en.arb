@@ -835,6 +835,10 @@
   "@shareNotLocalSnackbar": {
     "description": "SnackBar when a share tap found the clip still un-downloaded (the lazy fetch did not land) — names the real cause instead of blaming the share sheet."
   },
+  "copyImageFailedSnackbar": "Couldn't copy — this device can't write images to the clipboard",
+  "@copyImageFailedSnackbar": {
+    "description": "SnackBar when the host has no image clipboard write arm (issue #202) — the write landed nothing, never claim a copy."
+  },
   "fileSavedTo": "Saved to \"{name}\"",
   "@fileSavedTo": {
     "description": "SnackBar after a download was copied to the user-chosen location via the system save dialog.",
@@ -2122,6 +2126,14 @@
   "contextMenuShortcutDelete": "Ctrl+Del",
   "@contextMenuShortcutDelete": {
     "description": "Desktop context-menu shortcut column: delete."
+  },
+  "contextMenuSaveImage": "Save image",
+  "@contextMenuSaveImage": {
+    "description": "Desktop context-menu entry on image clips: save-as (issue #202)."
+  },
+  "contextMenuCopyImage": "Copy image",
+  "@contextMenuCopyImage": {
+    "description": "Desktop context-menu entry on picture-bearing clips: write the image to the system clipboard (issue #202)."
   },
   "fileColumnName": "Name",
   "@fileColumnName": {

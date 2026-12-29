@@ -22,7 +22,9 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
+import 'package:qcopy_app/platform/desktop/pasteboard_backend.dart';
 import 'package:qcopy_app/platform/desktop/win_auto_paste.dart';
+import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
 
 /// Auto-paste seam (DIP).
 class AutoPaste {
@@ -30,20 +32,29 @@ class AutoPaste {
   /// (macOS Runner channel, Windows FFI) — a runtime check, so the
   /// constructor is intentionally not const. [winArm] is injectable for
   /// tests; production lazily arms it on Windows hosts only.
-  AutoPaste({bool? enabled, WinAutoPaste? winArm})
-      : enabled = enabled ?? (Platform.isMacOS || Platform.isWindows),
+  /// [winClipboardArm] likewise injects the image-write backend (issue
+  /// #202); production resolves [WinPasteboardBackend] on Windows hosts.
+  AutoPaste({
+    bool? enabled,
+    WinAutoPaste? winArm,
+    PasteboardBackend? winClipboardArm,
+  })  : enabled = enabled ?? (Platform.isMacOS || Platform.isWindows),
         // The process-wide arm, NOT a fresh instance: the summon site and
         // the paste site are different AutoPaste objects (window_shell's
         // own + the app-wide global) and the remembered HWND must cross
         // them — the macOS channel holds it natively, Windows holds it in
         // the shared [winAutoPasteArm].
-        _winArm = winArm ?? (Platform.isWindows ? winAutoPasteArm : null);
+        _winArm = winArm ?? (Platform.isWindows ? winAutoPasteArm : null),
+        _winClipboardArm = winClipboardArm ??
+            (Platform.isWindows ? const WinPasteboardBackend() : null);
 
   /// Whether the native arm exists — false makes every call a no-op, so the
   /// panel flow never has to branch on platform.
   final bool enabled;
 
   final WinAutoPaste? _winArm;
+
+  final PasteboardBackend? _winClipboardArm;
 
   static const MethodChannel _channel =
       MethodChannel('com.qcopy.desktop/auto_paste');
@@ -99,11 +110,18 @@ class AutoPaste {
   /// [ClipboardInterface] only speaks text, so an image clip's payload has to
   /// reach `NSPasteboard` through this arm before the synthetic ⌘V runs.
   ///
-  /// False = nothing landed (non-macOS host, undecodable bytes, dead channel);
-  /// callers must then NOT paste, otherwise ⌘V delivers the label text the
-  /// strip's copy step left behind.
+  /// False = nothing landed (host without an image arm, undecodable bytes,
+  /// dead channel); callers must then NOT paste, otherwise ⌘V delivers the
+  /// label text the strip's copy step left behind.
+  ///
+  /// Windows resolves through the [WinPasteboardBackend] FFI arm (issue
+  /// #202: the macOS channel below throws MissingPluginException on this
+  /// host, which made every image selection a silent no-op); other hosts
+  /// keep the Runner channel (macOS).
   Future<bool> writeImage(Uint8List bytes) async {
     if (!enabled) return false;
+    final winClipboard = _winClipboardArm;
+    if (winClipboard != null) return winClipboard.writeImage(bytes);
     try {
       return await _channel.invokeMethod<bool>('writeImage', bytes) ?? false;
     } on Object {

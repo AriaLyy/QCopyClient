@@ -198,6 +198,11 @@ class MacosPasteboardBackend implements PasteboardBackend {
     }));
   }
 
+  @override
+  bool writeImage(List<int> image) => false; // Image writes ride [pushImage]'s
+  // async channel surface (issue #202 keeps the sync [PasteboardBackend]
+  // contract text-only on macOS); callers use the AutoPaste arm there.
+
   // -------------------------------------------------------------------------
 
   /// Types a channel round-trip. Payload-type errors surface on the returned

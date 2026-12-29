@@ -274,4 +274,12 @@ class FakePasteboardBackend implements PasteboardBackend {
   void writeText(String value) {
     writtenText = value;
   }
+
+  List<int>? writtenImage;
+
+  @override
+  bool writeImage(List<int> png) {
+    writtenImage = png;
+    return true;
+  }
 }

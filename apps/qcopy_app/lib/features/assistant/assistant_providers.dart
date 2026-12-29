@@ -12,6 +12,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -24,6 +25,7 @@ import 'package:qcopy_app/core/di/share_providers.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart';
 import 'package:qcopy_app/domain/usecases/remove_item.dart';
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/platform/desktop/auto_paste.dart';
 import 'package:qcopy_app/domain/seams/file_picker.dart';
 import 'package:qcopy_app/domain/seams/mobile_download_service.dart';
 import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
@@ -287,6 +289,34 @@ Future<List<int>?> localClipImageBytes(
   final stored = await ref.read(previewBytesProvider(item.dedupHash).future);
   if (stored != null && stored.isNotEmpty) return stored;
   return _localImageBytes(ref.read(downloadCacheStoreProvider), item);
+}
+
+/// Where a 复制图片 attempt landed (issue #202).
+enum ClipImageCopyStatus {
+  /// The image is on the system pasteboard.
+  copied,
+
+  /// The bytes are not on this device yet (still on the hub).
+  notLocal,
+
+  /// This host has no image clipboard write arm.
+  unsupported,
+}
+
+/// Puts [item]'s picture on the system clipboard — the shared 复制图片
+/// handler behind the chat / files / panel context menus (2026-12-29).
+///
+/// Reuses the 浮窗 staging pipeline's byte source ([localClipImageBytes])
+/// and the same write arm as 「选中即自动填充」 ([AutoPaste.writeImage]) so
+/// the Windows CF_DIB+PNG path stays one seam.
+Future<ClipImageCopyStatus> copyClipImageToPasteboard(
+  WidgetRef ref,
+  RecentItem item,
+) async {
+  final bytes = await localClipImageBytes(ref, item);
+  if (bytes == null || bytes.isEmpty) return ClipImageCopyStatus.notLocal;
+  final ok = await autoPaste.writeImage(Uint8List.fromList(bytes));
+  return ok ? ClipImageCopyStatus.copied : ClipImageCopyStatus.unsupported;
 }
 
 /// Shared on-disk download cache. The open-on-tap flow resolves a completed

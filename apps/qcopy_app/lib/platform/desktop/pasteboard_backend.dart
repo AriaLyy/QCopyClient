@@ -41,4 +41,15 @@ abstract class PasteboardBackend {
 
   /// Replaces the pasteboard contents with [value] as plain text.
   void writeText(String value);
+
+  /// Replaces the pasteboard contents with [image] (encoded image bytes —
+  /// PNG preferred; the Windows arm decodes by content, so JPEG/WebP/GIF
+  /// cache blobs work too).
+  ///
+  /// Returns whether the write landed. The default answer is false — "this
+  /// host has no image write arm" — so callers degrade to an explicit
+  /// unsupported toast instead of guessing. [WinPasteboardBackend] overrides
+  /// with CF_DIB + registered-PNG; macOS writes images through the AutoPaste
+  /// channel arm (`writeImage`) rather than this seam.
+  bool writeImage(List<int> image) => false;
 }

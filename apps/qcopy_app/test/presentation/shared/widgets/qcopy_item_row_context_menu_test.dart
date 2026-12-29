@@ -92,6 +92,8 @@ Future<void> _pumpTextBubble(
                                 onOpen: (_) async {},
                                 onShareNearby: (_) async {},
                                 onDownload: (_) async {},
+                                onSaveImage: (_) async {},
+                                onCopyImage: (_) async {},
                                 onTogglePin: (_) async {},
                                 onCopyText: (_) async {},
                                 onDelete: (_) async {},

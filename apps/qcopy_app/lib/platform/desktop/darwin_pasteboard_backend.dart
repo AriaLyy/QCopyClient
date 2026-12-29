@@ -209,6 +209,11 @@ class DarwinPasteboardBackend implements PasteboardBackend {
     }
   }
 
+  @override
+  bool writeImage(List<int> image) => false; // NSPasteboard image writes ride
+  // the AutoPaste channel arm (`writeImage`) on this host — this FFI seam
+  // never needs the payload, so it answers the contract's "no arm" default.
+
   // -------------------------------------------------------------------------
   // Internals
   // -------------------------------------------------------------------------

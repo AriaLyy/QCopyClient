@@ -33,6 +33,46 @@ Uint8List _buildDib32bpp(int width, int height, List<int> bgra) {
 }
 
 void main() {
+  group('PNG → CF_DIB encoding (writeImage arm, issue #202)', () {
+    test('a decoded image encodes as a 40-byte-header 32bpp bottom-up DIB',
+        () {
+      final image = img.Image(width: 2, height: 2);
+      image.setPixelRgba(0, 0, 255, 0, 0, 255); // red (top-left)
+      image.setPixelRgba(1, 0, 0, 255, 0, 255); // green
+      image.setPixelRgba(0, 1, 0, 0, 255, 255); // blue
+      image.setPixelRgba(1, 1, 255, 255, 255, 255); // white
+
+      final dib = WinPasteboardBackend.dibFromImage(image);
+
+      expect(dib, isNotNull);
+      expect(dib!.lengthInBytes, 40 + 2 * 2 * 4);
+      final bd = ByteData.sublistView(dib);
+      expect(bd.getUint32(0, Endian.little), 40); // biSize
+      expect(bd.getInt32(4, Endian.little), 2); // biWidth
+      expect(bd.getInt32(8, Endian.little), 2); // biHeight (bottom-up)
+      expect(bd.getUint16(14, Endian.little), 32); // biBitCount
+      // Bottom-up: the first stored row is the BOTTOM scanline, BGRA order.
+      expect(dib.sublist(40, 44), [255, 0, 0, 255]); // blue → B,G,R,A
+      expect(dib.sublist(44, 48), [255, 255, 255, 255]); // white
+      expect(dib.sublist(48, 52), [0, 0, 255, 255]); // red
+      expect(dib.sublist(52, 56), [0, 255, 0, 255]); // green
+      // …and the dibToPng decoder accepts it back with pixels intact.
+      final round = WinPasteboardBackend.dibToPng(dib);
+      expect(round, isNotNull);
+      final decoded = img.decodePng(round!)!;
+      expect(decoded.getPixel(0, 0).r, 255); // red back at top-left
+      expect(decoded.getPixel(1, 0).g, 255); // green
+      expect(decoded.getPixel(0, 1).b, 255); // blue
+    });
+
+    test('zero-sized images are rejected', () {
+      expect(
+        WinPasteboardBackend.dibFromImage(img.Image(width: 0, height: 4)),
+        isNull,
+      );
+    });
+  });
+
   group('WinPasteboardBackend DIB re-encoding (pure Dart)', () {
     test('AC-T41-1: 32bpp BI_RGB DIB converts to a decodable PNG', () {
       // 2x2: red / green / blue / white
@@ -117,6 +157,35 @@ void main() {
       expect(backend.filePath, isNull);
       // Note: imageBytes is not asserted — the shared clipboard may
       // legitimately retain a PNG format from earlier user activity.
+    });
+
+    test('AC-#202: writeImage lands PNG+DIB; imageBytes reads it back',
+        () {
+      if (!Platform.isWindows) return;
+      final image = img.Image(width: 2, height: 2);
+      image.setPixelRgba(0, 0, 12, 34, 56, 255);
+      image.setPixelRgba(1, 0, 200, 210, 220, 255);
+      image.setPixelRgba(0, 1, 1, 2, 3, 255);
+      image.setPixelRgba(1, 1, 254, 253, 252, 255);
+      final png = Uint8List.fromList(img.encodePng(image));
+      final before = backend.changeCount;
+
+      expect(backend.writeImage(png), isTrue);
+      expect(backend.changeCount, greaterThan(before),
+          reason: 'sequence number must advance after an image write');
+
+      final readBack = backend.imageBytes;
+      expect(readBack, isNotNull);
+      final round = img.decodePng(Uint8List.fromList(readBack!))!;
+      expect(round.getPixel(0, 0).r, 12);
+      expect(round.getPixel(1, 0).r, 200);
+      expect(round.getPixel(0, 1).b, 3);
+      expect(round.getPixel(1, 1).r, 254);
+    });
+
+    test('AC-#202: undecodable image bytes land nothing (false)', () {
+      if (!Platform.isWindows) return;
+      expect(backend.writeImage([1, 2, 3, 4]), isFalse);
     });
   });
 }

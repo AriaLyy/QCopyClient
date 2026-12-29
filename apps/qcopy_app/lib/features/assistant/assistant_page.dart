@@ -1200,6 +1200,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
         onOpen: (_) => _openItem(item, null),
         onShareNearby: (_) => _shareItem(item),
         onDownload: (_) => _downloadThenSaveAs(item),
+        onSaveImage: (_) => _downloadThenSaveAs(item),
+        onCopyImage: (_) => _copyImage(l10n, item),
         onTogglePin: (_) => notifier.togglePin(item),
         onCopyText: (_) async {
           _copy(l10n, item);
@@ -1209,6 +1211,19 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
         },
       ),
     );
+  }
+
+  /// 复制图片 (2026-12-29 #202)：图片进系统剪贴板（Windows CF_DIB+PNG / macOS
+  /// channel 臂），微信等应用可直接粘贴。字节不在本机（还在中枢）与宿主无
+  /// 图片剪贴板臂两种失败各自明说，不静默。
+  Future<void> _copyImage(AppLocalizations l10n, RecentItem item) async {
+    final status = await copyClipImageToPasteboard(ref, item);
+    if (!mounted) return;
+    _showSnackBar(switch (status) {
+      ClipImageCopyStatus.copied => l10n.copiedSnackbar,
+      ClipImageCopyStatus.notLocal => l10n.shareNotLocalSnackbar,
+      ClipImageCopyStatus.unsupported => l10n.copyImageFailedSnackbar,
+    });
   }
 
   Future<void> _sendText(String text) async {

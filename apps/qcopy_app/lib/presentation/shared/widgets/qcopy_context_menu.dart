@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:qcopy_app/core/di/platform_providers.dart';
+import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
 import 'package:qcopy_app/presentation/shared/glass/glass_menu.dart';
 import 'package:qcopy_app/presentation/shared/widgets/clip_item_actions.dart';
@@ -33,10 +34,15 @@ Future<void> showClipItemMenu(
   Offset? position,
 }) async {
   final l10n = AppLocalizations.of(context)!;
+  // 图片剪贴板动作 (2026-12-29 #202): 桌面宿主才有 writeImage 臂；是否是
+  // 「看得见图」的条目由 isImageShapedClip 统一裁决（image 型 + 带预览的
+  // 图片型文件卡），与气泡/接收管线的判定同源，不会漂移。
   final actions = clipItemActionsFor(
     item.type,
     canShareNearby: ref.read(nearbyShareProvider) != null,
     pinned: item.pinned,
+    imageActions:
+        ref.read(isDesktopHostProvider) && isImageShapedClip(item),
   );
 
   final ClipItemAction? selected;
@@ -125,6 +131,10 @@ Future<void> _execute(
       await handlers.onShareNearby(item);
     case ClipItemAction.download:
       await handlers.onDownload(item);
+    case ClipItemAction.saveImage:
+      await handlers.onSaveImage(item);
+    case ClipItemAction.copyImage:
+      await handlers.onCopyImage(item);
     case ClipItemAction.togglePin:
       await handlers.onTogglePin(item);
     case ClipItemAction.copyText:
@@ -142,6 +152,8 @@ String _label(AppLocalizations l10n, ClipItemAction action, RecentItem item) =>
       ClipItemAction.open => l10n.fileListButtonOpen,
       ClipItemAction.shareNearby => l10n.itemShareAction,
       ClipItemAction.download => l10n.itemFileDownload,
+      ClipItemAction.saveImage => l10n.contextMenuSaveImage,
+      ClipItemAction.copyImage => l10n.contextMenuCopyImage,
       ClipItemAction.togglePin =>
         item.pinned ? l10n.itemUnpinAction : l10n.itemPinAction,
       ClipItemAction.copyText => l10n.itemCopyAction,
@@ -152,6 +164,8 @@ IconData _icon(ClipItemAction action, RecentItem item) => switch (action) {
       ClipItemAction.open => Icons.open_in_new,
       ClipItemAction.shareNearby => Icons.ios_share,
       ClipItemAction.download => Icons.download,
+      ClipItemAction.saveImage => Icons.save_alt,
+      ClipItemAction.copyImage => Icons.image_outlined,
       ClipItemAction.togglePin =>
         item.pinned ? Icons.push_pin : Icons.push_pin_outlined,
       ClipItemAction.copyText => Icons.content_copy,
@@ -166,6 +180,8 @@ String? _shortcutFor(AppLocalizations l10n, ClipItemAction action) =>
       ClipItemAction.togglePin => l10n.contextMenuShortcutPin,
       ClipItemAction.delete => l10n.contextMenuShortcutDelete,
       ClipItemAction.shareNearby ||
+      ClipItemAction.saveImage ||
+      ClipItemAction.copyImage ||
       ClipItemAction.copyText =>
         null,
     };
