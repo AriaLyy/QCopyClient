@@ -21,7 +21,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/rendering.dart' show RenderBox;
-import 'package:flutter/widgets.dart' show Key, Navigator, Overlay;
+import 'package:flutter/widgets.dart'
+    show GestureDetector, Key, Navigator, Overlay;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -134,10 +135,18 @@ void main() {
 
     // -- 2. secondary tap → cursor-anchored menu with the new actions --------
     // The Dismissible spans the transcript width; the hit-testable bubble
-    // card is the right-aligned tail of the row (own clips sit right —
-    // sourceDevice = my id). Aim INSIDE it.
-    final rowRect = tester.getRect(myRow);
-    final tapPoint = Offset(rowRect.right - 60, rowRect.center.dy);
+    // card is whatever width the picture renders at — find it by its
+    // secondary-tap detector instead of assuming a width (评审 4914: a
+    // small bubble would leave `right - 60` outside the card).
+    final cardFinder = find.descendant(
+      of: myRow,
+      matching: find.byWidgetPredicate(
+        (w) => w is GestureDetector && w.onSecondaryTapUp != null,
+      ),
+    );
+    expect(cardFinder, findsOneWidget,
+        reason: 'the bubble card owns the secondary-tap handler of the row');
+    final tapPoint = tester.getRect(cardFinder).center;
 
     final gesture =
         await tester.startGesture(tapPoint, buttons: kSecondaryButton);
