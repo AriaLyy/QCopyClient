@@ -78,18 +78,16 @@ void main() {
 
     // -- 1a. system-level proof: the FFI image-clipboard write ---------------
     // This is the user's REAL clipboard — snapshot what was there and put
-    // it back when the test ends (评审 4878). Text and image both matter:
-    // restoring only the image would still lose a text-only clipboard.
+    // it back when the test ends (评审 4878). Restoring must be ONE atomic
+    // multi-format cycle (评审 4885): writeText/writeImage each empty the
+    // clipboard first, so calling both in sequence loses the first write.
+    // Nothing to restore → clear our leftovers with an empty write.
     final previousImage = backend.imageBytes;
     final previousText = backend.text;
     addTearDown(() {
-      if (previousImage != null && previousImage.isNotEmpty) {
-        backend.writeImage(previousImage);
-      } else {
-        // Text-only or empty clipboard: an empty write is the closest
-        // approximation of "leave it as it was".
-        backend.writeText(previousText ?? '');
-      }
+      final restored =
+          backend.writeSnapshot(text: previousText, png: previousImage);
+      if (!restored) backend.writeText('');
     });
     final png = _clipboardProbeImage();
     expect(

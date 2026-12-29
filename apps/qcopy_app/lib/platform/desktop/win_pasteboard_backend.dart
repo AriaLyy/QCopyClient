@@ -105,26 +105,10 @@ class WinPasteboardBackend implements PasteboardBackend {
 
   @override
   void writeText(String value) {
-    // UTF-16LE code units + NUL terminator.
-    final units = Uint16List.fromList([...value.codeUnits, 0]);
     if (!_openWithRetry()) return;
     try {
       EmptyClipboard();
-      final hMem = GlobalAlloc(GLOBAL_ALLOC_FLAGS.GMEM_MOVEABLE,
-          units.lengthInBytes);
-      if (hMem == nullptr) return;
-      final dst = GlobalLock(hMem).cast<Uint16>();
-      if (dst == nullptr) {
-        GlobalFree(hMem);
-        return;
-      }
-      try {
-        dst.asTypedList(units.length).setAll(0, units);
-      } finally {
-        GlobalUnlock(hMem);
-      }
-      // Ownership transfers to the system; do NOT GlobalFree on success.
-      SetClipboardData(CLIPBOARD_FORMAT.CF_UNICODETEXT, hMem.address);
+      _setHandleBytes(CLIPBOARD_FORMAT.CF_UNICODETEXT, _utf16Bytes(value));
     } finally {
       CloseClipboard();
     }
@@ -147,20 +131,73 @@ class WinPasteboardBackend implements PasteboardBackend {
       // itself — its own reader prefers PNG), CF_DIB is what classic Win32
       // consumers (WeChat, QQ) paste. Non-PNG sources get re-encoded, so
       // the registered payload always matches the header magic.
-      final isPng = encoded.length >= 4 &&
-          encoded[0] == 0x89 &&
-          encoded[1] == 0x50 &&
-          encoded[2] == 0x4E &&
-          encoded[3] == 0x47;
       _setHandleBytes(
         _pngFormat,
-        isPng ? encoded : Uint8List.fromList(img.encodePng(decoded!)),
+        _isPng(encoded) ? encoded : Uint8List.fromList(img.encodePng(decoded!)),
       );
       return _setHandleBytes(CLIPBOARD_FORMAT.CF_DIB, dib);
     } finally {
       CloseClipboard();
     }
   }
+
+  /// Restores a multi-format snapshot in ONE open/empty/set cycle.
+  ///
+  /// [writeText] and [writeImage] each begin with `EmptyClipboard` — they
+  /// replace the WHOLE clipboard, so restoring a clipboard that carried
+  /// image AND text by calling both in sequence loses the first write
+  /// (issue #203 评审 4885). This variant sets every provided format inside
+  /// a single cycle instead. Not part of the DIP contract — the drive E2E's
+  /// clipboard-restore teardown is the caller.
+  ///
+  /// True when at least one format landed. A null/undecodable [png] is
+  /// skipped; [text] null or empty still counts as a format (an empty
+  /// CF_UNICODETEXT is the closest "cleared clipboard" approximation).
+  bool writeSnapshot({String? text, List<int>? png}) {
+    final entries = <(int, Uint8List)>[];
+    if (png != null && png.isNotEmpty) {
+      final encoded = Uint8List.fromList(png);
+      final decoded = img.decodeImage(encoded);
+      final dib = decoded == null ? null : dibFromImage(decoded);
+      if (dib != null) {
+        entries.add((
+          _pngFormat,
+          _isPng(encoded)
+              ? encoded
+              : Uint8List.fromList(img.encodePng(decoded!)),
+        ));
+        entries.add((CLIPBOARD_FORMAT.CF_DIB, dib));
+      }
+    }
+    if (text != null) {
+      entries.add((CLIPBOARD_FORMAT.CF_UNICODETEXT, _utf16Bytes(text)));
+    }
+    if (entries.isEmpty) return false;
+    if (!_openWithRetry()) return false;
+    try {
+      EmptyClipboard();
+      var landed = false;
+      for (final (format, bytes) in entries) {
+        if (_setHandleBytes(format, bytes)) landed = true;
+      }
+      return landed;
+    } finally {
+      CloseClipboard();
+    }
+  }
+
+  /// UTF-16LE code units + NUL terminator (CF_UNICODETEXT payload).
+  static Uint8List _utf16Bytes(String value) {
+    final units = Uint16List.fromList([...value.codeUnits, 0]);
+    return units.buffer.asUint8List();
+  }
+
+  static bool _isPng(Uint8List encoded) =>
+      encoded.length >= 4 &&
+      encoded[0] == 0x89 &&
+      encoded[1] == 0x50 &&
+      encoded[2] == 0x4E &&
+      encoded[3] == 0x47;
 
   // -------------------------------------------------------------------------
 

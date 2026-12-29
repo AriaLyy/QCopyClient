@@ -187,5 +187,31 @@ void main() {
       if (!Platform.isWindows) return;
       expect(backend.writeImage([1, 2, 3, 4]), isFalse);
     });
+
+    test(
+        'AC-#203: writeSnapshot restores text+image in ONE cycle '
+        '(sequential writes would lose the first)', () {
+      if (!Platform.isWindows) return;
+      final image = img.Image(width: 2, height: 2);
+      image.setPixelRgba(0, 0, 9, 8, 7, 255);
+      image.setPixelRgba(1, 1, 7, 8, 9, 255);
+      final png = Uint8List.fromList(img.encodePng(image));
+
+      expect(
+        backend.writeSnapshot(text: 'qcopy-202-snapshot', png: png),
+        isTrue,
+      );
+      expect(backend.text, 'qcopy-202-snapshot');
+      final readBack = backend.imageBytes;
+      expect(readBack, isNotNull);
+      expect(img.decodePng(Uint8List.fromList(readBack!))!.getPixel(0, 0).r, 9);
+
+      // A text-only snapshot is the single-format special case.
+      expect(backend.writeSnapshot(text: 'only-text'), isTrue);
+      expect(backend.text, 'only-text');
+
+      // Nothing to write lands nothing.
+      expect(backend.writeSnapshot(), isFalse);
+    });
   });
 }
