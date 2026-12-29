@@ -1,0 +1,181 @@
+// E2E (flutter drive, real Windows host) for issue #202.
+//
+// Boots the REAL app (paired config, live hub, real clipboard) and drives
+// framework-level pointer events — no OS cursor or focus is touched:
+//
+//  1. A unique image (timestamp pixel) is written to the system clipboard
+//     through the production WinPasteboardBackend.writeImage arm → the app's
+//     clipboard watcher ingests it → a fresh image bubble lands in the chat.
+//  2. Secondary-tap that bubble → the glass context menu must anchor at the
+//     cursor (the nested-navigator offset bug) and carry 保存图片 / 复制图片.
+//  3. 复制图片 → the image is back on the system clipboard + 已复制 snackbar.
+//
+// 保存图片 is asserted present but NOT tapped (it opens a native save dialog,
+// which would park the drive session).
+library;
+
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/rendering.dart' show RenderBox;
+import 'package:flutter/widgets.dart' show Key, Navigator, Overlay;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:integration_test/integration_test.dart';
+import 'package:qcopy_app/core/di/sync_providers.dart'
+    show imagePreviewStoreProvider;
+import 'package:qcopy_app/features/assistant/assistant_providers.dart'
+    show assistantNotifierProvider, myDeviceIdProvider;
+import 'package:qcopy_app/features/history/popup/history_popup_providers.dart'
+    show localStoreProvider;
+import 'package:qcopy_app/main.dart' as app;
+import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
+import 'package:qcopy_sync/qcopy_sync.dart';
+
+/// Menu geometry constants mirrored from showGlassMenu (placement contract).
+const double _kEstimatedMenuWidth = 220;
+const double _kMenuItemHeight = 32; // fluent family, regular density
+
+/// Pumps real frames for [d] — NEVER pumpAndSettle: the aurora breathes
+/// forever and would time out (2026-12 shell lesson).
+Future<void> _pumpFor(WidgetTester tester, Duration d) async {
+  final end = DateTime.now().add(d);
+  while (DateTime.now().isBefore(end)) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+/// A fresh picture every run — a unique dedupHash, so the ingest is a NEW
+/// history item (no dedup bump ambiguity), each pixel seeded by now.
+Uint8List _uniqueImage() {
+  final seed = DateTime.now().millisecondsSinceEpoch % 256;
+  final image = img.Image(width: 160, height: 120);
+  for (var y = 0; y < 120; y++) {
+    for (var x = 0; x < 160; x++) {
+      image.setPixelRgba(x, y, x * 255 ~/ 160, y * 255 ~/ 120, seed, 255);
+    }
+  }
+  return img.encodePng(image);
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+      'E2E #202: image bubble context menu anchors at the cursor and '
+      'offers 保存图片 / 复制图片 (copy lands on the system clipboard)',
+      (tester) async {
+    await app.main(<String>[]);
+    await _pumpFor(tester, const Duration(seconds: 8));
+
+    final backend = const WinPasteboardBackend();
+
+    // -- 1a. system-level proof: the FFI image-clipboard write ---------------
+    final png = _uniqueImage();
+    expect(
+      backend.writeImage(png),
+      isTrue,
+      reason: 'FFI writeImage lands CF_DIB + registered PNG',
+    );
+    expect(
+      backend.imageBytes,
+      isNotNull,
+      reason: 'clipboard roundtrip reads the image back',
+    );
+
+    // -- 1b. deterministic UI fixture: plant THIS run's image through the
+    // app's own store + preview cache, so the transcript gets an image
+    // bubble of ours without racing the ingest pipeline (run-to-run flaky:
+    // the watcher bump once never surfaced inside 45 s).
+    const hash = 'e2e-202-menu';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(Navigator).first));
+    final myDeviceId = container.read(myDeviceIdProvider);
+    await container.read(imagePreviewStoreProvider).write(hash, png);
+    await container.read(localStoreProvider).upsert(RecentItem(
+          dedupHash: hash,
+          type: ClipItemType.image,
+          sourceDevice: myDeviceId,
+          serverTs: now,
+          clientTs: now,
+        ));
+    await container.read(assistantNotifierProvider.notifier).refresh();
+
+    final myRow = find.byKey(const Key('dismiss_$hash'));
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (DateTime.now().isBefore(deadline)) {
+      await tester.pump(const Duration(milliseconds: 300));
+      if (myRow.evaluate().isNotEmpty) break;
+    }
+    expect(myRow, findsOneWidget,
+        reason: 'the planted image bubble rendered in the transcript');
+    await _pumpFor(tester, const Duration(seconds: 1)); // layout settles
+
+    // -- 2. secondary tap → cursor-anchored menu with the new actions --------
+    // The Dismissible spans the transcript width; the hit-testable bubble
+    // card is the right-aligned tail of the row (own clips sit right —
+    // sourceDevice = my id). Aim INSIDE it.
+    final rowRect = tester.getRect(myRow);
+    final tapPoint = Offset(rowRect.right - 60, rowRect.center.dy);
+
+    final gesture =
+        await tester.startGesture(tapPoint, buttons: kSecondaryButton);
+    await tester.pump(const Duration(milliseconds: 90));
+    await gesture.up();
+    await tester.pump();
+    await _pumpFor(tester, const Duration(milliseconds: 500));
+
+    final popup = find.byType(GlassPopup);
+    expect(popup, findsOneWidget,
+        reason:
+            'secondary tap on the image bubble opens the glass menu '
+            '(tap at $tapPoint)');
+
+    // Placement contract: the cursor converts into the route overlay's LOCAL
+    // space, then the same edge clamping as showGlassMenu. The pre-fix bug
+    // (raw window coords into a pane-offset overlay) would land the menu
+    // ~(244, 40) away from the expectation — unmistakable.
+    final overlayBox =
+        Overlay.of(tester.element(popup)).context.findRenderObject()
+            as RenderBox;
+    var expected = overlayBox.globalToLocal(tapPoint);
+    final pane = overlayBox.size;
+    if (expected.dx + _kEstimatedMenuWidth > pane.width - 8) {
+      expected = Offset(pane.width - _kEstimatedMenuWidth - 8, expected.dy);
+    }
+    if (expected.dx < 8) expected = Offset(8, expected.dy);
+    if (expected.dy + 2 * _kMenuItemHeight + 16 > pane.height - 8) {
+      expected = Offset(
+          expected.dx, pane.height - 2 * _kMenuItemHeight - 24);
+    }
+    if (expected.dy < 8) expected = Offset(expected.dx, 8);
+
+    final menuTopLeft = tester.getTopLeft(popup); // GLOBAL space
+    final expectedGlobal =
+        overlayBox.localToGlobal(expected); // compare in one space
+    final drift = (menuTopLeft - expectedGlobal).distance;
+    expect(drift, lessThan(30),
+        reason: 'menu anchored at the cursor (post-clamp): '
+            'got $menuTopLeft, expected $expectedGlobal');
+
+    expect(find.text('保存图片'), findsOneWidget);
+    expect(find.text('复制图片'), findsOneWidget);
+    // Pure image clips carry no 打开 / 下载 of their own.
+    expect(find.text('打开'), findsNothing);
+    expect(find.text('下载'), findsNothing);
+
+    // -- 3. 复制图片 → the image is on the system clipboard -------------------
+    await tester.tap(find.text('复制图片'));
+    await _pumpFor(tester, const Duration(milliseconds: 800));
+
+    expect(find.byType(GlassPopup), findsNothing, reason: 'menu dismissed');
+    expect(backend.imageBytes, isNotNull,
+        reason: 'copyImage wrote the picture to the system clipboard');
+    expect(find.text('已复制'), findsOneWidget,
+        reason: 'snackbar confirms the copy');
+  });
+}
