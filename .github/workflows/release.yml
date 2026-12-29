@@ -139,6 +139,10 @@ jobs:
     # 自动取消(run #10/#11 三次实录,iOS 偶尔拿得到、macOS 稳定饿死);串行后
     # 单份容量即可依次满足,代价是 iOS 晚起步约一个 macOS 构建的时长。
     needs: build-macos
+    # continue-on-error:iOS 产物仅流水线验证用(适配未完成,见文件头说明 3),
+    # 且 macos-15 池排队 15 分钟取消依旧偶发(run #19/#20 两次实录)——失败/取消
+    # 不得把整个 run 标红,更不得拖累 publish(已从其 needs 移除)。
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 60
     defaults:
@@ -336,9 +340,12 @@ jobs:
 
   publish:
     name: Publish (OSS + register)
+    # needs 不含 build-ios:macos-15 池排队取消偶发(run #19/#20 实录),iOS 又是
+    # 验证性产物,不能让它卡住 Windows/macOS/Android 的正式发布。iOS 跑成时其
+    # dist-ios 产物会被 publish.sh 按 dist 目录自动带上;没跑成则本轮少一个 ipa,
+    # 下轮补跑即可,落库同键幂等。
     needs:
       - build-macos
-      - build-ios
       - build-windows-x64
       - build-android
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish == true
