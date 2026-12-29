@@ -3,11 +3,14 @@
 // Boots the REAL app (paired config, live hub, real clipboard) and drives
 // framework-level pointer events — no OS cursor or focus is touched:
 //
-//  1. A unique image (timestamp pixel) is written to the system clipboard
-//     through the production WinPasteboardBackend.writeImage arm → the app's
-//     clipboard watcher ingests it → a fresh image bubble lands in the chat.
-//  2. Secondary-tap that bubble → the glass context menu must anchor at the
-//     cursor (the nested-navigator offset bug) and carry 保存图片 / 复制图片.
+//  1. The production WinPasteboardBackend.writeImage arm is exercised
+//     against the REAL system clipboard (write, then read back).
+//  2. A deterministic image fixture is planted through the app's own store
+//     + preview cache under the CONSTANT hash `e2e-202-menu` — repeated
+//     drive runs upsert the SAME history item instead of littering the
+//     user's real history with one test image per run — then secondary-
+//     tapped: the glass context menu must anchor at the cursor (the
+//     nested-navigator offset bug) and carry 保存图片 / 复制图片.
 //  3. 复制图片 → the image is back on the system clipboard + 已复制 snackbar.
 //
 // 保存图片 is asserted present but NOT tapped (it opens a native save dialog,
@@ -25,19 +28,18 @@ import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show imagePreviewStoreProvider;
+import 'package:qcopy_app/core/theme/qcopy_style_profile.dart';
 import 'package:qcopy_app/features/assistant/assistant_providers.dart'
     show assistantNotifierProvider, myDeviceIdProvider;
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart'
     show localStoreProvider;
 import 'package:qcopy_app/main.dart' as app;
 import 'package:qcopy_app/platform/desktop/win_pasteboard_backend.dart';
+import 'package:qcopy_app/presentation/shared/glass/glass_menu.dart'
+    show kGlassMenuEstimatedWidth;
 import 'package:qcopy_app/presentation/shared/glass/glass_surface.dart';
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_item_row.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
-
-/// Menu geometry constants mirrored from showGlassMenu (placement contract).
-const double _kEstimatedMenuWidth = 220;
-const double _kMenuItemHeight = 32; // fluent family, regular density
 
 /// Pumps real frames for [d] — NEVER pumpAndSettle: the aurora breathes
 /// forever and would time out (2026-12 shell lesson).
@@ -48,9 +50,10 @@ Future<void> _pumpFor(WidgetTester tester, Duration d) async {
   }
 }
 
-/// A fresh picture every run — a unique dedupHash, so the ingest is a NEW
-/// history item (no dedup bump ambiguity), each pixel seeded by now.
-Uint8List _uniqueImage() {
+/// The clipboard-roundtrip payload. Pixels are seeded by time so each run's
+/// written bytes differ, but this is NOT the fixture's identity — the
+/// fixture item below uses the constant hash `e2e-202-menu` on purpose.
+Uint8List _clipboardProbeImage() {
   final seed = DateTime.now().millisecondsSinceEpoch % 256;
   final image = img.Image(width: 160, height: 120);
   for (var y = 0; y < 120; y++) {
@@ -74,7 +77,7 @@ void main() {
     final backend = const WinPasteboardBackend();
 
     // -- 1a. system-level proof: the FFI image-clipboard write ---------------
-    final png = _uniqueImage();
+    final png = _clipboardProbeImage();
     expect(
       backend.writeImage(png),
       isTrue,
@@ -89,7 +92,9 @@ void main() {
     // -- 1b. deterministic UI fixture: plant THIS run's image through the
     // app's own store + preview cache, so the transcript gets an image
     // bubble of ours without racing the ingest pipeline (run-to-run flaky:
-    // the watcher bump once never surfaced inside 45 s).
+    // the watcher bump once never surfaced inside 45 s). The hash is
+    // deliberately CONSTANT: repeated drive runs UPSERT the same history
+    // item — idempotent, never grows one test image per run.
     const hash = 'e2e-202-menu';
     final now = DateTime.now().millisecondsSinceEpoch;
     final container = ProviderScope.containerOf(
@@ -136,21 +141,25 @@ void main() {
             '(tap at $tapPoint)');
 
     // Placement contract: the cursor converts into the route overlay's LOCAL
-    // space, then the same edge clamping as showGlassMenu. The pre-fix bug
-    // (raw window coords into a pane-offset overlay) would land the menu
+    // space, then the same edge clamping as showGlassMenu — reusing the
+    // module's exported estimated width and the LIVE style's item height
+    // (评审 4873: no hand-mirrored magic numbers). The pre-fix bug (raw
+    // window coords into a pane-offset overlay) would land the menu
     // ~(244, 40) away from the expectation — unmistakable.
     final overlayBox =
         Overlay.of(tester.element(popup)).context.findRenderObject()
             as RenderBox;
+    final itemHeight = QCopyStyleProfile.of(tester.element(popup))
+        .menuItemHeight;
     var expected = overlayBox.globalToLocal(tapPoint);
     final pane = overlayBox.size;
-    if (expected.dx + _kEstimatedMenuWidth > pane.width - 8) {
-      expected = Offset(pane.width - _kEstimatedMenuWidth - 8, expected.dy);
+    if (expected.dx + kGlassMenuEstimatedWidth > pane.width - 8) {
+      expected =
+          Offset(pane.width - kGlassMenuEstimatedWidth - 8, expected.dy);
     }
     if (expected.dx < 8) expected = Offset(8, expected.dy);
-    if (expected.dy + 2 * _kMenuItemHeight + 16 > pane.height - 8) {
-      expected = Offset(
-          expected.dx, pane.height - 2 * _kMenuItemHeight - 24);
+    if (expected.dy + 2 * itemHeight + 16 > pane.height - 8) {
+      expected = Offset(expected.dx, pane.height - 2 * itemHeight - 24);
     }
     if (expected.dy < 8) expected = Offset(expected.dx, 8);
 

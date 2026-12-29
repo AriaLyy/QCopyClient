@@ -41,7 +41,10 @@ class GlassMenuItem<T> {
 }
 
 /// Estimated flyout width for edge clamping before the first layout.
-const double _kEstimatedMenuWidth = 220;
+///
+/// Public so the drive E2E computes the placement contract from the SAME
+/// number instead of hand-mirroring it (PR #203 评审: 常量漂移防护).
+const double kGlassMenuEstimatedWidth = 220;
 
 /// Opens the glass menu and pops with the picked value (null = dismissed).
 ///
@@ -94,8 +97,8 @@ Future<T?> showGlassMenu<T>({
 
       var left = local.dx;
       var top = local.dy;
-      if (left + _kEstimatedMenuWidth > viewportSize.width - 8) {
-        left = viewportSize.width - _kEstimatedMenuWidth - 8;
+      if (left + kGlassMenuEstimatedWidth > viewportSize.width - 8) {
+        left = viewportSize.width - kGlassMenuEstimatedWidth - 8;
       }
       if (left < 8) left = 8;
       if (top + items.length * style.menuItemHeight + 16 >
