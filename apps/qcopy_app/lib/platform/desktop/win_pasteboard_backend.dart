@@ -131,11 +131,17 @@ class WinPasteboardBackend implements PasteboardBackend {
       // itself — its own reader prefers PNG), CF_DIB is what classic Win32
       // consumers (WeChat, QQ) paste. Non-PNG sources get re-encoded, so
       // the registered payload always matches the header magic.
-      _setHandleBytes(
+      //
+      // Partial landing (PNG without CF_DIB) still reports true: after
+      // EmptyClipboard the clipboard DOES hold the picture, and false
+      // promises 「剪贴板无图」 to callers deciding whether to paste
+      // (评审 4892).
+      final pngOk = _setHandleBytes(
         _pngFormat,
         _isPng(encoded) ? encoded : Uint8List.fromList(img.encodePng(decoded!)),
       );
-      return _setHandleBytes(CLIPBOARD_FORMAT.CF_DIB, dib);
+      final dibOk = _setHandleBytes(CLIPBOARD_FORMAT.CF_DIB, dib);
+      return dibOk || pngOk;
     } finally {
       CloseClipboard();
     }
@@ -203,8 +209,9 @@ class WinPasteboardBackend implements PasteboardBackend {
 
   /// GlobalAllocs [bytes] and hands it to `SetClipboardData([format])`.
   ///
-  /// Ownership transfers to the system on success (do NOT GlobalFree);
-  /// false when the alloc or lock fails.
+  /// Ownership transfers to the system on success (do NOT GlobalFree); a
+  /// failed SetClipboardData keeps ownership — free the handle or it leaks
+  /// forever (评审 4890).
   static bool _setHandleBytes(int format, Uint8List bytes) {
     final hMem = GlobalAlloc(
         GLOBAL_ALLOC_FLAGS.GMEM_MOVEABLE, bytes.lengthInBytes);
@@ -219,7 +226,10 @@ class WinPasteboardBackend implements PasteboardBackend {
     } finally {
       GlobalUnlock(hMem);
     }
-    SetClipboardData(format, hMem.address);
+    if (SetClipboardData(format, hMem.address) == 0) {
+      GlobalFree(hMem);
+      return false;
+    }
     return true;
   }
 
