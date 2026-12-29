@@ -77,6 +77,20 @@ void main() {
     final backend = const WinPasteboardBackend();
 
     // -- 1a. system-level proof: the FFI image-clipboard write ---------------
+    // This is the user's REAL clipboard — snapshot what was there and put
+    // it back when the test ends (评审 4878). Text and image both matter:
+    // restoring only the image would still lose a text-only clipboard.
+    final previousImage = backend.imageBytes;
+    final previousText = backend.text;
+    addTearDown(() {
+      if (previousImage != null && previousImage.isNotEmpty) {
+        backend.writeImage(previousImage);
+      } else {
+        // Text-only or empty clipboard: an empty write is the closest
+        // approximation of "leave it as it was".
+        backend.writeText(previousText ?? '');
+      }
+    });
     final png = _clipboardProbeImage();
     expect(
       backend.writeImage(png),
