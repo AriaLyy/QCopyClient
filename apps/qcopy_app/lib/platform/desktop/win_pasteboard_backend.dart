@@ -22,6 +22,7 @@ import 'dart:io' show sleep;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:image/image.dart' as img;
 import 'package:win32/win32.dart';
 
@@ -175,6 +176,11 @@ class WinPasteboardBackend implements PasteboardBackend {
   /// True when at least one format landed. A null/undecodable [png] is
   /// skipped; [text] null or empty still counts as a format (an empty
   /// CF_UNICODETEXT is the closest "cleared clipboard" approximation).
+  ///
+  /// Test-serving only (the drive E2E's clipboard-restore teardown) — NOT
+  /// a DIP capability; production writes go through [writeText] /
+  /// [writeImage] (评审 4906).
+  @visibleForTesting
   bool writeSnapshot({String? text, List<int>? png}) {
     final entries = [
       ...?(png != null && png.isNotEmpty ? _imageEntries(png) : null),
@@ -236,8 +242,10 @@ class WinPasteboardBackend implements PasteboardBackend {
   }
 
   /// Encodes a decoded image as a CF_DIB payload: BITMAPINFOHEADER
-  /// (BI_RGB, 32 bpp) + bottom-up BGRA rows. Public for tests —
-  /// [dibToPng] is the decoder half of this roundtrip.
+  /// (BI_RGB, 32 bpp) + bottom-up BGRA rows. Public for tests ([dibToPng]
+  /// is the decoder half of this roundtrip) — production goes through
+  /// [writeImage] (评审 4906).
+  @visibleForTesting
   static Uint8List? dibFromImage(img.Image image) => _dibFromImage(image);
 
   static Uint8List? _dibFromImage(img.Image image) {
