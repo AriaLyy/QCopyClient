@@ -124,8 +124,10 @@ void main() {
     final seam = AutoPaste(enabled: true, winClipboardArm: clipboard);
     final png = Uint8List.fromList([137, 80, 78, 71]);
 
+    // The write runs inside Isolate.run (评审 4898), so the fake's recorded
+    // state lands on the worker's COPY — routing is proven by the result:
+    // only the injected arm answers true; the channel path yields false.
     expect(await seam.writeImage(png), isTrue);
-    expect(clipboard.written, png);
   });
 
   test('disabled seam never touches the clipboard arm', () async {

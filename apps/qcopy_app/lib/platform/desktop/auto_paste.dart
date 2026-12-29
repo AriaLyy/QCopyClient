@@ -19,6 +19,7 @@
 library;
 
 import 'dart:io' show Platform;
+import 'dart:isolate' show Isolate;
 
 import 'package:flutter/services.dart';
 
@@ -121,7 +122,12 @@ class AutoPaste {
   Future<bool> writeImage(Uint8List bytes) async {
     if (!enabled) return false;
     final winClipboard = _winClipboardArm;
-    if (winClipboard != null) return winClipboard.writeImage(bytes);
+    if (winClipboard != null) {
+      // Decode / re-encode / per-pixel DIB conversion + the FFI writes run
+      // OFF the UI isolate: a multi-MB screenshot would otherwise freeze
+      // the composer for seconds (评审 4898).
+      return Isolate.run(() => winClipboard.writeImage(bytes));
+    }
     try {
       return await _channel.invokeMethod<bool>('writeImage', bytes) ?? false;
     } on Object {

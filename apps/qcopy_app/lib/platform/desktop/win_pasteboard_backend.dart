@@ -114,34 +114,50 @@ class WinPasteboardBackend implements PasteboardBackend {
     }
   }
 
-  @override
-  bool writeImage(List<int> image) {
+  /// The clipboard entries for one encoded image: the registered "PNG"
+  /// payload + CF_DIB. Null when the bytes cannot be decoded — callers
+  /// must then treat false as "nothing on the clipboard". Shared by
+  /// [writeImage] / [writeSnapshot]: one assembly, no drift (评审 4900).
+  static List<(int, Uint8List)>? _imageEntries(List<int> image) {
     final encoded = Uint8List.fromList(image);
     // Decoded by CONTENT, not by the clip's filename: cache blobs arrive
-    // JPEG/WebP/GIF as often as PNG. A payload no decoder can open never
-    // lands — callers must treat false as "nothing on the clipboard".
+    // JPEG/WebP/GIF as often as PNG.
     final decoded = img.decodeImage(encoded);
-    final dib = decoded == null ? null : dibFromImage(decoded);
-    if (dib == null) return false;
+    if (decoded == null) return null;
+    final dib = dibFromImage(decoded);
+    if (dib == null) return null;
+    return [
+      (
+        _pngFormat,
+        _isPng(encoded)
+            ? encoded
+            : Uint8List.fromList(img.encodePng(decoded)),
+      ),
+      (CLIPBOARD_FORMAT.CF_DIB, dib),
+    ];
+  }
+
+  @override
+  bool writeImage(List<int> image) {
+    final entries = _imageEntries(image);
+    if (entries == null) return false;
     if (!_openWithRetry()) return false;
     try {
       EmptyClipboard();
       // One logical image in two formats: the registered "PNG" keeps
       // lossless alpha for apps that prefer it (browsers, Office, QCopy
       // itself — its own reader prefers PNG), CF_DIB is what classic Win32
-      // consumers (WeChat, QQ) paste. Non-PNG sources get re-encoded, so
-      // the registered payload always matches the header magic.
+      // consumers (WeChat, QQ) paste.
       //
       // Partial landing (PNG without CF_DIB) still reports true: after
       // EmptyClipboard the clipboard DOES hold the picture, and false
       // promises 「剪贴板无图」 to callers deciding whether to paste
       // (评审 4892).
-      final pngOk = _setHandleBytes(
-        _pngFormat,
-        _isPng(encoded) ? encoded : Uint8List.fromList(img.encodePng(decoded!)),
-      );
-      final dibOk = _setHandleBytes(CLIPBOARD_FORMAT.CF_DIB, dib);
-      return dibOk || pngOk;
+      var landed = false;
+      for (final (format, bytes) in entries) {
+        if (_setHandleBytes(format, bytes)) landed = true;
+      }
+      return landed;
     } finally {
       CloseClipboard();
     }
@@ -160,24 +176,10 @@ class WinPasteboardBackend implements PasteboardBackend {
   /// skipped; [text] null or empty still counts as a format (an empty
   /// CF_UNICODETEXT is the closest "cleared clipboard" approximation).
   bool writeSnapshot({String? text, List<int>? png}) {
-    final entries = <(int, Uint8List)>[];
-    if (png != null && png.isNotEmpty) {
-      final encoded = Uint8List.fromList(png);
-      final decoded = img.decodeImage(encoded);
-      final dib = decoded == null ? null : dibFromImage(decoded);
-      if (dib != null) {
-        entries.add((
-          _pngFormat,
-          _isPng(encoded)
-              ? encoded
-              : Uint8List.fromList(img.encodePng(decoded!)),
-        ));
-        entries.add((CLIPBOARD_FORMAT.CF_DIB, dib));
-      }
-    }
-    if (text != null) {
-      entries.add((CLIPBOARD_FORMAT.CF_UNICODETEXT, _utf16Bytes(text)));
-    }
+    final entries = [
+      ...?(png != null && png.isNotEmpty ? _imageEntries(png) : null),
+      if (text != null) (CLIPBOARD_FORMAT.CF_UNICODETEXT, _utf16Bytes(text)),
+    ];
     if (entries.isEmpty) return false;
     if (!_openWithRetry()) return false;
     try {
