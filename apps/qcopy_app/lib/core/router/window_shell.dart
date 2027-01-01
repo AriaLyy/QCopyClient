@@ -322,17 +322,21 @@ class PanelWindowSession {
       return true;
     }
     _dismissing = true;
-    final gen = ++_generation;
-    stripVisible.value = false; // page plays the slide-out
-    await Future<void>.delayed(const Duration(milliseconds: 280));
-    if (gen != _generation) {
-      // re-summoned mid-dismissal
+    try {
+      final gen = ++_generation;
+      stripVisible.value = false; // page plays the slide-out
+      await Future<void>.delayed(const Duration(milliseconds: 280));
+      if (gen != _generation) {
+        // re-summoned mid-dismissal
+        return false;
+      }
+      await restore(); // ends hidden (常驻态), the frame is back for next time
+      return true;
+    } finally {
+      // #203 评审(575)：收起路径（如 stripVisible 监听器）抛异常也必须复位，
+      // 否则热键 toggle-close 分支因 !dismissing 恒假而永久退化为重新召唤。
       _dismissing = false;
-      return false;
     }
-    await restore(); // ends hidden (常驻态), the frame is back for next time
-    _dismissing = false;
-    return true;
   }
 }
 
@@ -482,8 +486,16 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
       }
 
       if (prepared) {
+        // #203 评审(574)：stage 与 reveal 之间隔着一次帧等待——若期间发生
+        // toggle-close / 新一轮召唤（generation 推进）或收起正在滑出，
+        // 悬着的 reveal 会把正在/已被隐藏的条窗重新 show 出来，屏幕残留
+        // 一个无路由可显示的透明条。generation 未变且无收起进行才允许。
+        final stagedGeneration = panelWindowSession.generation;
         await WidgetsBinding.instance.endOfFrame;
-        await panelWindowSession.revealBottomStrip();
+        if (!panelWindowSession.dismissing &&
+            panelWindowSession.generation == stagedGeneration) {
+          await panelWindowSession.revealBottomStrip();
+        }
       }
       return;
     } else {

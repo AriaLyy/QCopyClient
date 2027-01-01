@@ -284,6 +284,48 @@ void main() {
     panelWindowSession.stripVisible.value = false;
   });
 
+  // #203 评审(574)：召唤流程 stage→push→endOfFrame→reveal 之间若发生
+  // toggle-close（generation 推进 + 收起），悬着的 reveal 不得把正在滑出/
+  // 已被隐藏的条窗重新 show 出来——否则屏幕残留一个无路由的透明条。
+  testWidgets('召唤流程被 toggle-close 打断时放弃 reveal', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    final observer = _PushObserver();
+    await tester.pumpWidget(_host(key, observer));
+
+    windowIntentBus.emit(
+      const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+    );
+    await tester.pump(); // 召唤意图：prepare 完成并推入路由（reveal 还悬着）
+    expect(observer.topName, Routes.history);
+
+    wmCalls.clear();
+    windowIntentBus.emit(
+      const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+    );
+    await tester.pump(); // toggle-close 启动（280ms 收起定时器挂起）
+    expect(panelWindowSession.dismissing, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 320)); // 收起落地；召唤的帧等待续体在此窗口恢复
+    await tester.pumpAndSettle();
+
+    expect(observer.topName, isNot(Routes.history),
+        reason: '前置：toggle-close 已收起并弹出路由');
+    expect(panelWindowSession.staged, isFalse);
+    expect(wmCalls, isNot(contains('show')),
+        reason: '被打断的召唤不得再 reveal——否则条被重新 show，'
+            '残留无路由可显示的透明条');
+
+    // 单例跨用例共享 —— 收掉残留状态。
+    await panelWindowSession.restore();
+    await panelWindowSession.restyleMain();
+    panelWindowSession.stripVisible.value = false;
+  });
+
+  // 评审(575) 的 dismissing try/finally 修复无诚实测试 seam：
+  // ChangeNotifier.notifyListeners 会捕获监听器异常改报 FlutterError（不向
+  // notify 调用方传播），restore() 又自捕获平台通道错误——try 体内实际没有
+  // 可从外部注入的抛出路径。造「必绿」的假测试不如不加，修复本体保留。
+
   testWidgets('the surface can be re-summoned after it is closed',
       (tester) async {
     final key = GlobalKey<NavigatorState>();
