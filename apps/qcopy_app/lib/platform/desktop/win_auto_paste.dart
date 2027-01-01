@@ -18,6 +18,8 @@
 library;
 
 import 'dart:ffi';
+import 'dart:io' show pid;
+
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
@@ -36,7 +38,29 @@ typedef WinAutoPasteOps = ({
 
   /// Wait (test clock injects zero here).
   Future<void> Function(Duration) delay,
+
+  /// Owning process id of [hwnd] (`GetWindowThreadProcessId`).
+  int Function(int hwnd) pidOf,
+
+  /// The window directly BELOW [hwnd] in z-order (`GetWindow(GW_HWNDNEXT)`),
+  /// 0 at the end of the walk.
+  int Function(int hwnd) lower,
+
+  /// Whether [hwnd] can be a paste target at all: visible, not iconic, not
+  /// a tool window, and activatable (the topmost band holds taskbar / IME
+  /// chrome that would otherwise catch the walk).
+  bool Function(int hwnd) usable,
 });
+
+int _pidOf(int hwnd) {
+  final box = calloc<Uint32>();
+  try {
+    GetWindowThreadProcessId(hwnd, box);
+    return box.value;
+  } finally {
+    calloc.free(box);
+  }
+}
 
 /// Real ops over user32 — [SendInput]-backed keystrokes.
 WinAutoPasteOps winAutoPasteOpsDefault = (
@@ -44,6 +68,15 @@ WinAutoPasteOps winAutoPasteOpsDefault = (
   focus: SetForegroundWindow,
   press: _sendKey,
   delay: Future<void>.delayed,
+  pidOf: _pidOf,
+  lower: (hwnd) => GetWindow(hwnd, GW_HWNDNEXT),
+  usable: (hwnd) {
+    final exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+    return IsWindowVisible(hwnd) != 0 &&
+        IsIconic(hwnd) == 0 &&
+        (exStyle & WS_EX_TOOLWINDOW) == 0 &&
+        (exStyle & WS_EX_NOACTIVATE) == 0;
+  },
 );
 
 void _sendKey(int vk, {required bool up}) {
@@ -83,13 +116,41 @@ class WinAutoPaste {
   /// The HWND captured at strip-staging time; null until then.
   int? _savedHwnd;
 
-  /// Records the currently frontmost window (call at strip-staging time).
+  /// Records the window the paste should target (call at strip-staging
+  /// time). Never remembers one of our own process's windows: the summon's
+  /// atomic hide runs right before this, and the OS foreground reassignment
+  /// is ASYNC — `GetForegroundWindow()` can still answer our own (now
+  /// hidden) strip for a beat. Remembering it made the paste re-focus our
+  /// own hidden window and Ctrl+V went nowhere (2027-01-01 log: focus event
+  /// on our WndProc between the pop and `pasted into hwnd=<ours>`).
   Future<void> saveFrontmost() async {
-    final hwnd = _ops.frontmost();
+    final hwnd = _foreignFrontmost();
+    // Assign-or-clear: a summon that saw no foreign foreground must not
+    // leave a PREVIOUS summon's hwnd behind (stale targets paste into
+    // long-closed windows).
+    _savedHwnd = hwnd != 0 ? hwnd : null;
     if (hwnd != 0) {
-      _savedHwnd = hwnd;
       logPipeline('autopaste.win', 'front remembered: hwnd=$hwnd');
+    } else {
+      logPipeline('autopaste.win',
+          'front not remembered — no foreign foreground at summon');
     }
+  }
+
+  /// Current foreground, de-own-ified: when `GetForegroundWindow()` names
+  /// one of our windows, walk the z-order below it for the app the user
+  /// actually came from (the topmost visible non-tool window of another
+  /// process — the window our strip covered).
+  int _foreignFrontmost() {
+    final hwnd = _ops.frontmost();
+    if (hwnd == 0) return 0;
+    if (_ops.pidOf(hwnd) != pid) return hwnd;
+    var probe = _ops.lower(hwnd);
+    while (probe != 0) {
+      if (_ops.usable(probe) && _ops.pidOf(probe) != pid) return probe;
+      probe = _ops.lower(probe);
+    }
+    return 0;
   }
 
   /// Re-activates the saved window and posts Ctrl+V.
@@ -103,6 +164,14 @@ class WinAutoPaste {
     if (hwnd == null) {
       logPipeline('autopaste.win',
           'paste skipped — no remembered window (summon site missing?)');
+      return;
+    }
+    // 双保险 (2027-01-01): however the memory got poisoned (HWND value reuse
+    // included), never type into our own process — the keystrokes would land
+    // in a hidden QCopy window and vanish.
+    if (_ops.pidOf(hwnd) == pid) {
+      logPipeline('autopaste.win',
+          'paste skipped — saved hwnd=$hwnd is our own process');
       return;
     }
     // Alt tap around the focus switch: the synthetic Alt makes the OS treat
@@ -135,3 +204,22 @@ class WinAutoPaste {
 /// THIS arm on Windows — the same singleton pattern `minimizeToTraySetting`
 /// and `popupHotkeySetting` already use.
 final WinAutoPaste winAutoPasteArm = WinAutoPaste();
+
+/// 诊断 (2027-01-01 「←/→ 无反应」报告): whether the current foreground
+/// window belongs to this process. The strip summon logs it right after
+/// `focus()` — `SetForegroundWindow` is permission-gated for background
+/// processes, and a refused switch leaves the strip VISIBLE but
+/// KEYBOARD-DEAD: every keystroke keeps flowing into the previous
+/// foreground app, so ←/→/Enter/Esc all read as broken. This line in the
+/// log is the verdict for each summon.
+bool win32ForegroundIsOurs() {
+  final hwnd = GetForegroundWindow();
+  if (hwnd == 0) return false;
+  final box = calloc<Uint32>();
+  try {
+    GetWindowThreadProcessId(hwnd, box);
+    return box.value == pid;
+  } finally {
+    calloc.free(box);
+  }
+}

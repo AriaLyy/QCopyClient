@@ -399,6 +399,14 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    // Esc 先于一切数据守卫 (2027-01-01)：加载中 (state 还没到)、空历史、
+    // 搜索无结果时 cards 为空，旧写法把这些状态下的 Esc 一并吞掉 —— 条收
+    // 不掉，用户只能点击窗外让 blur 收走，观感就是「按键全都没反应」。
+    if (key == LogicalKeyboardKey.escape) {
+      unawaited(_dismissThen(() => widget.onClose?.call()));
+      return KeyEventResult.handled;
+    }
     final asyncState = ref.read(clipHistoryNotifierProvider);
     final state = asyncState.valueOrNull;
     if (state == null) return KeyEventResult.ignored;
@@ -408,7 +416,6 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
     final cards = _flat(groups);
     if (cards.isEmpty) return KeyEventResult.ignored;
 
-    final key = event.logicalKey;
     final modifierHeld = HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isControlPressed;
 
@@ -436,11 +443,6 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       } else {
         _selectItem(cards[ui.cursor.clamp(0, cards.length - 1)]);
       }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.escape) {
-      // 2026-10: slide out first, then hand the hide to the host wiring.
-      unawaited(_dismissThen(() => widget.onClose?.call()));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.delete ||

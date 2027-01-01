@@ -7,6 +7,8 @@
 // Enter/Del are store-touching flows — covered by QA on the real session.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -41,6 +43,12 @@ class _SeededHistoryNotifier extends ClipHistoryNotifier {
   Future<ClipHistoryState> build() async => ClipHistoryState(items: _items);
 }
 
+/// build 永不完成 —— asyncState 停在 loading，`valueOrNull` 为 null。
+class _PendingHistoryNotifier extends ClipHistoryNotifier {
+  @override
+  Future<ClipHistoryState> build() => Completer<ClipHistoryState>().future;
+}
+
 /// The default 4-card seed (2 pinned + 2 recent).
 final _defaultSeed = [
   _text('p1', pinned: true, ts: _now - 1000),
@@ -54,6 +62,7 @@ void main() {
     WidgetTester tester, {
     VoidCallback? onClose,
     List<RecentItem> items = const [],
+    bool pending = false,
     Size viewport = const Size(1200, 800),
   }) async {
     tester.view.physicalSize = viewport;
@@ -62,10 +71,13 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          clipHistoryNotifierProvider
-              .overrideWith(() => _SeededHistoryNotifier(
-                    items.isEmpty ? _defaultSeed : items,
-                  )),
+          clipHistoryNotifierProvider.overrideWith(
+            pending
+                ? _PendingHistoryNotifier.new
+                : () => _SeededHistoryNotifier(
+                      items.isEmpty ? _defaultSeed : items,
+                    ),
+          ),
         ],
         child: MaterialApp(
           localizationsDelegates: const [
@@ -246,5 +258,33 @@ void main() {
     // The dismissal waits out the 280ms slide-out before calling onClose.
     await tester.pump(const Duration(milliseconds: 300));
     expect(closed, 1);
+  });
+
+  // 2027-01-01 用户报告「按键无反应」取证出的契约洞：搜索无结果时
+  // cards 为空，旧写法把 Esc 也一并吞掉 —— 条收不掉，只能点窗外让 blur
+  // 收走。Esc 必须先于一切数据守卫。
+  testWidgets('Esc still closes on the no-results screen', (tester) async {
+    var closed = 0;
+    await pumpPanel(tester, onClose: () => closed++);
+
+    await tester.enterText(find.byType(TextField), 'zzz-no-match');
+    // The notifier debounces the query by 200ms before filtering.
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(SummaryCard), findsNothing,
+        reason: '前置：搜索确实过滤到零张卡');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(closed, 1);
+  });
+
+  testWidgets('Esc still closes while the history is loading', (tester) async {
+    var closed = 0;
+    await pumpPanel(tester, onClose: () => closed++, pending: true);
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(closed, 1, reason: 'loading 态 valueOrNull 为 null，Esc 不该被吞');
   });
 }

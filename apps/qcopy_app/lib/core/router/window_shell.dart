@@ -29,6 +29,8 @@ import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/theme/qcopy_ui_tokens.dart';
 import 'package:qcopy_app/platform/desktop/auto_paste.dart';
+import 'package:qcopy_app/platform/desktop/win_auto_paste.dart'
+    show win32ForegroundIsOurs;
 import 'package:qcopy_app/platform/desktop/dock_icon.dart';
 import 'package:qcopy_app/platform/desktop/login_launch.dart';
 import 'package:qcopy_app/platform/desktop/strip_window.dart';
@@ -163,6 +165,13 @@ class PanelWindowSession {
       // slide-in on every summon. The Windows arm needs it because its
       // mount-time focus request is dropped while the window is still hidden.
       if (Platform.isWindows) stripVisible.value = true;
+      // 2027-01-01 取证线：SetForegroundWindow 对后台进程有权限闸，被拒时
+      // 条形照样在屏上，但键盘全死（击键继续进上一个前台应用，←/→/Enter/
+      // Esc 全都「无反应」）。focus() 之后前台归谁，日志直接给判决。
+      if (Platform.isWindows) {
+        logPipeline('window.panel',
+            'foreground after focus: ours=${win32ForegroundIsOurs()}');
+      }
       logPipeline('window.panel',
           'staged frame=$strip wasVisible=$_wasVisible');
     } catch (e, st) {
