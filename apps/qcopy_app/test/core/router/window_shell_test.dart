@@ -212,8 +212,12 @@ void main() {
     expect(observer.pushed, ['/', Routes.settings]);
   });
 
-  testWidgets('re-summoning the open surface does not stack a second route',
-      (tester) async {
+  // 2027-01-01 用户「用快捷键打开历史弹窗之后下次使用这个快捷键，应该要
+  // 把历史弹窗给关掉，而不是重新打开」: the hotkey is now a TOGGLE. The
+  // second press runs the blur-dismissal sequence (restoreAndHide → pop →
+  // Dock icon off) instead of re-staging the strip.
+  testWidgets('re-pressing the hotkey TOGGLES the open popup closed', (
+      tester) async {
     final key = GlobalKey<NavigatorState>();
     final observer = _PushObserver();
     await tester.pumpWidget(_host(key, observer));
@@ -222,13 +226,62 @@ void main() {
       const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
     );
     await tester.pumpAndSettle();
+    expect(observer.topName, Routes.history);
+    expect(panelWindowSession.staged, isTrue);
+
+    wmCalls.clear();
+    windowIntentBus.emit(
+      const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+    );
+    await tester.pump(); // intent handler: restoreAndHide starts (280ms timer)
+    await tester.pump(const Duration(milliseconds: 320)); // slide-out lands
+    await tester.pumpAndSettle(); // route pop teardown
+
+    expect(observer.topName, isNot(Routes.history),
+        reason: '第二次热键必须收起历史弹窗（toggle），而不是保持打开');
+    expect(observer.pushed, ['/', Routes.history],
+        reason: 'toggle 只 pop，绝不能重复 push 第二条 /history');
+    expect(panelWindowSession.staged, isFalse, reason: '条必须被解除');
+    expect(wmCalls, contains('hide'), reason: '收起的唯一平台调用是 hide');
+    // dockIcon.setVisible 是 macOS seam —— Windows 宿主上 no-op，此处不断言。
+  });
+
+  // The counterpart boundary: a press that lands while the Esc/blur slide-out
+  // is still playing must RE-SUMMON (old semantics), not finish the close —
+  // the user pressed the hotkey because they want the panel back.
+  testWidgets('滑出动画中按热键 = 重新召唤，不收起 (2027-01-01)', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    final observer = _PushObserver();
+    await tester.pumpWidget(_host(key, observer));
+
     windowIntentBus.emit(
       const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
     );
     await tester.pumpAndSettle();
+    expect(observer.topName, Routes.history);
 
-    expect(observer.pushed, ['/', Routes.history],
-        reason: '⌘K pressed twice must not push the popup twice');
+    // 收起开始但不等待 —— 模拟 blur/Esc 触发的 280ms 滑出正在进行。
+    final dismissal = panelWindowSession.restoreAndHide();
+    expect(panelWindowSession.dismissing, isTrue);
+
+    windowIntentBus.emit(
+      const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+    );
+    await tester.pumpAndSettle(); // re-summon path: gen bump aborts dismissal
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
+
+    expect(observer.topName, Routes.history,
+        reason: '滑出中按热键必须重新召唤，路由不得被弹出');
+    expect(panelWindowSession.staged, isTrue, reason: '重新召唤后条必须还在');
+    expect(panelWindowSession.dismissing, isFalse);
+    expect(await dismissal, isFalse,
+        reason: '被重新召唤打断的旧收起必须返回 false（不弹路由、不隐藏）');
+
+    // 单例跨用例共享 —— 把条收掉，别把 staged 状态泄给下一个用例。
+    await panelWindowSession.restore();
+    await panelWindowSession.restyleMain();
+    panelWindowSession.stripVisible.value = false;
   });
 
   testWidgets('the surface can be re-summoned after it is closed',

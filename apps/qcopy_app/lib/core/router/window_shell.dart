@@ -6,7 +6,10 @@
 ///   into a bottom strip — full work-area width, pinned to the bottom edge,
 ///   frameless, always-on-top, transparent — WITHOUT revealing the resident
 ///   main window, and restores the old frame when the panel closes or the
-///   window blurs away.
+///   window blurs away. Re-pressing the hotkey while the panel is the top
+///   surface TOGGLES it closed (2027-01-01 用户); a press that lands while
+///   the Esc/blur slide-out is still playing re-summons instead (the old
+///   semantics — the panel is on its way out, the user wants it back).
 /// - normal kind: pushes the route as a regular foreground surface (the
 ///   resident window is brought forward).
 ///
@@ -54,6 +57,15 @@ class PanelWindowSession {
   bool _wasVisible = false;
   bool _summoning = false;
   Rect? _lastStripRect;
+
+  /// Whether a dismissal (Esc / blur / hotkey toggle) is currently playing
+  /// its 280ms slide-out. The intent shell reads it to keep the OLD
+  /// re-summon semantics for a hotkey press that lands mid-slide-out: the
+  /// panel is on its way out, so the press means 「我要它回来」, not toggle.
+  bool _dismissing = false;
+
+  /// Whether [restoreAndHide] is mid-flight (slide-out playing).
+  bool get dismissing => _dismissing;
 
   /// 召唤代数：任何新的 prepare/stage 或 restoreAndHide 都会推进它。
   /// 面板自己的延时收起（Esc 滑出 280ms）据此判断中途是否已被重新召唤，
@@ -309,11 +321,17 @@ class PanelWindowSession {
       }
       return true;
     }
+    _dismissing = true;
     final gen = ++_generation;
     stripVisible.value = false; // page plays the slide-out
     await Future<void>.delayed(const Duration(milliseconds: 280));
-    if (gen != _generation) return false; // re-summoned mid-dismissal
+    if (gen != _generation) {
+      // re-summoned mid-dismissal
+      _dismissing = false;
+      return false;
+    }
     await restore(); // ends hidden (常驻态), the frame is back for next time
+    _dismissing = false;
     return true;
   }
 }
@@ -401,6 +419,34 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
       logPipeline('window.intent',
           'reveal suppressed — silent login start (${intent.route})');
     } else if (isPopup) {
+      // 2027-01-01 用户「用快捷键打开历史弹窗之后下次使用这个快捷键，
+      // 应该要把历史弹窗给关掉」: a manual popup intent while the panel is
+      // already the top surface is a TOGGLE — close it, don't re-stage.
+      // Must run BEFORE prepareBottomStrip: staging bumps the generation
+      // (which would break an in-flight dismissal's guard) and re-applies
+      // geometry the close is about to tear down. A dismissal that is
+      // already playing keeps the old re-summon semantics — the press
+      // aborts the slide-out and brings the strip back (dismissed routes
+      // are still on top mid-flight, so `dismissing` is the discriminator).
+      // Automatic intents (app-internal) never toggle.
+      if (widget.topRouteName() == intent.route &&
+          !intent.automatic &&
+          !panelWindowSession.dismissing) {
+        logPipeline('window.intent',
+            'toggle-close ${intent.route} — hotkey re-press');
+        widget._loginLaunch.endSilentStart();
+        final dismissed = await panelWindowSession.restoreAndHide();
+        if (dismissed) {
+          // Same sequence as main.dart's blur dismissal: pop only AFTER the
+          // window is hidden (a popped-early route repaints the page beneath
+          // inside the still-visible strip), then drop the Dock icon.
+          if (widget.topRouteName() == intent.route) {
+            navigator.pop();
+          }
+          unawaited(dockIcon.setVisible(false));
+        }
+        return;
+      }
       // 2027-01-01 「召唤历史弹窗中间区域先闪主窗再隐藏」根治：
       // 旧写法 unawaited(stageBottomStrip()) 与 pushNamed / setAlwaysOnTop
       // 并发交错：原生隐藏后窗口在移动条几何之前就被并发的 SetWindowPos
