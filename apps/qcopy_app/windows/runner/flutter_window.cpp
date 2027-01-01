@@ -1,11 +1,14 @@
 #include "flutter_window.h"
 
 #include <algorithm>
+#include <cmath>
+#include <dwmapi.h>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include <flutter/standard_method_codec.h>
+#include <flutter_windows.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -57,26 +60,155 @@ void HideAndClearIconic(HWND hwnd) {
   ShowWindow(hwnd, SW_HIDE);
 }
 
-// Handles the two methods the Dart seam calls:
-//
-//   hideAndSnapshot -> {wasVisible: bool}; hides the window atomically (and
-//     clears a minimized state while hidden, so the strip summon of a
-//     minimized main window cannot pop the window back at its old centered
-//     placement - 2026-12 report "the hotkey summon opens a centered
-//     window").
-//   clearMinimized -> drops the minimized state while staying hidden; called
-//     after the atomic hide, before any geometry is applied.
+bool MapBoolArg(const flutter::MethodCall<flutter::EncodableValue>& call,
+                const char* key,
+                bool fallback) {
+  if (call.arguments() == nullptr) {
+    return fallback;
+  }
+  const auto* map =
+      std::get_if<flutter::EncodableMap>(call.arguments());
+  if (!map) {
+    return fallback;
+  }
+  const auto it = map->find(flutter::EncodableValue(key));
+  if (it == map->end()) {
+    return fallback;
+  }
+  const auto val = std::get_if<bool>(&it->second);
+  return val ? *val : fallback;
+}
+
+double MapDoubleArg(const flutter::MethodCall<flutter::EncodableValue>& call,
+                    const char* key,
+                    double fallback) {
+  if (call.arguments() == nullptr) {
+    return fallback;
+  }
+  const auto* map =
+      std::get_if<flutter::EncodableMap>(call.arguments());
+  if (!map) {
+    return fallback;
+  }
+  const auto it = map->find(flutter::EncodableValue(key));
+  if (it == map->end()) {
+    return fallback;
+  }
+  if (const auto d = std::get_if<double>(&it->second)) {
+    return *d;
+  }
+  if (const auto i = std::get_if<int32_t>(&it->second)) {
+    return static_cast<double>(*i);
+  }
+  return fallback;
+}
+
+// Disables DWM window show/hide fade transitions on hwnd. On Windows 11 a plain
+// ShowWindow(SW_HIDE) leaves the main window's ghost fading in place for
+// ~150ms (2027-01-01 user report: "the main window flashes in the middle on
+// history popup launch"). With transitions disabled, hide and show are truly
+// immediate on the compositor.
+void DisableDwmTransitions(HWND hwnd) {
+  BOOL disabled = TRUE;
+  DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &disabled,
+                        sizeof(disabled));
+}
+
+// One-shot hidden preparation of the bottom-strip frame. The whole sequence
+// runs synchronously on the platform thread, so Dart cannot interleave a
+// concurrent setAlwaysOnTop / push / focus call halfway through:
+//   1. capture wasVisible + saved main bounds (rcNormalPosition when iconic,
+//      never the -32000 icon coordinate);
+//   2. hide atomically (DWM transitions disabled);
+//   3. clear an iconic state OFF SCREEN (park at -32000,-32000 first, then
+//      SW_SHOWNOACTIVATE + SW_HIDE, so even a transient show is on no monitor);
+//   4. set HWND_TOPMOST and the primary work-area strip rect with
+//      SWP_NOACTIVATE on every SetWindowPos call - a hidden window must NEVER
+//      become foreground/active while it still has main-window bounds.
+// Leaves the window HIDDEN, strip-sized, and still inactive.
+flutter::EncodableValue PrepareStripFrame(HWND hwnd,
+                                          double strip_h_logical) {
+  const HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  double dpi_scale = static_cast<double>(
+                         FlutterDesktopGetDpiForMonitor(monitor)) /
+                     96.0;
+  if (dpi_scale <= 0.0) {
+    dpi_scale = 1.0;
+  }
+
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(MONITORINFO);
+  RECT work_area{0, 0, 1920, 1040};
+  if (GetMonitorInfoW(monitor, &mi)) {
+    work_area = mi.rcWork;
+  }
+
+  RECT main_rect{0, 0, 0, 0};
+  WINDOWPLACEMENT wp{};
+  wp.length = sizeof(WINDOWPLACEMENT);
+  const bool got_wp = GetWindowPlacement(hwnd, &wp) != 0;
+  const bool iconic =
+      IsIconic(hwnd) != 0 || (got_wp && wp.showCmd == SW_SHOWMINIMIZED);
+  if (iconic && got_wp) {
+    main_rect = wp.rcNormalPosition;
+  } else {
+    GetWindowRect(hwnd, &main_rect);
+  }
+
+  const bool was_visible = IsWindowVisible(hwnd) != 0;
+  ShowWindow(hwnd, SW_HIDE);
+
+  if (iconic) {
+    SetWindowPos(hwnd, nullptr, -32000, -32000, 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    ShowWindow(hwnd, SW_HIDE);
+  }
+
+  SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+  const int sh_phys =
+      static_cast<int>(std::lround(strip_h_logical * dpi_scale));
+  const int sx = work_area.left;
+  const int sy = work_area.bottom - sh_phys;
+  const int sw = work_area.right - work_area.left;
+  SetWindowPos(hwnd, nullptr, sx, sy, sw, sh_phys,
+               SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+
+  flutter::EncodableMap out;
+  out[flutter::EncodableValue("wasVisible")] =
+      flutter::EncodableValue(was_visible);
+  out[flutter::EncodableValue("x")] =
+      flutter::EncodableValue(sx / dpi_scale);
+  out[flutter::EncodableValue("y")] =
+      flutter::EncodableValue(sy / dpi_scale);
+  out[flutter::EncodableValue("width")] =
+      flutter::EncodableValue(sw / dpi_scale);
+  out[flutter::EncodableValue("height")] =
+      flutter::EncodableValue(sh_phys / dpi_scale);
+  out[flutter::EncodableValue("savedX")] =
+      flutter::EncodableValue(main_rect.left / dpi_scale);
+  out[flutter::EncodableValue("savedY")] =
+      flutter::EncodableValue(main_rect.top / dpi_scale);
+  out[flutter::EncodableValue("savedWidth")] =
+      flutter::EncodableValue((main_rect.right - main_rect.left) / dpi_scale);
+  out[flutter::EncodableValue("savedHeight")] =
+      flutter::EncodableValue((main_rect.bottom - main_rect.top) / dpi_scale);
+  return flutter::EncodableValue(out);
+}
+
 void HandleStripMethodCall(
     FlutterWindow* window,
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
+  const HWND hwnd = window->GetHandle();
+  if (!hwnd) {
+    result->Success(flutter::EncodableValue(false));
+    return;
+  }
   if (method == "hideAndSnapshot" || method == "clearMinimized") {
-    const HWND hwnd = window->GetHandle();
-    if (!hwnd) {
-      result->Success(flutter::EncodableValue(false));
-      return;
-    }
     const bool was_visible = IsWindowVisible(hwnd) != 0;
     HideAndClearIconic(hwnd);
     if (method == "hideAndSnapshot") {
@@ -87,6 +219,25 @@ void HandleStripMethodCall(
     } else {
       result->Success(flutter::EncodableValue(true));
     }
+    return;
+  }
+  if (method == "prepareStrip") {
+    DisableDwmTransitions(hwnd);
+    result->Success(PrepareStripFrame(
+        hwnd, MapDoubleArg(call, "stripHeight", 320.0)));
+    return;
+  }
+  if (method == "showStrip") {
+    ShowWindow(hwnd, SW_SHOW);
+    SetForegroundWindow(hwnd);
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+  if (method == "setTopmost") {
+    const bool topmost = MapBoolArg(call, "value", false);
+    SetWindowPos(hwnd, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    result->Success(flutter::EncodableValue(true));
     return;
   }
   result->NotImplemented();
@@ -103,6 +254,9 @@ bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
+
+  // Strip summon / hide-to-tray must not linger as a DWM fade ghost.
+  DisableDwmTransitions(GetHandle());
 
   RECT frame = GetClientArea();
 

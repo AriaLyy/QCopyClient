@@ -14,6 +14,19 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
+/// Result of the native one-shot [StripWindow.prepareStrip] arm (Windows).
+class StripPreparation {
+  const StripPreparation({
+    required this.wasVisible,
+    required this.stripRect,
+    required this.savedBounds,
+  });
+
+  final bool wasVisible;
+  final Rect stripRect;
+  final Rect savedBounds;
+}
+
 /// Strip-staging window seam (DIP).
 class StripWindow {
   /// Creates the seam. [enabled] defaults to 「宿主有原生臂」— a runtime
@@ -68,6 +81,73 @@ class StripWindow {
     } on Object {
       // Channel missing (tests / headless) — nothing safe to do from Dart
       // alone; staging proceeds and may surface the old-placement bug.
+    }
+  }
+
+  /// 一次原生调用完成「原子隐藏 + 摘最小化（离屏）+ 记主窗几何 + 设条矩形」，
+  /// 全程 `SWP_NOACTIVATE` 且不激活隐藏窗口，并关闭 DWM 显隐淡出动画。
+  ///
+  /// 返回 `null` 表示原生臂缺席（macOS / 测试通道），调用方走 window_manager
+  /// 降级序列。窗口在本调用结束后**仍然隐藏**，等路由首帧在隐藏态画完再由
+  /// [showStrip] 显示。
+  Future<StripPreparation?> prepareStrip(double stripHeightLogical) async {
+    if (!enabled) return null;
+    try {
+      final Object? raw = await _channel.invokeMethod<Object>(
+        'prepareStrip',
+        <String, Object>{'stripHeight': stripHeightLogical},
+      );
+      if (raw is! Map) return null;
+      double numOf(String key, double fallback) =>
+          (raw[key] as num?)?.toDouble() ?? fallback;
+      final wasVisible = raw['wasVisible'] as bool? ?? false;
+      final strip = Rect.fromLTWH(
+        numOf('x', 0),
+        numOf('y', 0),
+        numOf('width', 0),
+        numOf('height', stripHeightLogical),
+      );
+      if (strip.width <= 0 || strip.height <= 0) return null;
+      final saved = Rect.fromLTWH(
+        numOf('savedX', 0),
+        numOf('savedY', 0),
+        numOf('savedWidth', 0),
+        numOf('savedHeight', 0),
+      );
+      return StripPreparation(
+        wasVisible: wasVisible,
+        stripRect: strip,
+        savedBounds: saved.width > 0 && saved.height > 0 ? saved : strip,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// 同步 `ShowWindow(SW_SHOW)` + `SetForegroundWindow`（无 DWM 淡入延迟）。
+  /// 原生臂缺席返回 `false`，由调用方退回 `windowManager.show()` + `focus()`。
+  Future<bool> showStrip() async {
+    if (!enabled) return false;
+    try {
+      final Object? ok = await _channel.invokeMethod<Object>('showStrip');
+      return ok == true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// 原生 `SWP_NOACTIVATE` 版本地置顶开关：改 topmost 绝不把隐藏窗口激活。
+  /// 通道缺席返回 `false`（调用方退回 `windowManager.setAlwaysOnTop`）。
+  Future<bool> setTopmost(bool value) async {
+    if (!enabled) return false;
+    try {
+      final Object? ok = await _channel.invokeMethod<Object>(
+        'setTopmost',
+        <String, Object>{'value': value},
+      );
+      return ok == true;
+    } on Object {
+      return false;
     }
   }
 }

@@ -15,7 +15,8 @@ import 'package:qcopy_app/core/di/platform_providers.dart'
     show isDesktopHostProvider;
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show syncLocalStoreProvider;
-import 'package:qcopy_app/core/router/app.dart' show dismissHistorySurface;
+import 'package:qcopy_app/core/router/app.dart'
+    show HistoryStripRoute, dismissHistorySurface;
 import 'package:qcopy_app/core/router/routes.dart';
 import 'package:qcopy_app/core/router/window_intent.dart';
 import 'package:qcopy_app/core/router/window_shell.dart';
@@ -676,6 +677,164 @@ void main() {
       expect(panelWindowSession.staged, isTrue);
     });
   });
+
+  // -------------------------------------------------------------------------
+  // 2027-01-01 「启动历史弹窗时中间区域先闪一下主窗口再隐藏」根治：
+  //   1) Windows 原生 prepareStrip 一次原子完成隐藏与条几何（NOACTIVATE），
+  //      窗口在路由首帧画好之前绝不 show；
+  //   2) /history 用零时长转场 + opaque，下层主页面第一帧起就不被绘制。
+  // -------------------------------------------------------------------------
+  group('历史条召唤防闪 (2027-01-01)', () {
+    tearDown(() async {
+      await panelWindowSession.restore();
+      await panelWindowSession.restyleMain();
+      panelWindowSession.stripVisible.value = false;
+    });
+
+    testWidgets('原生臂在位：先隐藏准备、推路由并画出隐藏首帧后才 showStrip',
+        (tester) async {
+      await panelWindowSession.restore();
+      await panelWindowSession.restyleMain();
+
+      final order = <String>[];
+      final key = GlobalKey<NavigatorState>();
+      final observer = _PushObserver();
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        ..setMockMethodCallHandler(_stripChannel, (call) async {
+          stripCalls.add(call.method);
+          order.add('strip:${call.method}');
+          if (call.method == 'prepareStrip') {
+            return <String, Object>{
+              'wasVisible': true,
+              'x': 0.0, 'y': 720.0, 'width': 1920.0, 'height': 320.0,
+              'savedX': 10.0, 'savedY': 10.0,
+              'savedWidth': 1280.0, 'savedHeight': 800.0,
+            };
+          }
+          if (call.method == 'showStrip') {
+            // show 的那一刻：路由已推入、无 rail 条壳已生效（都在隐藏态备好）。
+            expect(key.currentState, isNotNull);
+            expect(observer.topName, Routes.history,
+                reason: 'showStrip 必须在 /history 推入之后才允许调用');
+            expect(panelWindowSession.stagedNotifier.value, isTrue,
+                reason: 'showStrip 时条壳（无 rail）必须已生效');
+            return true;
+          }
+          if (call.method == 'setTopmost') return true;
+          return null;
+        })
+        ..setMockMethodCallHandler(_windowManagerChannel, (call) async {
+          wmCalls.add(call.method);
+          order.add('wm:${call.method}');
+          if (call.method == 'getBounds') {
+            return <String, double>{'x': 10, 'y': 10, 'width': 1280, 'height': 800};
+          }
+          if (call.method == 'isMinimized') return false;
+          return null;
+        });
+      wmCalls.clear();
+      stripCalls.clear();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          navigatorObservers: [observer],
+          builder: (context, child) => WindowIntentShell(
+            navigatorKey: key,
+            topRouteName: () => observer.topName,
+            child: child ?? const SizedBox.shrink(),
+          ),
+          onGenerateRoute: (settings) => switch (settings.name) {
+            Routes.history => HistoryStripRoute(
+                settings: settings,
+                onClose: () {},
+                builder: (_) => const SizedBox(key: Key('strip_body')),
+              ),
+            _ => MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => const SizedBox(key: Key('main_body')),
+              ),
+          },
+          home: const SizedBox(key: Key('home_body')),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      windowIntentBus.emit(
+        const WindowIntent(WindowRoutes.history, kind: WindowKind.popup),
+      );
+      await tester.pumpAndSettle();
+
+      expect(order, contains('strip:prepareStrip'));
+      expect(order, contains('strip:showStrip'));
+      expect(order.indexOf('strip:prepareStrip'),
+          lessThan(order.indexOf('strip:showStrip')));
+      expect(wmCalls, isNot(contains('setBounds')),
+          reason: '原生臂已在 prepareStrip 内设好条几何，不再走 window_manager');
+      expect(wmCalls, isNot(contains('show')),
+          reason: '原生臂走 showStrip，不重复调 windowManager.show');
+      expect(find.byKey(const Key('strip_body')), findsOneWidget);
+      expect(observer.topName, Routes.history);
+    });
+
+    test('HistoryStripRoute 零转场时长、opaque 立即生效', () {
+      final r = HistoryStripRoute(
+        settings: const RouteSettings(name: Routes.history),
+        onClose: () {},
+        builder: (_) => const SizedBox(),
+      );
+      expect(r.transitionDuration, Duration.zero);
+      expect(r.reverseTransitionDuration, Duration.zero);
+      expect(r.opaque, isTrue);
+    });
+
+    testWidgets('HistoryStripRoute 推入瞬间下层页面停止绘制（无 300ms 透出窗）',
+        (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      var paints = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: CustomPaint(
+            painter: _CountingPainter(() => paints++),
+            child: const SizedBox.expand(),
+          ),
+          onGenerateRoute: (settings) => HistoryStripRoute(
+            settings: settings,
+            onClose: () {},
+            builder: (_) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final beforePush = paints;
+
+      // 不 pump 的这一刻：push 已经同步完成 controller，opacity=opaque 立即生效。
+      final pushFuture = key.currentState!.pushNamed(Routes.history);
+      expect(paints, beforePush, reason: '尚未 pump 不应重绘');
+      await tester.pump(); // frame 1 —— 若下层被绘制，paints 会增加
+      final afterFirstFrame = paints;
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(paints, afterFirstFrame,
+          reason: '下层主页面在 /history 展示期间不得再绘制（不透进透明条窗）');
+
+      key.currentState!.pop();
+      await pushFuture;
+      await tester.pumpAndSettle();
+    });
+  });
+}
+
+class _CountingPainter extends CustomPainter {
+  _CountingPainter(this.onPaint);
+  final VoidCallback onPaint;
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+  @override
+  bool shouldRepaint(covariant _CountingPainter oldDelegate) => false;
 }
 
 /// 真实 shell(rail + navigator)的最小宿主 —— 条形收起时被溢出波及的正是

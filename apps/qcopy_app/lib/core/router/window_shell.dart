@@ -53,6 +53,12 @@ class PanelWindowSession {
   bool _staged = false;
   bool _wasVisible = false;
   bool _summoning = false;
+  Rect? _lastStripRect;
+
+  /// 召唤代数：任何新的 prepare/stage 或 restoreAndHide 都会推进它。
+  /// 面板自己的延时收起（Esc 滑出 280ms）据此判断中途是否已被重新召唤，
+  /// 避免旧定时器把刚召唤出来的条又藏掉。
+  int get generation => _generation;
 
   /// Whether the window's FRAME is currently strip-shaped (bottom bar,
   /// frameless, topmost, taskbar-skipped). The frame RESTORE is deferred:
@@ -100,35 +106,60 @@ class PanelWindowSession {
   /// 召唤第一步的原子隐藏（可见主窗不闪主页）。
   final StripWindow _strip = StripWindow();
 
-  /// Re-frames the window into the bottom strip and shows it.
-  ///
-  /// Summoning must NOT drag the main window out of hiding: the geometry is
-  /// applied BEFORE `show()`, so a hidden window comes back as just the
-  /// strip. A failure degrades to "no staging" — the surface still pushes.
+  /// Full stage (prepare + reveal) for callers that do not push a route
+  /// between the two halves (tests, direct callers).
   Future<void> stageBottomStrip() async {
+    if (await prepareBottomStrip()) {
+      await revealBottomStrip();
+    }
+  }
+
+  /// 隐藏帘后的准备阶段：原子隐藏 → 摘最小化 → 保存主窗几何 → 条几何 /
+  /// topmost / skipTaskbar / 透明底，**结束时窗口仍隐藏**。
+  ///
+  /// Windows 原生 `prepareStrip` 一次同步平台调用完成隐藏与条几何，所有
+  /// `SetWindowPos` 带 `SWP_NOACTIVATE`、并关掉 DWM 显隐淡出动画：
+  /// - 主窗在中央不会留下 ~150ms 的淡出残影；
+  /// - 隐藏中的窗口不会在「还停在主窗中央矩形」时抢先拿到前台焦点
+  ///   （2027-01-01 抓屏 + WinEvent 探针实证）。
+  ///
+  /// 路由推入放在本方法与 [revealBottomStrip] 之间，由 `_onIntent` 负责。
+  Future<bool> prepareBottomStrip() async {
     _summoning = true;
     try {
-      // A re-summon invalidates any dismissal still playing its slide-out:
-      // the generation check in [restoreAndHide] must see a newer number or
-      // it would hide the strip this summon is re-using.
       _generation++;
-      // 第一个平台调用必须是「原子隐藏」：主窗可见时，saveFrontmost /
-      // isVisible 这类前置 await 每多一个就多闪一帧主页（用户两次报告）。
-      // 前台应用的记忆在藏后补记 —— 藏掉自己若令前台易主，那个新前台本就
-      // 是召唤者注意力的去向（MacosStripChannel doc）。
+      final prep = await _strip.prepareStrip(
+        QCopyShellDimens.historyStripHeight,
+      );
+      if (prep != null) {
+        // 原生臂已经一次同步完成：隐藏、摘最小化、topmost(NOACTIVATE)、
+        // 条矩形(NOACTIVATE)。无需再碰 window_manager 的 setBounds /
+        // setAlwaysOnTop（它们的 SetWindowPos 不带 NOACTIVATE，会把隐藏窗口
+        // 激活成前台）。
+        _wasVisible = prep.wasVisible;
+        if (!_staged || !_frameIsStrip) {
+          if (!_frameIsStrip) _savedBounds = prep.savedBounds;
+          _staged = true;
+          stagedNotifier.value = true;
+        }
+        // 并发发出：三条平台消息背靠背进原生队列，一次往返完成（省约一轮
+        // 30ms 的串行通道等待）。此刻前台从未被抢走过，saveFrontmost 直接
+        // 记到真实的外来前台窗口。
+        await Future.wait<void>([
+          windowManager.setSkipTaskbar(true),
+          windowManager.setBackgroundColor(Colors.transparent),
+          _autoPaste.saveFrontmost(),
+        ]);
+        _frameIsStrip = true;
+        _lastStripRect = prep.stripRect;
+        return true;
+      }
+
+      // 降级序列（macOS / 测试通道无原生 prepareStrip 臂）：仍保持隐藏态。
       _wasVisible = await _strip.hideAndSnapshot();
-      // 最小化态必须在任何几何之前摘掉（仍隐藏、不可见）：否则条形
-      // setBounds 落在图标态窗口上不生效，show() 走 SW_RESTORE 把窗口
-      // 按旧的主窗位置弹回 —— 热键召唤变成居中主窗（2026-12 用户报告）。
-      // getBounds 的快照也必须等它：图标态 getBounds 拿到的是 -32000
-      // 的图标坐标，会把 _savedBounds 污染掉。
       await _strip.clearMinimizedWhileHidden();
       await _autoPaste.saveFrontmost();
       if (!_staged) {
-        // Capture the main bounds ONCE per strip-shape cycle: while the
-        // frame is strip-shaped (a close deferred the restore), getBounds
-        // would answer the STRIP frame and permanently overwrite the main
-        // window's saved geometry.
         if (!_frameIsStrip) {
           _savedBounds = await windowManager.getBounds();
         }
@@ -136,8 +167,6 @@ class PanelWindowSession {
         stagedNotifier.value = true;
       }
       final display = await screenRetriever.getPrimaryDisplay();
-      // Work area = the display minus its menu bar / Dock, when the platform
-      // reports one; the raw display is the fallback.
       final origin = display.visiblePosition ?? Offset.zero;
       final workArea = display.visibleSize ?? display.size;
       final strip = Rect.fromLTWH(
@@ -146,8 +175,6 @@ class PanelWindowSession {
         workArea.width,
         QCopyShellDimens.historyStripHeight,
       );
-      // 条里没有红绿灯（Paste 的浮条也没有）：hidden 的标题栏只让内容顶到
-      // 上边缘，按钮要显式关掉，否则三个按钮压在搜索框上。
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden,
           windowButtonVisibility: false);
       await windowManager.setBackgroundColor(Colors.transparent);
@@ -155,29 +182,35 @@ class PanelWindowSession {
       await windowManager.setSkipTaskbar(true);
       await windowManager.setBounds(strip);
       _frameIsStrip = true;
-      await windowManager.show();
-      await windowManager.focus();
-      // The panel is now on screen: this flag drives its slide-in on a
-      // re-summon and marks the summon as complete for the blur guard.
-      //
-      // WINDOWS ONLY: macOS never raised this flag before (its panel plays
-      // the enter animation on mount), so flipping it there would replay the
-      // slide-in on every summon. The Windows arm needs it because its
-      // mount-time focus request is dropped while the window is still hidden.
+      _lastStripRect = strip;
+      return true;
+    } catch (e, st) {
+      _summoning = false;
+      logPipelineError('window.panel.stage', e, st);
+      return false;
+    }
+  }
+
+  /// 显示条窗并抢前台（必须在路由与隐藏首帧都准备好之后调用）。
+  Future<void> revealBottomStrip() async {
+    try {
+      final shownNatively = await _strip.showStrip();
+      if (!shownNatively) {
+        await windowManager.show();
+        await windowManager.focus();
+      }
       if (Platform.isWindows) stripVisible.value = true;
-      // 2027-01-01 取证线：SetForegroundWindow 对后台进程有权限闸，被拒时
-      // 条形照样在屏上，但键盘全死（击键继续进上一个前台应用，←/→/Enter/
-      // Esc 全都「无反应」）。focus() 之后前台归谁，日志直接给判决。
       if (Platform.isWindows) {
         logPipeline('window.panel',
             'foreground after focus: ours=${win32ForegroundIsOurs()}');
       }
-      logPipeline('window.panel',
-          'staged frame=$strip wasVisible=$_wasVisible');
+      final r = _lastStripRect;
+      logPipeline(
+        'window.panel',
+        'staged frame=${r == null ? 'null' : '(${r.left},${r.top},${r.width}x${r.height})'} '
+            'wasVisible=$_wasVisible',
+      );
     } catch (e, st) {
-      // A failed staging degrades to "no staging" — the surface still pushes.
-      // Logged: a silently swallowed failure here read as "summon broke" for
-      // a whole session (the strip is frame-shaped by whatever came before).
       logPipelineError('window.panel.stage', e, st);
     } finally {
       _summoning = false;
@@ -368,9 +401,45 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
       logPipeline('window.intent',
           'reveal suppressed — silent login start (${intent.route})');
     } else if (isPopup) {
-      // Unawaited: the route push must not wait on a chain of window-manager
-      // platform calls; stage's own try/catch absorbs their failures.
-      unawaited(panelWindowSession.stageBottomStrip());
+      // 2027-01-01 「召唤历史弹窗中间区域先闪主窗再隐藏」根治：
+      // 旧写法 unawaited(stageBottomStrip()) 与 pushNamed / setAlwaysOnTop
+      // 并发交错：原生隐藏后窗口在移动条几何之前就被并发的 SetWindowPos
+      // 激活成前台，Win11 DWM 又把主窗淡出残影留在屏幕中央 ~150ms；同时
+      // 路由 300ms 淡入期把下层设置页透进了透明条窗。
+      //
+      // 现在严格串行：
+      //   1) prepareBottomStrip：隐藏态下把条几何/topmost/skipTaskbar 备好；
+      //   2) 推 /history（app.dart 里为零时长转场 + opaque，下层页面不进
+      //      Overlay 绘制树，绝不会从历史卡片底下漏出来）；
+      //   3) 等隐藏窗口画完这一帧，才 revealBottomStrip() 显示并聚焦。
+      final prepared = await panelWindowSession.prepareBottomStrip();
+      if (!intent.automatic) widget._loginLaunch.endSilentStart();
+
+      if (widget.topRouteName() == intent.route) {
+        logPipeline('window.intent',
+            'skipped push — ${intent.route} already on top');
+      } else {
+        _popupActive = true;
+        unawaited(() async {
+          try {
+            await navigator.pushNamed(intent.route);
+            logPipeline('window.intent', 'pushed ${intent.route} (closed)');
+          } catch (_) {
+            // Navigator disposed mid-flight — cleanup below still runs.
+          } finally {
+            // 先隐藏窗口再弹置顶位，绝不让弹路由重绘底下的主页面被看见。
+            await panelWindowSession.restore();
+            if (_popupActive) _popupActive = false;
+            await _setAlwaysOnTop(false);
+          }
+        }());
+      }
+
+      if (prepared) {
+        await WidgetsBinding.instance.endOfFrame;
+        await panelWindowSession.revealBottomStrip();
+      }
+      return;
     } else {
       // 普通入口永远落在正常窗口：条还挂着（⌘K 召唤中）时先收掉它，再在
       // 隐藏状态下还原主窗框架，否则 文件/设置 就被塞进 paste 条里
@@ -429,6 +498,12 @@ class _WindowIntentShellState extends State<WindowIntentShell> {
   /// Popup semantics: keep the single window but give it the always-on-top
   /// tool-window behavior while the popup route shows.
   Future<void> _setAlwaysOnTop(bool value) async {
+    try {
+      // 原生 SWP_NOACTIVATE 臂：取消置顶不会激活正在隐藏的窗口。
+      if (await StripWindow().setTopmost(value)) return;
+    } catch (_) {
+      // Fall through to window_manager.
+    }
     try {
       await windowManager.setAlwaysOnTop(value);
     } catch (_) {

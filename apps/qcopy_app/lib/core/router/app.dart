@@ -230,6 +230,48 @@ Widget _settingsPage(BuildContext context) => const SettingsPage();
 
 Widget _assistantSearchPage(BuildContext context) => const AssistantSearchPage();
 
+/// `/history` summon strip route — NO Material page transition.
+///
+/// 2027-01-01 「启动历史弹窗时中间区域先闪主窗」根因之一：默认
+/// `MaterialPageRoute` 在 forward 的 300ms 内强制 overlay entry `opaque=false`
+/// （Flutter `TransitionRoute._handleStatusChanged`），而 `SummaryPanelPage`
+/// 的 Scaffold 又是透明的 —— 条窗一显示，下面的设置页/聊天页就被画在
+/// 正在淡入的历史卡片背后，直到转场结束才消失。
+///
+/// 这里把路由转场设为 0 时长并 `opaque: true`：Flutter 在 `Duration.zero`
+/// 下同步把 controller 置为 completed → `opaque` 立即为 true → 下层路由
+/// 从第一帧起就不进 Overlay 绘制树（`maintainState` 默认 true 保留其状态）。
+/// 条面的滑入/淡入只由 `SummaryPanelPage` 自己的 `_enterController` 负责，
+/// 铺在 aurora 之上而不是主页面之上；收起也在窗口隐藏后瞬时 pop，无反向残影。
+class HistoryStripRoute extends MaterialPageRoute<void> {
+  HistoryStripRoute({
+    required RouteSettings settings,
+    required VoidCallback onClose,
+    WidgetBuilder? builder,
+  }) : super(
+          settings: settings,
+          builder: builder ?? (_) => HistoryPopupPage(onClose: onClose),
+        );
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  bool get opaque => true;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      child;
+}
+
 /// The top-level MaterialApp for QCopy mobile.
 class QCopyApp extends ConsumerWidget {
   /// Constructs the app. Typically wrapped in a [ProviderScope] by main().
@@ -273,6 +315,20 @@ class QCopyApp extends ConsumerWidget {
   /// construction — only `ref.read` inside (no listen).
   Widget _buildApp(bool desktop, WidgetRef ref) {
     final phoneHost = !ref.read(isDesktopHostProvider);
+    // D-F03: the popup is a summon surface — closing / copying hides the
+    // window AND pops the route, so the hidden strip can never resurface as
+    // a full page. The hide is AWAITED before the pop so popping never
+    // repaints the chat home while the strip is still on screen.
+    Future<void> closeHistory() async {
+      try {
+        await windowManager.hide();
+      } catch (_) {
+        // Headless / unsupported — pop anyway.
+      }
+      dismissHistorySurface();
+      unawaited(dockIcon.setVisible(false));
+    }
+
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       // PM 决议①: foreground share feedback fires SnackBars from share-intent
@@ -311,54 +367,40 @@ class QCopyApp extends ConsumerWidget {
         // (2026-12-20 用户反馈「进入设置页和退出设置页的效果特别奇怪」).
         if (!phoneHost) Routes.settings: (_) => const SettingsPage(),
         Routes.revoked: (_) => const RevokedPage(),
-        Routes.history: (_) => HistoryPopupPage(
-              // D-F03: the popup is a summon surface — closing / copying
-              // hides the window AND pops the route, so the hidden strip can
-              // never resurface as a full page (Dock reopen lands on the
-              // chat home, the summon always re-enters as the Paste strip).
-              // Everything hidden = tray-resident: the Dock icon goes too.
-              //
-              // The hide is AWAITED before the pop (2026-11 「收起后闪一下主
-              // 窗口」×2): the route pop is what repaints the chat home, and
-              // painting it while the strip is still on screen flashes the
-              // main page — hidden windows repaint for free.
-              onClose: () async {
-                try {
-                  await windowManager.hide();
-                } catch (_) {
-                  // Headless / unsupported — pop anyway.
-                }
-                dismissHistorySurface();
-                unawaited(dockIcon.setVisible(false));
-              },
-            ),
+        // Routes.history 由 onGenerateRoute 的 HistoryStripRoute 提供
+        // （零转场 + opaque，防止下层页面透进透明条窗）。
         Routes.pairingGuide: (_) => const PairingGuidePage(),
         Routes.onboarding: (_) => const OnboardingPage(),
         if (!phoneHost) ..._tabPages,
       },
-      onGenerateRoute: phoneHost
-          ? (settings) {
-              final builder = settings.name == Routes.settings
-                  ? _settingsPage
-                  : settings.name == Routes.assistantSearch
-                      ? _assistantSearchPage
-                      : _tabPages[settings.name];
-              final pushed =
-                  settings.name == Routes.settings ||
-                      settings.name == Routes.assistantSearch;
-              return builder == null
-                  ? null
-                  : pushed
-                      // Pushed chrome page: the sequenced dip
-                      // ([mobilePushRoute]) — the covered tab dissolves
-                      // first, then the page materialises over the bare
-                      // aurora (2026-12-20 device recording: a plain fade
-                      // stacked the settings rows and the chat bubbles in
-                      // the same frames).
-                      ? mobilePushRoute(builder: builder, settings: settings)
-                      : mobileTabRoute(builder: builder, settings: settings);
-            }
-          : null,
+      onGenerateRoute: (settings) {
+        if (settings.name == Routes.history) {
+          return HistoryStripRoute(
+            settings: settings,
+            onClose: closeHistory,
+          );
+        }
+        if (!phoneHost) return null;
+        final builder = settings.name == Routes.settings
+            ? _settingsPage
+            : settings.name == Routes.assistantSearch
+                ? _assistantSearchPage
+                : _tabPages[settings.name];
+        final pushed =
+            settings.name == Routes.settings ||
+                settings.name == Routes.assistantSearch;
+        return builder == null
+            ? null
+            : pushed
+                // Pushed chrome page: the sequenced dip
+                // ([mobilePushRoute]) — the covered tab dissolves
+                // first, then the page materialises over the bare
+                // aurora (2026-12-20 device recording: a plain fade
+                // stacked the settings rows and the chat bubbles in
+                // the same frames).
+                ? mobilePushRoute(builder: builder, settings: settings)
+                : mobileTabRoute(builder: builder, settings: settings);
+      },
       home: const StartupGate(),
       // The assistant search popup is a SmartDialog, which needs its host
       // mounted above the Navigator (and below Localizations/Theme, which is

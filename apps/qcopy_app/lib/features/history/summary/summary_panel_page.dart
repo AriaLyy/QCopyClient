@@ -167,10 +167,16 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
   Future<void> _dismissThen(VoidCallback after) async {
     if (_closing) return;
     _closing = true;
+    final gen = panelWindowSession.generation;
     panelWindowSession.stripVisible.value = false;
     await Future.delayed(
       Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 280),
     );
+    if (gen != panelWindowSession.generation) {
+      // 滑出尚未结束时条已被重新召唤 —— 旧收起不得把新条藏掉或弹路由。
+      _closing = false;
+      return;
+    }
     after();
     _closing = false;
   }

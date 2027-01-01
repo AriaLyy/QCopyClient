@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qcopy_app/core/router/window_shell.dart'
+    show panelWindowSession;
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_app/features/history/summary/summary_card.dart';
@@ -344,5 +346,44 @@ void main() {
     // 默认非 macOS 键帽。
     expect(find.text('Ctrl'), findsOneWidget);
     expect(find.text('F'), findsOneWidget);
+  });
+
+  testWidgets('Esc 滑出途中重新召唤时，旧收起定时器不再关掉新条', (tester) async {
+    const stripChannel = MethodChannel('com.qcopy.desktop/strip');
+    const wmChannel = MethodChannel('window_manager');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(stripChannel, (call) async {
+      if (call.method == 'prepareStrip') {
+        return <String, Object>{
+          'wasVisible': true,
+          'x': 0.0, 'y': 720.0, 'width': 1920.0, 'height': 320.0,
+          'savedX': 10.0, 'savedY': 10.0,
+          'savedWidth': 1280.0, 'savedHeight': 800.0,
+        };
+      }
+      return true;
+    });
+    messenger.setMockMethodCallHandler(wmChannel, (call) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(stripChannel, null);
+      messenger.setMockMethodCallHandler(wmChannel, null);
+      panelWindowSession.stripVisible.value = false;
+    });
+
+    var closed = 0;
+    await pumpPanel(tester, onClose: () => closed++);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // 280ms 滑出未走完，用户重新按热键召唤：generation 被推进。
+    expect(await panelWindowSession.prepareBottomStrip(), isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(closed, 0,
+        reason: '中途已被重新召唤，旧的 Esc 滑出定时器不得再触发 onClose 藏掉新条');
+    await panelWindowSession.restore();
   });
 }
