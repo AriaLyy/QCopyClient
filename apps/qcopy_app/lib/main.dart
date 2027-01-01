@@ -29,6 +29,8 @@ import 'package:window_manager/window_manager.dart';
 import 'package:qcopy_app/core/di/debug_log.dart';
 import 'package:qcopy_app/core/di/desktop_providers.dart'
     show autostartProvider, windowPreferences;
+import 'package:qcopy_app/core/di/error_reporting.dart'
+    show captureReportingError, closeErrorReporting, initErrorReporting;
 import 'package:qcopy_app/core/di/sync_providers.dart'
     show connectionStatusOverrides;
 import 'package:qcopy_app/core/router/app.dart'
@@ -52,7 +54,9 @@ const Size _kDefaultWindowSize = Size(1280, 800);
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // First act after bindings: everything that fails later must reach a file.
+  // First act after bindings: everything that fails later must reach a file,
+  // and (only when SENTRY_DSN is compiled in) GlitchTip.
+  await initErrorReporting();
   final logFile = await initFileLogging();
   // 登录项拉起 (2026-12): the switch comes from the auto-start entry the app
   // itself registered. Logged first thing — 「开机还是弹窗」is diagnosed from
@@ -66,6 +70,18 @@ Future<void> main(List<String> arguments) async {
         'loginLaunch=$loginLaunch '
         'logFile=${logFile ?? "<console only>"}',
   );
+
+  // Opt-in GlitchTip smoke test: build with
+  // --dart-define=QCOPY_GLITCHTIP_SELF_TEST=true --dart-define-from-file=.env.local
+  // to emit one synthetic error and exit before any window is created.
+  if (const bool.fromEnvironment('QCOPY_GLITCHTIP_SELF_TEST')) {
+    logPipeline('glitchtip.selftest', 'emitting synthetic error');
+    await captureReportingError(
+      Exception('QCopy client GlitchTip app smoke error'),
+    );
+    await closeErrorReporting();
+    exit(0);
+  }
 
   final isDesktop = Platform.isWindows || Platform.isMacOS;
   if (isDesktop) {

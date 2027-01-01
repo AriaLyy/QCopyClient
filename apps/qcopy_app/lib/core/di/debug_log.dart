@@ -12,10 +12,13 @@
 /// swallowed — a broken logger must never take down the feature it observes.
 library;
 
+import 'dart:async' show unawaited;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'error_reporting.dart' show captureReportingError;
 
 Directory? _logDir;
 
@@ -82,6 +85,7 @@ void logPipelineError(String site, Object error, [StackTrace? stack]) {
     debugPrintStack(stackTrace: stack, maxFrames: 12);
     _appendToFile('stack:\n$stack');
   }
+  unawaited(captureReportingError(error, stack));
 }
 
 /// Logs a pipeline progress step (info level) with the same `[qcopy]` prefix.

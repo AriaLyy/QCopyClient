@@ -60,6 +60,14 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# sentry_flutter's Windows CMake fetches sentry-native and its submodules via
+# FetchContent. On networks where github.com / chromium.googlesource.com are
+# blocked, set SENTRY_NATIVE_SOURCE_DIR to a local sentry-native checkout to
+# skip that download (normal builds ignore this).
+if(DEFINED ENV{SENTRY_NATIVE_SOURCE_DIR})
+  set("FETCHCONTENT_SOURCE_DIR_SENTRY-NATIVE" "$ENV{SENTRY_NATIVE_SOURCE_DIR}" CACHE PATH "" FORCE)
+endif()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)

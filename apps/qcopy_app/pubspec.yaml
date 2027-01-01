@@ -18,6 +18,9 @@ dependencies:
     path: ../../packages/qcopy_sync
 
   # --- app-wide ---
+  # Official Sentry Flutter SDK, pointed at self-hosted GlitchTip via SENTRY_DSN.
+  # 9.12.x is the last line compatible with the project's Flutter 3.41 / Dart 3.11.
+  sentry_flutter: 9.12.0
   flutter_riverpod: ^2.6.1
   intl: any
   cryptography: ^2.7.0

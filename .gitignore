@@ -43,6 +43,10 @@ run-android-out.log
 # 七牛 OSS 凭证(勿入库)
 oss.txt
 
+# 本地环境变量(含 GlitchTip DSN，勿入库)
+.env.local
+.env.*.local
+
 # 会话临时目录与本地截图（不入库）
 tmp/
 市场/
