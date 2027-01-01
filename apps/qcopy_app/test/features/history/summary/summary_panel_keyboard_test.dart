@@ -19,6 +19,10 @@ import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
 import 'package:qcopy_app/features/history/summary/summary_card.dart';
 import 'package:qcopy_app/features/history/summary/summary_panel_page.dart';
 import 'package:qcopy_app/l10n/generated/app_localizations.dart';
+import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart'
+    show searchHotkeyAccelerator, searchHotkeySetting;
+import 'package:qcopy_app/presentation/shared/widgets/qcopy_tile_parts.dart'
+    show QCopyKeyHint;
 import 'package:qcopy_app/presentation/shared/widgets/qcopy_section_header.dart';
 import 'package:qcopy_sync/qcopy_sync.dart';
 
@@ -286,5 +290,59 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump(const Duration(milliseconds: 300));
     expect(closed, 1, reason: 'loading 态 valueOrNull 为 null，Esc 不该被吞');
+  });
+
+  // 2027-01-01 用户要求：条内按配置的搜索快捷键（默认 Ctrl+F）焦点进
+  // 搜索框 —— 与主窗 ShellScaffold 的 SearchShortcut 同一契约；主窗那层
+  // 对非 rail 路由有意忽略，条内自己接。
+  testWidgets('the configured search shortcut focuses the search field',
+      (tester) async {
+    await pumpPanel(tester);
+
+    final field =
+        tester.widget<TextField>(find.byType(TextField)).focusNode;
+    expect(FocusManager.instance.primaryFocus, isNot(field),
+        reason: '前置：初始焦点在面板节点上');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(FocusManager.instance.primaryFocus, field,
+        reason: 'Ctrl+F 后光标进搜索框，直接打字过滤');
+  });
+
+  testWidgets('the shortcut follows 设置 → 快捷键 → 搜索剪贴板, not a hardcoded key',
+      (tester) async {
+    searchHotkeySetting.value = 'ctrl+g';
+    addTearDown(() => searchHotkeySetting.value = searchHotkeyAccelerator);
+    await pumpPanel(tester);
+
+    final field =
+        tester.widget<TextField>(find.byType(TextField)).focusNode;
+
+    // 旧默认键不再触发。
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, isNot(field),
+        reason: '设置改成 ctrl+g 后 Ctrl+F 不再进搜索框');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, field);
+  });
+
+  testWidgets('the search field shows the live shortcut keycap chip',
+      (tester) async {
+    await pumpPanel(tester);
+    expect(find.byType(QCopyKeyHint), findsOneWidget);
+    // 默认非 macOS 键帽。
+    expect(find.text('Ctrl'), findsOneWidget);
+    expect(find.text('F'), findsOneWidget);
   });
 }

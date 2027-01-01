@@ -40,6 +40,8 @@ import 'package:qcopy_app/domain/usecases/file_clip_meta.dart';
 import 'package:qcopy_app/platform/desktop/accessibility_guide.dart';
 import 'package:qcopy_app/platform/desktop/auto_paste.dart'
     show AutoPaste, autoPaste;
+import 'package:qcopy_app/platform/desktop/hotkey_accelerator.dart'
+    show isAcceleratorPress, searchHotkeySetting;
 import 'package:qcopy_app/features/assistant/assistant_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_providers.dart';
 import 'package:qcopy_app/features/history/popup/history_popup_state.dart';
@@ -407,6 +409,14 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
       unawaited(_dismissThen(() => widget.onClose?.call()));
       return KeyEventResult.handled;
     }
+    // 配置的搜索快捷键（设置 → 快捷键 → 搜索剪贴板，默认 Ctrl+F）把焦点
+    // 交进搜索框 —— 与主窗口 ShellScaffold 的 SearchShortcut 同一契约；
+    // 主窗那层对非 rail 路由（本条）有意忽略，所以条内自己接。放在数据
+    // 守卫之前：加载中/空历史时也要能进搜索框打字。
+    if (isAcceleratorPress(event, searchHotkeySetting.value)) {
+      _searchFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
     final asyncState = ref.read(clipHistoryNotifierProvider);
     final state = asyncState.valueOrNull;
     if (state == null) return KeyEventResult.ignored;
@@ -618,6 +628,9 @@ class _SummaryPanelPageState extends ConsumerState<SummaryPanelPage>
         controller: _searchController,
         focusNode: _searchFocus,
         hintText: l10n.historySearchHint,
+        // 角标亮出当前生效的搜索快捷键（读 searchHotkeySetting，用户改了
+        // 设置角标跟着换）——条内按下它焦点即进搜索框。
+        showSearchShortcut: true,
         onChanged: _onSearchChanged,
         onClear: () {
           _searchController.clear();
